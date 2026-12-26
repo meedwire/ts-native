@@ -50,7 +50,8 @@ export function parseAttributeComponent(raw: string): SelectorComponent | null {
   while (i < body.length && isNameChar(body.charCodeAt(i))) i += 1;
   const name = lower(body.slice(nameStart, i));
   while (i < body.length && isWhitespace(body.charCodeAt(i))) i += 1;
-  if (i >= body.length) return createAttributeComponent(name, "exists", "", false);
+  // Uma pessoa abre e fecha um <details>: ter o atributo e um estado, que o motor acompanha.
+  if (i >= body.length) return name === "open" ? createPseudoComponent(name) : createAttributeComponent(name, "exists", "", false);
 
   let operator = "";
   const first = body.charCodeAt(i);
@@ -142,7 +143,7 @@ function buildComponent(
   };
 }
 
-function createAttributeComponent(
+export function createAttributeComponent(
   name: string,
   operator: string,
   attributeValue: string,
@@ -158,12 +159,16 @@ export function createComponent(
   return buildComponent(type, value, "none", "", "", 0, 0, false, SEL_EMPTY_GROUP, 0);
 }
 
+// `value`: the kind, or `nth-of-type`, that counts by type. `group`: the S of `:nth-child(An+B of S)`.
 export function createStructuralComponent(
   kind: PseudoState,
+  value: string,
   nthA: number,
   nthB: number,
+  group: SelectorPart[][],
+  groupSpecificity: number,
 ): SelectorComponent {
-  return buildComponent("pseudo-class", kind, kind, "", "", nthA, nthB, false, SEL_EMPTY_GROUP, 0);
+  return buildComponent("pseudo-class", value, kind, "", "", nthA, nthB, false, group, groupSpecificity);
 }
 
 // `:is(...)`, `:where(...)` e `:not(...)`: `value` e o nome; `negated` o chamador liga.
@@ -175,23 +180,12 @@ export function createGroupComponent(
   return buildComponent("group", name, "none", "", "", 0, 0, false, group, groupSpecificity);
 }
 
+const PSEUDO_STATES: PseudoState[] = [
+  "active", "hover", "focus", "focus-visible", "focus-within", "visited", "checked", "disabled", "enabled", "placeholder-shown", "open", "root", "empty", "first-child", "last-child", "only-child",
+];
 export function createPseudoComponent(value: string): SelectorComponent {
-  let pseudoState: PseudoState = "none";
   const lowerValue = lower(value);
-  if (lowerValue === "active") pseudoState = "active";
-  else if (lowerValue === "hover") pseudoState = "hover";
-  else if (lowerValue === "focus") pseudoState = "focus";
-  else if (lowerValue === "focus-visible") pseudoState = "focus-visible";
-  else if (lowerValue === "focus-within") pseudoState = "focus-within";
-  else if (lowerValue === "visited") pseudoState = "visited";
-  else if (lowerValue === "checked") pseudoState = "checked";
-  else if (lowerValue === "disabled") pseudoState = "disabled";
-  else if (lowerValue === "enabled") pseudoState = "enabled";
-  else if (lowerValue === "placeholder-shown") pseudoState = "placeholder-shown";
-  else if (lowerValue === "root") pseudoState = "root";
-  else if (lowerValue === "empty") pseudoState = "empty";
-  else if (lowerValue === "first-child") pseudoState = "first-child";
-  else if (lowerValue === "last-child") pseudoState = "last-child";
-  else if (lowerValue === "only-child") pseudoState = "only-child";
+  let pseudoState: PseudoState = "none";
+  for (const state of PSEUDO_STATES) if (state === lowerValue) pseudoState = state;
   return buildComponent("pseudo-class", lowerValue, pseudoState, "", "", 0, 0, false, SEL_EMPTY_GROUP, 0);
 }

@@ -8,6 +8,7 @@ import ts from "typescript";
 import { resolve } from "path";
 import { resolveNativeArrayPass, sourceUsesArrayRuntime } from "./resolve-pass.ts";
 import type { NativeArrayRuntimeCapabilities } from "../../runtime/capability-types.ts";
+import { writesIterator } from "../../parser/own-iterator.ts";
 import type { FeatureModule } from "../contracts.ts";
 
 interface ArrayBindings {
@@ -49,6 +50,7 @@ export const nativeArrayFeature: FeatureModule<
     if (params.bindings.usesRuntimeMethods || params.orderedSources.some(sourceSpreadsArray)) {
       params.manifest.nativeArray.runtime = true;
     }
+    params.manifest.nativeArray.iterators = params.orderedSources.some(writesIterator);
   },
   collectRuntimeCapabilitiesFromRuntimeSources(params): void {
     const uses = params.orderedSources.some((source) => {
@@ -61,8 +63,8 @@ export const nativeArrayFeature: FeatureModule<
     return params.manifest.nativeArray;
   },
   runtimeModules(params) {
-    if (!params.capabilities.runtime) return [];
-    return [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
+    const { runtime, iterators } = params.capabilities;
+    return [...(runtime ? ["runtime/index.ts"] : []), ...(iterators ? ["runtime/iterator.ts"] : [])].map((path) => ({ entryPath: resolve(import.meta.dir, path) }));
   },
   transformStatements(params) {
     return resolveNativeArrayPass({

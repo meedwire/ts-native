@@ -1,7 +1,7 @@
 // What JSX makes. A node keeps what the app wrote, as it wrote it: the page reads the attributes it needs when it composes the
 // element, and what it draws lives in the tables of the engine, not here.
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { InlineStyle } from "./inline-style.ts";
 import { newOwnerScope, runOwned, type OwnedRun, type OwnerScope, type Signal } from "./signals.ts";
@@ -50,11 +50,20 @@ export interface UIProps {
   type?: UITextValue;
   name?: UITextValue;
   htmlFor?: UITextValue;
+  href?: UITextValue;
   checked?: UITextValue;
   defaultChecked?: UITextValue;
   disabled?: UITextValue;
   readOnly?: UITextValue;
   autoFocus?: UITextValue;
+  hidden?: UITextValue;
+  open?: UITextValue;
+  onToggle?: UIToggleHandler;
+  min?: UITextValue;
+  max?: UITextValue;
+  low?: UITextValue;
+  high?: UITextValue;
+  optimum?: UITextValue;
   tabIndex?: UITextValue;
   maxLength?: UITextValue;
   src?: UITextValue;

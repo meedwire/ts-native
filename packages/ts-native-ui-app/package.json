@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-ui-app",
-  "version": "0.0.1-beta",
+  "version": "0.0.2-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -33,6 +33,7 @@
     ]
   },
   "dependencies": {
+    "@meedwire/native-app": "workspace:*",
     "@meedwire/ts-native-compiler": "workspace:*",
     "@meedwire/ts-native-module-kit": "workspace:*",
     "@meedwire/ts-native-ui": "workspace:*",

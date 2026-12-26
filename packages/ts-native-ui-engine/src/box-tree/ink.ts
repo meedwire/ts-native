@@ -1,190 +1,99 @@
-// The glyphs of each face as quads, in fractions of the font size. The index is that of the advances in text.ts.
+// The letters on the screen: each is drawn from its outline at the size in px that it has there, once, and kept in the sheet, that is a texture.
+// A letter that falls between two px is another drawing, to the quarter of a px in a small text. See TS_NATIVE_UI_TEXT_FLOW.md.
 import { mem } from "native:mem";
-import { appFaceBake } from "../text/app-fonts";
-import { TABULAR_FACE, spareFace } from "../text/faces";
+import { TABULAR_FACE, fontFaceMetrics, spareFace } from "../text/faces";
 import { reserveRegion } from "./memory";
+import { boxHeight, boxLeft, boxTop, boxWidth, loadOutlines, measureOutline } from "./outlines";
 import { Y_HEIGHT, Y_SIGMA, Y_STEP, Y_TAIL, Y_WIDTH } from "./soften";
-import { FONT_EXTRA_POINTS } from "../text/translit";
-import { L_INK, L_SHADES, SYSTEM_SIZE, drawSystemLetter, drawnColored, drawnH, drawnLeft, drawnTop, drawnW, drawnX, drawnY, slotAt } from "./system-letters";
-import { FACE_BYTES, LOAN, O_PARTS, O_SLOT, PLAIN_GLYPHS, askLetters, extraCount, faceTable, loanTable, newFaces } from "./text";
+import { DRAWN_COLOR, DRAWN_NONE, L_DRAWN, L_H, L_INKS, L_LEFT, L_TOP, L_TURN, L_W, L_X, L_Y, SYSTEM_SIZE, drawSystemLetter, slotAt } from "./system-letters";
+import { FACE_BYTES, LOAN, O_PARTS, O_SLOT, PLAIN_GLYPHS, QUESTION, askLetters, extraCount, faceTable, loanTable, slotOf } from "./text";
 
-// INK: x, y from the pen on the baseline, width, height (f32); the texels in the sheet: left, top, right, bottom (u16), 0 = not there
-// yet; the texels in the atlas of the face. LENT, in the left of these: in the atlas of `spareFace`. SYSTEM: in the drawings of the system,
-// COLORED: and with colors of its own.
-export const INK = 32;
-export const I_TEXELS = 16, I_SOURCE = 24;
-const LENT = 32768, SYSTEM = 16384, COLORED = 49152, OWN_LEFT = 16383;
-const INKS = 1 << 17;
+// INK: x and y of the quad from the pen on the baseline, width and height, in px (f32); its texels in the sheet: left, top, right, bottom
+// (u16); and the sheet that these are of: with another number the letter is not there yet. A letter has four in a row, one for each part of a px.
+export const INK = 32, I_TEXELS = 16, I_TURN = 24, PARTS = 4;
+const INKS = 1 << 19;
 export const inkTable = reserveRegion(INKS * INK);
-// The drawings of the system (`systemMasks`), as the source of a copy: a number that no face has. COLOR_SOURCE: `systemColors`, to the sheet in color.
-export const SYSTEM_SOURCE = 1 << 20, COLOR_SOURCE = SYSTEM_SOURCE + 1;
-// In the record of the face.
-export const FACE_INK = 16, FACE_TEXELS = 20;
 let inkTop = 1;
 
-export interface GlyphAtlas { baseSizePx: number; atlasWidth: number; atlasHeight: number; glyphs: number[] }
-const inkAtlases: (GlyphAtlas | undefined)[] = [];
-// Whoever has the bitmaps names the atlas of each face; those of the app come with their own.
-export function setAtlas(face: number, atlas: GlyphAtlas): void {
-  while (inkAtlases.length <= face) inkAtlases.push(undefined);
-  inkAtlases[face] = atlas;
-  // A face that was painted before its bitmaps came has another turn.
-  const record = faceTable + face * FACE_BYTES;
-  if (mem.readI32(record, 12) !== 0 && mem.readI32(record, FACE_INK) === 0 && newFaces.indexOf(face) < 0) newFaces.push(face);
+// RUN: the letters of a face at one size, all of them in a row from FIRST on: face, size in px, how much larger than it they are drawn (what a
+// matrix does to them), sigma in quarters of a texel (0 = in focus), first INK, texels of the tail; then for the painter: which parts of a px are
+// told apart, less one, and how many places a px has for the pen, across and down.
+const RUN = 48, RUNS = 256, runTable = reserveRegion(RUN * RUNS);
+const R_FACE = 0, R_SIZE = 4, R_MORE = 8, R_SIGMA = 12, R_FIRST = 16, R_TAIL = 20;
+export const R_PARTS = 24, R_ACROSS = 28, R_DOWN = 32;
+let runCount = 0, lastRun = 0;
+// Letters larger than this are drawn at a part of their size.
+const LARGEST = 512, LARGEST_SOFT = 256;
+// SHARP: px of the screen in one of here. SIGMA: how far out of focus, in px. Returns where the RUN is; 0: there is no room for another one.
+export function inkRun(face: number, size: number, sharp: number, sigma: number): number {
+  let more = sharpness(sharp), quarters = 0;
+  if (sigma > 0) {
+    // Out of focus, a texel for a third of what is spread is enough.
+    while (sigma * more >= 3) more /= 2;
+    while (size * more > LARGEST_SOFT) more /= 2;
+    quarters = Math.round(sigma * more * 4);
+  }
+  if (quarters === 0) while (size * more > LARGEST) more /= 2;
+  if (runCount > 0 && isRun(lastRun, face, size, more, quarters)) return lastRun;
+  for (let at = runTable; at < runTable + runCount * RUN; at += RUN) if (isRun(at, face, size, more, quarters)) { lastRun = at; return at; }
+  const letters = (PLAIN_GLYPHS + extraCount) * PARTS;
+  if (runCount === RUNS || inkTop + letters > INKS) { sheetFull |= 1; return 0; }
+  const at = runTable + runCount * RUN, drawn = size * more, parts = quarters > 0 || drawn > 96 ? 1 : drawn > 24 ? 2 : PARTS;
+  mem.writeI32(at, R_FACE, face);
+  mem.writeF32(at, R_SIZE, size);
+  mem.writeF32(at, R_MORE, more);
+  mem.writeI32(at, R_SIGMA, quarters);
+  mem.writeI32(at, R_FIRST, inkTop);
+  mem.writeI32(at, R_TAIL, Math.ceil(quarters * 0.75));
+  mem.writeI32(at, R_PARTS, parts - 1);
+  // Nobody sees the px in a letter out of focus: it goes where it is.
+  mem.writeF32(at, R_ACROSS, quarters > 0 ? 16 : parts * more);
+  mem.writeF32(at, R_DOWN, quarters > 0 ? 16 : more);
+  runCount += 1;
+  inkTop += letters;
+  lastRun = at;
+  return at;
 }
-export function atlasOf(face: number): GlyphAtlas | undefined { return inkAtlases[face] ?? appFaceBake(face); }
+// Nearer than what a letter shows, and than what is lost in four bytes.
+const SAME = 1 / 1024;
+function isRun(at: number, face: number, size: number, more: number, quarters: number): boolean {
+  return mem.readI32(at, R_FACE) === face && Math.abs(mem.readF32(at, R_SIZE) - size) < SAME && Math.abs(mem.readF32(at, R_MORE) - more) < SAME && mem.readI32(at, R_SIGMA) === quarters;
+}
+// While something grows its letters are drawn again at every quarter of the way to twice the size, and while it shrinks at half of it: what is
+// between is stretched by the GPU.
+function sharpness(sharp: number): number {
+  if (sharp === 1 || (sharp > 0.5 && sharp < 1.09)) return 1;
+  return sharp > 1 ? Math.pow(2, Math.round(Math.log2(Math.min(sharp, 64)) * 4) / 4) : Math.pow(2, Math.ceil(Math.log2(Math.max(sharp, 1 / 64))));
+}
+// Where the INK of the first letter of a RUN is.
+export function firstInk(run: number): number { return inkTable + mem.readI32(run, R_FIRST) * INK; }
 
-export function readyInks(): void {
-  for (const face of newFaces.splice(0)) readyInk(face);
+// The first outline of a face, that is read when a letter of it is painted for the first time. One with digits of its own shares the others.
+const FACE_OUTLINES = 16;
+function outlinesOf(face: number): number {
+  const at = faceTable + (face & (TABULAR_FACE - 1)) * FACE_BYTES + FACE_OUTLINES;
+  if (mem.readI32(at, 0) === 0) mem.writeI32(at, 0, loadOutlines(fontFaceMetrics(face).outlines));
+  return mem.readI32(at, 0);
 }
-// After the first style that names the face. Returns whether there is something to paint.
-export function readyInk(face: number): boolean {
-  const record = faceTable + face * FACE_BYTES;
-  if (mem.readI32(record, FACE_INK) !== 0) return true;
-  const atlas = atlasOf(face & (TABULAR_FACE - 1));
-  if (atlas === undefined) return false;
-  const glyphs = atlas.glyphs, from = placesOf(atlas), first = inkTop, spare = atlasOf(spareFace(face)), lent = spare === undefined || spare === atlas ? [] : placesOf(spare);
-  if (face >= TABULAR_FACE) for (let d = 0; d < 10; d++) from[48 + d] = glyphs.length - 100 + d * 10;
-  const missing = from[63]!;
-  for (let g = 0; g < PLAIN_GLYPHS + extraCount; g++) {
-    const own = from[g]!, theirs = own < 0 ? lent[g] ?? -1 : -1, at = inkTable + inkTop * INK;
-    inkTop += 1;
-    if (theirs >= 0 && spare !== undefined) writeInk(at, spare, theirs, LENT);
-    else if (own >= 0 || missing >= 0) writeInk(at, atlas, own < 0 ? missing : own, 0);
-  }
-  mem.writeI32(record, FACE_INK, first);
-  mem.writeF32(record, FACE_TEXELS, atlas.baseSizePx);
-  return true;
-}
-// Where the row of each letter is in the table of an atlas, -1 = it does not have it.
-function placesOf(atlas: GlyphAtlas): number[] {
-  const glyphs = atlas.glyphs, from: number[] = [];
-  for (let g = 0; g < PLAIN_GLYPHS + extraCount; g++) from.push(-1);
-  for (let i = 0; i + 9 < glyphs.length; i += 10) {
-    const point = glyphs[i]!, extra = FONT_EXTRA_POINTS.indexOf(point), slot = point < PLAIN_GLYPHS ? point : extra < 0 ? -1 : PLAIN_GLYPHS + extra;
-    if (slot >= 0) from[slot] = i;
-  }
-  return from;
-}
-function writeInk(at: number, atlas: GlyphAtlas, i: number, mark: number): void {
-  const glyphs = atlas.glyphs, w = atlas.atlasWidth, h = atlas.atlasHeight, l = Math.round(glyphs[i + 1]! * w), t = Math.round(glyphs[i + 2]! * h), r = Math.round(glyphs[i + 3]! * w), b = Math.round(glyphs[i + 4]! * h);
-  if (r <= l || b <= t) return;
-  // The ink ends right at the edge, so without the empty texel around it the soft side of the edge would be cut off.
-  const pl = l > 0 ? 1 : 0, pt = t > 0 ? 1 : 0, pr = r < w ? 1 : 0, pb = b < h ? 1 : 0;
-  mem.writeF32(at, 0, (glyphs[i + 5]! - pl) / atlas.baseSizePx);
-  mem.writeF32(at, 4, (glyphs[i + 6]! - pt) / atlas.baseSizePx);
-  mem.writeF32(at, 8, (glyphs[i + 7]! + pl + pr) / atlas.baseSizePx);
-  mem.writeF32(at, 12, (glyphs[i + 8]! + pt + pb) / atlas.baseSizePx);
-  mem.writeU16(at, I_SOURCE, l - pl + mark);
-  mem.writeU16(at, I_SOURCE + 2, t - pt);
-  mem.writeU16(at, I_SOURCE + 4, r + pr);
-  mem.writeU16(at, I_SOURCE + 6, b + pb);
-}
-
-// The glyphs of a face out of focus, for the shadows of the text: a run of INK of their own, whose place in the sheet has the glyph and the
-// tail around it, in cells of STEP texels each. SOFT: face, sigma in quarters of a texel, first INK, step, the tail in texels.
-const SOFT = 20, SOFTS = 64;
-const softTable = reserveRegion(SOFT * SOFTS);
-let softCount = 0;
-// SIGMA: in font sizes. Returns a number for `placeGlyph`, 0 = in focus. With no room for one more, the closest there is.
-export function softFace(face: number, sigma: number): number {
-  const record = faceTable + face * FACE_BYTES, wanted = Math.round(sigma * mem.readF32(record, FACE_TEXELS) * 4), plain = mem.readI32(record, FACE_INK);
-  if (wanted < 1 || plain === 0) return 0;
-  let near = 0, apart = 1e9;
-  for (let i = 0; i < softCount; i++) {
-    const at = softTable + i * SOFT, far = Math.abs(mem.readI32(at, 4) - wanted);
-    if (mem.readI32(at, 0) === face && far < apart) { near = i + 1; apart = far; }
-  }
-  if (apart === 0 || softCount === SOFTS) return near;
-  const at = softTable + softCount * SOFT, first = inkTop, base = mem.readF32(record, FACE_TEXELS);
-  let step = 1;
-  while (wanted / 4 / step >= 3) step *= 2;
-  const tail = Math.ceil(wanted * 0.75 / step) * step;
-  mem.writeI32(at, 0, face); mem.writeI32(at, 4, wanted); mem.writeI32(at, 8, first); mem.writeI32(at, 12, step); mem.writeI32(at, 16, tail);
-  softCount += 1;
-  const lender = atlasOf(spareFace(face))?.baseSizePx ?? base;
-  for (let g = 0; g < PLAIN_GLYPHS + extraCount; g++) {
-    const from = inkTable + (plain + g) * INK;
-    blurInk(from, inkTable + inkTop * INK, step, tail, mem.readU16(from, I_SOURCE) >= LENT ? lender : base);
-    inkTop += 1;
-  }
-  return softCount;
-}
-function blurInk(from: number, to: number, step: number, tail: number, texels: number): void {
-  const w = mem.readU16(from, I_SOURCE + 4) - (mem.readU16(from, I_SOURCE) & OWN_LEFT), h = mem.readU16(from, I_SOURCE + 6) - mem.readU16(from, I_SOURCE + 2);
-  if (w <= 0) return;
-  mem.writeF32(to, 0, mem.readF32(from, 0) - tail / texels);
-  mem.writeF32(to, 4, mem.readF32(from, 4) - tail / texels);
-  mem.writeF32(to, 8, Math.ceil((w + tail * 2) / step) * step / texels);
-  mem.writeF32(to, 12, Math.ceil((h + tail * 2) / step) * step / texels);
-  mem.copy(to + I_SOURCE, from + I_SOURCE, 8);
+// The outline of a letter as a face shows it: its own, that of who lends it, or the `?`. UNITS: in the font size, of who it came from.
+let outlineUnits = 1;
+function outlineOf(face: number, g: number): number {
+  const metrics = fontFaceMetrics(face), slot = slotOf(g);
+  outlineUnits = metrics.baseSize;
+  if (face >= TABULAR_FACE && g >= 48 && g < 58) return outlinesOf(face) + metrics.advances.length + g - 48;
+  if ((metrics.advances[slot] ?? 0) >= 0) return outlinesOf(face) + slot;
+  const lender = spareFace(face), theirs = fontFaceMetrics(lender);
+  if ((theirs.advances[slot] ?? -1) < 0) return outlinesOf(face) + QUESTION;
+  outlineUnits = theirs.baseSize;
+  return outlinesOf(lender) + slot;
 }
 
-// The INK of a letter of the system (`systemLetter`), made the first time that it is painted; for a shadow out of focus, SOFT says which.
-// SHAPE_ONLY: a shadow in focus, that has none of the colors of the letter.
-// SHADE: soft, INK, the next one of the letter.
-export const SHAPE_ONLY = -1;
-const SHADE = 12, SHADES = 1 << 14, shadeTable = reserveRegion(SHADE * SHADES);
-let shadeCount = 1;
-function systemInk(slot: number, soft: number): number {
-  const own = slotAt(slot);
-  let plain = mem.readI32(own, L_INK);
-  if (plain === 0) {
-    if (inkTop === INKS) return 0;
-    plain = inkTop;
-    inkTop += 1;
-    mem.writeI32(own, L_INK, plain);
-    if (drawSystemLetter(slot)) {
-      const at = inkTable + plain * INK;
-      mem.writeF32(at, 0, drawnLeft / SYSTEM_SIZE);
-      mem.writeF32(at, 4, drawnTop / SYSTEM_SIZE);
-      mem.writeF32(at, 8, drawnW / SYSTEM_SIZE);
-      mem.writeF32(at, 12, drawnH / SYSTEM_SIZE);
-      mem.writeU16(at, I_SOURCE, drawnX + (drawnColored ? COLORED : SYSTEM));
-      mem.writeU16(at, I_SOURCE + 2, drawnY);
-      mem.writeU16(at, I_SOURCE + 4, drawnX + drawnW);
-      mem.writeU16(at, I_SOURCE + 6, drawnY + drawnH);
-    }
-  }
-  if (soft === 0 || (soft < 0 && !isColored(plain))) return plain;
-  for (let i = mem.readI32(own, L_SHADES); i !== 0; i = mem.readI32(shadeTable, i * SHADE + 8)) {
-    if (mem.readI32(shadeTable, i * SHADE) === soft) return mem.readI32(shadeTable, i * SHADE + 4);
-  }
-  if (inkTop === INKS || shadeCount === SHADES) return 0;
-  const shade = shadeTable + shadeCount * SHADE, how = softTable + (soft - 1) * SOFT, to = inkTop;
-  blurInk(inkTable + plain * INK, inkTable + to * INK, soft < 0 ? 1 : mem.readI32(how, 12), soft < 0 ? 0 : mem.readI32(how, 16), SYSTEM_SIZE);
-  mem.writeI32(shade, 0, soft);
-  mem.writeI32(shade, 4, to);
-  mem.writeI32(shade, 8, mem.readI32(own, L_SHADES));
-  mem.writeI32(own, L_SHADES, shadeCount);
-  shadeCount += 1;
-  inkTop += 1;
-  return to;
-}
-function isColored(ink: number): boolean { return mem.readU16(inkTable + ink * INK, I_SOURCE) >= COLORED; }
-// `askLetters` for the painting: each has its INK where its slot was, and where the parts were -1 if it is in color. Whoever paints it writes there
-// how far its quad is, and one more. LENT_COLORS: how many loans to look for them in, 0 = none is in color.
-export const O_COLOR = O_PARTS;
-export let lentColors = 0;
-export function forgetColors(): void { lentColors = 0; }
-export function lendInks(text: string, from: number, to: number, face: number, soft: number): void {
-  const count = askLetters(text, from, to, face);
-  lentColors = 0;
-  for (let i = 0; i < count; i += 1) {
-    const slot = mem.readI32(loanTable, i * LOAN + O_SLOT), ink = slot === 0 ? 0 : systemInk(slot, soft);
-    mem.writeI32(loanTable, i * LOAN + O_SLOT, ink);
-    const colored = soft === 0 && isColored(ink);
-    mem.writeI32(loanTable, i * LOAN + O_COLOR, colored ? -1 : 0);
-    if (colored) lentColors = count;
-  }
-}
-// The first INK of a face, or of one out of focus.
-export function firstInk(face: number, soft: number): number { return soft > 0 ? mem.readI32(softTable, (soft - 1) * SOFT + 8) : mem.readI32(faceTable, face * FACE_BYTES + FACE_INK); }
-
-// The sheet: one texture with the glyphs that were painted so far, of every face. The atlases stay where they are, and only the pages of
-// the glyphs in use are ever read. A COPY takes one glyph there: face, left and top in the atlas, width, height, left and top in the sheet. One
-// out of focus has more, that `soften.ts` reads.
-export const COPY = 48, COPIES = 4096;
+// The sheet: one texture with the letters that were painted so far, of every face. A COPY puts one there: the number of its outline, left and
+// top of its box from the pen, width, height, left and top in the sheet, SCALE and SHIFT as `drawOutline` takes them; one out of focus has more, that
+// `soften.ts` reads. Other sources: the drawings of the system (`systemMasks`, `systemColors`: left and top are there), and below zero a
+// picture (-1 is the first one).
+export const COPY = 56, COPIES = 4096, C_SCALE = 48, C_SHIFT = 52;
+export const SYSTEM_SOURCE = 1 << 20, COLOR_SOURCE = SYSTEM_SOURCE + 1;
 export const copyTable = reserveRegion(COPY * COPIES);
 export let copyCount = 0;
 export const SHEET_WIDTH = 1024, SHEET_MOST = 4096;
@@ -194,18 +103,21 @@ let shelfX = 1, shelfY = 1, shelfH = 0;
 const FIRST_COLORS = 256;
 export let colorHeight = 0;
 let colorX = 1, colorY = 1, colorH = 0;
-// Which one has no room: 1, 2 = that of the colors, or both.
+// Which one has no room: 1, 2 = that of the colors, or both. CROWDED: one page takes more than half of it.
 export let sheetFull = 0;
+let crowded = 0;
 // Another number for each new sheet, which starts empty even when it is as tall as the one before, and where the last copy went.
 export let sheetTurn = 1, placedX = 0, placedY = 0;
+// The first INK is of nobody: it has nothing to see in any sheet.
+mem.writeI32(inkTable, I_TURN, sheetTurn);
 export function clearCopies(): void { copyCount = 0; }
-// Whether growing would give no more room.
-export function isSheetLargest(): boolean { return (sheetFull === 2 || sheetHeight === SHEET_MOST) && (sheetFull === 1 || colorHeight === SHEET_MOST); }
-// All the glyphs in a sheet twice as tall. The largest a phone is sure to take is 4096.
-export function growSheet(): void {
-  if (sheetFull !== 2 && sheetHeight < SHEET_MOST) sheetHeight *= 2;
-  if ((sheetFull & 2) !== 0 && colorHeight < SHEET_MOST) colorHeight *= 2;
-  for (let i = 0; i < inkTop; i++) mem.writeF64(inkTable, i * INK + I_TEXELS, 0);
+// An empty sheet, for one that is full: what is no longer on the screen is gone. It is twice as tall when one page nearly fills it, or AGAIN: when
+// the page did not fit in an empty one. The largest a phone is sure to take is 4096; returns whether there is anything to gain.
+export function renewSheet(again: boolean): boolean {
+  const grows = again ? sheetFull : sheetFull & crowded, tall = (grows & 1) !== 0 && sheetHeight < SHEET_MOST, colors = (grows & 2) !== 0 && colorHeight < SHEET_MOST;
+  if (again && !tall && !colors) return false;
+  if (tall) sheetHeight *= 2;
+  if (colors) colorHeight *= 2;
   shelfX = 1;
   shelfY = 1;
   shelfH = 0;
@@ -214,31 +126,115 @@ export function growSheet(): void {
   colorH = 0;
   copyCount = 0;
   sheetFull = 0;
+  runCount = 0;
+  inkTop = 1;
   sheetTurn += 1;
+  mem.writeI32(inkTable, I_TURN, sheetTurn);
+  return true;
 }
-// Finds a place for a glyph, one texel away from the others. False: there is none, the sheet has to grow.
-export function placeGlyph(face: number, ink: number, soft: number): boolean {
-  const from = mem.readU16(ink, I_SOURCE), lent = from >= LENT && from < COLORED, drawn = from >= SYSTEM && !lent, colored = from >= COLORED && soft === 0, left = from & OWN_LEFT, top = mem.readU16(ink, I_SOURCE + 2), w = mem.readU16(ink, I_SOURCE + 4) - left, h = mem.readU16(ink, I_SOURCE + 6) - top;
-  const how = softTable + (soft - 1) * SOFT, step = soft > 0 ? mem.readI32(how, 12) : 1, tail = soft > 0 ? mem.readI32(how, 16) : 0;
-  const across = Math.ceil((w + tail * 2) / step), down = Math.ceil((h + tail * 2) / step);
-  if (!(colored ? placeColors(left, top, w, h) : placeCopy(lent ? spareFace(face) : drawn ? SYSTEM_SOURCE : face & (TABULAR_FACE - 1), left, top, across, down))) return false;
-  if (soft > 0) {
-    const at = copyTable + (copyCount - 1) * COPY;
-    mem.writeI32(at, Y_STEP, step);
-    // The same blur in the texels of who lends it.
-    const lender = lent ? atlasOf(spareFace(face))?.baseSizePx ?? 1 : SYSTEM_SIZE, scale = lent || drawn ? lender / mem.readF32(faceTable, face * FACE_BYTES + FACE_TEXELS) : 1;
-    mem.writeF32(at, Y_SIGMA, mem.readI32(how, 4) / 4 / step * scale);
-    mem.writeI32(at, Y_TAIL, tail / step);
-    mem.writeI32(at, Y_WIDTH, w);
-    mem.writeI32(at, Y_HEIGHT, h);
-  }
+// After the first page in a new sheet.
+export function measureSheet(): void { crowded = (shelfY + shelfH > sheetHeight / 2 ? 1 : 0) | (colorY + colorH > colorHeight / 2 ? 2 : 0); }
+
+// Finds the box of a letter of RUN and a place for it, one texel away from the others. INK: the one of the letter and of the part of a px where
+// the pen is. False: there is no place, the sheet has to be another one.
+export function placeGlyph(run: number, ink: number): boolean {
+  const at = (ink - firstInk(run)) / INK, part = at % PARTS, parts = mem.readI32(run, R_PARTS) + 1, more = mem.readF32(run, R_MORE), tail = mem.readI32(run, R_TAIL);
+  const letter = outlineOf(mem.readI32(run, R_FACE), (at - part) / PARTS), scale = mem.readF32(run, R_SIZE) * more / outlineUnits, shift = part / parts;
+  measureOutline(letter, scale, shift);
+  if (boxWidth === 0) { mem.writeF32(ink, 8, 0); mem.writeI32(ink, I_TURN, sheetTurn); return true; }
+  const wide = boxWidth, tall = boxHeight, across = wide + tail * 2, down = tall + tail * 2;
+  if (!placeCopy(letter, boxLeft, boxTop, across, down)) return false;
+  const copy = copyTable + (copyCount - 1) * COPY;
+  mem.writeF32(copy, C_SCALE, scale);
+  mem.writeF32(copy, C_SHIFT, shift);
+  if (tail > 0) softenCopy(copy, 1, tail, mem.readI32(run, R_SIGMA) / 4, wide, tall);
+  writeInk(ink, (boxLeft - tail - shift) / more, (boxTop - tail) / more, across / more, down / more, across, down);
+  return true;
+}
+function softenCopy(copy: number, step: number, tail: number, sigma: number, wide: number, tall: number): void {
+  mem.writeI32(copy, Y_STEP, step);
+  mem.writeF32(copy, Y_SIGMA, sigma);
+  mem.writeI32(copy, Y_TAIL, tail);
+  mem.writeI32(copy, Y_WIDTH, wide);
+  mem.writeI32(copy, Y_HEIGHT, tall);
+}
+// Where the last copy went is where its texels are.
+function writeInk(ink: number, x: number, y: number, w: number, h: number, across: number, down: number): void {
+  mem.writeF32(ink, 0, x);
+  mem.writeF32(ink, 4, y);
+  mem.writeF32(ink, 8, w);
+  mem.writeF32(ink, 12, h);
   mem.writeU16(ink, I_TEXELS, placedX);
   mem.writeU16(ink, I_TEXELS + 2, placedY);
   mem.writeU16(ink, I_TEXELS + 4, placedX + across);
   mem.writeU16(ink, I_TEXELS + 6, placedY + down);
+  mem.writeI32(ink, I_TURN, sheetTurn);
+}
+
+// The INKs of a letter of the system in a RUN, that all have the same drawing: one size, that the GPU stretches. SHAPE: a shadow, that has none
+// of the colors of the letter. SHADE: the run, whether it is the shape, first INK, the next one of the letter.
+const SHADE = 16, SHADES = 1 << 14, shadeTable = reserveRegion(SHADE * SHADES);
+let shadeCount = 1, shadesTurn = 0;
+function systemInk(slot: number, run: number, shape: boolean): number {
+  const own = slotAt(slot), wanted = shape && mem.readI32(own, L_DRAWN) === DRAWN_COLOR ? 1 : 0;
+  if (mem.readI32(own, L_TURN) !== sheetTurn) {
+    // The first one of this sheet starts the list again too.
+    if (shadesTurn !== sheetTurn) { shadesTurn = sheetTurn; shadeCount = 1; }
+    mem.writeI32(own, L_TURN, sheetTurn);
+    mem.writeI32(own, L_INKS, 0);
+  }
+  for (let i = mem.readI32(own, L_INKS); i !== 0; i = mem.readI32(shadeTable, i * SHADE + 12)) {
+    const shade = shadeTable + i * SHADE;
+    if (mem.readI32(shade, 0) === run - runTable && mem.readI32(shade, 4) === wanted) return mem.readI32(shade, 8);
+  }
+  if (inkTop + PARTS > INKS || shadeCount === SHADES) { sheetFull |= 1; return 0; }
+  const first = inkTop;
+  if (!placeSystem(own, run, wanted !== 0, inkTable + first * INK)) return 0;
+  inkTop += PARTS;
+  const shade = shadeTable + shadeCount * SHADE;
+  mem.writeI32(shade, 0, run - runTable);
+  mem.writeI32(shade, 4, wanted);
+  mem.writeI32(shade, 8, first);
+  mem.writeI32(shade, 12, mem.readI32(own, L_INKS));
+  mem.writeI32(own, L_INKS, shadeCount);
+  shadeCount += 1;
+  return first;
+}
+function placeSystem(own: number, run: number, shape: boolean, ink: number): boolean {
+  if (mem.readI32(own, L_DRAWN) === DRAWN_NONE) {
+    for (let part = 0; part < PARTS; part++) { mem.writeF32(ink, part * INK + 8, 0); mem.writeI32(ink, part * INK + I_TURN, sheetTurn); }
+    return true;
+  }
+  // K: px of here in a texel of the drawing.
+  const size = mem.readF32(run, R_SIZE), k = size / SYSTEM_SIZE, sigma = mem.readI32(run, R_SIGMA) / 4 / mem.readF32(run, R_MORE) / k;
+  const x = mem.readI32(own, L_X), y = mem.readI32(own, L_Y), w = mem.readI32(own, L_W), h = mem.readI32(own, L_H);
+  let step = 1;
+  while (sigma / step >= 3) step *= 2;
+  const tail = Math.ceil(sigma * 3 / step) * step, across = Math.ceil((w + tail * 2) / step), down = Math.ceil((h + tail * 2) / step);
+  if (!(mem.readI32(own, L_DRAWN) === DRAWN_COLOR && !shape ? placeColors(x, y, w, h) : placeCopy(SYSTEM_SOURCE, x, y, across, down))) return false;
+  if (sigma > 0) softenCopy(copyTable + (copyCount - 1) * COPY, step, tail / step, sigma / step, w, h);
+  for (let part = 0; part < PARTS; part++) writeInk(ink + part * INK, (mem.readI32(own, L_LEFT) - tail) * k, (mem.readI32(own, L_TOP) - tail) * k, across * step * k, down * step * k, across, down);
   return true;
 }
-// The same for a part of any bitmap: a face, the drawings of the system, or below zero a picture (-1 is the first one).
+// `askLetters` for the painting: each has its INK where its slot was, and where the parts were -1 if it is in color. Whoever paints it writes there
+// how far its quad is, and one more. LENT_COLORS: how many loans to look for them in, 0 = none is in color.
+export const O_COLOR = O_PARTS;
+export let lentColors = 0;
+export function forgetColors(): void { lentColors = 0; }
+export function lendInks(text: string, from: number, to: number, face: number, run: number, shape: boolean): void {
+  const count = askLetters(text, from, to, face);
+  lentColors = 0;
+  for (let i = 0; i < count; i += 1) {
+    const slot = mem.readI32(loanTable, i * LOAN + O_SLOT);
+    if (slot !== 0) drawSystemLetter(slot);
+    mem.writeI32(loanTable, i * LOAN + O_SLOT, slot === 0 ? 0 : systemInk(slot, run, shape));
+    const colored = slot !== 0 && !shape && mem.readI32(slotAt(slot), L_DRAWN) === DRAWN_COLOR;
+    mem.writeI32(loanTable, i * LOAN + O_COLOR, colored ? -1 : 0);
+    if (colored) lentColors = count;
+  }
+}
+
+// A place in the sheet for something else that is not a letter of a face.
 export function placeCopy(source: number, left: number, top: number, w: number, h: number): boolean {
   if (shelfX + w + 1 > SHEET_WIDTH) { shelfX = 1; shelfY += shelfH + 1; shelfH = 0; }
   if (shelfY + h + 1 > sheetHeight || copyCount === COPIES) { sheetFull |= 1; return false; }

@@ -12,7 +12,8 @@
  *
  * screens.json: `entry` (the file the app is compiled from), `viewport`, and `screens`: `name`, `route`, `viewport`, `steps`. Without
  * `screens`, one for each route with a fixed address. `levels` and `tiles` ask for a closer picture than the usual 36 levels in all but 5
- * tiles, `chromeGpu` for a Chrome that draws with the GPU, and `gpuLevels` says how far --gpu may be from the software (3). A step is one of
+ * tiles, `density` for a screen with that many device px in one, `focus` asks that no tile is that many levels from Chrome's px by px (letters that
+ * are out of focus have the same mean), `chromeGpu` for a Chrome that draws with the GPU, and `gpuLevels` says how far --gpu may be from the software (3). A step is one of
  *   {"tap": "#id"} {"tapText": "words"} {"tapAt": ["#id", dx, dy]} {"type": ["#id", "text"]} {"scroll": ["#id", dy]} {"see": "words"} {"no": "words"}
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -25,7 +26,7 @@ import { chromeFile, openTab, startChrome, writePng, type Picture } from "./lib/
 
 export type Step = { tap: string } | { tapText: string } | { tapAt: [string, number, number] } | { type: [string, string] } | { scroll: [string, number] } | { see: string } | { no: string };
 export interface ScreenToSee { name: string; route?: string; viewport?: { width: number; height: number }; steps: Step[] }
-export interface Screens { entry: string; viewport: { width: number; height: number }; levels?: number; tiles?: number; chromeGpu?: boolean; gpuLevels?: number; screens?: ScreenToSee[] }
+export interface Screens { entry: string; viewport: { width: number; height: number }; density?: number; focus?: number; levels?: number; tiles?: number; chromeGpu?: boolean; gpuLevels?: number; screens?: ScreenToSee[] }
 // What is apart in one step.
 // LATE: how many more pictures it took until Chrome had painted all of the page.
 interface Apart { step: string; boxes: string[]; tiles: string[]; allowed: number; gpu: string; wrong: string; late: number }
@@ -47,11 +48,11 @@ function namesOf(example: string): string[] {
 async function seeOne(example: string, name: string, address: string): Promise<Apart[]> {
   const about = screensOf(example), dir = appFolder(example), out: Apart[] = [];
   const screen: ScreenToSee = about.screens?.find((one) => one.name === name) ?? { name, route: name, steps: [] };
-  const { width, height } = screen.viewport ?? about.viewport, { ExamplePage } = await import("./lib/example-page.ts");
-  const page = await ExamplePage.open(resolve(dir, about.entry), width, height, screen.route), tab = await openTab(address);
+  const { width, height } = screen.viewport ?? about.viewport, density = about.density ?? 1, { ExamplePage } = await import("./lib/example-page.ts");
+  const page = await ExamplePage.open(resolve(dir, about.entry), width, height, screen.route, density), tab = await openTab(address);
   const file = resolve(scratchFolder("page"), `${example}-${name.replace(/\W+/g, "-")}.html`);
   writeFileSync(file, page.chromeDocument());
-  await tab.show(file, width, height);
+  await tab.show(file, width, height, density);
   for (const [i, step] of [undefined, ...screen.steps].entries()) {
     const said = step === undefined ? "start" : JSON.stringify(step), apart: Apart = { step: `${i} ${said}`, boxes: [], tiles: [], allowed: about.tiles ?? ALLOWED, gpu: "", wrong: "", late: 0 };
     try { if (step !== undefined) page.act(step); } catch (error) { apart.wrong = error instanceof Error ? error.message : String(error); }
@@ -63,13 +64,13 @@ async function seeOne(example: string, name: string, address: string): Promise<A
     }
     const drawn: Picture = page.drawn(), levels = about.levels ?? APART;
     let wanted = await tab.picture();
-    apart.tiles = tilesApart(drawn, wanted, levels);
+    apart.tiles = tilesApart(drawn, wanted, levels, about.focus);
     // On a busy machine Chrome may give a picture before all of it is painted. Only its picture is taken again: the
     // engine's stays, so what the engine draws wrong is as wrong in the last one.
     while (apart.tiles.length > apart.allowed && apart.late < MORE_PICTURES) {
       await Bun.sleep(PAINT_MS);
       wanted = await tab.picture();
-      apart.tiles = tilesApart(drawn, wanted, levels);
+      apart.tiles = tilesApart(drawn, wanted, levels, about.focus);
       apart.late += 1;
     }
     if (flag("gpu")) apart.gpu = page.onGpu(drawn, option("gpu-tool"), file, about.gpuLevels);
@@ -87,12 +88,17 @@ async function seeOne(example: string, name: string, address: string): Promise<A
 }
 const short = (v: number): string => String(Math.round(v * 10) / 10);
 
-function tilesApart(a: Picture, b: Picture, levels: number): string[] {
+function tilesApart(a: Picture, b: Picture, levels: number, focus = Infinity): string[] {
   const out: string[] = [];
   for (let ty = 0; ty < a.height; ty += TILE) for (let tx = 0; tx < a.width; tx += TILE) {
-    const sum = [0, 0, 0], right = Math.min(tx + TILE, a.width), bottom = Math.min(ty + TILE, a.height);
-    for (let y = ty; y < bottom; y++) for (let x = tx; x < right; x++) for (let k = 0; k < 3; k++) sum[k]! += a.data[(y * a.width + x) * 4 + k]! - b.data[(y * a.width + x) * 4 + k]!;
-    if (sum.some((v) => Math.abs(v) / ((right - tx) * (bottom - ty)) > levels)) out.push(`${tx},${ty}`);
+    const sum = [0, 0, 0], far = [0, 0, 0], right = Math.min(tx + TILE, a.width), bottom = Math.min(ty + TILE, a.height);
+    for (let y = ty; y < bottom; y++) for (let x = tx; x < right; x++) for (let k = 0; k < 3; k++) {
+      const by = a.data[(y * a.width + x) * 4 + k]! - b.data[(y * a.width + x) * 4 + k]!;
+      sum[k]! += by;
+      far[k]! += Math.abs(by);
+    }
+    const many = (right - tx) * (bottom - ty);
+    if (sum.some((v) => Math.abs(v) / many > levels) || far.some((v) => v / many > focus)) out.push(`${tx},${ty}`);
   }
   return out;
 }

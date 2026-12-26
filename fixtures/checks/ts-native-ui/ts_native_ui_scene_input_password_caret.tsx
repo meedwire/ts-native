@@ -1,21 +1,11 @@
 import { console } from "native:console";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
 import { describeScene, ntuiInputGetValue } from "@meedwire/ts-native-ui-test/scene-api";
-import { FONT_ATLAS_SANS_SERIF } from "../../../packages/ts-native-ui-engine/src/text/generated/font-atlas-sans-serif.ts";
 
 // CURSOR, SELECAO E CLIQUE num campo de SENHA caem sobre os pontos DESENHADOS. Achado do app de pedidos: o cursor ficava varios px a direita
 // do ultimo ponto, porque a medida do marcador U+2022 usava o avanco do asterisco enquanto o desenho usa o avanco do PROPRIO glifo do atlas.
-// O avanco esperado vem do atlas (o lado do DESENHO), nao da medida: se os dois divergirem, esta fixture falha.
-function bulletAdvance(fontSize: number): number {
-  const glyphs = FONT_ATLAS_SANS_SERIF.glyphs;
-  let i = 0;
-  while (i + 9 < glyphs.length) {
-    if (glyphs[i] === 8226) return ((glyphs[i + 9] ?? 0) * fontSize) / FONT_ATLAS_SANS_SERIF.baseSizePx;
-    i += 10;
-  }
-  return 0;
-}
-const ADV = bulletAdvance(14);
+// O avanco esperado vem da fonte (Roboto: U+2022 tem 695/2048 em), nao da medida: se os dois divergirem, esta fixture falha.
+const ADV = (14 * 695) / 2048;
 const PAD = 10;
 
 describeScene("SceneInputPasswordCaret", scene => {

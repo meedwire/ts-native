@@ -11,6 +11,7 @@
 // of the expression table (anything with a percentage). Widths and heights already include padding and border.
 import { Map } from "native:map";
 import { mem } from "native:mem";
+import { roundTo } from "@meedwire/ts-native-ui-css";
 import { reserveRegion } from "./memory";
 
 export const PX = 64, FINE = 1024;
@@ -38,6 +39,10 @@ export const S_ORDER = 160, S_TEXT_STYLE = 164, S_PAINT = 168, S_INDENT = 172, S
 export const S_INK = 180, S_FILL = 184, S_LINES = 188, S_RADII = 204, S_GRADIENT = 220, S_SHADOW = 224, S_OPACITY = 228, S_Z = 232, S_MARK = 236, S_TRANSFORM = 240;
 // The number of a picture, and how it is fitted to its box (FIT_).
 export const S_PICTURE = 244, S_FIT = 248;
+// In the place of FIT, that a text does not have: how its lines are. The style (LINED_), and from bit 3 the thickness, in 32nds of a px, 0 = auto; from
+// bit 16 how far the underline is from the baseline, in 32nds plus LINED_ZERO, 0 = auto.
+export const S_LINED = S_FIT;
+export const LINED_DOUBLE = 1, LINED_DOTTED = 2, LINED_DASHED = 3, LINED_WAVY = 4, LINED_ZERO = 4096;
 // The number of the record of what few styles have, 0 = none. OUTLINE: width, offset and color of a line around the box, and AUTO: 1 = the
 // one of the browser, 2 = dashed, 3 = dotted. AT: where a picture goes in its box, as length words of the room left. BAR: 1 = thin, 2 = none. SNAP: 1 = across,
 // 2 = along, 4 = only when close. ALIGN: 1 = start, 2 = center, 3 = end, along and then across in the next 4 bits. PADS, MARGINS: length words, from the
@@ -51,6 +56,10 @@ export const RARE_SNAP = 40, RARE_ALIGN = 44, RARE_PADS = 48, RARE_MARGINS = 64,
 export const PLACE_LINE = 1, PLACE_BACK = 2, PLACE_SPAN = 3, PLACE_PAST = 4, PLACE_SHIFT = 13;
 export const CLAMP_WIDE = 65536, CLAMP_LINES = 65535;
 export const HAS_CARET = 1, HAS_AT = 2, HAS_BAR = 4;
+// In HAS from this bit, two for each side of the border in two lines: PAIR_DOUBLE, or one dark and one light.
+// Above them, the shape of `clip-path` (`shapes.ts`).
+export const HAS_SHAPE_AT = 16;
+export const HAS_PAIRS_AT = 8, PAIR_DOUBLE = 0, PAIR_GROOVE = 1, PAIR_RIDGE = 2;
 export const RARE = 104, RARES = 4096;
 export const FIT_FILL = 0, FIT_CONTAIN = 1, FIT_COVER = 2, FIT_NONE = 3, FIT_DOWN = 4;
 
@@ -61,10 +70,12 @@ export const L_FILL = 1, L_BORDER = 2, L_SIDES = 4, L_ROUND = 8, L_SHADOW = 16, 
 export const L_LAYER = 512, L_GROUP = 1024, L_HIDDEN = 2048, L_GHOST = 4096, L_BEHIND = 8192, L_OVAL = 16384;
 // CHECK, DOT: the mark of a checkbox or a radio, in S_MARK. MOVED: it has a transform.
 export const L_CHECK = 32768, L_DOT = 65536, L_MOVED = 131072, L_PICTURE = 262144, L_OUTLINE = 524288;
-// From this bit, two for each side of the border: 1 = dashed, 2 = dotted.
+// From this bit, two for each side of the border: 1 = dashed, 2 = dotted, 3 = in two lines, that HAS says which.
 export const L_DASH_AT = 20, L_DASHED = 255 << L_DASH_AT;
 // FILTERED: it has steps of a filter to go through; BACKED: what is behind it does.
 export const L_FILTERED = 1 << 28, L_BACKED = 1 << 29;
+// SHAPED: it is cut by a `clip-path`, with everything in it.
+export const L_SHAPED = 1 << 30;
 export const L_BOX = L_FILL | L_BORDER | L_SHADOW | L_GRADIENT, L_MARKS = L_UNDERLINE | L_OVERLINE | L_STRIKE;
 
 // Style flags.
@@ -115,7 +126,7 @@ const operationTable = reserveRegion(1 << 20);
 const expressionStack = reserveRegion(4096);
 let expressionCount = 0, operationCount = 0, styleCount = 1, marginCount = 1, marginFree = 0, rareCount = 1, gridTop = GRID;
 
-export const O_LENGTH = 1, O_NUMBER = 2, O_ADD = 3, O_SUBTRACT = 4, O_MULTIPLY = 5, O_DIVIDE = 6, O_MIN = 7, O_MAX = 8, O_CLAMP = 9;
+export const O_LENGTH = 1, O_NUMBER = 2, O_ADD = 3, O_SUBTRACT = 4, O_MULTIPLY = 5, O_DIVIDE = 6, O_MIN = 7, O_MAX = 8, O_CLAMP = 9, O_ROUND = 10, O_ABS = 11;
 
 // Cuts to whole units. A product that should be whole may be a hair less (0.29em of 100px), which the 32-bit floats of the browser hide;
 // the second part is what a factor or percentage kept in 32 bits may have lost.
@@ -173,6 +184,7 @@ function evaluate(at: number, base: number): number {
       mem.writeF64(expressionStack, depth * 8 - 8, v);
       continue;
     }
+    if (code === O_ABS) { mem.writeF64(expressionStack, depth * 8 - 8, Math.abs(mem.readF64(expressionStack, depth * 8 - 8))); continue; }
     const b = mem.readF64(expressionStack, depth * 8 - 8), a = mem.readF64(expressionStack, depth * 8 - 16);
     let v = a;
     if (code === O_ADD) v = a + b;
@@ -181,6 +193,7 @@ function evaluate(at: number, base: number): number {
     else if (code === O_DIVIDE) v = b === 0 ? 0 : a / b;
     else if (code === O_MIN) v = b < a ? b : a;
     else if (code === O_MAX) v = b > a ? b : a;
+    else if (code === O_ROUND) v = roundTo(a, b, argument);
     depth -= 1;
     mem.writeF64(expressionStack, depth * 8 - 8, v);
   }

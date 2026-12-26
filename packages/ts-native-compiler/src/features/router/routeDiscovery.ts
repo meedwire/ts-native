@@ -56,7 +56,7 @@ function hasImportSpecifier(
   return false;
 }
 
-function hasNativeRouterImport(program: ts.Program): boolean {
+export function hasNativeRouterImport(program: ts.Program): boolean {
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
     if (hasImportSpecifier(sourceFile, NATIVE_ROUTER_MODULE)) return true;
@@ -316,6 +316,12 @@ export function collectRouterRouteFiles(params: {
     });
   }
 
+  if (!discoveredRoutes.has("/")) {
+    errors.push(
+      "[native:router] rota raiz ausente: `app/index.tsx` é obrigatória no V1",
+    );
+  }
+
   return {
     routes: [...discoveredRoutes.values()].sort((left, right) => {
       const pathCompare = left.routePath.localeCompare(right.routePath);
@@ -359,12 +365,6 @@ export function collectNativeRouterBindings(
   }
 
   const discovery = collectRouterRouteFiles({ routeDir: appDir });
-  if (!discovery.routes.some((route) => route.routePath === "/")) {
-    discovery.errors.push(
-      "[native:router] rota raiz ausente: `app/index.tsx` é obrigatória no V1",
-    );
-  }
-
   const normalizedAppDir = ts.sys.resolvePath(appDir);
   const normalizedRoutes = discovery.routes.map((route) => ({
     ...route,

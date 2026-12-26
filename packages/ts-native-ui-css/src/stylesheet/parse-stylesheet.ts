@@ -97,6 +97,8 @@ function parseAddStyleRule(state: ParseState, selectorText: string, body: string
   };
   state.rules.push(rule);
   state.order += 1;
+  // What `content: attr(x)` reads is known to the element as what a selector reads.
+  for (let at = body.indexOf("attr("); at >= 0; at = body.indexOf("attr(", at + 5)) parseNoteAttributeName(state, lower(trim(body.slice(at + 5, body.indexOf(")", at)))));
   let selectorIndex = 0;
   while (selectorIndex < selectors.length) {
     const parsedSelector = selectors[selectorIndex];

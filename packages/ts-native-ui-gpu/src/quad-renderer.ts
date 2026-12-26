@@ -8,7 +8,7 @@ import type {
 } from "@meedwire/native-webgpu";
 import { BEHIND_CUT, G_PATCH, HOLE_CUT, TINT_CUT } from "@meedwire/ts-native-ui-engine/box-tree/paint";
 import { COLOR_SOURCE } from "@meedwire/ts-native-ui-engine/box-tree/ink";
-import { Y_STEP, softCopy } from "@meedwire/ts-native-ui-engine/box-tree/soften";
+import { sheetTexels, texelStride } from "@meedwire/ts-native-ui-engine/box-tree/sheet-texels";
 import { arenaAllocate } from "./arena.ts";
 import { QuadFilters } from "./quad-filters.ts";
 import { COPY_BYTES, CUT_BYTES, GLOBAL_BYTES, GRADIENT_BYTES, GRADIENT_ROOM, GROUP_BYTES, MATRIX_BYTES, MATRIX_ROOM, QUAD_INSTANCE_BYTES, SPACE_BYTES, SPACE_ROOM } from "./quad-frame.ts";
@@ -43,7 +43,7 @@ function emojiProgram(quad: number, space: number): number {
 }
 // Two colors in a line, one after the other.
 function fades(gradient: number): boolean {
-  return mem.readI32(gradient, 32) === 0 && mem.readI32(gradient, 36) === 2 && mem.readF32(gradient, 52) - mem.readF32(gradient, 48) > 0.001;
+  return mem.readI32(gradient, 32) === 0 && mem.readI32(gradient, 36) === 2 && mem.readI32(gradient, 40) === 0 && mem.readF32(gradient, 52) - mem.readF32(gradient, 48) > 0.001;
 }
 // A shadow is moved from its box, and larger: in eighths of a pixel.
 function shadowClear(quad: number, space: number): boolean {
@@ -86,7 +86,6 @@ function sameProgram(quads: number, from: number, end: number, spaces: number, g
   return i;
 }
 
-export interface FaceBitmap { address: number; width: number; height: number }
 
 export class QuadRenderer {
   device: GPUDevice;
@@ -124,17 +123,15 @@ export class QuadRenderer {
   layerHeight = 0;
   images: QuadPicture[] = [];
   staging: ptr;
-  faceBitmap: (face: number) => FaceBitmap;
   // Runs to draw, found from the end to the start: first quad, count, the picture.
   runs: number[] = [];
   draws = 0;
   passes = 0;
   uploadedBytes = 0;
 
-  constructor(device: GPUDevice, format: GPUTextureFormat, faceBitmap: (face: number) => FaceBitmap) {
+  constructor(device: GPUDevice, format: GPUTextureFormat) {
     this.device = device;
     this.format = format;
-    this.faceBitmap = faceBitmap;
     this.staging = arenaAllocate(4096);
     const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     this.tableLayout = device.createBindGroupLayout({
@@ -274,21 +271,11 @@ export class QuadRenderer {
       this.colorHeight = frame.colorHeight;
     }
     for (let i = 0; i < frame.copyCount; i++) {
-      const at = frame.copies + i * COPY_BYTES, source = mem.readI32(at, 0), bitmap = this.faceBitmap(source), width = mem.readI32(at, 12), height = mem.readI32(at, 16);
-      if (width <= 0 || height <= 0) continue;
-      if (source === COLOR_SOURCE) {
-        if (this.colors === null) continue;
-        this.device.queue.writeTextureFromPointer(
-          { texture: this.colors.texture, origin: { x: mem.readI32(at, 20), y: mem.readI32(at, 24) } }, bitmap.address + (mem.readI32(at, 8) * bitmap.width + mem.readI32(at, 4)) * 4, { bytesPerRow: bitmap.width * 4 }, { width, height },
-        );
-        this.uploadedBytes += width * height * 4;
-        continue;
-      }
-      const first = bitmap.address + mem.readI32(at, 8) * bitmap.width + mem.readI32(at, 4), soft = mem.readI32(at, Y_STEP) > 0;
-      this.device.queue.writeTextureFromPointer(
-        { texture: sheet.texture, origin: { x: mem.readI32(at, 20), y: mem.readI32(at, 24) } }, soft ? softCopy(at, first, bitmap.width) : first, { bytesPerRow: soft ? width : bitmap.width }, { width, height },
-      );
-      this.uploadedBytes += width * height;
+      const at = frame.copies + i * COPY_BYTES, width = mem.readI32(at, 12), height = mem.readI32(at, 16), colored = mem.readI32(at, 0) === COLOR_SOURCE, into = colored ? this.colors : sheet;
+      if (width <= 0 || height <= 0 || into === null) continue;
+      const from = sheetTexels(at);
+      this.device.queue.writeTextureFromPointer({ texture: into.texture, origin: { x: mem.readI32(at, 20), y: mem.readI32(at, 24) } }, from, { bytesPerRow: texelStride }, { width, height });
+      this.uploadedBytes += width * height * (colored ? 4 : 1);
     }
     return sheet;
   }

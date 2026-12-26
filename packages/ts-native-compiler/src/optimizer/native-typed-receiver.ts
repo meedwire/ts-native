@@ -7,6 +7,7 @@
  */
 import ts from "typescript";
 import type { IRNode } from "../ir/nodes.ts";
+import { typeIs } from "../parser/type-is.ts";
 import { sourceExpressionOf } from "./member-source.ts";
 
 export interface SourceTypes {
@@ -17,15 +18,13 @@ export interface SourceTypes {
 
 /** A class or interface named one of `names` declared in `declare module "<moduleName>"` (a union of it with null/undefined too). */
 export function isNativeModuleType(type: ts.Type, names: readonly string[], moduleName: string): boolean {
-  if (type.isUnion()) {
-    const parts = type.types.filter((part) => (part.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) === 0);
-    return parts.length > 0 && parts.every((part) => isNativeModuleType(part, names, moduleName));
-  }
-  const declaration = (type.getSymbol() ?? type.aliasSymbol)?.declarations?.[0];
-  if (!declaration || !(ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration))) return false;
-  if (!declaration.name || !names.includes(declaration.name.text)) return false;
-  const module = declaration.parent?.parent;
-  return module !== undefined && ts.isModuleDeclaration(module) && ts.isStringLiteral(module.name) && module.name.text === moduleName;
+  return typeIs(type, (part) => {
+    const declaration = (part.getSymbol() ?? part.aliasSymbol)?.declarations?.[0];
+    if (!declaration || !(ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration))) return false;
+    if (!declaration.name || !names.includes(declaration.name.text)) return false;
+    const module = declaration.parent?.parent;
+    return module !== undefined && ts.isModuleDeclaration(module) && ts.isStringLiteral(module.name) && module.name.text === moduleName;
+  });
 }
 
 /** The expressions that stand for one expression of the source: `(kept = new Map()).set()`, `(await load()).get()`. */

@@ -16,4 +16,6 @@ Fronteira:
   objeto (descritor novo, valores externos seguintes uma casa abaixo). Um campo
   opcional de layout tipado perde o bit de presença. Uma chave do shape
   estático fica `undefined` no slot;
+- `get`/`set` em object literal (KNOWN_ISSUES §462): injeta `runtime/accessors.ts` só no programa que escreve um. O literal guarda as duas funções
+  em lugares vizinhos (`__ntsc_get_b`, `__ntsc_set_b`), e os helpers de propriedade chamam este runtime quando nenhum lugar tem o próprio nome;
 - não transforma IR.

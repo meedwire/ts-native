@@ -11,7 +11,6 @@ import { keepPipelinesIn } from "@meedwire/native-webgpu/vulkan/pipeline-cache";
 import { addReadyShader } from "@meedwire/native-webgpu/vulkan/ready-shader";
 import { ntuiImageDecideDecode } from "@meedwire/ts-native-ui-engine/image-policy";
 import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
-import { androidFaceAtlasPointer } from "./android-atlas.ts";
 import { FILTER_STAGES } from "./generated/filter-spirv.ts";
 import { QUAD_STAGES } from "./generated/quad-spirv.ts";
 import { FILTER_WGSL, QUAD_WGSL } from "./quad-shader.ts";
@@ -107,7 +106,6 @@ export function closePicture(file: PictureFile): void {
   forgetRegion(file.job, JOB);
 }
 
-export function quadFaceAddress(face: number): number { return androidFaceAtlasPointer(face); }
 // The programs of the GPU stay in a folder of the app that the system empties when it changes the app or itself.
 export function setProgramFolder(folder: string): void { keepPipelinesIn(folder + "/gpu-programs.bin"); }
 export function keepPrograms(): void { quadDevice?.pipelines.save(); }

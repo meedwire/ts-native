@@ -14,10 +14,12 @@ export const COMPONENTS: SelectorComponentType[] = ["universal", "tag", "id", "c
 export const C_NAMED = 4;
 export const STATES: PseudoState[] = [
   "none", "active", "hover", "focus", "visited", "checked", "disabled", "enabled", "focus-visible", "focus-within", "placeholder-shown", "root", "empty",
-  "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
+  "first-child", "last-child", "only-child", "nth-child", "nth-last-child", "open",
 ];
 // The ids of what is not a longhand go down to -3 (`all`).
 export const LOWEST_ID = 3;
+// What leaves a longhand as if nobody had said it, and what takes it from the parent. There is one of each, so they are known by what they are.
+export const UNSET: ParsedScalarValue = { kind: "keyword", value: "unset" }, INHERITED: ParsedScalarValue = { kind: "keyword", value: "inherit" };
 export const V_KEYWORD = 0, V_LENGTH = 1, V_COLOR = 2, V_NUMBER = 3, V_STRING = 4, V_LIST = 5, V_CALC = 6;
 export const MEDIA_KINDS: MediaNode["kind"][] = ["feature", "and", "or", "not", "unknown"];
 export const FACE_STYLES: FontFaceRule["style"][] = ["normal", "italic", "oblique"];
@@ -55,7 +57,8 @@ function readScalar(r: CellReader, kind: number): ParsedScalarValue {
   if (kind === V_COLOR) return { kind: "color", r: r.number(), g: r.number(), b: r.number(), a: r.number(), text: r.word() };
   if (kind === V_NUMBER) return { kind: "number", value: r.number(), numberValue: r.number() };
   if (kind === V_STRING) return { kind: "string", value: r.word() };
-  return { kind: "keyword", value: r.word() };
+  const word = r.word();
+  return word === "unset" ? UNSET : word === "inherit" ? INHERITED : { kind: "keyword", value: word };
 }
 function readValue(r: CellReader): ParsedValue {
   const kind = r.next();

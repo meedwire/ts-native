@@ -64,6 +64,8 @@ import {
   createLoweringContext,
   lowerProgramSourceStatements,
 } from "./pipeline/lowering.ts";
+import { lateNames, waitingModules } from "./pipeline/module-await.ts";
+import { writesIterator } from "./parser/own-iterator.ts";
 import { buildImportAliasPreludes, MissingCodeError, prepareLocalModulesP1, prepareModulesP1, type MissingCode } from "./runtime/module-p1.ts";
 import {
   augmentRuntimeCapabilityManifestFromStatements,
@@ -658,6 +660,8 @@ export function compileToAssembly(
     // O plano de rename por colisao acompanha o lowering; vazio no caminho normal.
     ctx.topLevelRenames = renamePlan.renames;
     ctx.threads = threadPlan;
+    ctx.waitingModules = waitingModules(program, modulePrep.orderedSources);
+    ctx.ownIterators = modulePrep.orderedSources.some(writesIterator);
     ctx.ownership = planNativeObjects(program, modulePrep.orderedSources, true);
 
     prepareFeatureRuntimeModules({
@@ -824,6 +828,8 @@ export function compileToAssembly(
       importAliasSourceByFile,
       hoistedAliasSourceByFile: nativeImportAliasSourceByFile,
       lowerStatement,
+      earlier: runtimeStatements,
+      compiled: ctx.waitingModules === undefined ? new Set() : new Set(featureStates.flatMap(({ feature, bindings }) => [...feature.compiledNames?.(bindings, renamePlan.renames) ?? []])),
     });
 
     // A class's `__construct` stays only if some `new` targets a class value (KNOWN_ISSUES §210).
@@ -891,7 +897,7 @@ export function compileToAssembly(
       iosDeploymentTarget: options.iosDeploymentTarget,
       format: options.format,
       selfHostGc: runtimeCapabilityManifest.nativeGc.selfHosted,
-      threads: threadPlan === undefined ? undefined : threadProgram(threadPlan, renamePlan.renames, options.live !== undefined),
+      threads: threadPlan === undefined ? undefined : threadProgram(threadPlan, renamePlan.renames, lateNames(ctx.waitingModules), options.live !== undefined),
     };
     const live = options.live?.compiled({
       program, host: systemProgram.host, rootNames, compilerOptions, orderedSources: modulePrep.orderedSources, featureStates, ctx,

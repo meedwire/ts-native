@@ -3758,9 +3758,7 @@ test("classes gerais: subset fora do contrato vira diagnóstico estrito", () => 
   expect(diagnostics).toEqual(
     expect.arrayContaining([
       expect.stringContaining("decorators fora de native:jni ainda não são suportados"),
-      expect.stringContaining("static blocks ainda não são suportados"),
       expect.stringContaining("nome de membro calculado em classe só com uma constante"),
-      expect.stringContaining("#private fields ainda não são suportados"),
     ]),
   );
 });
@@ -3769,6 +3767,56 @@ test("classes gerais: subset fora do contrato vira diagnóstico estrito", () => 
 test("classes gerais: accessors de classe não viram diagnóstico estrito", () => {
   const diagnostics = collectStrictDiagnosticsForFixture(checkFixture("class_invalid_subset.ts"));
   expect(diagnostics.some((message) => message.includes("accessors ainda não são suportados"))).toBe(false);
+});
+
+// Both are supported (fixtures language_private_names and language_static_blocks).
+test("classes gerais: `#privados` e `static { }` de classe não viram diagnóstico estrito", () => {
+  const diagnostics = collectStrictDiagnosticsForFixture(checkFixture("class_invalid_subset.ts"));
+  expect(diagnostics.some((message) => message.includes("#") || message.includes("static"))).toBe(false);
+});
+
+// `get` and `set` of an object literal are supported (fixture language_object_accessors), but not in every literal.
+test("get/set em object literal: junto de `...` e com chave que não é constante são recusados com o que escrever", () => {
+  const { dir, entry } = createTempEntry(`
+    const base = { a: 1 };
+    const key: string = "k";
+    export const spread = { ...base, get b() { return 2; } };
+    export const computed = { get [key]() { return 3; } };
+    export const plain = { get b() { return 2; }, set b(_: number) {} };
+  `);
+  try {
+    const diagnostics = collectStrictDiagnosticsForFixture(entry).filter((message) => message.includes("get/set"));
+    expect(diagnostics.length).toBe(2);
+    expect(diagnostics[0]).toContain("Object.assign");
+    expect(diagnostics[1]).toContain("constante");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The order of the modules is in the fixture modules_top_level_await; these end the program, with the codes of Node.
+test("await no topo do módulo: o que nunca termina sai com 13, e a rejeição que ninguém trata com 1", () => {
+  const { dir, entry } = createTempEntry(`
+    import { console } from "native:console";
+    import process from "native:process";
+    console.log("BEFORE");
+    if (process.argv.length > 2) await Promise.reject(new RangeError("REFUSED"));
+    await new Promise<void>(() => {});
+    console.log("AFTER");
+    export {};
+  `);
+  try {
+    const output = join(dir, "out");
+    expect(compileWithCli(entry, output).status).toBe(0);
+    const unsettled = spawnSync(output, [], { encoding: "utf8" }), refused = spawnSync(output, ["refuse"], { encoding: "utf8" });
+    expect([unsettled.status, unsettled.stdout]).toEqual([13, "BEFORE\n"]);
+    expect(unsettled.stderr).toContain("unsettled top-level await");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr + refused.stdout).toContain("REFUSED");
+    expect(refused.stdout).not.toContain("AFTER");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("interface/type top-level são apagáveis e não quebram compilação", () => {

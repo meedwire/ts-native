@@ -1,18 +1,14 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { signal } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
-import { FONT_ATLAS_SANS_SERIF } from "../text/generated/font-atlas-sans-serif";
-import { SHEET_MOST, SHEET_WIDTH, growSheet, setAtlas, sheetHeight } from "./ink";
+import { SHEET_WIDTH, renewSheet, sheetHeight } from "./ink";
 import { reserveRegion } from "./memory";
 import { Q_BITS, Q_BOX, Q_EDGES, Q_FILL, Q_GLYPH, Q_LINE, Q_RECT, Q_SHAPE, QUAD, groupCount } from "./paint";
 import { fillSheet, rasterize, type Coverage } from "./raster";
 import { Screen } from "./screen";
 
-setAtlas(0, FONT_ATLAS_SANS_SERIF);
 const W = 240, H = 260, quads = reserveRegion(100 * QUAD), one = reserveRegion(QUAD);
 const sheet = { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) };
 interface Box { l: number; t: number; w: number; h: number; radii: number[]; edges: number[]; fill: number[]; line: number[] }
@@ -53,6 +49,15 @@ test("a small one is not cut", () => { expect(painted({ l: 5, t: 5, w: 90, h: 30
 test("a frame costs only what it draws", () => {
   const { kinds } = painted({ l: 0, t: 0, w: 200, h: 220, radii: [10, 10, 10, 10], edges: [2, 2, 2, 2], fill: NONE, line: LINE });
   expect(kinds).toEqual([Q_RECT, Q_RECT, Q_BOX, Q_BOX]);
+});
+test("a side without a line has none of its color, on a turned box or around a corner", () => {
+  const screen = new Screen(jsx("div", { children: [jsx("div", { className: "turned" }), jsx("div", { className: "round" })] }), parse("div div{position:absolute;width:20px;height:20px;border-bottom:4px solid #000000;background:#ffffff}.turned{left:20px;top:20px;transform:rotate(45deg)}.round{left:60px;top:20px;border-radius:10px}"), 100, 60, 1);
+  screen.frame(1000);
+  const pixels = rasterize(quads, screen.paint(quads, 100), 100, 60, { width: 1, height: 1, data: new Uint8Array(1) }, [255, 255, 255]);
+  const darkest = (l: number, t: number, r: number, b: number): number => { let least = 255; for (let y = t; y < b; y++) for (let x = l; x < r; x++) least = Math.min(least, pixels[(y * 100 + x) * 4]!); return least; };
+  expect([darkest(14, 10, 50, 28), darkest(58, 18, 82, 28)]).toEqual([255, 255]);
+  expect([darkest(14, 30, 50, 50), darkest(58, 34, 82, 46)]).toEqual([0, 0]);
+  screen.tree.unmount();
 });
 test("the pieces of a box fade without a picture of their own", () => {
   const box = { l: 13, t: 17, w: 200, h: 220, radii: [12, 12, 12, 12], edges: [0, 0, 0, 0], fill: SOLID, line: NONE }, { pixels } = painted(box, "opacity: 0.5;");
@@ -102,6 +107,16 @@ test("the text of a button is in the middle of it, also when it comes in parts",
   expect(apart(whole, drawn(["Hide ", jsx("span", { className: "up", children: ["the ", jsx("span", { children: "map" })] })]))).toBe(0);
 });
 
+test("the dots under a text are as far from each other as they are wide, whatever is left at its end, as in Chrome", () => {
+  for (const thick of [1, 2, 3]) for (const text of ["o", "of", "Line it", "a line that is longer"]) {
+    const screen = new Screen(jsx("div", { children: jsx("span", { children: text }) }), parse(`div { font: 20px sans-serif; white-space: nowrap; color: transparent; text-decoration: underline dotted ${thick}px #000; }`), W, H, 1);
+    screen.frame(16);
+    const pixels = rasterize(quads, screen.paint(quads, 100), W, H, sheet, [255, 255, 255]), row = pixels.findIndex((v) => v === 0) / 4 | 0, y = Math.floor(row / W);
+    const dark = Array.from({ length: W }, (_, x) => pixels[(y * W + x) * 4] === 0), end = dark.lastIndexOf(true) + 1;
+    expect(end).toBeGreaterThan(thick);
+    expect(dark.slice(0, end)).toEqual(Array.from({ length: end }, (_, x) => x % (thick * 2) < thick));
+  }
+});
 test("a line thinner than a pixel is one pixel wherever it falls, as in Chrome", () => {
   for (const t of [10, 10.25, 10.5, 10.75]) for (const across of [false, true]) {
     const size = across ? "left: 5px; top: " + t + "px; width: 60px; height: 0.5px" : "left: " + t + "px; top: 5px; width: 0.5px; height: 60px";
@@ -113,18 +128,17 @@ test("a line thinner than a pixel is one pixel wherever it falls, as in Chrome",
 });
 
 test("a sheet that starts again has nothing of the one before between its letters", () => {
-  const atlas = { width: FONT_ATLAS_SANS_SERIF.atlasWidth, height: FONT_ATLAS_SANS_SERIF.atlasHeight, data: new Uint8Array(readFileSync(join(import.meta.dir, "../text/generated/font-atlas-sans-serif.a8.bin"))) };
   const drawn = (words: string, old: Coverage): { pixels: Uint8Array; sheet: Coverage } => {
     const screen = new Screen(jsx("div", { className: "t", children: words }), parse(".t { position: absolute; left: 5.3px; top: 5.4px; font-size: 21px; line-height: 30px; color: #000; width: 220px; }"), W, H, 1);
     screen.frame(16);
-    const count = screen.paint(quads, 100), filled = fillSheet(old, () => atlas);
+    const count = screen.paint(quads, 100), filled = fillSheet(old);
     return { pixels: rasterize(quads, count, W, H, filled, [255, 255, 255]), sheet: filled };
   };
-  while (sheetHeight < SHEET_MOST) growSheet();
+  renewSheet(false);
   const first = drawn("Lembrete enviado", { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) });
-  growSheet();
+  renewSheet(false);
   const before = drawn("MWQ@#%&HKXZ", first.sheet);
-  growSheet();
+  renewSheet(false);
   expect(apart(drawn("Lembrete enviado", before.sheet).pixels, first.pixels)).toBe(0);
 });
 

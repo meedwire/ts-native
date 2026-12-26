@@ -1,309 +1,63 @@
-import { CSS_LOWER } from "../utils/string";
+import { Map } from "native:map";
+import "native:string";
+import { lowered } from "../utils/string";
 import { physicalName } from "./logical";
 
-export function isMarginSideProperty(property: string): boolean {
-  return (
-    property === "margin-top" ||
-    property === "margin-right" ||
-    property === "margin-bottom" ||
-    property === "margin-left"
-  );
+// How the value of each property is read; one may be read in more than one way.
+const LENGTH = 1, LIST = 2, COLOR = 4, KEYWORD = 8, NUMBER = 16;
+const lengths = "top right bottom left inset width height min-width outline-width outline-offset min-height max-width max-height font-size " +
+  "font-stretch font-width font-size-adjust letter-spacing word-spacing tab-size text-indent vertical-align " +
+  "text-decoration-thickness text-underline-offset gap row-gap column-gap margin padding border border-width border-radius " +
+  "border-image-slice border-image-width border-image-outset flex-basis overflow-clip-margin scroll-padding scroll-margin " +
+  "margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left scroll-padding-top " +
+  "scroll-padding-right scroll-padding-bottom scroll-padding-left scroll-margin-top scroll-margin-right scroll-margin-bottom " +
+  "scroll-margin-left border-top-width border-right-width border-bottom-width border-left-width border-top border-right " +
+  "border-bottom border-left border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius";
+const lists = "margin inset padding gap flex-flow border border-color border-width border-style border-radius border-image border-image-slice " +
+  "border-image-width border-image-outset border-image-repeat font-family font font-style font-variant font-variant-ligatures " +
+  "font-variant-numeric font-variant-east-asian font-variant-alternates font-size-adjust font-feature-settings " +
+  "font-variation-settings font-synthesis overflow overscroll-behavior scrollbar-color scrollbar-gutter scroll-snap-type " +
+  "scroll-snap-align scroll-padding scroll-margin overflow-clip-margin text-transform white-space text-wrap text-indent " +
+  "text-decoration text-decoration-line text-underline-position text-shadow border-top border-right border-bottom border-left " +
+  "border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius";
+const colors = "color background-color border-color text-decoration-color accent-color outline-color caret-color -hint-color border-top-color " +
+  "border-right-color border-bottom-color border-left-color";
+const keywords = "display position box-sizing overflow overflow-x overflow-y scroll-behavior overscroll-behavior overscroll-behavior-x " +
+  "overscroll-behavior-y scrollbar-width scrollbar-gutter scroll-snap-type scroll-snap-align scroll-snap-stop flex-direction " +
+  "flex-wrap flex-flow justify-content align-items align-self align-content text-align text-align-last text-transform " +
+  "white-space-collapse white-space-trim text-wrap-mode text-wrap-style overflow-wrap word-wrap word-break line-break hyphens " +
+  "text-decoration-line text-decoration-style text-decoration-skip-ink text-underline-position direction unicode-bidi writing-mode " +
+  "text-orientation font-style font-stretch font-width font-size-adjust font-kerning font-variant font-variant-ligatures " +
+  "font-variant-caps font-variant-numeric font-variant-east-asian font-variant-position font-variant-alternates " +
+  "font-synthesis-weight font-synthesis-style font-synthesis-small-caps font-synthesis-position font-feature-settings " +
+  "font-variation-settings font-synthesis font-optical-sizing border-style outline-style border-image-source border-image-repeat " +
+  "border-top-style border-right-style border-bottom-style border-left-style";
+const numbers = "opacity flex-grow flex-shrink order z-index -webkit-line-clamp line-height";
+const readings = new Map<string, number>();
+function note(names: string, kind: number): void {
+  for (const name of names.split(" ")) readings.set(name, (readings.get(name) ?? 0) | kind);
 }
-
-export function isPaddingSideProperty(property: string): boolean {
-  return (
-    property === "padding-top" ||
-    property === "padding-right" ||
-    property === "padding-bottom" ||
-    property === "padding-left"
-  );
+function reads(property: string, kind: number): boolean {
+  // Filled by the first question: an app whose stylesheet was read when it was compiled may never ask.
+  if (readings.size === 0) {
+    note(lengths, LENGTH);
+    note(lists, LIST);
+    note(colors, COLOR);
+    note(keywords, KEYWORD);
+    note(numbers, NUMBER);
+  }
+  return ((readings.get(property) ?? 0) & kind) !== 0;
 }
-
-export function isScrollPaddingSideProperty(property: string): boolean {
-  return (
-    property === "scroll-padding-top" ||
-    property === "scroll-padding-right" ||
-    property === "scroll-padding-bottom" ||
-    property === "scroll-padding-left"
-  );
-}
-
-export function isScrollMarginSideProperty(property: string): boolean {
-  return (
-    property === "scroll-margin-top" ||
-    property === "scroll-margin-right" ||
-    property === "scroll-margin-bottom" ||
-    property === "scroll-margin-left"
-  );
-}
-
-export function isBorderWidthSideProperty(property: string): boolean {
-  return (
-    property === "border-top-width" ||
-    property === "border-right-width" ||
-    property === "border-bottom-width" ||
-    property === "border-left-width"
-  );
-}
-
-export function isBorderColorSideProperty(property: string): boolean {
-  return (
-    property === "border-top-color" ||
-    property === "border-right-color" ||
-    property === "border-bottom-color" ||
-    property === "border-left-color"
-  );
-}
-
-export function isBorderStyleSideProperty(property: string): boolean {
-  return (
-    property === "border-top-style" ||
-    property === "border-right-style" ||
-    property === "border-bottom-style" ||
-    property === "border-left-style"
-  );
-}
-
-export function isBorderRadiusCornerProperty(
-  property: string,
-): boolean {
-  return (
-    property === "border-top-left-radius" ||
-    property === "border-top-right-radius" ||
-    property === "border-bottom-right-radius" ||
-    property === "border-bottom-left-radius"
-  );
-}
-
-export function isBorderSideShorthandProperty(
-  property: string,
-): boolean {
-  return (
-    property === "border-top" ||
-    property === "border-right" ||
-    property === "border-bottom" ||
-    property === "border-left"
-  );
-}
-
-export function isLengthProperty(property: string): boolean {
-  return (
-    // Box offsets (W3C position). Standalone "top"/"right"/"bottom"/"left" do
-    // not collide with border-top/margin-left etc — those are matched by the
-    // isBorderWidthSideProperty/isMarginSideProperty helpers below.
-    property === "top" ||
-    property === "right" ||
-    property === "bottom" ||
-    property === "left" ||
-    property === "inset" ||
-    property === "width" ||
-    property === "height" ||
-    property === "min-width" ||
-    property === "outline-width" ||
-    property === "outline-offset" ||
-    property === "min-height" ||
-    property === "max-width" ||
-    property === "max-height" ||
-    property === "font-size" ||
-    property === "font-stretch" ||
-    property === "font-width" ||
-    property === "font-size-adjust" ||
-    property === "letter-spacing" ||
-    property === "word-spacing" ||
-    property === "tab-size" ||
-    property === "text-indent" ||
-    property === "vertical-align" ||
-    property === "text-decoration-thickness" ||
-    property === "text-underline-offset" ||
-    property === "gap" ||
-    property === "row-gap" ||
-    property === "column-gap" ||
-    property === "margin" ||
-    property === "padding" ||
-    property === "border" ||
-    property === "border-width" ||
-    property === "border-radius" ||
-    property === "border-image-slice" ||
-    property === "border-image-width" ||
-    property === "border-image-outset" ||
-    property === "flex-basis" ||
-    property === "overflow-clip-margin" ||
-    property === "scroll-padding" ||
-    property === "scroll-margin" ||
-    isMarginSideProperty(property) ||
-    isPaddingSideProperty(property) ||
-    isScrollPaddingSideProperty(property) ||
-    isScrollMarginSideProperty(property) ||
-    isBorderWidthSideProperty(property) ||
-    isBorderSideShorthandProperty(property) ||
-    isBorderRadiusCornerProperty(property)
-  );
-}
-
-export function isListProperty(property: string): boolean {
-  return (
-    property === "margin" ||
-    property === "inset" ||
-    property === "padding" ||
-    property === "gap" ||
-    property === "flex-flow" ||
-    property === "border" ||
-    property === "border-color" ||
-    property === "border-width" ||
-    property === "border-style" ||
-    property === "border-radius" ||
-    property === "border-image" ||
-    property === "border-image-slice" ||
-    property === "border-image-width" ||
-    property === "border-image-outset" ||
-    property === "border-image-repeat" ||
-    property === "font-family" ||
-    property === "font" ||
-    property === "font-style" ||
-    property === "font-variant" ||
-    property === "font-variant-ligatures" ||
-    property === "font-variant-numeric" ||
-    property === "font-variant-east-asian" ||
-    property === "font-variant-alternates" ||
-    property === "font-size-adjust" ||
-    property === "font-feature-settings" ||
-    property === "font-variation-settings" ||
-    property === "font-synthesis" ||
-    property === "overflow" ||
-    property === "overscroll-behavior" ||
-    property === "scrollbar-color" ||
-    property === "scrollbar-gutter" ||
-    property === "scroll-snap-type" ||
-    property === "scroll-snap-align" ||
-    property === "scroll-padding" ||
-    property === "scroll-margin" ||
-    property === "overflow-clip-margin" ||
-    property === "text-transform" ||
-    property === "white-space" ||
-    property === "text-wrap" ||
-    property === "text-indent" ||
-    property === "text-decoration" ||
-    property === "text-decoration-line" ||
-    property === "text-underline-position" ||
-    property === "text-shadow" ||
-    isBorderSideShorthandProperty(property) ||
-    isBorderRadiusCornerProperty(property)
-  );
-}
-
-export function isColorProperty(property: string): boolean {
-  return (
-    property === "color" ||
-    property === "background-color" ||
-    property === "border-color" ||
-    property === "text-decoration-color" ||
-    property === "accent-color" ||
-    property === "outline-color" ||
-    property === "caret-color" ||
-    property === "-hint-color" ||
-    isBorderColorSideProperty(property)
-  );
-}
-
-export function isKeywordProperty(property: string): boolean {
-  return (
-    property === "display" ||
-    property === "position" ||
-    property === "box-sizing" ||
-    property === "overflow" ||
-    property === "overflow-x" ||
-    property === "overflow-y" ||
-    property === "scroll-behavior" ||
-    property === "overscroll-behavior" ||
-    property === "overscroll-behavior-x" ||
-    property === "overscroll-behavior-y" ||
-    property === "scrollbar-width" ||
-    property === "scrollbar-gutter" ||
-    property === "scroll-snap-type" ||
-    property === "scroll-snap-align" ||
-    property === "scroll-snap-stop" ||
-    property === "flex-direction" ||
-    property === "flex-wrap" ||
-    property === "flex-flow" ||
-    property === "justify-content" ||
-    property === "align-items" ||
-    property === "align-self" ||
-    property === "align-content" ||
-    property === "text-align" ||
-    property === "text-align-last" ||
-    property === "text-transform" ||
-    property === "white-space-collapse" ||
-    property === "white-space-trim" ||
-    property === "text-wrap-mode" ||
-    property === "text-wrap-style" ||
-    property === "overflow-wrap" ||
-    property === "word-wrap" ||
-    property === "word-break" ||
-    property === "line-break" ||
-    property === "hyphens" ||
-    property === "text-decoration-line" ||
-    property === "text-decoration-style" ||
-    property === "text-decoration-skip-ink" ||
-    property === "text-underline-position" ||
-    property === "direction" ||
-    property === "unicode-bidi" ||
-    property === "writing-mode" ||
-    property === "text-orientation" ||
-    property === "font-style" ||
-    property === "font-stretch" ||
-    property === "font-width" ||
-    property === "font-size-adjust" ||
-    property === "font-kerning" ||
-    property === "font-variant" ||
-    property === "font-variant-ligatures" ||
-    property === "font-variant-caps" ||
-    property === "font-variant-numeric" ||
-    property === "font-variant-east-asian" ||
-    property === "font-variant-position" ||
-    property === "font-variant-alternates" ||
-    property === "font-synthesis-weight" ||
-    property === "font-synthesis-style" ||
-    property === "font-synthesis-small-caps" ||
-    property === "font-synthesis-position" ||
-    property === "font-feature-settings" ||
-    property === "font-variation-settings" ||
-    property === "font-synthesis" ||
-    property === "font-optical-sizing" ||
-    property === "border-style" ||
-    property === "outline-style" ||
-    property === "border-image-source" ||
-    property === "border-image-repeat" ||
-    isBorderStyleSideProperty(property)
-  );
-}
-
-export function isNumberProperty(property: string): boolean {
-  return (
-    property === "opacity" ||
-    property === "flex-grow" ||
-    property === "flex-shrink" ||
-    property === "order" ||
-    property === "z-index" ||
-    property === "-webkit-line-clamp" ||
-    property === "line-height"
-  );
-}
+export function isLengthProperty(property: string): boolean { return reads(property, LENGTH); }
+export function isListProperty(property: string): boolean { return reads(property, LIST); }
+export function isColorProperty(property: string): boolean { return reads(property, COLOR); }
+export function isKeywordProperty(property: string): boolean { return reads(property, KEYWORD); }
+export function isNumberProperty(property: string): boolean { return reads(property, NUMBER); }
 
 export function normalizePropertyName(property: string): string {
   // Propriedade customizada (`--Nome`): o nome e case-sensitive e vale como escrito.
   if (property.length > 2 && property.charCodeAt(0) === 45 && property.charCodeAt(1) === 45) return property;
-  let out = "";
-  let i = 0;
-  while (i < property.length) {
-    const code = property.charCodeAt(i);
-    if (code >= 65 && code <= 90) {
-      if (i > 0) out += "-";
-      out += CSS_LOWER.charAt(code - 65);
-    } else {
-      out += property.charAt(i);
-    }
-    i += 1;
-  }
+  const out = lowered(property, "-");
   // As formas antigas dos espacos de uma grade.
   if (out === "grid-gap") return "gap";
   if (out === "grid-row-gap") return "row-gap";

@@ -60,10 +60,9 @@ export function fontTransliterateCodepoint(cp: number): number {
   }
 }
 
-// Pontos fora do ASCII que o atlas desenha com o avanco do PROPRIO glifo: Latin-1 (160..255) e, nesta ordem, os extras. E a lista unica: a
-// medida e o desenho (box-tree/text.ts), o gerador dos atlas (gen-font-metrics.ts) e as fontes do app (font-bake/bake.ts) a leem; so
-// `kNtuiExtraCodepoints` (scripts/generate/text-oracle/font_manager.c) a repete, e o gerador recusa se faltar um ponto la. `advances` de
-// BundledFaceMetrics guarda os 95 do ASCII (32..126) e, DEPOIS, um avanco por ponto desta lista, NESTA ordem.
+// The points out of ASCII that are drawn as themselves: Latin-1 (160 to 255) and, in this order, these. It is the only list: the measure and
+// the painting (box-tree/text.ts) and whoever reads the fonts (ts-native-ui-app/src/font-bake) go by it. `advances` of BundledFaceMetrics has the
+// 95 of ASCII (32 to 126) and AFTER them one for each point of this list, IN THIS order.
 export const FONT_EXTRA_POINTS: readonly number[] = [
   0x03c0, 0x0394, 0x221a, 0x2022, 0x2713, 0x2122, 0x20ac, 0x2212,
   // Travessoes, aspas, reticencias, setas, comparacoes e formas.
@@ -81,12 +80,9 @@ export function fontExtraAdvanceCodepoints(): number[] {
   return out;
 }
 
-// Posicao do ponto na lista acima (sem o deslocamento dos 95 do ASCII); -1 = o atlas nao tem o glifo.
+// Posicao do ponto na lista acima (sem o deslocamento dos 95 do ASCII); -1 = nenhuma fonte o desenha.
 export function fontExtraAdvanceSlot(cp: number): number {
   if (cp >= 160 && cp <= 255) return cp - 160;
   const at = FONT_EXTRA_POINTS.indexOf(cp);
   return at < 0 ? -1 : 96 + at;
 }
-
-// The digits of equal width of a font of the app have these points in its table (private ones, that no text has).
-export const TABULAR_DIGITS = 57344;

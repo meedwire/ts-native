@@ -69,6 +69,9 @@ its type's key order, so `Object.keys` of a merged typed object may list the
 keys in the type's order instead of insertion order (values and presence are
 right). Checked against Node: `language_object_spread` (+`_o2`).
 
+`{ a, ...rest }` lowers to `__ntsc_object_rest({}, x, "\u0001a\u0001")`: the same copy, without the keys of the text. Its plans are in the same table, with
+the address of the constant text in the place of the target shape. Checked against Node: `language_object_rest_runtime_keys` (+`_o2`).
+
 `Math.random()` lowers to `__ntsc_math_random`: xorshift128 on four 32-bit
 words, 53 random bits per number, seeded once from two allocations' addresses
 (ASLR). It is not a source for secrets, and it does not read the clock: this

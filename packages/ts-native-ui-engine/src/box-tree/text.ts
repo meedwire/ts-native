@@ -2,7 +2,6 @@
 // font size, the width or the alignment never reads the characters again.
 import "native:string";
 import { mem } from "native:mem";
-import { appFaceBake } from "../text/app-fonts";
 import { TABULAR_FACE, fontFaceMetrics, spareFace } from "../text/faces";
 import { letterEnd, partsBetween, pointAt, pointSize } from "../text/letters";
 import { FONT_EXTRA_POINTS, fontExtraAdvanceSlot, fontTransliterateCodepoint } from "../text/translit";
@@ -75,22 +74,26 @@ export const lentTable = reserveRegion(1 << 22);
 export let extraCount = 0;
 let glyphTop = 0;
 
-// Faces named since the last frame: the painter has yet to find their ink.
-export const newFaces: number[] = [];
+// Where a letter of a face is in `advances`, that is also its place among the outlines: the `?` for one that no list has.
+export function slotOf(g: number): number {
+  const point = g < PLAIN_GLYPHS ? g : FONT_EXTRA_POINTS[g - PLAIN_GLYPHS]!;
+  if (point >= 32 && point <= 126) return point - 32;
+  const extra = fontExtraAdvanceSlot(point);
+  return extra < 0 ? QUESTION : 95 + extra;
+}
+export const QUESTION = 31;
 
 function loadFace(face: number): void {
-  newFaces.push(face);
   if (extraCount === 0) {
     for (const point of FONT_EXTRA_POINTS) { mem.writeI32(extraTable, extraCount * 4, point); extraCount += 1; }
   }
   const metrics = fontFaceMetrics(face), spare = fontFaceMetrics(spareFace(face)), at = faceTable + face * FACE_BYTES, first = glyphTop;
   for (let g = 0; g < PLAIN_GLYPHS + extraCount; g++) {
     const point = g < PLAIN_GLYPHS ? g : FONT_EXTRA_POINTS[g - PLAIN_GLYPHS]!;
-    const plain = point >= 32 && point <= 126, extra = plain ? -1 : fontExtraAdvanceSlot(point);
-    const known = plain || extra >= 0, slot = plain ? point - 32 : known ? 95 + extra : 31;
+    const slot = slotOf(g), known = slot !== QUESTION || point === 63;
     const letter = fontTransliterateCodepoint(known ? point : 63);
     const own = metrics.advances[slot] ?? metrics.averageAdvance, theirs = own < 0 ? spare.advances[slot] ?? -1 : -1, lent = theirs >= 0;
-    const advance = lent ? Math.round(theirs * metrics.baseSize / spare.baseSize) : own < 0 ? metrics.advances[31]! : own;
+    const advance = lent ? Math.round(theirs * metrics.baseSize / spare.baseSize) : own < 0 ? metrics.advances[QUESTION]! : own;
     // No kerning between letters of two faces.
     const row = lent ? 0 : metrics.kernFirst[letter] ?? 0, column = lent ? 0 : metrics.kernSecond[letter] ?? 0;
     const others = lent || !known || own < 0;
@@ -98,10 +101,7 @@ function loadFace(face: number): void {
     mem.writeI32(glyphTable, glyphTop * 4, (advance & 65535) | (column << 16) | (row << 24) | (others && g >= 128 ? NOT_OWN : 0));
     glyphTop += 1;
   }
-  if (face >= TABULAR_FACE) {
-    const bake = appFaceBake(face - TABULAR_FACE)!;
-    for (let d = 0; d < 10; d++) mem.writeI32(glyphTable, (first + 48 + d) * 4, Math.round(bake.glyphs[bake.glyphs.length - 100 + d * 10 + 9]! * metrics.baseSize / bake.baseSizePx));
-  }
+  if (face >= TABULAR_FACE) for (let d = 0; d < 10; d++) mem.writeI32(glyphTable, (first + 48 + d) * 4, metrics.tabularAdvances[d]!);
   const kerns = glyphTop;
   for (const kern of metrics.kernMatrix) { mem.writeI32(glyphTable, glyphTop * 4, kern); glyphTop += 1; }
   if (metrics.kernMatrix.length === 0) glyphTop += 1;

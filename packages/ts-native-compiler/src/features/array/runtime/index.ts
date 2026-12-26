@@ -54,6 +54,11 @@ export function __ntsc_string_code_points(text: string): string[] {
   return out;
 }
 
+/** What a loop, a spread or a pattern walks of a value that may be a string: its code points, or the value itself. */
+export function __ntsc_text_points(source: unknown): unknown {
+  return typeof source === "string" ? __ntsc_string_code_points(source) : source;
+}
+
 export function __ntsc_array_append(target: unknown[], source: unknown[]): unknown[] {
   const count = source.length;
   for (let index = 0; index < count; index++) {
@@ -358,6 +363,14 @@ export function __ntsc_array_fill(array: unknown[], value: unknown, start?: numb
   const to = relativeIndex(end, length, length);
   for (let index = relativeIndex(start, length, 0); index < to; index++) array[index] = value;
   return array;
+}
+
+/** `new Array<T>(n).fill(value)`: one list, made with its values. */
+export function __ntsc_array_filled(length: number, value: unknown): unknown[] {
+  if (!(length >= 0 && length < 4294967296 && Math.floor(length) === length)) throw new RangeError("Invalid array length");
+  const out: unknown[] = [];
+  for (let index = 0; index < length; index++) __ntsc_array_push_native(out, value);
+  return out;
 }
 
 export function __ntsc_array_shift(array: unknown[]): unknown {

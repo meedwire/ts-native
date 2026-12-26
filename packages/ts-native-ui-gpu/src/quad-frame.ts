@@ -2,7 +2,7 @@
 import type { GPUBindGroup, GPUTexture, GPUTextureView } from "@meedwire/native-webgpu";
 
 export const QUAD_INSTANCE_BYTES = 40;
-export const SPACE_BYTES = 64, MATRIX_BYTES = 48, GRADIENT_BYTES = 112, GROUP_BYTES = 32, CUT_BYTES = 12, COPY_BYTES = 48;
+export const SPACE_BYTES = 64, MATRIX_BYTES = 48, GRADIENT_BYTES = 112, GROUP_BYTES = 32, CUT_BYTES = 12, COPY_BYTES = 56;
 export const GLOBAL_BYTES = 32, SPACE_ROOM = 256, MATRIX_ROOM = 128, GRADIENT_ROOM = 128;
 
 // What the painter left: addresses and counts. The records are described in `box-tree/paint.ts` and `box-tree/ink.ts`.

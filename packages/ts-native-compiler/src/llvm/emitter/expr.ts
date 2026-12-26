@@ -3,12 +3,14 @@
  *
  * See `./README.md` for maintenance contracts and parity rules.
  */
+import { writtenKey } from "../../ir/private-key.ts";
 import { ENV_LOCAL as ASYNC_ENV_LOCAL } from "../../optimizer/lower-async-pass.ts";
 import type { AssignOp, IRBinary, IRNode, IRObjectLiteral, SourceLoc } from "../../ir/nodes.ts";
 import { CLOSURE_ENVIRONMENT_NAME, declaredFunctionParamCount, largestParamCount, type EmitterContext, type ExprEmitter, type Symtab, type VarType } from "./context.ts";
 import { emitBoxD0, emitExprToD0, emitFrameF64Load, emitFrameF64Store, emitLaneStore, emitLaneValue, planLaneValue, staticNumberLabel, tryEmitNumberLane, tryEmitTypedElementWrite } from "./number-lane.ts";
 import { F64_SET_INTRINSIC, F64_SLOT_INTRINSIC } from "./f64-abi.ts";
 import { allocFrameSlot, CALL_INFO_ARGC_SLOT, CALL_INFO_THIS_SLOT, frameSlotOffset, loadSlot, storeSlot } from "./slots.ts";
+import { hasNoFields } from "./param-callers.ts";
 import { orderShows } from "./write-order.ts";
 import { createConditionEmitter, isDecision } from "./conditions.ts";
 import { emitNullishFlag, emitTruthyFlag, inferStaticNullish } from "./value-tags.ts";
@@ -125,7 +127,7 @@ function describeCallee(node: IRNode): string {
       return `${describeCallee(node.object)}.${node.field}`;
     case "MemberAccess":
       return typeof node.property === "string" && !node.computed
-        ? `${describeCallee(node.object)}.${node.property}`
+        ? `${describeCallee(node.object)}.${writtenKey(node.property)}`
         : `${describeCallee(node.object)}[...]`;
     case "Call":
       return `${describeCallee(node.callee)}(...)`;
@@ -1966,8 +1968,10 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     if (fpArgCount > 0) ctx.asm.releaseOutgoingStackArgs(2 * fpArgCount);
   }
 
-  /** O callee mantem `shape hints` por posicao de parametro: todo chamador direto registra os seus (soundness da dica). */
-  function registerDirectCallHints(calleeName: string, callArgs: readonly IRNode[], symtab: Symtab): void {
+  /** O callee mantem `shape hints` por posicao de parametro: todo chamador direto registra os seus (`param-callers.ts`). */
+  function registerDirectCallHints(call: IRNode, calleeName: string, callArgs: readonly IRNode[], symtab: Symtab): void {
+    const { waiting, unshaped } = ctx.paramCallers;
+    waiting.get(calleeName)?.delete(call);
     const valueTypeHints = ctx.functionParamValueTypeHints.get(calleeName) ??
       new Map<number, "fractional-number">();
     for (let i = 0; i < callArgs.length; i++) {
@@ -1975,6 +1979,10 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       const shapeHint = getShapeHintForNode(ctx, arg, symtab);
       if (shapeHint) {
         registerFunctionParamShapeHint(calleeName, i, shapeHint);
+      } else if (!hasNoFields(arg)) {
+        const without = unshaped.get(calleeName);
+        if (without === undefined) unshaped.set(calleeName, new Set([i]));
+        else without.add(i);
       }
       if (ctx.inferVarType(arg) === "fractional-number") {
         valueTypeHints.set(i, "fractional-number");
@@ -1994,7 +2002,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     const calleeName = n.callee.name;
     const abi = ctx.f64Abi.get(calleeName);
     if (abi === undefined) throw new Error(`[emit] '${calleeName}' nao usa a convencao FP`);
-    registerDirectCallHints(calleeName, n.args, symtab);
+    registerDirectCallHints(n, calleeName, n.args, symtab);
     const slots: Array<string | null> = [];
     let fpCount = 0;
     for (let index = 0; index < n.args.length; index++) {
@@ -5542,10 +5550,20 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       ctx.asm.releaseTemp(rawValue);
     }
 
-    for (const member of getClassOwnFieldMetas(literal, true)) {
+    // Inside its body the class has its name before its static fields and blocks run.
+    const ownName = getObjectLiteralProperty(literal, "__self");
+    const ownSlot = ownName?.kind === "Identifier" ? symtab.get(ownName.name) : null;
+    if (ownSlot) {
+      const liveClass = peekPinnedClass();
+      storeSlot(ctx, ownSlot, liveClass);
+      ctx.asm.releaseTemp(liveClass);
+    }
+
+    // The static fields and the `static { }` blocks, that have no name and keep nothing, in the order they are written.
+    for (const member of getClassMemberMetas(literal, "__staticMembers")) {
       const key = getClassMemberMetaName(member);
       const initializerThunk = getObjectLiteralProperty(member, "initializer");
-      if (!key || !initializerThunk) continue;
+      if (!initializerThunk) continue;
       const thunkReceiver = peekPinnedClass();
       const thunkSuper = loadStoredStaticSuperFromClass();
       const boundThunk = emitBindClosureNode(initializerThunk, thunkReceiver, thunkSuper, symtab);
@@ -5553,9 +5571,11 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       if (thunkSuper) ctx.asm.releaseTemp(thunkSuper);
       if (!boundThunk) continue;
       const valueReg = emitInvokeClosure(boundThunk, [], symtab);
-      const liveClass = peekPinnedClass();
-      emitStoreObjectProperty(liveClass, slotIndexByKey, key, valueReg);
-      ctx.asm.releaseTemp(liveClass);
+      if (key) {
+        const liveClass = peekPinnedClass();
+        emitStoreObjectProperty(liveClass, slotIndexByKey, key, valueReg);
+        ctx.asm.releaseTemp(liveClass);
+      }
       ctx.asm.releaseTemp(valueReg);
       ctx.asm.releaseTemp(boundThunk);
     }
@@ -7129,7 +7149,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
             }
             return emitBoxD0(ctx);
           }
-          registerDirectCallHints(n.callee.name, callArgs, symtab);
+          registerDirectCallHints(n, n.callee.name, callArgs, symtab);
 
           // `fn.call(t, ...)`: `t` is evaluated before the arguments.
           const directThisSlot = emitCallThisValue(n, symtab);

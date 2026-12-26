@@ -1,6 +1,6 @@
 import type { InlineStyle } from "./inline-style.ts";
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { UINode } from "./nodes.ts";
 import type { ReactiveScalar, Signal } from "./signals.ts";
@@ -37,6 +37,12 @@ export interface UIBaseAttributes {
   value?: UIScalarProp;
   id?: UIScalarProp;
   className?: UIScalarProp;
+  /** Fora da tela e sem ocupar lugar: `display: none`, que o CSS do app pode mudar. */
+  hidden?: boolean;
+  /** Recebe o foco, pelo Tab e pelo clique, seja qual for a tag: `0` na ordem da pagina, `>= 1` antes dos demais, `-1` so pelo clique. */
+  tabIndex?: number;
+  onFocus?: UIEventHandler;
+  onBlur?: UIEventHandler;
   // A classe que o elemento ganha quando sai da tela: ele fica, sem receber toque, ate a animacao ou transicao dela acabar. So para o que esta fora do fluxo (`absolute`, `fixed`).
   leaveClassName?: string;
   onClick?: UIEventHandler;
@@ -71,13 +77,9 @@ export interface UIInputAttributes extends UIBaseAttributes {
   disabled?: boolean;
   onInput?: UIEventHandler;
   onChange?: UIEventHandler;
-  onFocus?: UIEventHandler;
-  onBlur?: UIEventHandler;
   /** Enter neste campo. Para o formulario inteiro, `onSubmit` no `<form>`. */
   onSubmit?: UIEventHandler;
   autoFocus?: boolean;
-  /** `-1` tira do Tab; `0` ordem do documento; `>= 1` antes dos demais, em ordem crescente. */
-  tabIndex?: number;
 }
 
 /**
@@ -97,10 +99,7 @@ export interface UICheckableAttributes extends UIBaseAttributes {
   disabled?: boolean;
   onInput?: UICheckedEventHandler;
   onChange?: UICheckedEventHandler;
-  onFocus?: UIEventHandler;
-  onBlur?: UIEventHandler;
   autoFocus?: boolean;
-  tabIndex?: number;
 }
 
 /** `<label>`: encaminha o clique ao controle de `htmlFor` (um id) ou ao primeiro controle aninhado. */
@@ -219,9 +218,52 @@ export interface UIButtonAttributes extends UIBaseAttributes {
   type?: "submit" | "button" | "reset";
 }
 
+/** `<fieldset>`: com `disabled`, os controles de dentro nao recebem toque nem foco e casam com `:disabled`. */
+export interface UIFieldsetAttributes extends UIBaseAttributes {
+  disabled?: boolean;
+}
+
 /** `<form>`: `onSubmit` no clique de um botao que envia e no Enter de um campo, como no HTML. O motor nao navega. */
 export interface UIFormAttributes extends UIBaseAttributes {
   onSubmit?: UIEventHandler;
+}
+
+/**
+ * `<a>`: com `href`, um clique (ou Enter, com o foco) vai para o endereco, depois do `onClick` do app: um caminho e uma pagina do app
+ * (`push`), e `http`, `https`, `mailto`, `tel` e `sms` abrem no aplicativo que a pessoa usa para isso.
+ */
+export interface UILinkAttributes extends UIBaseAttributes {
+  href?: UIScalarProp;
+}
+
+/** `<progress>`: quanto falta, de 0 a `max` (1 quando nao se diz). O `value` e obrigatorio: a barra que anda sem dizer quanto nao existe ainda. */
+export interface UIProgressAttributes extends UIBaseAttributes {
+  value: number | Signal<number>;
+  max?: number;
+}
+
+/** `<meter>`: uma medida entre `min` e `max`; `low`, `high` e `optimum` dizem se ela e boa (verde), aceitavel (amarela) ou ruim (vermelha). */
+export interface UIMeterAttributes extends UIBaseAttributes {
+  value: number | Signal<number>;
+  min?: number;
+  max?: number;
+  low?: number;
+  high?: number;
+  optimum?: number;
+}
+
+/**
+ * `<details>`: o que vem depois do `<summary>` so aparece com ele aberto. Quem usa abre e fecha com o clique, o Enter ou o espaco no `<summary>`, e
+ * `onToggle` conta; `open` diz como ele comeca, e muda de novo o que a pessoa fez quando o app passa a dizer outra coisa.
+ */
+export interface UIDetailsAttributes extends UIBaseAttributes {
+  open?: boolean;
+  onToggle?: UIToggleHandler;
+}
+
+/** `<dialog>`: so aparece com `open`, fora do fluxo e no meio da largura, como `<dialog open>` no HTML. */
+export interface UIDialogAttributes extends UIBaseAttributes {
+  open?: boolean;
 }
 
 export interface UIIntrinsicElements {
@@ -265,8 +307,15 @@ export interface UIIntrinsicElements {
   pre: UIBaseAttributes;
   blockquote: UIBaseAttributes;
   figure: UIBaseAttributes;
+  figcaption: UIBaseAttributes;
+  details: UIDetailsAttributes;
+  summary: UIBaseAttributes;
+  dialog: UIDialogAttributes;
+  a: UILinkAttributes;
+  progress: UIProgressAttributes;
+  meter: UIMeterAttributes;
   form: UIFormAttributes;
-  fieldset: UIBaseAttributes;
+  fieldset: UIFieldsetAttributes;
   ul: UIBaseAttributes;
   ol: UIBaseAttributes;
   li: UIBaseAttributes;

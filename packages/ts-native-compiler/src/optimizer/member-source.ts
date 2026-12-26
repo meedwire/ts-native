@@ -2,6 +2,7 @@
 import ts from "typescript";
 import type { IRMemberAccess, IRNode } from "../ir/nodes.ts";
 import { sourceNodeOf } from "../ir/source-node.ts";
+import { memberNameKey } from "../parser/private-name.ts";
 
 export type AstMember = ts.PropertyAccessExpression | ts.ElementAccessExpression;
 
@@ -46,5 +47,5 @@ export function memberSourceOf(node: IRMemberAccess): AstMember | null {
   if (ts.isElementAccessExpression(source)) return source;
   if (!ts.isPropertyAccessExpression(source) || Boolean(node.computed)) return null;
   const name = typeof node.property === "string" ? node.property : node.property.kind === "StringLiteral" ? node.property.value : null;
-  return name === source.name.text ? source : null;
+  return name === memberNameKey(source.name) ? source : null;
 }

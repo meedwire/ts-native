@@ -3,6 +3,7 @@
  * they read `undefined` (`fn.name`), gave NaN (`fn.length`) or ended the program (`obj.hasOwnProperty(k)`).
  * Strings have their own rule in `native-strong.ts`; Map, Set, Date, RegExp and Promise have their features.
  */
+import { functionProperty } from "../parser/function-properties.ts";
 import ts from "typescript";
 import { ARRAY_METHOD_TO_RUNTIME } from "../features/array/methods.ts";
 import { OBJECT_STATIC_CALLS } from "../parser/lower.ts";
@@ -35,7 +36,10 @@ const SUPPORTED = new Map<string, Members>([
   ["ArrayIterator", { called: NONE, read: NONE }],
   ...OTHER_TYPED_ARRAYS.map((name): [string, Members] => [`${name}Constructor`, TYPED_ARRAY_CLASS]),
 ]);
+const KNOWN_ONLY = "o nome da própria função (`function f` ou `const f = …`), ou passe esse valor junto com ela";
 const INSTEAD = new Map([
+  ["Function.name", KNOWN_ONLY],
+  ["Function.length", KNOWN_ONLY],
   ["RegExpExecArray.index", "regexp.lastIndex com a flag g"],
   ["Object.hasOwnProperty", "Object.hasOwn(objeto, chave)"],
   ["Object.toString", "um template `${valor}`"],
@@ -69,6 +73,7 @@ export function unsupportedLibMember(program: ts.Program, receiver: ts.Type, sym
     if (owner === "Object" && called && (name === "toString" || name === "valueOf") && mayBePrimitive(receiver)) continue;
     if (owner === "Object" && called && name === "toString" && plain.symbol?.name === "RegExp") continue;
     if (name === "name" && members === FUNCTION && isClassValue(program.getTypeChecker(), receiver, from)) continue;
+    if (members === FUNCTION && from !== null && functionProperty(from, name, program.getTypeChecker()) !== null) continue;
     const instead = INSTEAD.get(`${owner}.${name}`), shown = `${owner.replace(/Constructor$/, "")}.${name}`;
     if (members.called.has(name)) return `${shown} só pode ser chamado direto no valor, não lido como função`;
     return `${shown} ainda não é suportado no modo TS Native Strong${instead === undefined ? "" : `; use ${instead}`}`;

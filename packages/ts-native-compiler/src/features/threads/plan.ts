@@ -11,6 +11,7 @@
  */
 import ts from "typescript";
 import { isNamedDeclaration } from "../../parser/enum.ts";
+import { awaitsAt } from "../../parser/using.ts";
 
 export interface ThreadPlan {
   /** Each task written in the call, and the variables around it that it reads: one use of each. */
@@ -257,7 +258,7 @@ class Planner {
     }
     const visit = (node: ts.Node): void => {
       if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
-      if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier !== undefined)) {
+      if (awaitsAt(node)) {
         this.fail(node, "a task runs to its end without waiting: `await` belongs to the program's thread");
       }
       if (ts.isFunctionLike(node) && ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)) {

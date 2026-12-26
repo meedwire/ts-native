@@ -3,8 +3,8 @@
 import { dirname, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
-import { FACE_NAMES } from "@meedwire/ts-native-ui-engine/text/faces";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
+import { sourcesOf, writesLinks } from "./app-sources.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, fontDeclarations, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
 import type { VirtualModule, VirtualModuleContext } from "./index.ts";
@@ -16,8 +16,9 @@ import { createSvgAssetParts } from "./svg-asset-module.ts";
 interface PageParts { imports: string[]; setup: string; root: string }
 
 function routedPages(entry: string, from: string): PageParts | undefined {
-  const appDir = locateRouterAppDirFromSeed(entry), all = appDir ? collectRouterRouteFiles({ routeDir: appDir }).routes : [];
-  if (all.length === 0) return undefined;
+  const appDir = locateRouterAppDirFromSeed(entry), found = appDir ? collectRouterRouteFiles({ routeDir: appDir }) : undefined, all = found?.routes ?? [];
+  if (found === undefined || all.length === 0) return undefined;
+  if (found.errors.length > 0) throw new Error(found.errors.join("\n"));
   const imports = [`import { RoutedPage, setRoutes } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/ts-native-ui-engine", "src/box-tree/routes.tsx")))};`];
   const names = new Map<string, string>();
   const nameOf = (file: string): string => {
@@ -192,8 +193,7 @@ const MACOS = `
 const __ntui_encoder = new TextEncoder();
 let __ntui_copied = __ntui_encoder.encode("");
 function ntui_host_start(layer: usize, pictures: usize): i32 {
-  setQuadResources(ntuiInputCompositionText(), pictures);
-  ntuiInputCompositionBegin();
+  setPictureReader(pictures);
   setSystemLetters(macLetters());
   __ntui_ready();
   return shown.attach(layer) ? 1 : 0;
@@ -276,11 +276,14 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   registerHostJobsFunction("__ntui_jobs", "__ntui_rejected");
 
   const { css, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
-  const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), icons = createSvgAssetParts(appDirOf(entry), from, css);
+  const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), sources = sourcesOf(appDirOf(entry)), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
   let setup = baked.registerCalls + icons.registerCalls;
   for (const font of baked.registerCalls === "" ? [] : fonts) setup += `  __ntui_app_face(${JSON.stringify(font.family)}, ${font.weight}, ${JSON.stringify(font.style)}, ${JSON.stringify(font.assetPath)});\n`;
-  FACE_NAMES.forEach((face, i) => { setup += `  setAtlas(${i}, FONT_ATLAS_${face.replaceAll("-", "_").toUpperCase()});\n`; });
   setup += pages.setup;
+
+  // What opens a link goes in only for an app that has one.
+  const links = writesLinks(sources);
+  if (links) setup += "  setLinks((address: string): void => { if (isInternalHref(address)) push(address); else openLink(address); });\n";
 
   const android = context.platform === "android", owner = android ? activityIn(env.NTUI_ANDROID_JAVA_ROOT ?? resolve(dirname(entry), "android/app/src/main/java")) : undefined;
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
@@ -289,13 +292,12 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     'import { __ntui_set_native_env, __ntui_set_native_host, __ntui_set_visible, back, canGoBack, getContentRevision, hasChangedWatchers, type UINode } from "@meedwire/ts-native-ui";',
     'import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";',
     `import { QuadWindow } from ${gpu("quad-window.ts")};`,
-    `import { setAtlas } from ${engine("box-tree/ink.ts")};`,
     `import { readSheet } from ${engine("box-tree/ready-sheet.ts")};`,
     `import { logRejection } from ${engine("box-tree/screen.ts")};`,
     `import { ntuiInputCompositionBegin, ntuiInputCompositionPushByte, ntuiInputCompositionText } from ${engine("input/text-editing.ts")};`,
-    ...FACE_NAMES.map((face) => `import { FONT_ATLAS_${face.replaceAll("-", "_").toUpperCase()} } from ${engine(`text/generated/font-atlas-${face}.ts`)};`),
     ...pages.imports, baked.importLines, icons.importLines,
   ];
+  if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, push } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
   if (baked.registerCalls !== "") imports.push(`import { appFontBakeForPath, registerAppFontFace } from ${engine("text/app-fonts.ts")};`);
   if (android) {
     imports.push(
@@ -314,7 +316,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   if (macos) {
     imports.push(
       'import { abi, type i32, type usize } from "native:ffi";',
-      `import { setQuadResources } from ${gpu("quad-surface.ts")};`,
+      `import { setPictureReader } from ${gpu("quad-surface.ts")};`,
       'import { usesNativeViews } from "@meedwire/ts-native-ui/native";',
       `import { macNatives } from ${of("@meedwire/ts-native-ui-macos", "native-layer.ts")};`,
       `import { macLetters } from ${of("@meedwire/ts-native-ui-macos", "system-letters.ts")};`,

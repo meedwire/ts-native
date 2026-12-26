@@ -58,16 +58,16 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `selectors/matcher.ts` | O único lugar que decide se um seletor casa |
 | `selectors/nested.ts` | Seletor de uma regra dentro de outra (`&`) escrito como se estivesse fora |
 | `selectors/state-bits.ts` | Bits de `:hover`, `:active`, `:focus`, `:checked`... |
-| `defaults/tag-defaults.ts`, `defaults/get-defaults-values.ts` | Estilo do navegador por tag, medido no Chrome |
+| `defaults/tag-defaults.ts` | Estilo do navegador por tag, em texto CSS lido na primeira vez que a tag aparece |
 | `values/parse-value.ts` | Escolhe a leitura pela propriedade |
 | `values/properties.ts`, `values/factories.ts` | Classes de propriedade; criação dos valores |
 | `values/logical.ts` | Nomes lógicos (`inline-size`, `margin-block-start`) para os físicos |
 | `values/viewport-unit.ts` | `dvh`, `svw`, `vi`... como `vh`/`vw` |
 | `values/color-spaces.ts` | Contas entre sRGB, HSL, HWB, Lab, LCH, OKLab, OKLCH, P3, XYZ... |
-| `values/parse-length.ts`, `values/parse-number.ts`, `values/parse-math.ts` | Medidas, números, `calc()`/`min()`/`max()`/`clamp()` |
+| `values/parse-length.ts`, `values/parse-number.ts`, `values/parse-math.ts` | Medidas, números, `calc()`/`min()`/`max()`/`clamp()`/`round()`/`abs()` |
 | `values/parse-color.ts`, `values/color-keywords.ts` | Cores |
 | `values/parse-grid.ts` | Trilhas, áreas, linhas e atalhos de `display: grid` |
-| `values/parse-border.ts`, `values/parse-outline.ts`, `values/parse-background.ts`, `values/parse-flex.ts`, `values/parse-list.ts`, `values/parse-text.ts`, `values/parse-animation.ts` | Os atalhos de cada família |
+| `values/parse-border.ts`, `values/parse-outline.ts`, `values/parse-background.ts`, `values/parse-flex.ts`, `values/parse-list.ts`, `values/parse-text.ts`, `values/parse-animation.ts`, `values/parse-content.ts`, `values/parse-clip.ts` | Os atalhos de cada família, o `content` e o `clip-path` |
 | `values/custom-properties.ts` | `--nome`, `var()`, `env()` |
 | `utils/char.ts`, `utils/split.ts`, `utils/string.ts` | Caracteres, divisão no nível de cima, texto |
 
@@ -85,12 +85,16 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `box-tree/styles.ts` | Da cascata ao registro de estilo; tipos de elemento (`StyleKind`), `StyleBook` | `compose`, `restyle` |
 | `box-tree/looks.ts` | Cores, sombras e gradientes de um estilo | `styles`, `paint` |
 | `box-tree/filters.ts` | Os passos de `filter` e `backdrop-filter` de um estilo: as funções de cor seguidas numa matriz só, desfoque e sombra | `styles`, `paint`, `raster` |
+| `box-tree/shapes.ts` | A forma de um `clip-path`: a lista das que os estilos usam e onde uma cai numa caixa | `styles`, `paint` |
 | `box-tree/backgrounds.ts` | Camadas de fundo: a lista de um estilo, e o tamanho e o lugar dos ladrilhos de uma camada | `styles`, `paint`, `tree` |
 | `box-tree/compose.ts` | JSX para nós, em ordem de documento | `tree` |
+| `box-tree/gauge.ts` | O que um elemento tem dentro sem a página escrever: a barra de `<progress>` e `<meter>` (quanto encheu, e o desenho do navegador) e o triângulo do `<summary>` | `compose`, `styles` |
 | `box-tree/text.ts` | Mede um texto uma vez e o divide onde a linha pode quebrar | `compose`, `layout` |
-| `box-tree/ink.ts` | Quads dos glifos de cada fonte, e a folha com os que estão em uso; os da sombra do texto, fora de foco | `paint` |
+| `box-tree/ink.ts` | O desenho de cada letra no tamanho em px que ela tem na tela, e a folha com os que estão em uso; os da sombra do texto, fora de foco | `paint` |
+| `box-tree/outlines.ts` | Lê o contorno das letras de uma fonte e o preenche num tamanho | `ink`, `sheet-texels` |
+| `box-tree/sheet-texels.ts` | Os texels do que entra na folha: contorno, letra do sistema ou figura | `raster`, `quad-renderer` do `ts-native-ui-gpu` |
 | `box-tree/system-letters.ts` | A letra que nenhuma fonte do app tem: pergunta a medida e o desenho ao sistema uma vez, por quem se registrou | `text`, `ink`, `paint` |
-| `box-tree/soften.ts` | Desfoca um glifo ao levá-lo para a folha (`text-shadow`) | `raster`, `quad-renderer` do `ts-native-ui-gpu` |
+| `box-tree/soften.ts` | Desfoca um glifo ao levá-lo para a folha (`text-shadow`) | `sheet-texels` |
 | `box-tree/pictures.ts` | Imagens e SVG da página, por número: tamanho, leitura, o que está na GPU | `compose`, `paint`, `screen` |
 | `box-tree/natives.ts` | Componentes do sistema: cria, atualiza, põe no lugar e tira, depois de cada pintura | `pictures`, `tree`, `quad-window` |
 | `box-tree/layout.ts` | Tamanho e posição de toda caixa: blocos, linhas, flex, grid | `tree`, `update` |
@@ -123,9 +127,8 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `filter-spec.ts` | Leitura de uma lista de filtros, e a mistura de duas |
 | `image-source.ts`, `image-policy.ts` | Arquivo de um `srcset`; de onde uma imagem pode vir |
 | `input/text-editing.ts` | Edição de texto: cursor, seleção, composição, desfazer |
-| `text/faces.ts`, `text/generated/bundled-font-metrics.ts` | Fontes embutidas e suas medidas; escolha por família e peso; quem empresta a letra que falta |
+| `text/faces.ts`, `text/generated/bundled-font-metrics.ts` | Fontes embutidas, com medidas e contornos (`scripts/generate/gen-font-metrics.ts`); escolha por família e peso; quem empresta a letra que falta |
 | `text/app-fonts.ts`, `text/app-font-types.ts` | Fontes do app (`@font-face`) |
-| `text/app-font-atlas-device.ts`, `text/app-font-atlas-raw.ts` | Atlas de uma fonte do app, do binário para a memória |
 | `text/translit.ts` | Que glifo representa um caractere que a fonte não tem |
 | `text/letters.ts` | O que é uma letra para quem lê (grafema) e onde a linha pode acabar entre ideogramas e emoji; o campo e a medida usam a mesma regra |
 | `text/chunks.ts` | Junta pedaços de texto sem copiar cada byte muitas vezes |
@@ -135,7 +138,6 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `svg/svg-registry.ts` | Cada desenho uma vez |
 | `svg/svg-coverage.ts` | Para testes: quanto de cada pixel um contorno cobre |
 
-`text/generated/font-atlas-*` são os atlas das fontes embutidas (`scripts/generate/gen-font-metrics.ts`); vão para o app como dado, sem import.
 
 ## `ts-native-ui-gpu`: quads para a GPU
 
@@ -150,7 +152,6 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts` | Os programas da GPU, os dos filtros num módulo à parte; o SPIR-V deles pronto (`scripts/generate/gen-quad-spirv.ts`) |
 | `quad-gc.ts` | Quando coletar o lixo |
 | `arena.ts`, `arena.macos.ts`, `arena.windows.ts` | Memória bruta para envio |
-| `android-atlas.ts` | Endereço dos atlas embutidos no Android |
 
 `packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android).
 
@@ -166,7 +167,9 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `write-sheet.ts` | Escreve a folha lida (seletores, mídia, declarações) no formato que o motor lê (`ready-sheet`) |
 | `engine-in-bun.ts` | Dá ao Bun do compilador os módulos `native:` que o motor pede, para rodar `write-sheet` |
 | `app-font-module.ts` | Fontes de `@font-face` como dado |
-| `font-bake/bake.ts`, `font-bake/raster.ts`, `font-bake/ttf-reader.ts` | TTF para medidas, glifos e atlas |
+| `font-bake/bake.ts`, `font-bake/outlines.ts`, `font-bake/ttf-reader.ts` | TTF para medidas e contornos |
+| `font-bake/raster.ts` | Para testes: outro desenho dos contornos, com que se compara o do motor |
+| `app-sources.ts` | O texto que o app escreveu, para o que só entra quando ele usa (`<a>`, SVG) |
 | `svg-asset-module.ts` | Arquivos SVG citados no app |
 | `packages.ts` | Onde está um arquivo de outro pacote, seja qual for a instalação |
 | `hosts.ts` | Monta, abre e fotografa o app em cada sistema |
@@ -182,7 +185,6 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | --- | --- |
 | `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/MainActivity.kt` | Activity, toque, teclado, vsync |
 | `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/App.kt` | Processo: carrega a biblioteca (os módulos) numa thread própria enquanto a Activity nasce |
-| `packages/ts-native-ui-android/host/app/src/main/cpp/font_atlas_a8.S` | Atlas das fontes dentro da biblioteca |
 | `packages/ts-native-ui-macos/host/main.swift` | Janela, entrada, relógio e modo de captura (`--shot`); chama o app pelo módulo `NativeApp`, que o compilador escreve |
 | `packages/ts-native-ui-windows/src/window.ts` | Janela, entrada e relógio no Windows |
 | `packages/ts-native-ui-windows/src/window-proc.ts` | Mensagens do sistema para inteiros de 32 bits |

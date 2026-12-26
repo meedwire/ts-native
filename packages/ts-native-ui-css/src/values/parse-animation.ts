@@ -1,7 +1,7 @@
 import type { Declaration } from "../types";
 import { createDeclaration } from "../stylesheet/declarations";
 import { splitSpaceTopLevel, splitTopLevel } from "../utils/split";
-import { lower, startsWithIgnoreCase, trim } from "../utils/string";
+import { isGeneralWord, lower, startsWithIgnoreCase, trim } from "../utils/string";
 import { parseValue } from "./parse-value";
 
 // CSS Transitions 1 e CSS Animations 1: os atalhos `transition` e `animation` viram os longhands
@@ -218,7 +218,8 @@ function motionDeriveShorthand(
   }
   if (shorthandIndex < 0) return [];
   const source = declarations[shorthandIndex];
-  if (source === undefined) return [];
+  // A general word goes to the longhands as it is.
+  if (source === undefined || isGeneralWord(source.rawValue)) return [];
   const columns = layers(trim(source.rawValue));
   if (columns === null) return [];
   const out: Declaration[] = [];

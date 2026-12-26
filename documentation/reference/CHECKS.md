@@ -244,6 +244,7 @@ pacotes: `~/Library/Caches/ts-native` no Mac, `$XDG_CACHE_HOME/ts-native` (ou `~
 
 - O compilador guarda ali o `.o` de cada parte de um programa grande (tipo `object`): repetir uma compilação ou mudar uma tela só monta o que
   mudou. Para medir uma compilação do zero, aponte `TS_NATIVE_CACHE` para uma pasta vazia; o `.s` é gerado inteiro sempre.
+- A matriz do `check:compiler` apaga o binário e o assembly de cada item assim que o último teste que os usa termina.
 - `TS_NATIVE_CACHE` muda a pasta e `TS_NATIVE_CACHE_MAX_MB` o teto (padrão 2048).
 - `bun run cache` mostra o que ocupa espaço, em todos os checkouts. `bun run cache clean` esvazia o cache da máquina, as saídas das ferramentas
   neste checkout e os temporários do projeto sem uso há um dia; com nomes de pastas (`bun run cache clean .cache/minha-prova`) tira também essas.

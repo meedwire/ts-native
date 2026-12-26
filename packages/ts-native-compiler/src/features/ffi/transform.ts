@@ -263,6 +263,12 @@ function bindingsUnderRenames(
   return { functionBindings, removedDeclNames };
 }
 
+/** The declarations of the module that this pass takes out or turns into a function: they must be at its top. */
+export function compiledFfiNames(bindings: NativeFfiBindings, renames: ReadonlyMap<string, string>): ReadonlySet<string> {
+  const { functionBindings, removedDeclNames } = bindingsUnderRenames(bindings, renames);
+  return new Set([...functionBindings.keys(), ...removedDeclNames]);
+}
+
 export function resolveNativeFfiPass(params: {
   statements: TopLevelStmt[];
   bindings: NativeFfiBindings;

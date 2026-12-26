@@ -1,7 +1,7 @@
 import type { Declaration } from "../types";
 import { createDeclaration } from "../stylesheet/declarations";
 import { splitSpaceTopLevel, splitTopLevel } from "../utils/split";
-import { lower, startsWithIgnoreCase, trim } from "../utils/string";
+import { isGeneralWord, lower, startsWithIgnoreCase, trim } from "../utils/string";
 import { parseColor } from "./parse-color";
 import { parseValue } from "./parse-value";
 
@@ -90,7 +90,8 @@ export function deriveBackgroundDeclarations(declarations: Declaration[]): Decla
   }
   if (shorthandIndex < 0) return [];
   const shorthand = declarations[shorthandIndex];
-  if (shorthand === undefined) return [];
+  // A general word goes to the longhands as it is.
+  if (shorthand === undefined || isGeneralWord(shorthand.rawValue)) return [];
   const slots = backgroundSlotDeclarations(trim(shorthand.rawValue), shorthand.important);
   const out: Declaration[] = [];
   let slotIndex = 0;

@@ -4,6 +4,8 @@
  * See `./README.md` for maintenance contracts and parity rules.
  * Does not perform architecture branching; heap layout stays behind AssemblyBuilder.
  */
+import { listedKeys } from "../../ir/accessor-pair.ts";
+import { isPrivateKey } from "../../ir/private-key.ts";
 import { writtenOrder } from "../../ir/object-literal.ts";
 import type {
   IRArrayLiteral,
@@ -463,9 +465,16 @@ function ensureShapeDescriptorEmitted(
   const cached = ctx.emittedShapeDescriptors.get(descriptor.id);
   if (cached) return cached;
 
-  const keyEntries = descriptor.properties.map((property) => {
+  const listed = ctx.functionNames.has(ACCESSOR_RUNTIME.pair) ? listedKeys(descriptor.properties) : descriptor.properties;
+  const keyEntries = descriptor.properties.map((property, index) => {
     const keyLabel = ctx.asm.addData(property);
-    const keyObject = getOrCreateStaticStringObject(ctx, property);
+    const seen = listed[index] ?? null;
+    // The code that knows the name finds the slot by its text; what lists the keys finds no string here and passes over it.
+    if (seen === null || isPrivateKey(property)) {
+      ctx.runtimeHiddenKeysUsed = true;
+      return { keyLabel, keyObjectLabel: null };
+    }
+    const keyObject = getOrCreateStaticStringObject(ctx, seen);
     return { keyLabel, keyObjectLabel: keyObject.objectLabel };
   });
   const hasOptionalFields = descriptor.presence.some((field) => field !== null);
@@ -476,7 +485,7 @@ function ensureShapeDescriptorEmitted(
     ctx.asm.dataSlotInt(descriptor.properties.length),
     ...keyEntries.flatMap(({ keyLabel, keyObjectLabel }) => [
       ctx.asm.dataSlotPtr(keyLabel),
-      ctx.asm.dataSlotPtr(keyObjectLabel),
+      keyObjectLabel === null ? ctx.asm.dataSlotInt(0) : ctx.asm.dataSlotPtr(keyObjectLabel),
     ]),
     hasOptionalFields ? ctx.asm.dataSlotPtr(presenceLabel) : ctx.asm.dataSlotInt(0),
     ...(hasOptionalFields ? [
@@ -637,10 +646,13 @@ function reservePropertySite(ctx: EmitterContext, property: string | IRNode): { 
   return { label, miss: `.L_rtcore_site_miss_${id}`, done: `.L_rtcore_site_done_${id}` };
 }
 
-/** `entry` = the place of (shape, key) in the table of known names; `scratch` is lost. */
+/**
+ * `entry` = the place of (shape, key) in the table of known names; `scratch` is lost. Every bit of the key counts: the text of short
+ * names (`done`, `value`) is side by side, and two of one shape in the same place would put each other out at every read.
+ */
 function emitPropertyEntryAddress(ctx: EmitterContext, entry: string, shape: string, key: string, scratch: string): void {
-  ctx.asm.xor(entry, shape, key);
-  ctx.asm.ushrImm(entry, entry, 4);
+  ctx.asm.ushrImm(entry, shape, 4);
+  ctx.asm.xor(entry, entry, key);
   ctx.asm.andImm(entry, entry, GETPROP_IC_TABLE_SLOTS - 1);
   ctx.asm.shlImm(entry, entry, GETPROP_IC_ENTRY_SHIFT);
   ctx.asm.loadGlobalAddress(scratch, GETPROP_IC_TABLE_LABEL);
@@ -2614,8 +2626,11 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   const helperId = ctx.labelCounter++;
   const L = (suffix: string) => `.L_rtcore_json_object_keys_${helperId}_${suffix}`;
 
+  // The helpers come after all the code of the program, when every shape is known.
+  const hidesKeys = ctx.runtimeHiddenKeysUsed;
+
   ctx.asm.emitGlobalFunction(NATIVE_TS_JSON_INTRINSICS.objectKeysApi);
-  ctx.asm.enterFrame(32);
+  ctx.asm.enterFrame(hidesKeys ? 48 : 32);
   ctx.asm.storeToReg(ctx.asm.frameReg, -8, ctx.asm.arg(0));
 
   const inputReg = ctx.asm.allocVarReg();
@@ -2627,6 +2642,7 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   ctx.asm.storeToReg(ctx.asm.frameReg, -16, zeroShape);
   // -32: leading shape keys that are not enumerable own keys (an Error's message/name/__builtin).
   ctx.asm.storeToReg(ctx.asm.frameReg, -32, zeroShape);
+  if (hidesKeys) ctx.asm.storeToReg(ctx.asm.frameReg, -40, zeroShape);
 
   const isRef = ctx.asm.temp();
   ctx.asm.isRefValue(isRef, inputReg);
@@ -2750,13 +2766,31 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   ctx.asm.add(shapeIndex, shapeIndex, indexReg);
   ctx.asm.loadShapeKeyValueDyn(keyString, shapeReg, shapeIndex);
   ctx.asm.releaseTemp(shapeIndex);
-  ctx.asm.storeArrayElemDyn(arrayReg, indexReg, keyString);
+  if (hidesKeys) {
+    // -40: how many keys the list has so far.
+    ctx.asm.jumpIfZero(keyString, L("next"));
+    const listed = ctx.asm.temp();
+    ctx.asm.loadFromReg(listed, ctx.asm.frameReg, -40);
+    ctx.asm.storeArrayElemDyn(arrayReg, listed, keyString);
+    ctx.asm.addImm(listed, listed, 1);
+    ctx.asm.storeToReg(ctx.asm.frameReg, -40, listed);
+    ctx.asm.releaseTemp(listed);
+  } else {
+    ctx.asm.storeArrayElemDyn(arrayReg, indexReg, keyString);
+  }
+  if (hidesKeys) ctx.asm.emitLabel(L("next"));
   ctx.asm.releaseTemp(keyString);
   ctx.asm.releaseTemp(loopCount);
   ctx.asm.addImm(indexReg, indexReg, 1);
   ctx.asm.jump(L("loop"));
 
   ctx.asm.emitLabel(L("return_array"));
+  if (hidesKeys) {
+    const listed = ctx.asm.temp();
+    ctx.asm.loadFromReg(listed, ctx.asm.frameReg, -40);
+    ctx.asm.storeFieldSlot(arrayReg, 24, listed);
+    ctx.asm.releaseTemp(listed);
+  }
   ctx.asm.mov(ctx.asm.returnReg, arrayReg);
   ctx.asm.emitLabel(L("done"));
   ctx.asm.leaveFrame();
@@ -3012,7 +3046,8 @@ function emitHasPropertyHelper(ctx: EmitterContext): void {
   ctx.asm.loadFromReg(a1, ctx.asm.frameReg, -32);
   ctx.asm.loadFromReg(a2, a0, 0);
   ctx.asm.cmp(a3, a1, a2, "ge");
-  ctx.asm.jumpIfNonZero(a3, L("absent"));
+  const readsAccessors = ctx.functionNames.has(ACCESSOR_RUNTIME.pair);
+  ctx.asm.jumpIfNonZero(a3, L(readsAccessors ? "accessor" : "absent"));
   ctx.asm.loadShapeKeyPtrDyn(a2, a0, a1);
   ctx.asm.mov(a0, a2);
   ctx.asm.loadFromReg(a1, ctx.asm.frameReg, -16);
@@ -3048,6 +3083,12 @@ function emitHasPropertyHelper(ctx: EmitterContext): void {
   ctx.asm.and(a0, a0, a3);
   ctx.asm.jumpIfZero(a0, L("absent"));
   ctx.asm.jump(L("present"));
+  if (readsAccessors) {
+    ctx.asm.emitLabel(L("accessor"));
+    callWithName(ctx, ACCESSOR_RUNTIME.pair);
+    ctx.asm.jumpIfZero(ctx.asm.returnReg, L("absent"));
+    ctx.asm.jump(L("present"));
+  }
 
   ctx.asm.emitLabel(L("type_error"));
   ctx.asm.loadGlobalAddress(a0, typeErrorLabel);
@@ -3069,6 +3110,26 @@ function emitHasPropertyHelper(ctx: EmitterContext): void {
 
 /** Value-ABI function of the objects runtime that adds a key to an object. */
 const OBJECT_ADD_KEY_RUNTIME = "ntsc_object_add_key_runtime";
+/** The functions of `get`/`set` in an object literal (features/objects/runtime/accessors.ts), in the programs that write one. */
+const ACCESSOR_RUNTIME = {
+  pair: "ntsc_object_accessor_pair", name: "ntsc_object_accessor_name",
+  get: "ntsc_object_accessor_get", set: "ntsc_object_accessor_set", noSetter: "ntsc_object_accessor_no_setter",
+};
+
+/** Asks `runtime` for something of the name at -16 of the frame in the object at -8. */
+function callWithName(ctx: EmitterContext, runtime: string): void {
+  ctx.asm.loadFromReg(ctx.asm.arg(0), ctx.asm.frameReg, -8);
+  ctx.asm.loadFromReg(ctx.asm.arg(1), ctx.asm.frameReg, -16);
+  ctx.asm.call(runtime);
+}
+
+/** No slot has the name: goes on with the object in argument 0 and the getter (setter) of the pair that answers to it in argument 1, or to `missing`. */
+function emitFindAccessor(ctx: EmitterContext, kind: "get" | "set", missing: string): void {
+  callWithName(ctx, ACCESSOR_RUNTIME.pair);
+  ctx.asm.jumpIfZero(ctx.asm.returnReg, missing);
+  ctx.asm.loadFromReg(ctx.asm.arg(1), ctx.asm.returnReg, kind === "get" ? 0 : 8);
+  ctx.asm.loadFromReg(ctx.asm.arg(0), ctx.asm.frameReg, -8);
+}
 /** Value-ABI function of the native:process runtime for an exception no try caught. */
 const PROCESS_UNCAUGHT_RUNTIME = "ntsc_process_uncaught_runtime";
 /** Value-ABI function of the async runtime: the line that says which promise failed, "" when it was not one. */
@@ -3181,6 +3242,7 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     const icLoadLabel = `.L_rtcore_get_property_ic_load_${helperId}`;
     const doneLabel = `.L_rtcore_get_property_done_${helperId}`;
     const nullLabel = `.L_rtcore_get_property_null_${helperId}`;
+    const accessorLabel = `.L_rtcore_get_property_accessor_${helperId}`;
     const arrayLabel = `.L_rtcore_get_property_array_${helperId}`;
     const arrayIndexHit = `.L_rtcore_get_property_array_index_${helperId}`;
     const notArrayLabel = `.L_rtcore_get_property_not_array_${helperId}`;
@@ -3360,14 +3422,8 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
       ctx.asm.loadFromReg(a0, ctx.asm.frameReg, -8);
       ctx.asm.loadHeapShape(a0, a0);
       ctx.asm.loadFromReg(a1, ctx.asm.frameReg, -16);
-      // a2 = endereço da entry = base + ((shape>>4 ^ key>>4) & (SLOTS-1)) << 5
-      ctx.asm.ushrImm(a2, a0, 4);
-      ctx.asm.ushrImm(a3, a1, 4);
-      ctx.asm.xor(a2, a2, a3);
-      ctx.asm.andImm(a2, a2, GETPROP_IC_TABLE_SLOTS - 1);
-      ctx.asm.shlImm(a2, a2, GETPROP_IC_ENTRY_SHIFT);
-      ctx.asm.loadGlobalAddress(a3, GETPROP_IC_TABLE_LABEL);
-      ctx.asm.add(a2, a2, a3);
+      // a2 = endereço da entry
+      emitPropertyEntryAddress(ctx, a2, a0, a1, a3);
       ctx.asm.storeToReg(ctx.asm.frameReg, -32, a2);
       // miss se entry.shape !== shape ou entry.key !== chave
       ctx.asm.loadFromReg(a3, a2, 0);
@@ -3400,7 +3456,9 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.loadFromReg(indexForLoop, ctx.asm.frameReg, -24);
     const exhausted = ctx.asm.temp();
     ctx.asm.cmp(exhausted, indexForLoop, countReg, "ge");
-    ctx.asm.jumpIfNonZero(exhausted, cachesAbsence ? exhaustedLabel : nullLabel);
+    const readsAccessors = ctx.functionNames.has(ACCESSOR_RUNTIME.pair);
+    const missingLabel = cachesAbsence ? exhaustedLabel : nullLabel;
+    ctx.asm.jumpIfNonZero(exhausted, readsAccessors ? accessorLabel : missingLabel);
     ctx.asm.releaseTemp(exhausted);
     ctx.asm.releaseTemp(countReg);
 
@@ -3503,6 +3561,13 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.releaseTemp(presenceWords);
     ctx.asm.jump(doneLabel);
 
+    if (readsAccessors) {
+      ctx.asm.emitLabel(accessorLabel);
+      emitFindAccessor(ctx, "get", missingLabel);
+      ctx.asm.call(ACCESSOR_RUNTIME.get);
+      ctx.asm.jump(doneLabel);
+    }
+
     if (cachesAbsence) {
       // The name is not in the shape. Both are remembered (index -1) only when they
       // are constants of the program: an object's own shape can still gain the key,
@@ -3543,6 +3608,9 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     const setDoneLabel = `.L_rtcore_set_property_done_${setHelperId}`;
     const setNullLabel = `.L_rtcore_set_property_null_${setHelperId}`;
     const setAddLabel = `.L_rtcore_set_property_add_${setHelperId}`;
+    const setAccessorLabel = `.L_rtcore_set_property_accessor_${setHelperId}`;
+    const noSetterLabel = `.L_rtcore_set_property_no_setter_${setHelperId}`;
+    const setMissingLabel = expandoEnabled ? setAddLabel : setNullLabel;
 
     ctx.asm.emitGlobalFunction(RUNTIME_CORE_SYMBOLS.setProperty);
     if (cachesAbsence) emitPropertyProbe(ctx, "write", null);
@@ -3708,7 +3776,7 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.loadFromReg(setLoopIndex, ctx.asm.frameReg, -32);
     const setExhausted = ctx.asm.temp();
     ctx.asm.cmp(setExhausted, setLoopIndex, setCountReg, "ge");
-    ctx.asm.jumpIfNonZero(setExhausted, expandoEnabled ? setAddLabel : setNullLabel);
+    ctx.asm.jumpIfNonZero(setExhausted, readsAccessors ? setAccessorLabel : setMissingLabel);
     ctx.asm.releaseTemp(setExhausted);
     ctx.asm.releaseTemp(setCountReg);
 
@@ -3733,6 +3801,23 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.releaseTemp(setOne);
     ctx.asm.releaseTemp(setNextIndex);
     ctx.asm.jump(setLoopLabel);
+
+    if (readsAccessors) {
+      ctx.asm.emitLabel(setAccessorLabel);
+      emitFindAccessor(ctx, "set", setMissingLabel);
+      const flagged = ctx.asm.arg(2);
+      ctx.asm.emitUndefinedValue(flagged);
+      ctx.asm.cmp(flagged, ctx.asm.arg(1), flagged, "eq");
+      ctx.asm.jumpIfNonZero(flagged, noSetterLabel);
+      ctx.asm.loadFromReg(ctx.asm.arg(2), ctx.asm.frameReg, -24);
+      ctx.asm.call(ACCESSOR_RUNTIME.set);
+      ctx.asm.jump(setDoneLabel);
+      ctx.asm.emitLabel(noSetterLabel);
+      callWithName(ctx, ACCESSOR_RUNTIME.name);
+      ctx.asm.mov(ctx.asm.arg(0), ctx.asm.returnReg);
+      ctx.asm.call(ACCESSOR_RUNTIME.noSetter);
+      ctx.asm.jump(setDoneLabel);
+    }
 
     ctx.asm.emitLabel(setHitLabel);
     if (cachesAbsence) {

@@ -160,3 +160,14 @@ test("an event of a component has the props of now, asks for a frame, and its ob
     expect(given).toEqual(["destroyed", "released"]);
   });
 });
+
+test("without a size it takes the one of the line it is in, as an <iframe> does", () => {
+  const App = (): UINode => jsx("div", { className: "row", children: [jsx(Dial, { className: "dial", label: "a" }), jsx("div", { className: "side" })] });
+  for (const [css, place] of [
+    [".row{display:flex;height:100vh} .dial{flex:1} .side{width:50px}", "0,0,150,300"],
+    [".row{display:flex} .dial{flex:1} .side{width:50px;height:200px}", "0,0,150,200"],
+    [".row{display:flex;flex-direction:column;height:100vh} .dial{flex:1} .side{height:50px}", "0,0,200,250"],
+    [".row{display:flex;height:100vh;align-items:flex-start} .dial{flex:1} .side{width:50px}", "0,0,150,150"],
+    [".row{display:grid;height:100vh;grid-template-columns:1fr 50px}", "0,0,150,300"],
+  ] as const) open(App, css, (screen) => { frame(screen); expect(where.get(1), css).toBe(place); });
+});

@@ -6,7 +6,7 @@ import { QuadRenderer } from "../src/quad-renderer.ts";
 const device = createMetalDeviceSync();
 if (device === null) console.log("NO_DEVICE");
 else {
-  const renderer = new QuadRenderer(device, "bgra8unorm", (_face: number) => ({ address: 0, width: 0, height: 0 }));
+  const renderer = new QuadRenderer(device, "bgra8unorm");
   const made = (): number => {
     let count = 0;
     for (const pipeline of renderer.pipelines) if (pipeline !== null) count += 1;

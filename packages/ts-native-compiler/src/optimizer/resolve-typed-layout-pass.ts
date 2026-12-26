@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { isSyntheticMemberReceiver, memberSourceOf, sourceExpressionOf } from "./member-source.ts";
 import { sourceNodeOf } from "../ir/source-node.ts";
+import { isLiteralAccessor } from "../parser/literal-accessor.ts";
 import { propertyKeyText } from "../parser/property-key.ts";
 import type {
   IRAssignment,
@@ -85,6 +86,7 @@ function isMethodBearingObjectType(checker: ts.TypeChecker, type: ts.Type): bool
     if (
       declaration &&
       (
+        isLiteralAccessor(declaration) ||
         ts.isMethodDeclaration(declaration) ||
         ts.isMethodSignature(declaration) ||
         ts.isFunctionDeclaration(declaration) ||
@@ -458,12 +460,14 @@ function resolveTypedObjectLiteral(
   // The props of `<Component ... />` come from its attributes; any other literal, from one in the source.
   const source = sourceNodeOf(node.loc);
   const jsxAttrs = node.jsxComponentProps === true && source !== undefined && ts.isJsxAttributes(source) ? source : undefined;
-  const astNode = jsxAttrs ?? (source !== undefined && ts.isObjectLiteralExpression(source) ? source : undefined);
+  const astNode = jsxAttrs ?? (source !== undefined && (node.objectRest === true || ts.isObjectLiteralExpression(source)) ? source : undefined);
   if (!astNode) return node;
   const localChecker = checkers.get(astNode.getSourceFile().fileName);
   if (!localChecker) return node;
 
-  const objectType = ts.isObjectLiteralExpression(astNode) ? objectLiteralType(localChecker, astNode) : jsxComponentPropsType(localChecker, astNode);
+  const objectType = node.objectRest === true ? localChecker.getTypeAtLocation(astNode)
+    : ts.isObjectLiteralExpression(astNode) ? objectLiteralType(localChecker, astNode)
+    : ts.isJsxAttributes(astNode) ? jsxComponentPropsType(localChecker, astNode) : undefined;
   if (!objectType) return node;
   if (isArrayLikeType(localChecker, objectType)) {
     return node;
@@ -471,6 +475,8 @@ function resolveTypedObjectLiteral(
   if (isMethodBearingObjectType(localChecker, objectType)) {
     return node;
   }
+  // Its `get` and `set` are no field: a type that has the field finds them by name, as it does any object of another shape.
+  if (ts.isObjectLiteralExpression(astNode) && astNode.properties.some(isLiteralAccessor)) return node;
   const layout = resolveTypedObjectLayout(localChecker, layoutRegistry, objectType);
   if (!layout) return node;
 

@@ -8,6 +8,7 @@ Camadas:
 - `runtime/core/engine.ts`: o que o nghttp2 faz para o binding do Node, em TS e sem I/O — estados de stream, controle de fluxo, SETTINGS/PING/GOAWAY, CONTINUATION, checagens de mensagem HTTP; a saída é uma fila de quadros cujos efeitos (fechar o stream depois de enviar RST ou END_STREAM, encerrar depois do GOAWAY) acontecem no envio, como no `nghttp2_session_send`;
 - `runtime/session.ts`: o `core.js` (sessões e streams) e o papel do `node_http2.cc` entre eles e o motor: escrita agendada num immediate (`MaybeScheduleWrite`), callbacks do motor que esvaziam a fila de `nextTick` quando vêm do laço (`MakeCallback`), janela devolvida só quando o stream lê;
 - `runtime/compat.ts`: o `compat.js` (headers da resposta numa lista, porque propriedade de objeto ainda não se apaga);
+- `runtime/http1.ts`: quem atende o HTTP/1 de um servidor com `allowHTTP1`: um `Server` do `native:http` que não escuta e devolve os eventos ao servidor http2, e o pedido e a resposta que respondem ao ouvinte único dos dois protocolos (`http1.test.ts` cobra um par para cada acessor de `compat.ts`). Só existe quando a opção é `true`;
 - `runtime/util.ts`: listas de cabeçalhos (`buildNgHeaderString`), objeto de cabeçalhos recebido, validação e empacotamento de settings, erros `ERR_HTTP2_*`;
 - `runtime/constants.ts`: gerado por `scripts/generate/gen-http2-tables.mjs` a partir do Node (constantes, nomes dos códigos de erro, mensagens do `nghttp2_strerror`).
 

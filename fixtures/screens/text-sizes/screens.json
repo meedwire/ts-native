@@ -1,0 +1,9 @@
+{
+  "entry": "ui.tsx",
+  "viewport": {"width":640,"height":620},
+  "density": 2,
+  "focus": 14,
+  "screens": [
+    {"name":"01-sizes","steps":[]}
+  ]
+}

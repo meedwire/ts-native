@@ -9,6 +9,7 @@
  */
 import ts from "typescript";
 import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_BUILTIN_ERRORS } from "../features/ts/catalog.ts";
+import { makesSuppressedError, SUPPRESSED } from "./using.ts";
 
 function extendsBuiltinError(node: ts.ClassLikeDeclaration, checker: ts.TypeChecker): string | null {
   const heritage = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
@@ -87,10 +88,14 @@ export function builtinErrorPrelude(groups: readonly BuiltinErrorSourceGroup[]):
             needed.add(value);
           }
         }
-        // `x.constructor` can be any built-in error's class.
+        // `x.constructor` can be any built-in error's class; a `SuppressedError` has its own.
         if (ts.isPropertyAccessExpression(node) && readsLibConstructor(node, checker)) {
           constructorOf = true;
-          for (const name of NATIVE_BUILTIN_ERRORS) needed.add(name);
+          for (const name of NATIVE_BUILTIN_ERRORS) if (name !== SUPPRESSED) needed.add(name);
+        }
+        if (makesSuppressedError(node)) {
+          needed.add("Error");
+          needed.add(SUPPRESSED);
         }
         ts.forEachChild(node, visit);
       };
@@ -128,6 +133,20 @@ export function builtinErrorPrelude(groups: readonly BuiltinErrorSourceGroup[]):
         `  }`,
         `}`,
       );
+    } else if (name === SUPPRESSED) {
+      lines.push(
+        `class ${className} extends ${builtinErrorBaseClass("Error")} {`,
+        `  static __ntsc_builtin_index = ${builtinErrorIndex(name)};`,
+        `  error: unknown;`,
+        `  suppressed: unknown;`,
+        `  constructor(error: unknown, suppressed: unknown, message?: string) {`,
+        `    super(message);`,
+        `    this.name = "${SUPPRESSED}";`,
+        `    this.error = error;`,
+        `    this.suppressed = suppressed;`,
+        `  }`,
+        `}`,
+      );
     } else {
       lines.push(
         `class ${className} extends ${builtinErrorBaseClass("Error")} {`,
@@ -152,7 +171,7 @@ export function builtinErrorPrelude(groups: readonly BuiltinErrorSourceGroup[]):
       `  if ("constructor" in record) return record["constructor"];`,
       `  const own = record["__class"];`,
       `  if (own !== undefined) return own;`,
-      ...NATIVE_BUILTIN_ERRORS.filter((name) => name !== "Error").map(
+      ...NATIVE_BUILTIN_ERRORS.filter((name) => name !== "Error" && name !== SUPPRESSED).map(
         (name) => `  if (value instanceof ${name}) return ${builtinErrorBaseClass(name)};`,
       ),
       `  if (value instanceof Error) return ${builtinErrorBaseClass("Error")};`,

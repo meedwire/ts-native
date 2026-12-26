@@ -348,7 +348,7 @@ function nativeTypeModule(node: ts.Node | undefined): string | undefined {
   return undefined;
 }
 
-function isNativeFfiDeclaration(node: ts.Node | undefined): boolean {
+export function isNativeFfiDeclaration(node: ts.Node | undefined): boolean {
   return nativeTypeModule(node) === "native:ffi";
 }
 
@@ -636,7 +636,7 @@ function classifyTypeReference(
   return null;
 }
 
-function classifyFfiType(
+export function classifyFfiType(
   node: ts.TypeNode | undefined,
   checker: ts.TypeChecker,
   seenAliases = new Set<ts.Symbol>(),

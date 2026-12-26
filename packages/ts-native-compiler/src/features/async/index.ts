@@ -15,7 +15,10 @@ import {
 } from "../../optimizer/lower-async-pass.ts";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { typeIsLibPromise } from "../../parser/lower.ts";
+import { writesAsyncGenerator, writesAwaitWalk, writesGenerator } from "../../parser/own-iterator.ts";
+import { awaitsOutsideFunctions, MODULES_END } from "../../pipeline/module-await.ts";
 import type { NativeAsyncRuntimeCapabilities } from "../../runtime/capability-types.ts";
+import { lowerSelfHostedRuntimeSystemCalls } from "../ffi/self-hosted-runtime.ts";
 import type { FeatureModule } from "../contracts.ts";
 
 interface AsyncBindings {
@@ -23,6 +26,8 @@ interface AsyncBindings {
   usesPromiseApi: boolean;
   /** The program calls the queueMicrotask global. */
   usesMicrotask: boolean;
+  /** The program writes an `async function*`, or a `for await` over what may not be async. */
+  asksForValues: boolean;
   /** The program writes a member called `then`: an object of its own may be waited for. */
   writesThen: boolean;
 }
@@ -52,6 +57,8 @@ function sourceUsesMicrotask(source: ts.SourceFile, checker: ts.TypeChecker | un
 // program must run before either of them.
 const TIMERS_RUN_UNTIL_IDLE = "__ntsc_timers_run_until_idle";
 const TEST_FINALIZE = "__ntsc_test_finalize";
+/** native:process ends the program here, with nothing after. */
+const PROCESS_FINISH = "__ntsc_process_finish";
 
 function sourceDeclaresAsync(source: ts.SourceFile): boolean {
   let found = false;
@@ -188,9 +195,16 @@ export const nativeAsyncFeature: FeatureModule<
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
     const usesPromiseApi = sources.some((source) => sourceUsesPromiseApi(source, checker));
     const usesMicrotask = sources.some((source) => sourceUsesMicrotask(source, checker));
-    return { usesPromiseApi, usesMicrotask, writesThen: sources.some(sourceWritesThen) };
+    const asksForValues = sources.some((source) => writesAsyncGenerator(source) || writesAwaitWalk(source, checker));
+    return { usesPromiseApi, usesMicrotask, asksForValues, writesThen: sources.some(sourceWritesThen) };
   },
   collectRuntimeCapabilities(params): void {
+    params.manifest.nativeAsync.generators = params.orderedSources.some(writesGenerator);
+    params.manifest.nativeAsync.asyncGenerators = params.bindings.asksForValues;
+    if (params.orderedSources.some(awaitsOutsideFunctions)) {
+      params.manifest.nativeAsync.hasAsync = true;
+      params.manifest.nativeAsync.moduleAwait = true;
+    }
     if (params.bindings.usesPromiseApi || params.orderedSources.some(sourceDeclaresAsync)) params.manifest.nativeAsync.hasAsync = true;
     if (params.bindings.usesMicrotask) {
       params.manifest.nativeAsync.hasAsync = true;
@@ -206,16 +220,29 @@ export const nativeAsyncFeature: FeatureModule<
     return params.manifest.nativeAsync;
   },
   runtimeModules(params) {
+    const generators = params.capabilities.generators ? [{ entryPath: resolve(import.meta.dir, "runtime/generator.ts") }] : [];
     // microtask.ts imports index.ts: one entry weaves both.
-    if (params.capabilities.microtask) return [{ entryPath: resolve(import.meta.dir, "runtime/microtask.ts") }];
-    if (!params.capabilities.hasAsync) return [];
-    return [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
+    if (!params.capabilities.hasAsync && !params.capabilities.microtask) return generators;
+    return [
+      ...generators,
+      ...(params.capabilities.asyncGenerators ? [{ entryPath: resolve(import.meta.dir, "runtime/async-generator.ts") }] : []),
+      { entryPath: resolve(import.meta.dir, params.capabilities.microtask ? "runtime/microtask.ts" : "runtime/index.ts") },
+      ...(params.capabilities.moduleAwait ? [{ entryPath: resolve(import.meta.dir, "runtime/unsettled.ts") }] : []),
+    ];
   },
   transformStatements(params) {
     // A program that only builds promises (no async function) still needs the queue drained.
     const hasAsync = declaresAsyncFunction(params.statements) || params.bindings.usesPromiseApi || params.bindings.usesMicrotask;
     const lowered = fillHostJobs(fillEventsRejectionHook(lowerAsyncPass(params.bindings.writesThen ? fillThenHook(params.statements) : params.statements)));
-    return hasAsync ? insertSchedulerCalls(lowered) : lowered;
+    if (!params.statements.some((stmt) => stmt.kind === "function" && stmt.name === MODULES_END)) return hasAsync ? insertSchedulerCalls(lowered) : lowered;
+    const withEnd = insertSchedulerCalls(lowerSelfHostedRuntimeSystemCalls({
+      statements: lowered, orderedSources: params.orderedSources, checker: params.checker, topLevelRenames: params.topLevelRenames,
+    }));
+    // The code of a library ends while its host goes on.
+    if (params.artifactMode === "shared") return withEnd;
+    const exits = withEnd.findIndex((stmt) => isCallTo(stmt, PROCESS_FINISH));
+    const end = exits >= 0 ? exits : withEnd.findIndex((stmt) => isCallTo(stmt, NATIVE_ASYNC_SCHEDULER.finish)) + 1;
+    return [...withEnd.slice(0, end), callStmt(MODULES_END), ...withEnd.slice(end)];
   },
   extendSkipNames(): void {},
 };

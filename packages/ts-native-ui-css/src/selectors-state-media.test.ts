@@ -122,7 +122,7 @@ test("lista com seletor invalido derruba a REGRA inteira; pseudo-elemento e vali
   expect(u.rules.length).toBe(1);
   expect(css.parse(".a:visited, .b { color: red }").rules.length).toBe(1);
   expect(css.parse(".a:hover, .b:-moz-focusring { color: red }").rules.length).toBe(0);
-  // `::before` nunca casa; o `.a` da lista casa
+  // `::before` e a caixa que o elemento faz, nao ele; o `.a` da lista casa
   const rule = t.rules[0]!;
   const el = node("div", [], { className: "a" });
   expect(css.matchesSelector(rule.selectors[0]!, el)).toBe(true);

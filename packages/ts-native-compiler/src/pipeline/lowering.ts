@@ -7,6 +7,7 @@ import ts from "typescript";
 import type { TopLevelStmt } from "../ir/nodes.ts";
 import { isCallThisOwner, ntscDeclarationKey, thisBindingOwner, thisCaptureKey, type LoweringContext } from "../parser/lower.ts";
 import { moduleLexicalState, takeTemporaries } from "../parser/lexical-scopes.ts";
+import { madeClasses, type MadeBefore, runReadyModules, waitingModuleStatements } from "./module-await.ts";
 import { jsxExpressionContainsReactiveGetCall } from "./tsx.ts";
 
 export function createLoweringContext(
@@ -42,8 +43,10 @@ export function collectCapturedVars(params: {
     return thunk;
   };
   const owningFunction = (node: ts.Node): ts.Node | null => {
-    for (let current: ts.Node | undefined = node.parent; current !== undefined; current = current.parent) {
+    for (let child = node, current: ts.Node | undefined = node.parent; current !== undefined; child = current, current = current.parent) {
       if (ts.isFunctionLike(current) || (ts.isJsxExpression(current) && isThunk(current))) return current;
+      // The value of a field and a `static { }` run in functions of the class.
+      if (ts.isClassStaticBlockDeclaration(current) || (ts.isPropertyDeclaration(current) && current.initializer === child)) return current;
     }
     return null;
   };
@@ -139,6 +142,10 @@ export function lowerProgramSourceStatements(params: {
    */
   hoistedAliasSourceByFile?: Map<string, string>;
   lowerStatement: (node: ts.Statement, ctx: LoweringContext) => TopLevelStmt[];
+  /** What runs before them: the runtimes and the classes of the built-in errors. */
+  earlier: readonly TopLevelStmt[];
+  /** `FeatureModule.compiledNames` of all the features. */
+  compiled: ReadonlySet<string>;
 }): TopLevelStmt[] {
   const out: TopLevelStmt[] = [];
   for (const sf of params.orderedSources) {
@@ -150,21 +157,28 @@ export function lowerProgramSourceStatements(params: {
       out.push(...params.lowerStatement(node, params.ctx));
     }
   }
+  const before: MadeBefore = { classes: new Set(params.ctx.waitingModules === undefined ? [] : madeClasses(params.earlier)), functions: params.ctx.hoistedFunctions, compiled: params.compiled };
   for (const sf of params.orderedSources) {
+    const own: TopLevelStmt[] = [];
     const aliasPrelude = params.importAliasSourceByFile.get(sf.fileName);
     if (aliasPrelude && aliasPrelude.length > 0) {
       const aliasSf = parseGeneratedSource(`${sf.fileName}.__ntsc_import_alias.ts`, aliasPrelude);
       params.ctx.sourceFile = aliasSf;
       for (const node of aliasSf.statements) {
-        out.push(...params.lowerStatement(node, params.ctx));
+        own.push(...params.lowerStatement(node, params.ctx));
       }
     }
     params.ctx.sourceFile = sf;
     for (const node of sf.statements) {
       const lowered = params.lowerStatement(node, params.ctx);
-      out.push(...takeTemporaries(params.ctx.lexical), ...lowered);
+      own.push(...takeTemporaries(params.ctx.lexical), ...lowered);
     }
+    const module = params.ctx.waitingModules?.get(sf.fileName);
+    for (const stmt of module === undefined ? own : waitingModuleStatements(module, own, before)) out.push(stmt);
+    if (params.ctx.waitingModules === undefined || module !== undefined) continue;
+    for (const name of madeClasses(own)) before.classes.add(name);
   }
+  if (params.ctx.waitingModules !== undefined) out.push(...runReadyModules(params.ctx.waitingModules.values()));
   out.push(...params.ctx.hoistedFunctions);
   return out;
 }

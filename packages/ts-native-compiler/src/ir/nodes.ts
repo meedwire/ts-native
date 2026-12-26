@@ -66,6 +66,8 @@ export interface IRObjectLiteral {
    * INTERFACE DE PROPS do componente — que e como o callee le os campos.
    */
   jsxComponentProps?: boolean;
+  /** The object of `...rest` in an object pattern: `loc` is the target of the rest, and its type types the literal. */
+  objectRest?: boolean;
   /** The key of a class that is not at the top of its module; what names it has the same (`llvm/emitter/local-classes.ts`). */
   localClass?: string;
   loc?: SourceLoc;
@@ -367,6 +369,8 @@ export interface IRCall {
 export interface IRAwaitExpression {
   kind: "AwaitExpression";
   operand: IRNode;
+  /** In a generator: a `yield`, a `yield*`, or the wait for the first `next()` after what the parameters evaluate. Without it, an `await`. */
+  yields?: "value" | "delegate" | "start";
   loc?: SourceLoc;
 }
 
@@ -568,7 +572,10 @@ export interface IRFunctionDeclaration {
   returnType?: IRTypeHint;
   /** Checker facts are authoritative, including mixed unions represented as unknown. */
   returnTypeSource?: "checker";
+  /** The body stops and goes on: a state machine makes it (`optimizer/lower-async-pass.ts`). */
   isAsync?: boolean;
+  /** And its caller asks for each value: a `function*`, or an `async function*`. */
+  generator?: "sync" | "async";
   body: TopLevelStmt[];
   loc?: SourceLoc;
   // Raw-ABI entry metadata (attached in the lowerer for @jni classes and

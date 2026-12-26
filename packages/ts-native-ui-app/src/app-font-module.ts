@@ -1,7 +1,7 @@
 // Fontes do app JA ASSADAS dentro do programa gerado (`program.ts`): para cada `@font-face` com TTF local o provider le o arquivo, assa
-// (medida + glifos + atlas, `font-bake/bake.ts`) e emite os dados como TS puro no proprio fonte. O programa
-// registra as faces ANTES de `registerFontAsset`, entao a PRIMEIRA medida de texto ja usa a fonte do app e o atlas
-// ja esta no binario: nada espera arquivo nem rede (equivale a `font-display: block` com a fonte pronta).
+// (medida + contornos, `font-bake/bake.ts`) e emite os dados como TS puro no proprio fonte. O programa
+// registra as faces ANTES de `registerFontAsset`, entao a PRIMEIRA medida de texto ja usa a fonte do app e os contornos
+// ja estao no binario: nada espera arquivo nem rede (equivale a `font-display: block` com a fonte pronta).
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";

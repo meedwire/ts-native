@@ -83,7 +83,7 @@ margens automáticas é repartida em unidades inteiras, sem perder nenhuma: por 
 | Estilos | `tables.ts`, escrita em `styles.ts` | 256 B por estilo distinto | `styles`, `transitions`, `keyframes` | `layout`, `paint` |
 | Textos e pedaços | `text.ts` | 32 B por texto, 16 B por pedaço entre quebras possíveis | `text` | `layout`, `paint` |
 | Fragmentos | `fragments.ts` | uma linha de um texto ou parte de uma caixa em linha | `layout` | `paint`, `scroll` |
-| Glifos | `ink.ts` | onde está cada glifo no atlas e na folha | `ink` | `paint` |
+| Glifos | `ink.ts` | 32 B por letra, tamanho e parte de px: o quad dela e onde está na folha | `ink` | `paint` |
 | Quads | `paint.ts` | 40 B por retângulo, glifo, sombra, imagem | `paint`, todo quadro | GPU |
 
 Os nós ficam em ordem de documento e uma subárvore é uma faixa contígua. O pai é guardado como distância, então mover uma faixa não obriga a
@@ -101,9 +101,12 @@ elemento comum não tem lugar.
    preguiçoso), e `watchSignals` anota nos sinais que ele leu o número do lugar dele.
 2. **Estilizar** (`styles.ts`, `cascade.ts`). `StyleBook` procura o *tipo* do elemento (`StyleKind`: tag, id que a folha usa, classe, estado,
    dentro do tipo do pai). Se já existe, o nó recebe o número do estilo e pronto; seletor só é comparado uma vez por tipo, não por elemento.
-   Regra de posição (`:first-child`, `:nth-child`, `+`, `~`, `:empty`) tira a página do caminho simples (`composer.plain`): aí cada elemento
+   Regra de posição (`:first-child`, `:nth-child`, `:nth-of-type`, `+`, `~`, `:empty`) tira a página do caminho simples (`composer.plain`): aí cada elemento
    que pode casar guarda também com quais regras de posição casou. As declarações de uma regra só são lidas quando ela casa pela primeira
-   vez (`entriesFor`), e uma com `var()` é resolvida uma vez por ambiente de propriedades: o custo segue o que a tela usa, não a folha.
+   vez (`entriesFor`), e uma com `var()` é resolvida uma vez por ambiente de propriedades: o custo segue o que a tela usa, não a folha. `inherit` do que não se herda relê as
+   regras do pai uma vez por estilo que o diz (`take`); quem não o usa não paga nada.
+   `::before` e `::after` são nós (`compose.ts`, `make`), sem objeto: só nos elementos que uma regra com `content` pode pegar pela tag, id, classe ou atributo
+   (`CascadeSheet.makes`). Um estado muda o estilo e o texto deles, nunca a estrutura. O toque num deles é do elemento.
 3. **Medir texto** (`text.ts`). Uma vez por conteúdo e fonte, em unidades da fonte. Mudar largura, tamanho ou alinhamento não relê caracteres.
 4. **Layout** (`layout.ts`, `out-of-flow.ts`). Blocos, linhas e flex em uma passada; depois os absolutos e fixos. `F_PLAIN_LINE` e
    `F_PLAIN_ITEM` marcam a linha flex comum e a levam pelo caminho curto (`plainFlex`).
@@ -209,11 +212,11 @@ quando chamar de novo. Sem mudança, não há quadro: tela parada não usa CPU n
 No Android o quadro seguinte é pedido ANTES de desenhar e retirado se não for preciso: pedido depois, um quadro que usa quase todo o seu tempo
 perde a próxima batida da tela, e a animação cai para a metade.
 
-| | Janela | Superfície | Fontes embutidas |
-| --- | --- | --- | --- |
-| Android | `ts-native-ui-android/host/.../MainActivity.kt` | `quad-surface.android.ts` (Vulkan) | `font_atlas_a8.S` na biblioteca |
-| macOS | `ts-native-ui-macos/host/main.swift` | `quad-surface.ts` (Metal) | arquivos do bundle |
-| Windows | `ts-native-ui-windows/src/window.ts` (dentro do EXE) | `quad-surface.windows.ts` (D3D12) | arquivos ao lado do EXE |
+| | Janela | Superfície |
+| --- | --- | --- |
+| Android | `ts-native-ui-android/host/.../MainActivity.kt` | `quad-surface.android.ts` (Vulkan) |
+| macOS | `ts-native-ui-macos/host/main.swift` | `quad-surface.ts` (Metal) |
+| Windows | `ts-native-ui-windows/src/window.ts` (dentro do EXE) | `quad-surface.windows.ts` (D3D12) |
 
 No Android os módulos do programa rodam numa thread própria (`App.kt`), ao mesmo tempo que o sistema cria a Activity; `MainActivity` pede a biblioteca de
 novo e espera o que faltar. Nada mais do programa roda antes de os módulos terminarem. Consequência: no topo de um módulo não há Activity nem o laço da

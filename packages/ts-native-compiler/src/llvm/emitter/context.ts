@@ -33,6 +33,7 @@ import {
 } from "../../features/ts/catalog.ts";
 import { ScopeStack } from "./scope.ts";
 import { F64_SLOT_INTRINSIC, type F64FunctionAbi, type F64WrapperOp } from "./f64-abi.ts";
+import { collectParamCallers, type ParamCallers } from "./param-callers.ts";
 import { collectReassigned, keepsProperty, type Reassigned } from "./reassigned.ts";
 
 /**
@@ -325,6 +326,7 @@ export interface EmitterContext {
   functionReturnTypes: Map<string, VarType>;
   functionParamShapeHints: Map<string, Map<number, RuntimeObjectShapeHint>>;
   functionParamShapeHintConflicts: Map<string, Set<number>>;
+  paramCallers: ParamCallers;
   functionParamValueTypeHints: Map<string, Map<number, VarType>>;
   functionEnvShapeHints: Map<string, RuntimeObjectShapeHint>;
 
@@ -375,6 +377,8 @@ export interface EmitterContext {
   runtimePropertyFallbackCallEmitted: boolean;
   /** Some read or write remembers the shape it saw (`reservePropertySite`): the helpers that teach it are emitted. */
   runtimePropertySiteUsed: boolean;
+  /** Some shape has a key that the lists of keys pass over (a private name, the setter of a literal). */
+  runtimeHiddenKeysUsed: boolean;
   /** Some call binds a class method at run time: the helper that makes its record is emitted. */
   runtimeMethodEnvironmentUsed: boolean;
   runtimeArrayGrowUsed: boolean;
@@ -702,6 +706,7 @@ export function createEmitterContext(params: {
     functionReturnTypes,
     functionParamShapeHints: new Map(),
     functionParamShapeHintConflicts: new Map(),
+    paramCallers: collectParamCallers(mainStmts, functionDecls),
     functionParamValueTypeHints: new Map(),
     functionEnvShapeHints: new Map(),
     countLabels: new Map(),
@@ -730,6 +735,7 @@ export function createEmitterContext(params: {
     rawConstantBySlot: new Map(),
     runtimePropertyFallbackCallEmitted: false,
     runtimePropertySiteUsed: false,
+    runtimeHiddenKeysUsed: false,
     runtimeMethodEnvironmentUsed: false,
     runtimeArrayGrowUsed: false,
     receiverMembers: params.receiverMembers,

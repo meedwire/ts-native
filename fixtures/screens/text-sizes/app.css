@@ -1,0 +1,12 @@
+/* Letters of every size on a screen with four px in one, against those of Chrome px by px. */
+#page { -webkit-font-smoothing: antialiased; padding: 16px; background-color: #ffffff; color: #111111; }
+.s12 { font-size: 12px; }
+.s14 { font-size: 14px; }
+.s16 { font-size: 16px; }
+.s21 { font-size: 21px; }
+.s28 { font-size: 28px; }
+.s42 { font-size: 42px; }
+.s64 { font-size: 64px; }
+.s120 { font-size: 120px; line-height: 1; }
+.bold { font-weight: 700; }
+.dark { background-color: #111827; color: #ffffff; }

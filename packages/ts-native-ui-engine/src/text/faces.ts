@@ -1,15 +1,14 @@
 // The two faces that come with the engine, Roboto regular and bold. Any other font is of the app, which declares it with `@font-face`
 // (text/app-fonts.ts). One face per weight: no weight is ever drawn out of another.
 //
-// A face bundles: EXACT milli-em advances for the measure (same table the atlas was
-// baked from, so measure == render) and an A8 atlas selected by the SAME faceId.
+// A face bundles the advances and the kerning, in units of the font, and the outline of each
+// letter: measure and paint use the same table.
 //
 // resolveFontFaceId is the single resolver: `box-tree/styles.ts` turns the family and
 // weight of a style into a faceId, and measure and paint both use that number.
 
 import { BUNDLED_SANS_SERIF_METRICS, BUNDLED_SANS_SERIF_700_METRICS } from "./generated/bundled-font-metrics";
-import { TABULAR_DIGITS } from "./translit";
-import { APP_FACE_FIRST_ID, appFaceBake, appFaceCount, appFaceMetrics, appFaceWeight, resolveAppFaceId, hasAppFontFamilyKey } from "./app-fonts";
+import { APP_FACE_FIRST_ID, appFaceCount, appFaceMetrics, appFaceWeight, resolveAppFaceId, hasAppFontFamilyKey } from "./app-fonts";
 
 export interface BundledFaceMetrics {
   family: string;
@@ -24,20 +23,21 @@ export interface BundledFaceMetrics {
   kernSecond: number[];
   kernColumns: number;
   kernMatrix: number[];
+  /** The ten digits of equal width (`tabular-nums`), when the plain ones are not; none: the plain ones are, or the font has no others. */
+  tabularAdvances: number[];
+  /** The letters of `advances` and then those of `tabularAdvances`, as `box-tree/outlines.ts` reads them. */
+  outlines: string;
 }
 
 export const FONT_FACE_SANS_SERIF = 0;
 export const FONT_FACE_SANS_SERIF_700 = 1;
 
 const FACES: BundledFaceMetrics[] = [BUNDLED_SANS_SERIF_METRICS, BUNDLED_SANS_SERIF_700_METRICS];
-// The atlas of each one is `generated/font-atlas-<name>`.
-export const FACE_NAMES = ["sans-serif", "sans-serif-700"];
 
-// The face with its digits of equal width is another one, with this bit: the same metrics and letters, ten other glyphs.
+// The face with its digits of equal width is another one, with this bit: the same metrics and letters, but for ten.
 export const TABULAR_FACE = 512;
 export function tabularFace(face: number): number {
-  const glyphs = appFaceBake(face)?.glyphs;
-  return glyphs !== undefined && glyphs[glyphs.length - 100] === TABULAR_DIGITS ? face | TABULAR_FACE : face;
+  return fontFaceMetrics(face).tabularAdvances.length > 0 ? face | TABULAR_FACE : face;
 }
 
 // The face that lends the letters FACE does not have: the default one, in the weight nearest to its own.

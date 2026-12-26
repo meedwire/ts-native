@@ -5,19 +5,23 @@
  * (`runtime/expando.ts`) into executables whose sources write a property through
  * a receiver typed with a string index signature (`Record<string, T>`), the
  * only typed way to reach a key an object's shape does not have, or that use
- * `delete` (the runtime removes the key; see `__ntsc_object_delete`).
+ * `delete` (the runtime removes the key; see `__ntsc_object_delete`), and the
+ * one of `get`/`set` in an object literal (`runtime/accessors.ts`) into those that write one.
  */
 import ts from "typescript";
 import { resolve } from "path";
 import type { NativeObjectsRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import { lowerSelfHostedRuntimeSystemCalls } from "../ffi/self-hosted-runtime.ts";
 import type { FeatureModule } from "../contracts.ts";
+import { writesLiteralAccessor } from "../../parser/literal-accessor.ts";
 
 export interface NativeObjectsBindings {
   hasNativeObjects: boolean;
   getObjectName: string | null;
   /** A user source writes a property through a string-index-signature receiver. */
   writesIndexSignatureProperty: boolean;
+  /** A user source writes `get`/`set` in an object literal. */
+  hasLiteralAccessor: boolean;
 }
 
 function collectNativeObjectsGetObject(sourceFile: ts.SourceFile): string | null {
@@ -102,16 +106,18 @@ export const nativeObjectsFeature: FeatureModule<NativeObjectsBindings, NativeOb
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((sf) => !sf.isDeclarationFile);
     const writesIndexSignatureProperty = sources.some((sf) => sourceWritesIndexSignatureProperty(sf, checker));
+    const hasLiteralAccessor = sources.some(writesLiteralAccessor);
     for (const sf of sources) {
       const getObjectName = collectNativeObjectsGetObject(sf);
       if (getObjectName) {
-        return { hasNativeObjects: true, getObjectName, writesIndexSignatureProperty };
+        return { hasNativeObjects: true, getObjectName, writesIndexSignatureProperty, hasLiteralAccessor };
       }
     }
-    return { hasNativeObjects: false, getObjectName: null, writesIndexSignatureProperty };
+    return { hasNativeObjects: false, getObjectName: null, writesIndexSignatureProperty, hasLiteralAccessor };
   },
   collectRuntimeCapabilities(params): void {
     if (params.bindings.writesIndexSignatureProperty) params.manifest.nativeObjects.expando = true;
+    if (params.bindings.hasLiteralAccessor) params.manifest.nativeObjects.accessors = true;
   },
   collectRuntimeCapabilitiesFromRuntimeSources(params): void {
     for (const source of params.orderedSources) {
@@ -126,8 +132,10 @@ export const nativeObjectsFeature: FeatureModule<NativeObjectsBindings, NativeOb
     return params.manifest.nativeObjects;
   },
   runtimeModules(params) {
-    if (!params.capabilities.expando) return [];
-    return [{ entryPath: resolve(import.meta.dir, "runtime/expando.ts") }];
+    const entries: string[] = [];
+    if (params.capabilities.expando) entries.push("runtime/expando.ts");
+    if (params.capabilities.accessors) entries.push("runtime/accessors.ts");
+    return entries.map((entry) => ({ entryPath: resolve(import.meta.dir, entry) }));
   },
   transformStatements(params) {
     if (params.runtimeModules.length === 0) return params.statements;

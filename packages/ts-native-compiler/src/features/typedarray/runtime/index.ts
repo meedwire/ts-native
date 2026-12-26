@@ -778,9 +778,18 @@ class __ntsc_DataView {
 
 // --- element access (the lowering's targets) ----------------------------------------
 
-/** What a list walked by for...of, a spread, a pattern or Array.from iterates: the elements of a typed array, or the array itself. */
+/** What a list walked by a spread, a pattern or Array.from iterates: the elements of a typed array, or the array itself. */
 export function __ntsc_typed_values(list: __ntsc_TypedArray | number[] | null | undefined): number[] | null | undefined {
   return list instanceof __ntsc_TypedArray ? list.values() : list;
+}
+
+/** `for...of` over a value that may be a typed array (`parser/live-loop.ts`). */
+export function __ntsc_typed_is(value: unknown): boolean {
+  return value instanceof __ntsc_TypedArray;
+}
+
+export function __ntsc_typed_more(array: __ntsc_TypedArray, index: number): boolean {
+  return index < array.length;
 }
 
 /** `a[i]`: the element, or undefined for an index outside the array (or not an integer). */

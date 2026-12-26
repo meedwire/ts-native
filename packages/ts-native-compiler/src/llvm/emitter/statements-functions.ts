@@ -27,6 +27,7 @@ import {
 import { allocFrameSlot, CALL_INFO_ARGC_SLOT, CALL_INFO_THIS_SLOT, loadSlot, makeFrameSlot, storeSlot } from "./slots.ts";
 import { emitBoxForeignPointerValue, emitFfiWrapperFunction, emitForeignPointerToRaw } from "./ffi.ts";
 import type { Machine } from "./numeric/machine.ts";
+import { keepsParamShape } from "./param-callers.ts";
 import { RECEIVER_NAME } from "./receiver-members.ts";
 import {
   VALUE_FALSE,
@@ -1120,7 +1121,7 @@ export function emitFunction(
         continue;
       }
       const hint = paramHints.get(i);
-      if (!hint) continue;
+      if (!hint || !keepsParamShape(ctx.paramCallers, fn.name, i)) continue;
       ctx.shapeHintBySlot.set(slot, hint);
     }
   }

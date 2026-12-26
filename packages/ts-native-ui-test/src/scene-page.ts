@@ -4,7 +4,7 @@ import "native:string";
 import { mem } from "native:mem";
 import { __ntsc_json_plain_get_property_api as scenePlainGetProperty } from "native:ts";
 import { matchesSelector, parseSelector, parseValue, type Stylesheet } from "@meedwire/ts-native-ui-css";
-import { hasChangedWatchers, type UINode } from "@meedwire/ts-native-ui";
+import { hasChangedWatchers, isInternalHref, push, type UINode } from "@meedwire/ts-native-ui";
 import { firstDifferenceNow } from "@meedwire/ts-native-ui-engine/box-tree/as-new";
 import { clearTree, disabledOf, nodesWritten } from "@meedwire/ts-native-ui-engine/box-tree/compose";
 import { copyCount } from "@meedwire/ts-native-ui-engine/box-tree/ink";
@@ -17,7 +17,7 @@ import {
 } from "@meedwire/ts-native-ui-engine/box-tree/paint";
 import { pictureRead, pictureSized, pictureUploads, pictures, wantedPictures, type Picture } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { fillSheet, rasterize, textures, type Coverage } from "@meedwire/ts-native-ui-engine/box-tree/raster";
-import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
+import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen, setLinks } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import type { StyleKind } from "@meedwire/ts-native-ui-engine/box-tree/styles";
 import {
   F_ABSOLUTE, F_FIXED, F_FLEX, FINE, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, N_CONTAINER, N_H, N_UP, N_W, N_X, N_Y, NODE, PX, S_BB,
@@ -32,9 +32,7 @@ import type { SceneTestImageAsset } from "./scene-types.ts";
 const ROOM = 20000, sceneQuads = reserveRegion(ROOM * QUAD), LINES = 8192, sceneLines = reserveRegion(LINES * LINE);
 // Where the page has nothing: that of the hosts.
 const BEHIND: number[] = [16, 19, 23];
-// No font is read here: the sheet has only the drawings of one color.
-const NO_GLYPHS: Coverage = { width: 1, height: 1, data: new Uint8Array(1) };
-let sceneSheet: Coverage = NO_GLYPHS;
+let sceneSheet: Coverage = { width: 1, height: 1, data: new Uint8Array(1) };
 
 export interface SceneBox { x: number; y: number; width: number; height: number }
 export interface SceneElement { place: Place; name: string; box: SceneBox }
@@ -73,9 +71,10 @@ export class ScenePage {
   painted = 0;
   count = 0;
   uploads = 0;
-  // What is on the sheet of a font, and the color where the page has nothing.
-  glyphs: (face: number) => Coverage = () => NO_GLYPHS;
+  // The color where the page has nothing.
   behind: number[] = BEHIND;
+  // What links opened outside of the app.
+  opened: string[] = [];
 
   constructor(app: UINode, sheet: Stylesheet, width: number, height: number, scale: number, assets: Record<string, SceneTestImageAsset>) {
     this.app = app;
@@ -83,6 +82,7 @@ export class ScenePage {
     this.assets = assets;
     ntuiInputModelReset();
     placeEveryElement(true);
+    setLinks((address: string): void => { if (isInternalHref(address)) push(address); else this.opened.push(address); });
     this.screen = new Screen(app, sheet, width, height, scale);
     this.frames();
   }
@@ -249,7 +249,7 @@ export class ScenePage {
     logLines(sceneLines, LINES);
     this.count = screen.paint(sceneQuads, ROOM);
     screen.height = height;
-    if (copyCount > 0) sceneSheet = fillSheet(sceneSheet, this.glyphs);
+    if (copyCount > 0) sceneSheet = fillSheet(sceneSheet);
     this.sendPictures();
     this.painted = want;
   }

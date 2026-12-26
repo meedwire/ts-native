@@ -4,11 +4,11 @@ import "native:string";
 import { Map } from "native:map";
 import { ntuiWebFilterList } from "../filter-spec";
 import { ntuiWebMotionSplitSpaces } from "../motion-values";
-import { readEntries } from "./ready-sheet";
+import { INHERITED, UNSET, readEntries } from "./ready-sheet";
 import type { Declaration, ParsedScalarValue, ParsedSelector, ParsedValue, SelectorComponent, SelectorNode, SelectorPart, StyleRule, Stylesheet } from "@meedwire/ts-native-ui-css";
 import {
-  SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_PLACEHOLDER_SHOWN, SELECTOR_STATE_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_FOCUS_WITHIN, SELECTOR_STATE_HOVER, SELECTOR_STATE_INTERACTION_MASK, VAR_PENDING_VALUE, boxItemsFromValue, evaluateMediaSignature, gapItemsFromValue, getTagUaValues, isCustomPropertyName, matchesSelector,
-  mediaSignatureActive, matchesSelectorParts, parse, parseBorderComponents, parseDeclarationSet, resolveVarText,
+  SELECTOR_STATE_ACTIVE, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_INTERACTION_MASK, VAR_PENDING_VALUE, boxItemsFromValue, evaluateMediaSignature, gapItemsFromValue, isCustomPropertyName, matchesSelector,
+  mediaSignatureActive, matchesSelectorParts, parse, parseBorderComponents, parseClipPath, parseContent, parseDeclarationSet, resolveVarText, stateBitOf, tagStyle,
   splitGrid, splitGridLines, splitGridTemplate,
 } from "@meedwire/ts-native-ui-css";
 
@@ -38,7 +38,14 @@ export const C_OVERFLOW_WRAP = 132, C_WORD_BREAK = 133;
 // The color of `::placeholder`: the parser of the sheet gives it to the field itself.
 export const C_HINT = 134;
 export const C_FILTER = 135, C_BACKDROP = 136;
-export const C_COUNT = 137;
+// Of the lines of a text: a style keeps them in S_LINED.
+export const C_DECORATION_STYLE = 137, C_DECORATION_THICK = 138, C_UNDERLINE_OFFSET = 139;
+// Of `::before` and `::after`.
+export const C_CONTENT = 140;
+export const C_CLIP_PATH = 141;
+// Only whether it is `none`: what has a marker is a <summary>.
+export const C_LIST_STYLE = 142;
+export const C_COUNT = 143;
 
 const cascadeNames: string[] = [
   "display", "position", "box-sizing", "width", "height", "min-width", "min-height", "max-width", "max-height",
@@ -62,6 +69,7 @@ const cascadeNames: string[] = [
   "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end", "justify-items", "justify-self",
   "translate", "rotate", "scale", "text-overflow", "-webkit-line-clamp", "font-variant-numeric",
   "background-position", "background-size", "background-repeat", "background-origin", "background-clip", "text-shadow", "overflow-wrap", "word-break", "-hint-color", "filter", "backdrop-filter",
+  "text-decoration-style", "text-decoration-thickness", "text-underline-offset", "content", "clip-path", "list-style-type",
 ];
 const cascadeIds = new Map<string, number>();
 for (let i = 0; i < cascadeNames.length; i++) cascadeIds.set(cascadeNames[i]!, i);
@@ -109,16 +117,19 @@ export interface CascadeSheet {
   states: Map<string, number>;
   // The rules of inline styles, by their text: two elements with the same style share a class.
   inline: Map<string, string>;
+  // What asks for a `::before` or an `::after`.
+  makes: Maker[];
   width: number;
   height: number;
 }
 
-// `unset` leaves a longhand as if nobody had said it: inherited, or the initial value. For what is inherited `initial` is a value like any other.
-const UNSET: ParsedValue = { kind: "keyword", value: "unset" }, C_ALL = -3;
+// `unset` leaves a longhand as if nobody had said it: inherited, or the initial value. For what is inherited `initial` is a value like any other, and
+// `inherit` is one only for what is not.
+const C_ALL = -3;
 function generalWord(v: ParsedValue): string {
   if (v.kind !== "keyword" && v.kind !== "string") return "";
   const word = v.value;
-  return word === "unset" || word === "initial" || word === "revert" || word === "revert-layer" ? word : "";
+  return word === "unset" || word === "initial" || word === "revert" || word === "revert-layer" || word === "inherit" ? word : "";
 }
 const zeroPixels: ParsedValue = { kind: "length", value: 0, unit: "px", numberValue: 0, unitText: "px" };
 const startValues = new Map<number, ParsedValue>();
@@ -137,9 +148,17 @@ startValues.set(C_VISIBILITY, { kind: "keyword", value: "visible" });
 startValues.set(C_POINTER_EVENTS, { kind: "keyword", value: "auto" });
 startValues.set(C_CARET, { kind: "keyword", value: "auto" });
 
+// What is inherited has one here; with UNSET, what `initial` says is what there is with no rule at all.
+for (const id of [C_FONT_FAMILY, C_TEXT_SHADOW, C_OVERFLOW_WRAP, C_WORD_BREAK, C_BAR_COLOR, C_UNDERLINE_OFFSET]) startValues.set(id, UNSET);
+function sayWord(id: number, word: string): ParsedValue {
+  const start = startValues.get(id);
+  return word === "initial" ? start ?? UNSET : word === "inherit" && start === undefined ? INHERITED : UNSET;
+}
 function pushEntry(out: CascadeEntry[], id: number, value: ParsedValue, important: boolean): void {
   const word = generalWord(value);
-  out.push({ id, value: word === "" ? value : word === "initial" ? startValues.get(id) ?? UNSET : UNSET, name: "", raw: "", important });
+  // What `::placeholder` inherits is the color of the field, and that is where its rule is.
+  if (id === C_HINT && (word === "inherit" || word === "unset")) { out.push({ id, value: { kind: "keyword", value: "currentcolor" }, name: "", raw: "", important }); return; }
+  out.push({ id, value: word === "" ? value : sayWord(id, word), name: "", raw: "", important });
 }
 function pushSides(out: CascadeEntry[], first: number, value: ParsedValue, important: boolean): void {
   const items = boxItemsFromValue(value);
@@ -214,7 +233,7 @@ function partsOf(name: string): number[] {
 // `translate`, `rotate` and `scale` as a step of `transform`.
 export function transformStep(name: string, raw: string): string {
   const text = raw.trim().toLowerCase();
-  if (text === "none" || text === "unset" || text === "initial" || text.startsWith(name + "(")) return text;
+  if (text === "none" || text === "unset" || text === "initial" || text === "inherit" || text.startsWith(name + "(")) return text;
   const words = ntuiWebMotionSplitSpaces(text);
   if (name === "rotate") return "rotate(" + (words[words.length - 1] ?? "0deg") + ")";
   if (name === "translate") return "translate(" + words.slice(0, 2).join(", ") + ")";
@@ -238,14 +257,16 @@ function pushDeclaration(out: CascadeEntry[], d: Declaration, derived: boolean):
   if (id === C_TRANSLATE || id === C_ROTATE || id === C_SCALE) { pushWord(out, id, transformStep(name, d.rawValue), d.important); return; }
   // One that is not understood says nothing, and the one before it stays.
   if (id === C_FILTER || id === C_BACKDROP) { if (generalWord(value) !== "") pushEntry(out, id, value, d.important); else if (ntuiWebFilterList(d.rawValue) !== undefined) pushWord(out, id, d.rawValue, d.important); return; }
-  if (id === C_BACKGROUND_IMAGE || id === C_BOX_SHADOW || id === C_TRANSFORM || id === C_TRANSFORM_ORIGIN || id === C_OBJECT_POSITION || (id !== undefined && ((id >= C_TRANSITION && id < C_TEXT_OVERFLOW) || (id >= C_BACKGROUND_POSITION && id <= C_TEXT_SHADOW)))) { pushEntry(out, id, { kind: "string", value: d.rawValue }, d.important); return; }
+  if (id === C_CLIP_PATH) { if (generalWord(value) !== "" || (value.kind === "keyword" && value.value === "none")) pushEntry(out, id, value, d.important); else if (parseClipPath(d.rawValue) !== undefined) pushWord(out, id, d.rawValue, d.important); return; }
+  if (id === C_CONTENT || id === C_BACKGROUND_IMAGE || id === C_BOX_SHADOW || id === C_TRANSFORM || id === C_TRANSFORM_ORIGIN || id === C_OBJECT_POSITION || (id !== undefined && ((id >= C_TRANSITION && id < C_TEXT_OVERFLOW) || (id >= C_BACKGROUND_POSITION && id <= C_TEXT_SHADOW)))) { pushEntry(out, id, { kind: "string", value: d.rawValue }, d.important); return; }
   if (id !== undefined) { pushEntry(out, id, value, d.important); return; }
   const word = d.rawValue.trim().toLowerCase();
-  if (word === "unset" || word === "initial" || word === "revert" || word === "revert-layer") {
+  if (word === "unset" || word === "initial" || word === "revert" || word === "revert-layer" || word === "inherit") {
     for (const part of partsOf(name)) pushEntry(out, part, { kind: "keyword", value: word }, d.important);
     return;
   }
-  if (name === "margin") pushSides(out, C_MARGIN, value, d.important);
+  if (name === "list-style") pushWord(out, C_LIST_STYLE, ` ${word} `.includes(" none ") ? "none" : word, d.important);
+  else if (name === "margin") pushSides(out, C_MARGIN, value, d.important);
   else if (name === "padding") pushSides(out, C_PADDING, value, d.important);
   else if (name === "border-width") pushSides(out, C_BORDER_WIDTH, value, d.important);
   else if (name === "border-style") pushSides(out, C_BORDER_STYLE, value, d.important);
@@ -316,14 +337,34 @@ function readsPlace(part: SelectorPart): boolean {
   }
   return false;
 }
+// A rule that gives `content` to a box that an element makes: whether the box is the one after its children, whether it has words, and what the
+// element is by its tag, id, classes and attributes. The rest of the selector comes and goes, and the box is there without showing.
+export interface Maker { after: boolean; words: boolean; part: SelectorPart }
+export const M_BEFORE = 1, M_AFTER = 2, M_WORDS = 4;
+export const isMadeName = (tagName: string): boolean => tagName.charCodeAt(0) === 58;
+function noteMaker(sheet: CascadeSheet, name: string, parts: SelectorPart[], rule: CascadeRule): void {
+  let words = false, makes = false;
+  for (const entry of entriesFor(rule)) {
+    const varied = entry.id === -1 && entry.name === "content", content = entry.id === C_CONTENT && entry.value.kind === "string" ? parseContent(entry.value.value) : undefined;
+    if (!varied && content === undefined) continue;
+    makes = true;
+    if (varied || content?.some((text) => text !== "=") === true) words = true;
+  }
+  const own = parts[parts.length - 2];
+  if (!makes || own === undefined) return;
+  sheet.makes.push({ after: name === "::after", words, part: { combinator: "none", components: own.components.filter((c) => !c.negated && c.type !== "pseudo-class" && c.type !== "group") } });
+}
+// Which boxes an element may make, as M_BEFORE and M_AFTER, with M_WORDS if one has a text.
+export function makesOf(sheet: CascadeSheet, node: SelectorNode): number {
+  let bits = 0;
+  for (const { after, words, part } of sheet.makes) if (part.components.length === 0 || matchesSelectorParts([part], node)) bits |= (after ? M_AFTER : M_BEFORE) | (words ? M_WORDS : 0);
+  return bits;
+}
 // The states of the elements a selector looks at to choose one after them.
 function statesRead(parts: SelectorPart[]): number {
   let bits = 0;
   for (const part of parts) for (const component of part.components) {
-    if (component.type === "pseudo-class") {
-      const state = component.pseudoState;
-      bits |= stateBit(component) | (state === "checked" ? SELECTOR_STATE_CHECKED : state === "disabled" ? SELECTOR_STATE_DISABLED : state === "enabled" ? SELECTOR_STATE_ENABLED : state === "placeholder-shown" ? SELECTOR_STATE_PLACEHOLDER_SHOWN : 0);
-    }
+    if (component.type === "pseudo-class") bits |= stateBitOf(component.pseudoState);
     for (const inner of component.group) bits |= statesRead(inner);
   }
   return bits;
@@ -332,7 +373,7 @@ function statesBeside(parts: SelectorPart[]): number {
   let bits = 0;
   for (let i = 0; i < parts.length; i++) {
     if (parts[i]!.combinator === "adjacent" || parts[i]!.combinator === "general") bits |= statesRead(parts.slice(0, i));
-    for (const component of parts[i]!.components) for (const inner of component.group) bits |= statesBeside(inner);
+    for (const component of parts[i]!.components) for (const inner of component.group) bits |= statesBeside(inner) | (component.type === "pseudo-class" ? statesRead(inner) : 0);
   }
   return bits;
 }
@@ -347,9 +388,7 @@ function collectIds(out: Map<string, boolean>, parts: SelectorPart[]): void {
 }
 function stateBit(component: SelectorComponent): number {
   if (component.type !== "pseudo-class") return 0;
-  const state = component.pseudoState;
-  return state === "active" ? SELECTOR_STATE_ACTIVE : state === "hover" ? SELECTOR_STATE_HOVER : state === "focus" ? SELECTOR_STATE_FOCUS : state === "focus-visible" ? SELECTOR_STATE_FOCUS_VISIBLE
-    : state === "focus-within" ? SELECTOR_STATE_FOCUS_WITHIN : 0;
+  return stateBitOf(component.pseudoState) & SELECTOR_STATE_INTERACTION_MASK;
 }
 function collectStates(out: Map<string, number>, parts: SelectorPart[]): void {
   for (const part of parts) {
@@ -368,8 +407,9 @@ function collectStates(out: Map<string, number>, parts: SelectorPart[]): void {
 }
 // The states that change something for an element, or for what is inside it.
 export function statesOf(sheet: CascadeSheet, node: SelectorNode): number {
-  // The browser itself draws a line around a field with the focus.
-  const states = sheet.states, own = node.tagName === "input" ? SELECTOR_STATE_FOCUS_VISIBLE : 0;
+  if (isMadeName(node.tagName)) return 0;
+  // The browser itself draws a line around what has the focus, and a link that is pressed in red.
+  const states = sheet.states, own = node.tagName === "input" || node.defaultsName === "summary" || ((node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? SELECTOR_STATE_FOCUS_VISIBLE : node.defaultsName === "a-link" ? SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE : 0;
   if (states.size === 0) return own;
   let bits = own | (states.get("*") ?? 0) | (states.get(node.tagName) ?? 0) | (node.id.length > 0 ? states.get("#" + node.id) ?? 0 : 0);
   for (const name of node.className.split(" ")) if (name.length > 0) bits |= states.get("." + name) ?? 0;
@@ -391,7 +431,7 @@ function nameOf(components: SelectorComponent[]): string {
   return tag;
 }
 export function loadSheet(source: Stylesheet, width: number, height: number): CascadeSheet {
-  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), width, height };
+  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height };
   addRules(sheet, source, 0, 0);
   return sheet;
 }
@@ -418,6 +458,7 @@ function addRules(sheet: CascadeSheet, source: Stylesheet, first: number, lift: 
       const name = bucketOf(selector), bucket = buckets.get(name);
       if (bucket === undefined) buckets.set(name, [{ selector, rule: loaded }]); else bucket.push({ selector, rule: loaded });
       collectIds(ids, selector.parts);
+      if (isMadeName(name)) noteMaker(sheet, name, selector.parts, loaded);
       collectStates(states, selector.parts);
       sheet.beside |= statesBeside(selector.parts);
       for (let i = 0; i < selector.parts.length; i++) if (readsPlace(selector.parts[i]!)) {
@@ -454,6 +495,7 @@ export function matchedRules(sheet: CascadeSheet, node: SelectorNode): CascadeRu
       weights[at] = weight;
     }
   };
+  if (isMadeName(node.tagName)) { read(node.tagName); return out; }
   read("*");
   read(node.tagName.toLowerCase());
   if (node.id.length > 0) read("#" + node.id);
@@ -520,37 +562,10 @@ export function sameAround(sheet: CascadeSheet, a: SelectorNode, b: SelectorNode
 }
 
 const uaEntries = new Map<string, CascadeEntry[]>();
-function pushUa(out: CascadeEntry[], property: string, value: ParsedValue | undefined): void {
-  if (value !== undefined) pushDeclaration(out, { property, rawValue: "", value, important: false }, false);
-}
 export function uaRules(name: string): CascadeEntry[] {
-  const known = uaEntries.get(name);
-  if (known !== undefined) return known;
-  const out: CascadeEntry[] = [], values = getTagUaValues(name);
-  if (values !== undefined) {
-    pushUa(out, "display", values["display"]);
-    pushUa(out, "box-sizing", values["box-sizing"]);
-    pushUa(out, "font-size", values["font-size"]);
-    pushUa(out, "font-weight", values["font-weight"]);
-    pushUa(out, "font-style", values["font-style"]);
-    pushUa(out, "font-family", values["font-family"]);
-    pushUa(out, "white-space", values["white-space"]);
-    pushUa(out, "text-decoration-line", values["text-decoration-line"]);
-    pushUa(out, "vertical-align", values["vertical-align"]);
-    pushUa(out, "margin", values["margin"]);
-    pushUa(out, "padding", values["padding"]);
-    pushUa(out, "border-width", values["border-width"]);
-    // The table leaves out the style of the borders the browser draws itself.
-    pushUa(out, "border-style", values["border-width"] === undefined ? undefined : values["border-style"] ?? { kind: "keyword", value: "solid" });
-    pushUa(out, "width", values["width"]);
-    pushUa(out, "height", values["height"]);
-    pushUa(out, "color", values["color"]);
-    pushUa(out, "background-color", values["background-color"]);
-    pushUa(out, "border-color", values["border-color"]);
-    pushUa(out, "border-radius", values["border-radius"]);
-  }
-  uaEntries.set(name, out);
-  return out;
+  let entries = uaEntries.get(name);
+  if (entries === undefined) { entries = declarationEntries(tagStyle(name)); uaEntries.set(name, entries); }
+  return entries;
 }
 
 // What a declaration with `var()` is in an element, by its text: most elements of an app read the same few values.
@@ -579,18 +594,26 @@ export class CascadeValues {
   values: (ParsedValue | undefined)[] = [];
   // Whether there is one of those few elements have.
   rare = false;
+  // Whether one is taken from the parent (INHERITED).
+  takes = false;
   constructor() { for (let i = 0; i < C_COUNT; i++) this.values.push(undefined); }
   get(id: number): ParsedValue | undefined { return this.values[id]; }
-  clear(): void { this.rare = false; for (let i = 0; i < C_COUNT; i++) this.values[i] = undefined; }
-  private unset(initial: boolean): void {
-    for (let i = 0; i < C_COUNT; i++) this.values[i] = initial ? startValues.get(i) : undefined;
+  clear(): void { this.rare = false; this.takes = false; for (let i = 0; i < C_COUNT; i++) this.values[i] = undefined; }
+  private say(id: number, value: ParsedValue): void {
+    if (value === INHERITED) this.takes = true;
+    this.values[id] = value === UNSET ? undefined : value;
   }
   put(entries: CascadeEntry[], important: boolean, env: number): void {
     for (const entry of entries) {
       if (entry.important !== important || entry.id === -2) continue;
-      if (entry.id >= C_OUTLINE_WIDTH) this.rare = true;
-      if (entry.id >= 0) { this.values[entry.id] = entry.value === UNSET ? undefined : entry.value; continue; }
-      if (entry.id === C_ALL) { this.unset(generalWord(entry.value) === "initial"); continue; }
+      if ((entry.id >= C_OUTLINE_WIDTH && entry.id < C_DECORATION_STYLE) || entry.id === C_CLIP_PATH) this.rare = true;
+      if (entry.id >= 0) { this.say(entry.id, entry.value); continue; }
+      if (entry.id === C_ALL) {
+        const word = generalWord(entry.value);
+        if (word === "inherit") this.rare = true;
+        for (let i = 0; i < C_COUNT; i++) this.say(i, sayWord(i, word));
+        continue;
+      }
       this.put(resolvedEntries(entry, env), false, env);
     }
   }

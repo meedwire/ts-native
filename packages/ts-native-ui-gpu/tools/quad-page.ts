@@ -8,6 +8,7 @@ import { foreign } from "native:ffi";
 import type { i32, ptr, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { GPUBufferUsage, GPUMapMode, GPUTextureUsage, requestAdapter } from "@meedwire/native-webgpu";
+import { sheetCovers } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { arenaAllocate } from "../src/arena.ts";
 import { QuadRenderer } from "../src/quad-renderer.ts";
 import type { QuadFrame } from "../src/quad-frame.ts";
@@ -36,13 +37,16 @@ async function main(): Promise<void> {
   const device = await adapter.requestDevice(), at = (i: number): number => mem.readI32(data, i * 4);
   const width = at(0), height = at(1), quads = data + 56, spaces = quads + at(2) * 40, matrices = spaces + at(3) * 64, gradients = matrices + at(4) * 48, groups = gradients + at(5) * 112;
   const cuts = groups + at(6) * 32, patches = cuts + at(8) * 12, sheet = patches + at(12) * 544, copies = mem.addr(arenaAllocate(4096));
+  // The whole sheet is one picture.
+  sheetCovers.push({ width: 0, height: 0, ink: 0, address: sheet, room: 0, image: 0, count: 0, marks: 0, across: at(9), down: at(10), apart: false, source: 0, placed: 0, left: 0, top: 0 });
+  mem.writeI32(copies, 0, -1);
   mem.writeI32(copies, 12, at(9));
   mem.writeI32(copies, 16, at(10));
   const frame: QuadFrame = {
     width, height, left: LEFT, top: TOP, quads, count: at(2), spaces, spaceCount: at(3), matrices, matrixCount: at(4), gradients, gradientCount: at(5), gradientTurn: 1, groups, groupCount: at(6), layerCount: at(7),
     cuts, cutCount: at(8), copies, copyCount: 1, sheetWidth: at(9), sheetHeight: at(10), colorHeight: 0, patches, patchCount: at(12), sheetTurn: 1,
   };
-  const renderer = new QuadRenderer(device, "rgba8unorm", (_face) => ({ address: sheet, width: at(9), height: at(10) }));
+  const renderer = new QuadRenderer(device, "rgba8unorm");
   for (let i = 0, image = sheet + at(9) * at(10); i < at(11); i++) {
     const wide = mem.readI32(image, 4), tall = mem.readI32(image, 8);
     renderer.setImage(mem.readI32(image, 0), wide, tall, image + 12);

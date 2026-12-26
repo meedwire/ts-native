@@ -17,8 +17,9 @@ import {
   N_MAX, N_MIN, N_SPAN, N_TEXT, N_UP, N_W, N_X, N_Y, R_BASELINE, R_BOTTOM, R_MIDDLE, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ASCENT, S_BASIS, S_BOTTOM,
   S_COLUMN_GAP, S_DESCENT, S_DOWN, S_FLAGS, S_GROW, S_H, S_IB, S_IL, S_INDENT, S_IR, S_IT, S_LEFT, S_LINE, S_MAX_H, S_MAX_W, S_MB, S_MIN_H, S_MIN_W,
   S_ML, S_MR, S_MT, S_ORDER, S_RAISE, S_RATIO, S_RIGHT, S_ROW_GAP, S_SHRINK, S_TOP, S_UP, S_W, S_X_HALF, A_WHITE, clampSize, field, marginTable, newMargins,
-  nodeTable, resolve, resolveFixed, resolveTall, styleOf, styleTable, whole,
+  PX, nodeTable, resolve, resolveFixed, resolveTall, styleOf, styleTable, whole,
 } from "./tables";
+import { HOLE } from "./pictures";
 import {
   CUT_ANY, CUT_WORD, GLUED, PIECE, P_LETTERS, P_SPACE, P_WIDTH, lettersOf, spaceOf, spacesOf, WHITE_KIND, WHITE_PRE_WRAP, TEXT, TEXT_BREAKS, TEXT_LENT, lentBetween, lentLine, lentTall, lentUp, TEXT_LEADS, T_BITS, T_FIRST, T_LEAD, T_LETTERS, T_PIECES, T_WIDTH, pieceTable,
   dotsLength, textLength, textTable, widestWord,
@@ -26,6 +27,9 @@ import {
 
 // Intrinsic sizes and used widths. N_MIN and N_MAX are the min-content and max-content widths of the border box from the
 // contents alone; what the element's own width, min-width and max-width do to them is `contribution`.
+
+// The height of a component of the system that has none of its own, the 150 px of an <iframe>.
+const HOLE_TALL = 150 * PX;
 
 export function sizes(n: number): void {
   const bits = mem.readI32(n, N_BITS);
@@ -250,6 +254,12 @@ function flow(n: number, s: number, flags: number, w: number, h: number): number
     return y + bottom;
   }
   const height = h === AUTO ? AUTO : h - top - bottom, end = n + mem.readI32(n, N_SPAN) * NODE, root = (flags & F_ROOT) !== 0;
+  // A component of the system has a natural height, as an <iframe>: what stretches it or gives it one wins.
+  if (h === AUTO && end === n + NODE && mem.readI32(s, S_PICTURE) === HOLE) {
+    mem.writeI32(n, N_BASE, AUTO);
+    mem.writeI32(n, N_LAST, AUTO);
+    return top + HOLE_TALL + bottom;
+  }
   // Margins still to be applied, and whether nothing has separated them from the top edge yet.
   let above = 0, below = 0, open = !root && top === 0, blank = true, leadAbove = 0, leadBelow = 0, percent = 0;
   let c = n + NODE;
@@ -601,9 +611,9 @@ function collect(items: number, block: number, c: number, end: number, box: numb
         settleFloat(n, s, width, height, ml + mr);
         mem.writeI32(at, I_WIDTH, mem.readI32(n, N_W) + ml + mr);
         const mt = edgeOf(resolve(mem.readI32(s, S_MT), width)), mb = edgeOf(resolve(mem.readI32(s, S_MB), width)), tall = mem.readI32(n, N_H);
-        let baseline = (f & F_FLEX) !== 0 ? mem.readI32(n, N_BASE) : mem.readI32(n, N_LAST);
+        let baseline = (f & (F_FLEX | F_GRID)) !== 0 ? mem.readI32(n, N_BASE) : mem.readI32(n, N_LAST);
         if ((f & F_BOTTOM_BASELINE) !== 0) baseline = tall;
-        else if (baseline === AUTO || (clipsContents(s) && (f & F_FLEX) === 0)) baseline = tall + mb;
+        else if (baseline === AUTO || (clipsContents(s) && (f & (F_FLEX | F_GRID)) === 0)) baseline = tall + mb;
         raise(items, at, s, box, block, baseline + mt, tall - baseline + mb);
       }
       n = next;

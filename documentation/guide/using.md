@@ -10,6 +10,9 @@
 | Android | JDK 17, Gradle e o NDK |
 | Windows, compilando de outro sistema | Zig |
 
+Os pacotes estão no npm, e o projeto é criado por eles. A partir de uma cópia do repositório também dá: `bun install` nela e, no lugar de `bunx @meedwire/ts-native@beta`,
+`bun packages/ts-native/src/index.ts`, com `--dir` para a pasta onde o projeto nasce.
+
 ## Um programa
 
 ```bash
@@ -37,11 +40,11 @@ O que lembrar:
 
 - **Importe o que usa.** `console`, `Map`, `Set`, `JSON`, temporizadores, `performance` vêm de `native:console`, `native:map`, `native:set`, `native:json`,
   `native:timers`, `native:performance`. É isso que mantém o binário pequeno. Se faltar, o erro diz a linha a escrever.
-- **`await` fica dentro de função:** `async function main(): Promise<void> { … }` e `void main();`.
+- **`await` no topo do módulo** funciona como no Node: quem importa o módulo espera, e os outros rodam enquanto isso.
 - **`-O2` para entregar.** O padrão, `-O0`, compila mais depressa.
 - **É TypeScript de verdade, menos o que afrouxa os tipos.** Classes (com `implements`, `abstract` e genéricas), `enum`, `async`, desestruturação e `Map` em
   pares (`for (const [chave, valor] of mapa)`) funcionam como você espera. `any`, cast de `unknown` e objeto com chave que muda são recusados: use `Map`.
-  Ainda faltam função geradora (`function*`), `[Symbol.iterator]` próprio e get/set em objeto literal; o compilador avisa e diz o que usar no lugar.
+  Uma classe com `[Symbol.iterator]()` e uma função geradora (`function*`) entram em `for...of`, espalhamento e desestruturação, e `async function*` entra em `for await`.
 - **Pacote do npm em JavaScript não entra.** O compilador lista, com arquivo e linha, o que o impede, e a saída é uma versão em TypeScript. `otpauth` já está em `packages/`.
 
 ## Um app

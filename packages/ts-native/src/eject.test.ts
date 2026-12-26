@@ -30,7 +30,7 @@ test("sem eject o host e o do compilador; depois dele, a copia do projeto", () =
 
 test("android: a copia sabe qual e o app e constroi sozinha", () => {
   const ctx = scratchProject(), dir = ejectHost(ctx, "android"), given = readFileSync(resolve(dir, "gradle.properties"), "utf8");
-  for (const tool of ["ntuiCompiler", "ntuiFaces"]) expect(existsSync(resolve(dir, new RegExp(`^${tool}=(.+)$`, "m").exec(given)?.[1] ?? "nowhere"))).toBe(true);
+  expect(existsSync(resolve(dir, /^ntuiCompiler=(.+)$/m.exec(given)?.[1] ?? "nowhere"))).toBe(true);
   expect(given).toContain("ntuiEntry=../ui.tsx\nntuiAppId=dev.tsnative.demo_eject\nntuiAppName=Demo-eject\nntuiPermissions=android.permission.CAMERA,android.permission.VIBRATE\n");
   expect(readFileSync(resolve(dir, "app/build.gradle.kts"), "utf8")).toBe(readFileSync(resolve(androidHost(), "app/build.gradle.kts"), "utf8"));
   expect(androidActivity(dir)).toBe("dev.nativets.ui.MainActivity");

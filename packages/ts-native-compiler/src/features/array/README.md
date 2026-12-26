@@ -41,6 +41,9 @@ Arrays use an indirect data buffer (like `String`):
 
 When `push` exceeds capacity, the buffer is reallocated to `cap * 2` via `malloc` + `memcpy`. The header's `dataPtr` and `capacity` are updated in place; the array object pointer is stable.
 
+`new Array<T>(n).fill(v)` lowers to `__ntsc_array_filled(n, v)` and `new Array<T>(...)` with its
+elements to the literal; `new Array<T>(n)` alone does not compile (`parser/array-constructor.ts`).
+
 `Array.from(items, map?)` (an array, a string, or an array-like `{ length }`)
 and `Array.of(...items)` lower to `__ntsc_array_from` / `__ntsc_array_of` in
 the array pass (the global `Array` only). Fixture `language_array_from_math_random`.

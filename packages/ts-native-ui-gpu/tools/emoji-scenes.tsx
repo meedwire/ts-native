@@ -1,5 +1,5 @@
 // Letters in color, drawn by the GPU and by `box-tree/raster.ts`, which is what the tests of scenes look at: plain, faded, with a shadow, cut by
-// round corners, turned, in a group and through filters. At the end, on a sheet that is as tall as it gets and starts again. No window. `quad-emoji.ts` is
+// round corners, turned, in a group and through filters. At the end, on a sheet that starts again. No window. `quad-emoji.ts` is
 // the program of it, and `quad-emoji-art.ts` the library that a Java machine of Android loads.
 //   EMOJI <scene> colored <quads> apart <values more than LEVELS from the other> worst <by how much>
 import { console } from "native:console";
@@ -10,14 +10,13 @@ import { addReadyShader } from "@meedwire/native-webgpu/vulkan/ready-shader";
 import { signal, type UINode } from "@meedwire/ts-native-ui";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
 import { parse } from "@meedwire/ts-native-ui-css";
-import { FONT_ATLAS_SANS_SERIF } from "@meedwire/ts-native-ui-engine/text/generated/font-atlas-sans-serif";
-import { COLOR_SOURCE, SHEET_MOST, SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, growSheet, setAtlas, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
+import { SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, renewSheet, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { gradientCount, gradientTable, gradientTurn } from "@meedwire/ts-native-ui-engine/box-tree/looks";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { QUAD, Q_BITS, Q_EMOJI, cutCount, cutTable, groupCount, groupTable, layerCount, matrixCount, matrixTable, patchCount, patchTable, spaceCount, spaceTable } from "@meedwire/ts-native-ui-engine/box-tree/paint";
 import { fillSheet, rasterize, type Coverage } from "@meedwire/ts-native-ui-engine/box-tree/raster";
 import { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
-import { CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_HEIGHT, SYSTEM_SIZE, SYSTEM_WIDTH, setSystemLetters, systemColors, systemMasks } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
+import { CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, setSystemLetters } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
 import { FILTER_STAGES } from "../src/generated/filter-spirv.ts";
 import { QUAD_STAGES } from "../src/generated/quad-spirv.ts";
 import { QuadRenderer } from "../src/quad-renderer.ts";
@@ -63,17 +62,15 @@ export function drawEmojiScenes(): boolean {
   addReadyShader(FILTER_WGSL, FILTER_STAGES);
   const device = createDeviceSync();
   if (device === null) return false;
-  const quads = reserveRegion(ROOM * QUAD), nothing: Coverage = { width: 1, height: 1, data: new Uint8Array(1) };
-  setAtlas(0, FONT_ATLAS_SANS_SERIF);
-  const renderer = new QuadRenderer(device, "rgba8unorm", (face) => ({ address: face === COLOR_SOURCE ? systemColors : systemMasks, width: SYSTEM_WIDTH, height: SYSTEM_HEIGHT }));
+  const quads = reserveRegion(ROOM * QUAD);
+  const renderer = new QuadRenderer(device, "rgba8unorm");
   const target = device.createTexture({ size: { width: WIDTH, height: HEIGHT }, format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }), view = target.createView();
   const back = device.createBuffer({ size: WIDTH * 4 * HEIGHT, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const screen = new Screen(<App />, parse(CSS), WIDTH, HEIGHT, 1);
   let sheet: Coverage = { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) }, now = 0;
   for (let turn = 0; turn < SCENES.length; turn++) {
     const name = SCENES[turn]!;
-    if (turn === AGAIN) while (sheetHeight < SHEET_MOST) growSheet();
-    if (turn > AGAIN) growSheet();
+    if (turn >= AGAIN) renewSheet(false);
     scene.set(name);
     now += 16;
     screen.frame(now);
@@ -84,7 +81,7 @@ export function drawEmojiScenes(): boolean {
     }, view, { r: 1, g: 1, b: 1, a: 1 }, encoder);
     encoder.copyTextureToBuffer({ texture: target }, { buffer: back, bytesPerRow: WIDTH * 4 }, { width: WIDTH, height: HEIGHT });
     device.queue.submit([encoder.finish()]);
-    sheet = fillSheet(sheet, () => nothing);
+    sheet = fillSheet(sheet);
     clearCopies();
     const wanted = rasterize(quads, count, WIDTH, HEIGHT, sheet, [255, 255, 255]);
     // It has the pixels when it comes back: a library has no turn to wait in.

@@ -1,221 +1,34 @@
-export interface NamedColor {
-  name: string;
-  r: number;
-  g: number;
-  b: number;
+import "native:string";
+
+// The names of CSS Color 4, each with its color, and those of the colors of the system: texts, because an app says few of them.
+const NAMED =
+  " aliceblue#f0f8ff antiquewhite#faebd7 aqua#00ffff aquamarine#7fffd4 azure#f0ffff beige#f5f5dc bisque#ffe4c4 black#000000 blanchedalmond#ffebcd " +
+  "blue#0000ff blueviolet#8a2be2 brown#a52a2a burlywood#deb887 cadetblue#5f9ea0 chartreuse#7fff00 chocolate#d2691e coral#ff7f50 cornflowerblue#6495ed " +
+  "cornsilk#fff8dc crimson#dc143c cyan#00ffff darkblue#00008b darkcyan#008b8b darkgoldenrod#b8860b darkgray#a9a9a9 darkgreen#006400 darkgrey#a9a9a9 " +
+  "darkkhaki#bdb76b darkmagenta#8b008b darkolivegreen#556b2f darkorange#ff8c00 darkorchid#9932cc darkred#8b0000 darksalmon#e9967a darkseagreen#8fbc8f " +
+  "darkslateblue#483d8b darkslategray#2f4f4f darkslategrey#2f4f4f darkturquoise#00ced1 darkviolet#9400d3 deeppink#ff1493 deepskyblue#00bfff " +
+  "dimgray#696969 dimgrey#696969 dodgerblue#1e90ff firebrick#b22222 floralwhite#fffaf0 forestgreen#228b22 fuchsia#ff00ff gainsboro#dcdcdc " +
+  "ghostwhite#f8f8ff gold#ffd700 goldenrod#daa520 gray#808080 green#008000 greenyellow#adff2f grey#808080 honeydew#f0fff0 hotpink#ff69b4 " +
+  "indianred#cd5c5c indigo#4b0082 ivory#fffff0 khaki#f0e68c lavender#e6e6fa lavenderblush#fff0f5 lawngreen#7cfc00 lemonchiffon#fffacd lightblue#add8e6 " +
+  "lightcoral#f08080 lightcyan#e0ffff lightgoldenrodyellow#fafad2 lightgray#d3d3d3 lightgreen#90ee90 lightgrey#d3d3d3 lightpink#ffb6c1 " +
+  "lightsalmon#ffa07a lightseagreen#20b2aa lightskyblue#87cefa lightslategray#778899 lightslategrey#778899 lightsteelblue#b0c4de lightyellow#ffffe0 " +
+  "lime#00ff00 limegreen#32cd32 linen#faf0e6 magenta#ff00ff maroon#800000 mediumaquamarine#66cdaa mediumblue#0000cd mediumorchid#ba55d3 " +
+  "mediumpurple#9370db mediumseagreen#3cb371 mediumslateblue#7b68ee mediumspringgreen#00fa9a mediumturquoise#48d1cc mediumvioletred#c71585 " +
+  "midnightblue#191970 mintcream#f5fffa mistyrose#ffe4e1 moccasin#ffe4b5 navajowhite#ffdead navy#000080 oldlace#fdf5e6 olive#808000 olivedrab#6b8e23 " +
+  "orange#ffa500 orangered#ff4500 orchid#da70d6 palegoldenrod#eee8aa palegreen#98fb98 paleturquoise#afeeee palevioletred#db7093 papayawhip#ffefd5 " +
+  "peachpuff#ffdab9 peru#cd853f pink#ffc0cb plum#dda0dd powderblue#b0e0e6 purple#800080 rebeccapurple#663399 red#ff0000 rosybrown#bc8f8f " +
+  "royalblue#4169e1 saddlebrown#8b4513 salmon#fa8072 sandybrown#f4a460 seagreen#2e8b57 seashell#fff5ee sienna#a0522d silver#c0c0c0 skyblue#87ceeb " +
+  "slateblue#6a5acd slategray#708090 slategrey#708090 snow#fffafa springgreen#00ff7f steelblue#4682b4 tan#d2b48c teal#008080 thistle#d8bfd8 " +
+  "tomato#ff6347 turquoise#40e0d0 violet#ee82ee wheat#f5deb3 white#ffffff whitesmoke#f5f5f5 yellow#ffff00 yellowgreen#9acd32 ";
+const SYSTEM =
+  " accentcolor accentcolortext activeborder activecaption activetext appworkspace background buttonborder buttonface buttonhighlight buttonshadow " +
+  "buttontext canvas canvastext captiontext field fieldtext graytext highlight highlighttext inactiveborder inactivecaption inactivecaptiontext " +
+  "infobackground infotext linktext mark marktext menu menutext scrollbar selecteditem selecteditemtext threeddarkshadow threedface threedhighlight " +
+  "threedlightshadow threedshadow visitedtext window windowframe windowtext ";
+
+/** The color of a name, as `#rrggbb`; "" when it is not one. */
+export function namedColor(name: string): string {
+  const at = NAMED.indexOf(` ${name}#`) + name.length + 1;
+  return at > name.length ? NAMED.slice(at, at + 7) : "";
 }
-
-const NAMED_COLORS: NamedColor[] = [
-  { name: "aliceblue", r: 240, g: 248, b: 255 },
-  { name: "antiquewhite", r: 250, g: 235, b: 215 },
-  { name: "aqua", r: 0, g: 255, b: 255 },
-  { name: "aquamarine", r: 127, g: 255, b: 212 },
-  { name: "azure", r: 240, g: 255, b: 255 },
-  { name: "beige", r: 245, g: 245, b: 220 },
-  { name: "bisque", r: 255, g: 228, b: 196 },
-  { name: "black", r: 0, g: 0, b: 0 },
-  { name: "blanchedalmond", r: 255, g: 235, b: 205 },
-  { name: "blue", r: 0, g: 0, b: 255 },
-  { name: "blueviolet", r: 138, g: 43, b: 226 },
-  { name: "brown", r: 165, g: 42, b: 42 },
-  { name: "burlywood", r: 222, g: 184, b: 135 },
-  { name: "cadetblue", r: 95, g: 158, b: 160 },
-  { name: "chartreuse", r: 127, g: 255, b: 0 },
-  { name: "chocolate", r: 210, g: 105, b: 30 },
-  { name: "coral", r: 255, g: 127, b: 80 },
-  { name: "cornflowerblue", r: 100, g: 149, b: 237 },
-  { name: "cornsilk", r: 255, g: 248, b: 220 },
-  { name: "crimson", r: 220, g: 20, b: 60 },
-  { name: "cyan", r: 0, g: 255, b: 255 },
-  { name: "darkblue", r: 0, g: 0, b: 139 },
-  { name: "darkcyan", r: 0, g: 139, b: 139 },
-  { name: "darkgoldenrod", r: 184, g: 134, b: 11 },
-  { name: "darkgray", r: 169, g: 169, b: 169 },
-  { name: "darkgreen", r: 0, g: 100, b: 0 },
-  { name: "darkgrey", r: 169, g: 169, b: 169 },
-  { name: "darkkhaki", r: 189, g: 183, b: 107 },
-  { name: "darkmagenta", r: 139, g: 0, b: 139 },
-  { name: "darkolivegreen", r: 85, g: 107, b: 47 },
-  { name: "darkorange", r: 255, g: 140, b: 0 },
-  { name: "darkorchid", r: 153, g: 50, b: 204 },
-  { name: "darkred", r: 139, g: 0, b: 0 },
-  { name: "darksalmon", r: 233, g: 150, b: 122 },
-  { name: "darkseagreen", r: 143, g: 188, b: 143 },
-  { name: "darkslateblue", r: 72, g: 61, b: 139 },
-  { name: "darkslategray", r: 47, g: 79, b: 79 },
-  { name: "darkslategrey", r: 47, g: 79, b: 79 },
-  { name: "darkturquoise", r: 0, g: 206, b: 209 },
-  { name: "darkviolet", r: 148, g: 0, b: 211 },
-  { name: "deeppink", r: 255, g: 20, b: 147 },
-  { name: "deepskyblue", r: 0, g: 191, b: 255 },
-  { name: "dimgray", r: 105, g: 105, b: 105 },
-  { name: "dimgrey", r: 105, g: 105, b: 105 },
-  { name: "dodgerblue", r: 30, g: 144, b: 255 },
-  { name: "firebrick", r: 178, g: 34, b: 34 },
-  { name: "floralwhite", r: 255, g: 250, b: 240 },
-  { name: "forestgreen", r: 34, g: 139, b: 34 },
-  { name: "fuchsia", r: 255, g: 0, b: 255 },
-  { name: "gainsboro", r: 220, g: 220, b: 220 },
-  { name: "ghostwhite", r: 248, g: 248, b: 255 },
-  { name: "gold", r: 255, g: 215, b: 0 },
-  { name: "goldenrod", r: 218, g: 165, b: 32 },
-  { name: "gray", r: 128, g: 128, b: 128 },
-  { name: "green", r: 0, g: 128, b: 0 },
-  { name: "greenyellow", r: 173, g: 255, b: 47 },
-  { name: "grey", r: 128, g: 128, b: 128 },
-  { name: "honeydew", r: 240, g: 255, b: 240 },
-  { name: "hotpink", r: 255, g: 105, b: 180 },
-  { name: "indianred", r: 205, g: 92, b: 92 },
-  { name: "indigo", r: 75, g: 0, b: 130 },
-  { name: "ivory", r: 255, g: 255, b: 240 },
-  { name: "khaki", r: 240, g: 230, b: 140 },
-  { name: "lavender", r: 230, g: 230, b: 250 },
-  { name: "lavenderblush", r: 255, g: 240, b: 245 },
-  { name: "lawngreen", r: 124, g: 252, b: 0 },
-  { name: "lemonchiffon", r: 255, g: 250, b: 205 },
-  { name: "lightblue", r: 173, g: 216, b: 230 },
-  { name: "lightcoral", r: 240, g: 128, b: 128 },
-  { name: "lightcyan", r: 224, g: 255, b: 255 },
-  { name: "lightgoldenrodyellow", r: 250, g: 250, b: 210 },
-  { name: "lightgray", r: 211, g: 211, b: 211 },
-  { name: "lightgreen", r: 144, g: 238, b: 144 },
-  { name: "lightgrey", r: 211, g: 211, b: 211 },
-  { name: "lightpink", r: 255, g: 182, b: 193 },
-  { name: "lightsalmon", r: 255, g: 160, b: 122 },
-  { name: "lightseagreen", r: 32, g: 178, b: 170 },
-  { name: "lightskyblue", r: 135, g: 206, b: 250 },
-  { name: "lightslategray", r: 119, g: 136, b: 153 },
-  { name: "lightslategrey", r: 119, g: 136, b: 153 },
-  { name: "lightsteelblue", r: 176, g: 196, b: 222 },
-  { name: "lightyellow", r: 255, g: 255, b: 224 },
-  { name: "lime", r: 0, g: 255, b: 0 },
-  { name: "limegreen", r: 50, g: 205, b: 50 },
-  { name: "linen", r: 250, g: 240, b: 230 },
-  { name: "magenta", r: 255, g: 0, b: 255 },
-  { name: "maroon", r: 128, g: 0, b: 0 },
-  { name: "mediumaquamarine", r: 102, g: 205, b: 170 },
-  { name: "mediumblue", r: 0, g: 0, b: 205 },
-  { name: "mediumorchid", r: 186, g: 85, b: 211 },
-  { name: "mediumpurple", r: 147, g: 112, b: 219 },
-  { name: "mediumseagreen", r: 60, g: 179, b: 113 },
-  { name: "mediumslateblue", r: 123, g: 104, b: 238 },
-  { name: "mediumspringgreen", r: 0, g: 250, b: 154 },
-  { name: "mediumturquoise", r: 72, g: 209, b: 204 },
-  { name: "mediumvioletred", r: 199, g: 21, b: 133 },
-  { name: "midnightblue", r: 25, g: 25, b: 112 },
-  { name: "mintcream", r: 245, g: 255, b: 250 },
-  { name: "mistyrose", r: 255, g: 228, b: 225 },
-  { name: "moccasin", r: 255, g: 228, b: 181 },
-  { name: "navajowhite", r: 255, g: 222, b: 173 },
-  { name: "navy", r: 0, g: 0, b: 128 },
-  { name: "oldlace", r: 253, g: 245, b: 230 },
-  { name: "olive", r: 128, g: 128, b: 0 },
-  { name: "olivedrab", r: 107, g: 142, b: 35 },
-  { name: "orange", r: 255, g: 165, b: 0 },
-  { name: "orangered", r: 255, g: 69, b: 0 },
-  { name: "orchid", r: 218, g: 112, b: 214 },
-  { name: "palegoldenrod", r: 238, g: 232, b: 170 },
-  { name: "palegreen", r: 152, g: 251, b: 152 },
-  { name: "paleturquoise", r: 175, g: 238, b: 238 },
-  { name: "palevioletred", r: 219, g: 112, b: 147 },
-  { name: "papayawhip", r: 255, g: 239, b: 213 },
-  { name: "peachpuff", r: 255, g: 218, b: 185 },
-  { name: "peru", r: 205, g: 133, b: 63 },
-  { name: "pink", r: 255, g: 192, b: 203 },
-  { name: "plum", r: 221, g: 160, b: 221 },
-  { name: "powderblue", r: 176, g: 224, b: 230 },
-  { name: "purple", r: 128, g: 0, b: 128 },
-  { name: "rebeccapurple", r: 102, g: 51, b: 153 },
-  { name: "red", r: 255, g: 0, b: 0 },
-  { name: "rosybrown", r: 188, g: 143, b: 143 },
-  { name: "royalblue", r: 65, g: 105, b: 225 },
-  { name: "saddlebrown", r: 139, g: 69, b: 19 },
-  { name: "salmon", r: 250, g: 128, b: 114 },
-  { name: "sandybrown", r: 244, g: 164, b: 96 },
-  { name: "seagreen", r: 46, g: 139, b: 87 },
-  { name: "seashell", r: 255, g: 245, b: 238 },
-  { name: "sienna", r: 160, g: 82, b: 45 },
-  { name: "silver", r: 192, g: 192, b: 192 },
-  { name: "skyblue", r: 135, g: 206, b: 235 },
-  { name: "slateblue", r: 106, g: 90, b: 205 },
-  { name: "slategray", r: 112, g: 128, b: 144 },
-  { name: "slategrey", r: 112, g: 128, b: 144 },
-  { name: "snow", r: 255, g: 250, b: 250 },
-  { name: "springgreen", r: 0, g: 255, b: 127 },
-  { name: "steelblue", r: 70, g: 130, b: 180 },
-  { name: "tan", r: 210, g: 180, b: 140 },
-  { name: "teal", r: 0, g: 128, b: 128 },
-  { name: "thistle", r: 216, g: 191, b: 216 },
-  { name: "tomato", r: 255, g: 99, b: 71 },
-  { name: "turquoise", r: 64, g: 224, b: 208 },
-  { name: "violet", r: 238, g: 130, b: 238 },
-  { name: "wheat", r: 245, g: 222, b: 179 },
-  { name: "white", r: 255, g: 255, b: 255 },
-  { name: "whitesmoke", r: 245, g: 245, b: 245 },
-  { name: "yellow", r: 255, g: 255, b: 0 },
-  { name: "yellowgreen", r: 154, g: 205, b: 50 },
-];
-
-const SYSTEM_COLORS = [
-  "accentcolor",
-  "accentcolortext",
-  "activeborder",
-  "activecaption",
-  "activetext",
-  "appworkspace",
-  "background",
-  "buttonborder",
-  "buttonface",
-  "buttonhighlight",
-  "buttonshadow",
-  "buttontext",
-  "canvas",
-  "canvastext",
-  "captiontext",
-  "field",
-  "fieldtext",
-  "graytext",
-  "highlight",
-  "highlighttext",
-  "inactiveborder",
-  "inactivecaption",
-  "inactivecaptiontext",
-  "infobackground",
-  "infotext",
-  "linktext",
-  "mark",
-  "marktext",
-  "menu",
-  "menutext",
-  "scrollbar",
-  "selecteditem",
-  "selecteditemtext",
-  "threeddarkshadow",
-  "threedface",
-  "threedhighlight",
-  "threedlightshadow",
-  "threedshadow",
-  "visitedtext",
-  "window",
-  "windowframe",
-  "windowtext",
-];
-
-export function findNamedColor(name: string): NamedColor | undefined {
-  let i = 0;
-  while (i < NAMED_COLORS.length) {
-    const color = NAMED_COLORS[i]!;
-    if (color.name === name) return color;
-    i += 1;
-  }
-  return undefined;
-}
-
-export function isSystemColorName(name: string): boolean {
-  let i = 0;
-  while (i < SYSTEM_COLORS.length) {
-    if (SYSTEM_COLORS[i] === name) return true;
-    i += 1;
-  }
-  return false;
-}
+export function isSystemColorName(name: string): boolean { return SYSTEM.includes(` ${name} `); }

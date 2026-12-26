@@ -33,6 +33,12 @@ O motor foi reescrito com a tela em tabelas de números. No mesmo aparelho: meno
 - A abertura no Redmi caiu de 1,62 s para cerca de 0,61 s. A maior parte não era código nosso: eram programas da GPU criados cedo demais e nunca guardados.
 - Espalhar um objeto (`{ ...pedido }`) custava 100 vezes escrevê-lo campo a campo. O perfil mostrou chaves comparadas como texto, uma a uma (§435).
 
+## O texto grande saía borrado
+
+Cada letra ia no app como imagem, feita num tamanho só, e a GPU a esticava. Num número de 64 px a diferença para a letra certa era de 17% da tinta. Aumentar a imagem melhorava
+um tamanho e engordava o app. A saída foi não levar imagem nenhuma: vai o contorno, e a letra é desenhada no tamanho em que aparece. O pacote de um app perdeu 1,1 MB, e a comparação com o
+Chrome passou a ser feita também numa tela de densidade 2, ponto a ponto (§492).
+
 ## Uma GPU, três línguas
 
 Metal, Vulkan e Direct3D 12 não concordam em quase nada. Em vez de levar uma biblioteca de terceiros, há um tradutor de WGSL em TypeScript, com os três backends. O preço

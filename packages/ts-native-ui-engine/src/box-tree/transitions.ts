@@ -58,6 +58,8 @@ const sizeFields = [S_SIZE, S_LINE, S_UP, S_DOWN, S_ASCENT, S_DESCENT, S_X_HALF]
 
 // What goes from an element to those inside it, unless they say it themselves: SAYS_ is what a style says.
 export const SAYS_COLOR = 1, SAYS_SEEN = 2, SAYS_SIZE = 4, SAYS_SPACING = 8, SAYS_LINE = 16;
+// And that the text directly in it is not shown, that of a closed <details>.
+export const SAYS_SHUT = 32;
 function goesInside(name: string): number {
   return name === "color" ? SAYS_COLOR : name === "visibility" ? SAYS_SEEN : name === "font-size" ? SAYS_SIZE : name === "letter-spacing" ? SAYS_SPACING : name === "line-height" ? SAYS_LINE : 0;
 }

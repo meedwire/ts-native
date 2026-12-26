@@ -47,7 +47,7 @@ O compilador não conhece nome de framework: ele injeta os módulos e lê as fla
 `ts-native-compiler/provider`.
 
 Cada pasta de `packages/` é instalada sozinha: um pacote importa outro pelo nome, declarado no `package.json`, e nunca por caminho relativo; não há
-ciclo (o check cobra). Arquivo de outro pacote que não é módulo (host, fonte, atlas) se acha pelo `package.json` do dono, nunca por "a raiz do repositório".
+ciclo (o check cobra). Arquivo de outro pacote que não é módulo (host, fonte) se acha pelo `package.json` do dono, nunca por "a raiz do repositório".
 
 ## 2.2) WebGPU (`native-webgpu`, `ts-native-ui-gpu`)
 
@@ -77,7 +77,7 @@ O lugar de cada coisa está em `documentation/governance/STANDARDS.md`; `bun run
     - `documentation/reference/ABI_SYMBOLS.md`
     - `documentation/reference/KNOWN_ISSUES.md`
 - Para `packages/ts-native-compiler/src/llvm/emitter/*`, respeitar os contratos de `packages/ts-native-compiler/src/llvm/emitter/README.md`.
-- Para tarefas que toquem `packages/ts-native-ui*/**`, hosts ou testes de cena, ler antes `documentation/reference/TS_NATIVE_UI_API_FLOW.md`; e o do assunto: `TS_NATIVE_UI_SCROLL_FLOW.md` (rolagem), `TS_NATIVE_UI_TEXT_FLOW.md` (texto, fonte, atlas), `TS_NATIVE_UI_IMAGE_FLOW.md`, `TS_NATIVE_UI_INPUT_FLOW.md` (campo e teclado).
+- Para tarefas que toquem `packages/ts-native-ui*/**`, hosts ou testes de cena, ler antes `documentation/reference/TS_NATIVE_UI_API_FLOW.md`; e o do assunto: `TS_NATIVE_UI_SCROLL_FLOW.md` (rolagem), `TS_NATIVE_UI_TEXT_FLOW.md` (texto, fonte), `TS_NATIVE_UI_IMAGE_FLOW.md`, `TS_NATIVE_UI_INPUT_FLOW.md` (campo e teclado).
 - Mudança visual ou de layout começa por um teste que falha: fixture `run` de cena (posição, tamanho, fluxo, crescimento ao entrar filho, custo com `expectWork`) ou tela em `fixtures/screens/<nome>/screens.json`, comparada ao Chrome. Captura de tela é diagnóstico, não aceite.
 - Teste de UI no dia a dia: `bun run test:ui` (Bun, sem compilar; ver §5). Fixture nova de UI `mode: run` entra sozinha nesse ciclo; se ela diverge no Bun por semântica legítima, registre em `scripts/dev/bun-engine-native-only.json` com o motivo.
 - Para a API de testes de cena, seguir `documentation/reference/SCENE_TEST_API.md`: o fluxo `.tsx -> compile -> lower -> emit -> createScene -> layout/paint/hit -> assertions/actions` deve permanecer testável por unidade, sem stubs, sem chamadas manuais de handlers e sem hacks específicos no compilador.

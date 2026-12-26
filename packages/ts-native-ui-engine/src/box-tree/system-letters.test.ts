@@ -2,18 +2,16 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
-import { FONT_ATLAS_SANS_SERIF } from "../text/generated/font-atlas-sans-serif";
-import { COPY, SHEET_WIDTH, colorHeight, copyCount, copyTable, growSheet, setAtlas, sheetHeight } from "./ink";
+import { COPY, SHEET_WIDTH, colorHeight, copyCount, copyTable, renewSheet, sheetHeight } from "./ink";
 import { reserveRegion } from "./memory";
 import { Q_BITS, Q_EMOJI, Q_GLYPH, QUAD } from "./paint";
-import { fillSheet, rasterize, type Coverage } from "./raster";
+import { fillSheet, rasterize } from "./raster";
 import { Screen } from "./screen";
 import { Y_STEP } from "./soften";
 import { CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, setSystemLetters, systemMasks } from "./system-letters";
 import { FACE_BYTES, PIECE, P_END, TEXT, T_FIRST, T_LETTERS, T_PIECES, T_WIDTH, faceTable, measureText, newText, pieceTable, readyFace, textTable } from "./text";
 
 const W = 400, H = 300, quads = reserveRegion(400 * QUAD), utf8 = new TextDecoder();
-setAtlas(0, FONT_ATLAS_SANS_SERIF);
 
 // A system whose every letter is a full square of half the font size over the baseline, one font size wide.
 const measured: string[] = [], drawn: string[] = [];
@@ -58,10 +56,10 @@ function pieces(text: string, white = 0): { parts: string[]; width: number; lett
   return { parts, width: mem.readI32(at, T_WIDTH) / mem.readI32(faceTable + FACE_BYTES * 0, 12), letters: mem.readI32(at, T_LETTERS) };
 }
 interface Glyph { x: number; y: number; w: number; h: number }
-function shown(words: string, css = "", grow = false): { screen: Screen; glyphs: Glyph[]; count: number } {
+function shown(words: string, css = "", again = false): { screen: Screen; glyphs: Glyph[]; count: number } {
   const screen = new Screen(jsx("div", { className: "t", children: words }), parse(`.t { position: absolute; left: 10px; top: 20px; font-size: 32px; line-height: 40px; color: #ff0000; ${css} }`), W, H, 1);
   screen.frame(16);
-  if (grow) growSheet();
+  if (again) renewSheet(false);
   const count = screen.paint(quads, 400), glyphs: Glyph[] = [];
   for (let i = 0; i < count; i++) {
     const q = quads + i * QUAD;
@@ -71,14 +69,13 @@ function shown(words: string, css = "", grow = false): { screen: Screen; glyphs:
 }
 // What is on the screen: the letter goes from x = 10 to 26, and its color changes at 18. INK: from the top.
 function pixelsOf(words: string, css: string): { at: (x: number, y: number) => number[]; ink: number } {
-  const { count } = shown(words, css, true), sheet = fillSheet({ width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) }, () => NOTHING);
+  const { count } = shown(words, css, true), sheet = fillSheet({ width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) });
   const data = rasterize(quads, count, W, H, sheet, [255, 255, 255]), at = (x: number, y: number): number[] => Array.from(data.subarray((y * W + x) * 4, (y * W + x) * 4 + 3));
   let ink = 0;
   while (ink < H && at(14, ink).every((v) => v === 255)) ink += 1;
   return { at, ink };
 }
 function near(got: number[], wanted: number[]): void { got.forEach((v, i) => { expect(Math.abs(v - wanted[i]!)).toBeLessThanOrEqual(2); }); }
-const NOTHING: Coverage = { width: 1, height: 1, data: new Uint8Array(1) };
 
 test("the system is not asked for a letter that the faces have", () => {
   expect(asked(() => { shown("The quick brown fox: ação, ñ, ü, € → … — ★ “ok”?"); })).toEqual(["|"]);
@@ -92,7 +89,8 @@ test("what is measured is what is drawn", () => {
   expect(letters).toBe(3);
   expect(width).toBeCloseTo(a * 2 + 1, 3);
   expect(glyphs.length).toBe(3);
-  expect(glyphs[2]!.x - glyphs[0]!.x).toBeCloseTo((a + 1) * 32, 1);
+  // Quads begin at a px, with the letter inside them at the half of one that is nearest.
+  expect(Math.abs(glyphs[2]!.x - glyphs[0]!.x - (a + 1) * 32)).toBeLessThanOrEqual(0.5);
   // The ink, with the empty texel around it that keeps its edge soft.
   const texel = 32 / SYSTEM_SIZE;
   expect(glyphs[1]!.w).toBeCloseTo(16 + texel * 2, 3);
@@ -101,7 +99,7 @@ test("what is measured is what is drawn", () => {
 test("the pixels of it are where its measure says", () => {
   // In a new sheet everything is taken there again, without asking the system.
   const said = asked(() => {
-    const { screen, count } = shown("ж", "", true), sheet = fillSheet({ width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) }, () => NOTHING);
+    const { screen, count } = shown("ж", "", true), sheet = fillSheet({ width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) });
     const data = rasterize(quads, count, W, H, sheet, [255, 255, 255]), red = (x: number, y: number): boolean => data[(y * W + x) * 4 + 1]! < 20, all: number[] = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (red(x, y)) all.push(x, y);
     const xs = all.filter((_, i) => i % 2 === 0), ys = all.filter((_, i) => i % 2 === 1);

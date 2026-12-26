@@ -232,6 +232,11 @@ function collectRuntimeImportEdges(sourceFile: ts.SourceFile): RuntimeImportEdge
   return edges;
 }
 
+/** The modules of the program that `source` runs before itself. */
+export function importedSources(program: ts.Program, source: ts.SourceFile): ts.SourceFile[] {
+  return collectRuntimeImportEdges(source).map((edge) => resolveRuntimeImportSource(program, edge));
+}
+
 function orderedRuntimeSourcesFromEntries(
   program: ts.Program,
   entrySourceFiles: readonly ts.SourceFile[],
@@ -340,7 +345,7 @@ function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
 
     if (hasDefault) {
       const isNamedFunctionDecl =
-        ts.isFunctionDeclaration(stmt) && !!stmt.name && !stmt.asteriskToken;
+        ts.isFunctionDeclaration(stmt) && !!stmt.name;
       const isNamedClassDecl = ts.isClassDeclaration(stmt) && !!stmt.name;
       if (!isNamedFunctionDecl && !isNamedClassDecl) {
         throw new Error(

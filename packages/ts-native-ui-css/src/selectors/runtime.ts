@@ -5,26 +5,17 @@ import type {
   SelectorPart,
 } from "../types";
 import { isNameChar, isNameStart, isWhitespace } from "../utils/char";
-import { lower, trim } from "../utils/string";
+import { listed, lower, trim } from "../utils/string";
 import { splitTopLevel } from "../utils/split";
 import {
+  createAttributeComponent,
   createComponent,
   createGroupComponent,
   createPseudoComponent,
   createStructuralComponent,
   parseAttributeComponent,
 } from "./parse-components";
-import {
-  SELECTOR_STATE_ACTIVE,
-  SELECTOR_STATE_CHECKED,
-  SELECTOR_STATE_DISABLED,
-  SELECTOR_STATE_ENABLED,
-  SELECTOR_STATE_FOCUS,
-  SELECTOR_STATE_FOCUS_VISIBLE,
-  SELECTOR_STATE_FOCUS_WITHIN,
-  SELECTOR_STATE_HOVER,
-  SELECTOR_STATE_PLACEHOLDER_SHOWN,
-} from "./state-bits";
+import { stateBitOf } from "./state-bits";
 
 // Parser de UM seletor complexo (sem virgula): N partes ligadas por descendente
 // (espaco), `>`, `+` e `~`. Cada parte e um composto (`div.a.b#c:not(.x):nth-child(2n+1)`).
@@ -35,9 +26,9 @@ import {
 //
 // Tres resultados, como no navegador:
 //   - VALIDO que casa: `parts` com componentes reais;
-//   - VALIDO que nunca casa (pseudo-elemento, `:visited`, `:has()`, pseudo-classe que o
+//   - VALIDO que nunca casa (pseudo-elemento fora `::before` e `::after`, `:visited`, `:has()`, pseudo-classe que o
 //     motor ainda nao implementa): os componentes existem e nunca casam; numa lista
-//     (`.a, .a::before`) o resto da lista continua valendo;
+//     (`.a, .a::marker`) o resto da lista continua valendo;
 //   - INVALIDO (sintaxe errada, pseudo desconhecida, combinador sobrando, An+B ruim):
 //     `valid=false` e `parts` vazio. Quem monta a regra derruba a REGRA INTEIRA (a lista
 //     toda), exceto dentro de `:is()`/`:where()`, cuja lista e tolerante.
@@ -63,6 +54,8 @@ interface SelectorCompoundScan {
   ok: boolean;
   end: number;
   components: SelectorComponent[];
+  // `::before` or `::after`: a box in what the compound matches.
+  made: string;
 }
 
 interface SelectorNthScan {
@@ -72,7 +65,7 @@ interface SelectorNthScan {
 }
 
 function selScanFail(end: number): SelectorCompoundScan {
-  return { ok: false, end, components: [] };
+  return { ok: false, end, components: [], made: "" };
 }
 
 function selReadIdentEnd(text: string, start: number): number {
@@ -162,6 +155,13 @@ function selCompactLower(raw: string): string {
   return lower(out);
 }
 
+const nobody: SelectorGroupScan = { ok: true, group: [], specificity: 0 };
+// Where the ` of S` of `:nth-child(An+B of S)` begins, or -1.
+function nthOfAt(argument: string): number {
+  for (let i = 1; i + 3 < argument.length; i++) if (isWhitespace(argument.charCodeAt(i)) && isWhitespace(argument.charCodeAt(i + 3)) && lower(argument.slice(i + 1, i + 3)) === "of") return i;
+  return -1;
+}
+
 // An+B: `odd`, `even`, `5`, `n`, `-n`, `2n`, `2n+1`, `2n + 1`, `-n+3`, `n+7`.
 function selParseNth(raw: string): SelectorNthScan {
   const text = selCompactLower(raw);
@@ -195,6 +195,17 @@ function selParseNth(raw: string): SelectorNthScan {
   return { ok: true, a, b: parsedB.b };
 }
 
+function selEndsAt(text: string, i: number): boolean {
+  if (i >= text.length) return true;
+  const code = text.charCodeAt(i);
+  return isWhitespace(code) || code === 62 || code === 43 || code === 126 || code === 44;
+}
+// The one with a box of its own at a colon, "" = none. CSS 2 wrote them with a single colon.
+function selMadeAt(text: string, i: number): string {
+  const start = text.charCodeAt(i + 1) === 58 ? i + 2 : i + 1, name = "::" + lower(text.slice(start, selReadIdentEnd(text, start)));
+  return name === "::before" || name === "::after" ? name : "";
+}
+
 function selScanCompound(text: string, start: number): SelectorCompoundScan {
   const components: SelectorComponent[] = [];
   let i = start;
@@ -202,7 +213,7 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
     const code = text.charCodeAt(i);
     // Fim do composto: espaco, combinador ou virgula (a virgula so aparece aqui dentro
     // de `:not(...)`, que ja entrega a lista dividida).
-    if (isWhitespace(code) || code === 62 || code === 43 || code === 126 || code === 44) break;
+    if (selEndsAt(text, i)) break;
     if (code === 42) {
       components.push(createComponent("universal", "*"));
       i += 1;
@@ -226,13 +237,19 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
       continue;
     }
     if (code === 58) {
-      // `::before` e afins: nao existe caixa para casar. O seletor e VALIDO (a regra nao
-      // cai), so nunca casa.
+      const made = selMadeAt(text, i);
+      if (made.length > 0) {
+        if (components.length === 0) components.push(createComponent("universal", "*"));
+        const end = i + (text.charCodeAt(i + 1) === 58 ? 0 : -1) + made.length;
+        // One with more after it (`::before:hover`) is valid and never matches.
+        if (selEndsAt(text, end)) return { ok: true, end, components, made };
+      }
+      // Os outros nao tem caixa para casar. O seletor e VALIDO (a regra nao cai), so nunca casa.
       if (i + 1 < text.length && text.charCodeAt(i + 1) === 58) {
         const elementEnd = selReadIdentEnd(text, i + 2);
         if (elementEnd === i + 2) return selScanFail(i);
         const elementName = lower(text.slice(i + 2, elementEnd));
-        if (!selIsKnownPseudoElement(elementName)) return selScanFail(i);
+        if (!listed(pseudoElements, elementName)) return selScanFail(i);
         let after = elementEnd;
         if (after < text.length && text.charCodeAt(after) === 40) {
           const elementClose = selCloseParen(text, after);
@@ -251,18 +268,22 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
         if (close < 0) return selScanFail(i);
         const argument = text.slice(nameEnd + 1, close);
         if (name === "nth-child" || name === "nth-last-child") {
+          const of = nthOfAt(argument), nth = selParseNth(of < 0 ? argument : argument.slice(0, of)), among = of < 0 ? nobody : selParseGroup(argument.slice(of + 4), false);
+          if (!nth.ok || !among.ok) return selScanFail(i);
+          // Counting from the end takes what comes after, that is not known yet.
+          if (of >= 0 && name !== "nth-child") components.push(createPseudoComponent(name + "-of"));
+          else components.push(createStructuralComponent(name === "nth-child" ? "nth-child" : "nth-last-child", name, nth.a, nth.b, among.group, among.specificity));
+        } else if (name === "nth-of-type") {
           const nth = selParseNth(argument);
           if (!nth.ok) return selScanFail(i);
-          components.push(
-            createStructuralComponent(name === "nth-child" ? "nth-child" : "nth-last-child", nth.a, nth.b),
-          );
+          components.push(createStructuralComponent("nth-child", name, nth.a, nth.b, nobody.group, 0));
         } else if (name === "not" || name === "is" || name === "where" || name === "matches" || name === "-webkit-any") {
           const group = selParseGroup(argument, name !== "not");
           if (!group.ok) return selScanFail(i);
           const component = createGroupComponent(name, group.group, name === "where" ? 0 : group.specificity);
           if (name === "not") component.negated = true;
           components.push(component);
-        } else if (selIsKnownFunctionalNeverPseudo(name)) {
+        } else if (listed(functionalPseudos, name)) {
           // Valido, mas o motor nao implementa: nunca casa (e a lista do seletor segue).
           components.push(createPseudoComponent(name));
         } else {
@@ -271,8 +292,9 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
         i = close + 1;
         continue;
       }
-      if (!selIsKnownSimplePseudo(name)) return selScanFail(i);
-      components.push(createPseudoComponent(name));
+      if (!listed(pseudoClasses, name)) return selScanFail(i);
+      // So um `<a>` com endereco tem `href`, e uma pseudo-classe vale o mesmo que um atributo.
+      components.push(name === "link" || name === "any-link" ? createAttributeComponent("href", "exists", "", false) : name === "first-of-type" ? createStructuralComponent("nth-child", name, 0, 1, nobody.group, 0) : createPseudoComponent(name));
       i = nameEnd;
       continue;
     }
@@ -286,56 +308,24 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
     }
     return selScanFail(i);
   }
-  return { ok: true, end: i, components };
+  return { ok: true, end: i, components, made: "" };
 }
 
 // Pseudo-elementos que o navegador conhece. Valido, nunca casa.
-function selIsKnownPseudoElement(name: string): boolean {
-  return (
-    name === "before" || name === "after" || name === "first-line" || name === "first-letter" ||
-    name === "placeholder" || name === "selection" || name === "marker" || name === "backdrop" ||
-    name === "file-selector-button" || name === "cue" || name === "part" || name === "slotted" ||
-    name === "target-text" || name === "spelling-error" || name === "grammar-error" ||
-    name === "highlight" || name === "view-transition" || name === "details-content" ||
-    name === "-webkit-scrollbar" || name === "-webkit-scrollbar-thumb" ||
-    name === "-webkit-scrollbar-track" || name === "-webkit-scrollbar-button" ||
-    name === "-webkit-scrollbar-corner" || name === "-webkit-resizer" ||
-    name === "-webkit-input-placeholder" || name === "-webkit-search-cancel-button" ||
-    name === "-webkit-inner-spin-button" || name === "-webkit-outer-spin-button"
-  );
-}
+const pseudoElements = " before after first-line first-letter placeholder selection marker backdrop file-selector-button cue part slotted target-text " +
+  "spelling-error grammar-error highlight view-transition details-content -webkit-scrollbar -webkit-scrollbar-thumb " +
+  "-webkit-scrollbar-track -webkit-scrollbar-button -webkit-scrollbar-corner -webkit-resizer -webkit-input-placeholder " +
+  "-webkit-search-cancel-button -webkit-inner-spin-button -webkit-outer-spin-button ";
 
 // Pseudo-classes SEM argumento: as que o motor liga a estado (`createPseudoComponent`) e
 // as que o navegador conhece e o motor nao implementa (validas, nunca casam).
-function selIsKnownSimplePseudo(name: string): boolean {
-  return (
-    name === "hover" || name === "active" || name === "focus" || name === "focus-visible" ||
-    name === "focus-within" || name === "checked" || name === "disabled" || name === "enabled" ||
-    name === "placeholder-shown" || name === "first-child" || name === "last-child" ||
-    name === "only-child" ||
-    // Validas, ainda nao implementadas: nunca casam.
-    name === "visited" || name === "link" || name === "any-link" || name === "local-link" ||
-    name === "target" || name === "target-within" || name === "scope" || name === "root" ||
-    name === "empty" || name === "defined" || name === "first-of-type" || name === "last-of-type" ||
-    name === "only-of-type" || name === "read-only" || name === "read-write" || name === "required" ||
-    name === "optional" || name === "default" || name === "indeterminate" || name === "in-range" ||
-    name === "out-of-range" || name === "valid" || name === "invalid" || name === "user-valid" ||
-    name === "user-invalid" || name === "blank" || name === "autofill" || name === "fullscreen" ||
-    name === "modal" || name === "popover-open" || name === "open" || name === "closed" ||
-    name === "playing" || name === "paused" || name === "current" || name === "past" ||
-    name === "future" || name === "host" || name === "-webkit-autofill" ||
-    // Pseudo-elementos legados de dois pontos.
-    name === "before" || name === "after" || name === "first-line" || name === "first-letter"
-  );
-}
+const pseudoClasses = " hover active focus focus-visible focus-within checked disabled enabled placeholder-shown first-child last-child only-child " +
+  "visited link any-link local-link target target-within scope root empty defined first-of-type last-of-type only-of-type read-only " +
+  "read-write required optional default indeterminate in-range out-of-range valid invalid user-valid user-invalid blank autofill " +
+  "fullscreen modal popover-open open closed playing paused current past future host -webkit-autofill before after first-line " +
+  "first-letter ";
 
-function selIsKnownFunctionalNeverPseudo(name: string): boolean {
-  return (
-    name === "has" || name === "lang" || name === "dir" || name === "nth-of-type" ||
-    name === "nth-last-of-type" || name === "nth-col" || name === "nth-last-col" ||
-    name === "host" || name === "host-context" || name === "state" || name === "current"
-  );
-}
+const functionalPseudos = " has lang dir nth-last-of-type nth-col nth-last-col host host-context state current ";
 
 // Lista de seletores complexos de `:is`/`:where` (tolerante: argumento invalido e
 // descartado e o resto vale) e de `:not` (estrita: um invalido invalida o seletor).
@@ -365,22 +355,9 @@ function selParseGroup(argument: string, forgiving: boolean): SelectorGroupScan 
 
 function selComponentSpecificity(component: SelectorComponent): number {
   if (component.type === "id") return 100;
-  if (component.type === "class" || component.type === "attribute" || component.type === "pseudo-class") return 10;
+  if (component.type === "class" || component.type === "attribute" || component.type === "pseudo-class") return 10 + component.groupSpecificity;
   if (component.type === "tag") return 1;
   if (component.type === "group") return component.groupSpecificity;
-  return 0;
-}
-
-function selPseudoStateBit(state: PseudoState): number {
-  if (state === "hover") return SELECTOR_STATE_HOVER;
-  if (state === "active") return SELECTOR_STATE_ACTIVE;
-  if (state === "focus") return SELECTOR_STATE_FOCUS;
-  if (state === "focus-visible") return SELECTOR_STATE_FOCUS_VISIBLE;
-  if (state === "focus-within") return SELECTOR_STATE_FOCUS_WITHIN;
-  if (state === "disabled") return SELECTOR_STATE_DISABLED;
-  if (state === "enabled") return SELECTOR_STATE_ENABLED;
-  if (state === "checked") return SELECTOR_STATE_CHECKED;
-  if (state === "placeholder-shown") return SELECTOR_STATE_PLACEHOLDER_SHOWN;
   return 0;
 }
 
@@ -436,16 +413,16 @@ function selNoteAttribute(usage: SelectorUsage, name: string): void {
 // `right`: o componente esta no composto mais a direita (estado do proprio elemento).
 function selNoteComponentUsage(component: SelectorComponent, right: boolean, usage: SelectorUsage): void {
   if (component.type === "pseudo-class") {
-    const bit = selPseudoStateBit(component.pseudoState);
+    const bit = stateBitOf(component.pseudoState);
     usage.stateMask |= bit;
     if (right) usage.rightStateMask |= bit;
-    return;
+    if (component.group.length === 0) return;
   }
   if (component.type === "attribute") {
     selNoteAttribute(usage, component.value);
     return;
   }
-  if (component.type !== "group") return;
+  if (component.type !== "group" && component.group.length === 0) return;
   let a = 0;
   while (a < component.group.length) {
     const parts = component.group[a] ?? [];
@@ -496,6 +473,8 @@ export function parseSelectorRuntime(selector: string): SelectorRuntimeParsed {
     let combinator: SelectorCombinator = "none";
     if (parts.length > 0) combinator = explicit === "none" ? "descendant" : explicit;
     parts.push({ components: scan.components, combinator });
+    // A box that an element makes is as a child with that name: only rules that name it reach it.
+    if (scan.made.length > 0) { parts.push({ components: [createComponent("tag", scan.made)], combinator: "child" }); specificity += 1; }
     explicit = "none";
     let c = 0;
     while (c < scan.components.length) {

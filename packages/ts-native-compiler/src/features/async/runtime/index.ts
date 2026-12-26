@@ -33,11 +33,9 @@ const MODE_ADOPT = 1;
 
 // Lazily allocated: module init runs from `.init_array` on shared builds, where
 // the allocator is not serviceable yet (see the timers runtime).
-let __ntsc_async_queue_frames!: unknown[];
-// The value to go on with or, for a failure, the task that failed: it knows its error and where it happened.
-let __ntsc_async_queue_values!: unknown[];
-let __ntsc_async_queue_errors!: number[];
-let __ntsc_async_queue_modes!: number[];
+// Four places for each continuation: the frame; the value to go on with or, for a failure, the task that failed, which knows its error and where it
+// happened; 1 for a failure; and the mode.
+let __ntsc_async_queue!: unknown[];
 let __ntsc_async_queue_head = 0;
 let __ntsc_async_queue_ready = false;
 // Failed tasks that nobody was waiting for when they failed. The next look at them is at the end of the queue.
@@ -51,20 +49,18 @@ let __ntsc_async_uncaught_place = "";
 
 function __ntsc_async_ensure_queue(): void {
   if (__ntsc_async_queue_ready) return;
-  __ntsc_async_queue_frames = [];
-  __ntsc_async_queue_values = [];
-  __ntsc_async_queue_errors = [];
-  __ntsc_async_queue_modes = [];
+  __ntsc_async_queue = [];
   __ntsc_async_queue_head = 0;
   __ntsc_async_queue_ready = true;
 }
 
 function __ntsc_async_enqueue(frame: unknown, value: unknown, isError: number, mode: number): void {
   __ntsc_async_ensure_queue();
-  __ntsc_array_push_native(__ntsc_async_queue_frames, frame);
-  __ntsc_array_push_native(__ntsc_async_queue_values, value);
-  __ntsc_array_push_native(__ntsc_async_queue_errors, isError);
-  __ntsc_array_push_native(__ntsc_async_queue_modes, mode);
+  const queue = __ntsc_async_queue;
+  __ntsc_array_push_native(queue, frame);
+  __ntsc_array_push_native(queue, value);
+  __ntsc_array_push_native(queue, isError);
+  __ntsc_array_push_native(queue, mode);
 }
 
 function __ntsc_async_settle(frame: unknown, value: unknown, isError: number, place: string): void {
@@ -77,10 +73,15 @@ function __ntsc_async_settle(frame: unknown, value: unknown, isError: number, pl
     __ntsc_frame_store(frame, 2, value);
     __ntsc_frame_store(frame, 1, DONE);
   }
-  const waiters = __ntsc_frame_load(frame, 4) as unknown[] | null;
+  const waiting = __ntsc_frame_load(frame, 4);
   __ntsc_frame_store(frame, 4, null);
-  if (waiters !== null) {
+  if (waiting !== null) {
     const outcome = isError !== 0 ? frame : value;
+    if (__ntsc_async_is_task(waiting)) {
+      __ntsc_async_enqueue(waiting, outcome, isError, MODE_RESUME);
+      return;
+    }
+    const waiters = waiting as unknown[];
     let index = 0;
     while (index < waiters.length) {
       __ntsc_async_enqueue(waiters[index], outcome, isError, waiters[index + 1] as number);
@@ -118,11 +119,14 @@ function __ntsc_async_subscribe(operand: unknown, frame: unknown, mode: number):
     __ntsc_async_enqueue(frame, operand, 1, mode);
     return;
   }
-  let waiters = __ntsc_frame_load(operand, 4) as unknown[] | null;
-  if (waiters === null) {
-    waiters = [];
-    __ntsc_frame_store(operand, 4, waiters);
+  // One that resumes is kept by itself, as almost every promise has; the list is for the others.
+  const waiting = __ntsc_frame_load(operand, 4);
+  if (waiting === null && mode === MODE_RESUME) {
+    __ntsc_frame_store(operand, 4, frame);
+    return;
   }
+  const waiters: unknown[] = waiting === null ? [] : __ntsc_async_is_task(waiting) ? [waiting, MODE_RESUME] : waiting as unknown[];
+  __ntsc_frame_store(operand, 4, waiters);
   __ntsc_array_push_native(waiters, frame);
   __ntsc_array_push_native(waiters, mode);
 }
@@ -198,22 +202,29 @@ export function __ntsc_async_enqueue_callback(callback: () => void): void {
   __ntsc_async_enqueue(task, undefined, 0, MODE_RESUME);
 }
 
+/** What already ran leaves the queue: a loop of awaits that waits for nothing from outside never empties it. */
+function __ntsc_async_drop_ran(): void {
+  const queue = __ntsc_async_queue, from = __ntsc_async_queue_head, left = queue.length - from;
+  for (let index = 0; index < left; index++) queue[index] = queue[from + index];
+  queue.length = left;
+  __ntsc_async_queue_head = 0;
+}
+
 /** Runs every queued continuation, including the ones they queue. */
 export function __ntsc_async_run_queue(): void {
   if (!__ntsc_async_queue_ready) return;
-  while (__ntsc_async_queue_head < __ntsc_async_queue_frames.length) {
-    const index = __ntsc_async_queue_head;
-    __ntsc_async_queue_head = index + 1;
-    const frame = __ntsc_async_queue_frames[index];
-    let value = __ntsc_async_queue_values[index];
-    const isError = __ntsc_async_queue_errors[index]!;
+  while (__ntsc_async_queue_head < __ntsc_async_queue.length) {
+    if (__ntsc_async_queue_head >= 4096 && __ntsc_async_queue_head * 8 >= __ntsc_async_queue.length * 7) __ntsc_async_drop_ran();
+    const queue = __ntsc_async_queue, index = __ntsc_async_queue_head, frame = queue[index], isError = queue[index + 2] as number, mode = queue[index + 3];
+    let value = queue[index + 1];
+    __ntsc_async_queue_head = index + 4;
     if (isError !== 0) {
       const failed = value;
       value = __ntsc_frame_load(failed, 3);
       __ntsc_async_last_error = value;
       __ntsc_async_last_place = __ntsc_frame_load(failed, 2) as string;
     }
-    if (__ntsc_async_queue_modes[index] === MODE_ADOPT) {
+    if (mode === MODE_ADOPT) {
       if (isError !== 0) __ntsc_async_reject(frame, value);
       else __ntsc_async_settle(frame, value, 0, "");
     } else {
@@ -284,7 +295,7 @@ type PromiseExecutor = (resolve: (value?: unknown) => void, reject: (reason?: un
 type PromiseHandler = (value: unknown) => unknown;
 
 /** A pending task; `step`, when given, is what the scheduler calls once it is subscribed and settles. */
-function __ntsc_promise_task(step: StepFunction | null): unknown {
+export function __ntsc_promise_task(step: StepFunction | null): unknown {
   const frame = __ntsc_async_alloc_frame(7);
   __ntsc_frame_store(frame, 0, 0);
   __ntsc_frame_store(frame, 1, PENDING);

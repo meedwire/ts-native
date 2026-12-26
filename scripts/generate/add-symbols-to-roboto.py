@@ -7,8 +7,7 @@ DejaVuSans.ttf and DejaVuSans-Bold.ttf. A point the file already has is left as 
     python3 scripts/generate/add-symbols-to-roboto.py <folder of the DejaVu files>
     bun run scripts/generate/gen-font-metrics.ts
 
-The points must also be in FONT_EXTRA_POINTS (packages/ts-native-ui-engine/src/text/translit.ts) and in kNtuiExtraCodepoints
-(scripts/generate/text-oracle/font_manager.c). The licence of the drawings is packages/ts-native-ui-app/fonts/LICENSE-DejaVu.txt.
+The points must also be in FONT_EXTRA_POINTS (packages/ts-native-ui-engine/src/text/translit.ts). The licence of the drawings is packages/ts-native-ui-app/fonts/LICENSE-DejaVu.txt.
 """
 import os
 import sys

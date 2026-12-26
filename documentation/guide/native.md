@@ -235,7 +235,7 @@ export default function App(): UINode {
 | `destroy(vista)` | o elemento saiu | para o que estiver rodando; a memória é devolvida sozinha |
 
 - **Num evento, use `agora()`, não as props do `create`.** O evento chega depois, quando as props já podem ser outras.
-- **O tamanho e o lugar vêm do CSS.** Não os defina na vista: dê altura à classe, porque uma vista do sistema não tem altura própria na página.
+- **O tamanho e o lugar vêm do CSS.** Não os defina na vista: estique-o com `flex`, ou dê altura à classe. Sem nenhum dos dois ele tem 150 px, como um `<iframe>`.
 - **A vista é criada quando entra na tela.** Numa lista virtual, a linha que sai tem a vista destruída, e ela é refeita na volta: guarde o estado fora dela.
 - **Só paga quem usa.** Um app sem `nativeView` não leva nada disso.
 

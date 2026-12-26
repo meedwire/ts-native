@@ -94,7 +94,10 @@ uma escrita no slot e resultado cru da atribuição. O canário
   - aliases de `native:ts` são normalizados para os nomes canônicos do catálogo antes da emissão.
 - Estruturas: `ObjectLiteral`, `ArrayLiteral`.
 - `tsNativeAppRouter` V1 não introduz nós novos no IR canônico; os manifests de rotas estáticas e dinâmicas são representados com `ObjectLiteral`/`ArrayLiteral` já existentes, mantendo o contrato de linguagem estável.
-- Subset suportado de classes: baixa para `ObjectLiteral` com `__classKind`, `constructor`, `prototype`, `static` e `__classMeta`; o emitter usa a metadata para contexto de classe, e `IRThisExpression`/`IRSuperExpression` preservam o vínculo semântico com a classe atual. Esse subset cobre top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; `instanceof`, `.prototype` observável, `#private`, static blocks e decorators fora de `native:jni` ficam fora do contrato.
+- Subset suportado de classes: baixa para `ObjectLiteral` com `__classKind`, `constructor`, `prototype`, `static` e `__classMeta`; o emitter usa a metadata para contexto de classe, e `IRThisExpression`/`IRSuperExpression` preservam o vínculo semântico com a classe atual. Esse subset cobre top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; `instanceof`, `.prototype` observável e decorators fora de `native:jni` ficam fora do contrato.
+- Nome privado (`#x`): é um membro comum cuja chave é `__ntsc_#x@<classe>` (`parser/private-name.ts`), resolvida pela classe mais interna que o declara. Não há nó próprio na IR: leitura, escrita, método e acessor são os de um membro `private`, com o mesmo custo; `#x in v` é o `in` dessa chave.
+- `get b()`/`set b(v)` de um `ObjectLiteral` são duas propriedades vizinhas, `__ntsc_get_b` e `__ntsc_set_b` (`UndefinedLiteral` na que falta), no lugar da primeira escrita. `o.b` continua um `MemberAccess` por nome, e o runtime acha o par (ABI_SYMBOLS); só quando `o` é uma constante feita por aquele literal é que o lowering chama a função direto. Um literal desses não recebe `typedLayout`.
+- Passos da criação de uma classe: `__staticMembers` guarda, na ordem do fonte, os campos estáticos e os blocos `static { }` (`kind: "block"`, sem nome). Cada um é uma função que o emitter chama depois de criar os métodos, com a classe em `this`; a de um bloco não guarda nada. `__self`, só quando o corpo da classe usa o próprio nome e algum passo roda código, é a variável que recebe a classe antes do primeiro passo (numa classe local capturada, um primeiro passo faz isso no registro).
 - Exceções: `NewError`.
 
 ## Statements de Topo (TopLevelStmt)
@@ -322,8 +325,34 @@ deixa `AwaitExpression` na IR seguinte. A semântica é a do JavaScript: corpo
 síncrono até o primeiro await, continuação sempre pela fila de microtarefas,
 rejeição propagada como exceção no ponto do await. O pass aceita o await em
 qualquer posição de expressão ou statement; `for...in` com await no corpo é
-recusado na compilação. `for await...of` só anda sobre `ReadableStream`: o lowering o troca por um laço sobre o leitor, que cancela o stream ao sair
-antes do fim; sobre outro iterável é recusado.
+recusado na compilação. `for await...of` sobre um `ReadableStream` vira um laço sobre o leitor, que cancela o stream ao sair
+antes do fim; sobre o resto, ver "Geradores".
+
+### Geradores (2026-12-26)
+
+`function*` passa pela mesma máquina de estados (`IRFunctionDeclaration.generator`, com `isAsync`, que quer dizer "o corpo para e continua"). `yield v` é um
+`AwaitExpression` com `yields: "value"`, e o que vale para `await` no meio de expressão, laço, `switch` e `try/finally` vale para ele. Muda só a borda (`Border`, no pass):
+
+- o construtor guarda os parâmetros e o `_env` no quadro, não roda o corpo e devolve um objeto de `features/async/runtime/generator.ts` (`next`, `return`, `throw`,
+  `[Symbol.iterator]`). Se um parâmetro avalia algo (padrão, desestruturação), o lowering põe um `yields: "start"` depois dele, e o construtor roda até ali;
+- `yield` salva o quadro e o passo devolve o valor a quem chamou, sem fila. O quadro diz em `[1]` se parou, terminou, está rodando ou está num `yield*`;
+- `isError` tem um terceiro valor, 2 = `return(v)`: vai para o `finally` que cerca o estado parado (conclusão RETURN) ou termina;
+- a exceção que sai do corpo marca o quadro como terminado e sobe para quem chamou `next()`;
+- `yield*` (`yields: "delegate"`) guarda em `[3]` o iterador de dentro, e o runtime repassa `next`/`throw`/`return` até ele terminar.
+
+`for...of` sobre um valor de tipo `Generator` retoma o quadro direto, sem fazer `{ value, done }` (`lowerIteratorLoop`); os outros percursos usam o protocolo de
+`parser/own-iterator.ts`. A fila de promessas só entra no binário se o programa tem `async`.
+
+`async function*` (`generator: "async"`) é a terceira borda, sobre a mesma máquina e a mesma fila:
+
+- `await` é o de uma função `async`. O operando de `yield` e o de `return` são esperados antes, na mesma fila;
+- `next`/`return`/`throw` devolvem uma promessa cada. A que o corpo atende fica em `[2]`; as outras esperam a vez num anel (`[4]`);
+- `yield` cumpre a promessa atual e passa ao próximo pedido; o fim e a exceção também. O valor de `return(v)` é esperado antes de o corpo saber dele;
+- `yield*` pede ao iterador de dentro (assíncrono ou não) e espera cada resposta (`features/async/runtime/async-generator.ts`).
+
+`for await` é o laço do protocolo com um `await` em `next()` e outro em `return()` (`lowerIteratorLoop`, `waits`). O que sempre tem `[Symbol.asyncIterator]`, pelo tipo, é
+percorrido direto; lista, `Map`, `Set`, iterador simples e o que pode ser um ou outro passam por `__ntsc_async_generator_walk`, o mesmo de `yield*`. `ReadableStream`
+continua no laço sobre o leitor.
 
 Um bloco solto (`{ ... }`, `case 1: { ... }`) é rebaixado como
 `if (true) { ... }`: o ramo é um escopo no emitter e é transparente a
@@ -355,7 +384,31 @@ native:globals, como `Number(x)`.
 
 `forOf` sobre array é um laço indexado em tempo de execução sobre o conteúdo
 corrente (`items[i]`, `i < items.length`), com alvos de break/continue e rótulo.
+Sobre um array tipado, ou um valor que pode ser de mais de um tipo (`Set<T> | T[]`,
+`string | string[]`), `for...of` vira um `for` que pergunta ao valor a cada volta
+(`parser/live-loop.ts`).
 
+
+### `await` fora de função (2026-12-26)
+
+`pipeline/module-await.ts` escolhe os módulos que esperam: os que têm um `await` fora de função e os que os importam. Cada um vira `__ntsc_module_N_body` (`isAsync` só com
+`await` próprio), chamado por `__ntsc_module_N_start`. O que declara fica no topo: funções, constantes e as listas, objetos e classes só de constantes como são, e o resto com `UndefinedLiteral`,
+atribuído no corpo (`late`, que a tarefa de uma thread não pode ler). Quem não
+espera ninguém começa no seu lugar da lista; quem espera começa em `__ntsc_modules_run_ready`, chamada quando um módulo termina, na ordem dos imports. A classe de um módulo
+desses leva `localClass`, como a de uma função. `__ntsc_modules_end`, no fim de `main`, sai com 13 se o módulo de entrada não terminou.
+
+### Percurso pelo protocolo do iterador (2026-12-26)
+
+`for...of` sobre um tipo do programa com `[Symbol.iterator]` não vira `forOf`: `parser/own-iterator.ts` escreve o laço com `while`, `next()` e, quando o iterador pode ter
+`return()`, um `try/finally` com a marca de percurso aberto. A chave é `ITERATOR_KEY` (`ir/private-key.ts`), que nenhuma lista de chaves mostra. `Iterable<T>` abre com
+`__ntsc_iterator_open`, que dá `null` para uma lista, andada por índice; onde se toma uma lista entra `__ntsc_iterator_take(valor, quantos)`. Só em programa que escreve um iterador.
+
+### `using` e `await using` (2026-12-26)
+
+Não há nó novo. `parser/using.ts` põe o resto do bloco num `try`: `open = true; try { resto } catch (e) { open = false; try { libera } catch (s) { throw SuppressedError(s, e) }
+throw e } finally { if (open) libera }`. Cada declaração segura o que vem depois dela, e a ordem inversa sai daí. O tipo decide o que se testa ao rodar: só o que pode ser `null` ganha
+teste, e só o `await using` de quem pode ter um ou outro método procura o assíncrono. As chaves são `DISPOSE_KEY` e `ASYNC_DISPOSE_KEY` (`ir/private-key.ts`), que nenhuma lista de
+chaves mostra. O `SuppressedError` é a classe do prelúdio de erros (`parser/builtin-errors.ts`).
 
 ## `this`, parâmetro rest, spread e `apply` (2026-10-01)
 
@@ -387,7 +440,8 @@ elemento (`emitSpreadOutput`, `llvm/emitter/runtime-console.ts`). `for (const ch
 `string` vira um `for` inline sobre `byteLength`/`byteAt`/`slice` (`lowerStringCodePointLoop`,
 sem array e sem runtime); `[...s]`, `const [a] = s`, `new Set(s)` e `Array.from(s)` seguem por
 `__ntsc_string_code_points`. `xs.entries()/keys()/values()` de array são chamadas de
-`__ntsc_array_entries/keys/values` (instantâneo, não visão viva).
+`__ntsc_array_entries/keys/values` (instantâneo, não visão viva). `new Array<T>(n).fill(v)` chega como `__ntsc_array_filled(n, v)`, e `new Array<T>(a, b)` como
+`ArrayLiteral`.
 
 Intrínsecos gerados pelo compilador (não importáveis): `__ntsc_call_this()`,
 `__ntsc_call_argc()` e `__ntsc_call_stack_arg(i)` (prólogo do rest), e
@@ -479,6 +533,8 @@ Só a classe de topo do arquivo é sempre `decl`. Antes, ela era sempre `decl`, 
 ## Spread em literal de objeto (2026-10-02, refeito em 2026-12-25)
 
 `{ a, ...x, b }` vira `Call(__ntsc_object_put, [Call(__ntsc_object_spread, [ObjectLiteral{a}, x]), "b", b])`. O `ObjectLiteral` é o objeto novo e recebe o tipo do literal no passe de layout tipado. Cada chamada devolve esse objeto, que é o primeiro argumento da seguinte: os valores são calculados da esquerda para a direita e nada mais é alocado. Entre objetos de formas compiladas a cópia é por posição (KNOWN_ISSUES §435).
+
+`{ a, ...rest }` (declaração, parâmetro, atribuição) vira `Call(__ntsc_object_rest, [ObjectLiteral{} objectRest, x, "\u0001a\u0001"])`. O `ObjectLiteral` com `objectRest: true` tem o layout do tipo de `rest` (`loc` é o nome de `rest`) e nasce sem nenhum campo; o runtime põe nele o que `x` tem, menos as chaves do texto. O texto é uma constante, e o endereço dele faz parte da chave da tabela de pares de formas. Com chave calculada (`{ [k]: v, ...rest }`) o texto é montado a cada vez e a chamada é `__ntsc_object_rest_by_name`.
 
 Um literal que é ele mesmo espalhado (`...{ k: v }`, `...(c ? { k } : {})`, também em atributos de JSX) recebe o tipo dele, nunca o que o lugar espera: o TypeScript responde com o tipo do objeto inteiro (KNOWN_ISSUES §436).
 

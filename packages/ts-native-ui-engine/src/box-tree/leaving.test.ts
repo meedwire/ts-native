@@ -176,3 +176,25 @@ test("another key makes another element: its animation begins again, and the one
     expect(words(screen)).toBe("n1 m");
   });
 });
+
+test("the boxes that an element makes leave with it, and the class for leaving may change them", () => {
+  const on = signal(true), css = CSS + ".menu::before{content:'[';color:red}.menu::after{content:']'}.out::after{content:'>'}.anchor::before{content:'*'}";
+  const Menu = (): UINode => jsx("div", { className: "anchor", children: [on.get() ? menuOf(["x"]) : "", "end"] });
+  open(() => jsx("div", { id: "page", children: jsx(Menu, {}) }), css, (screen) => {
+    frame(screen, 200);
+    expect(words(screen)).toBe("* [ x ] end");
+    on.set(false);
+    frame(screen, 16);
+    expect(words(screen)).toBe("* end [ x >");
+    frame(screen, 50);
+    frame(screen, 200);
+    expect(words(screen)).toBe("* end");
+    on.set(true);
+    frame(screen, 16);
+    on.set(false);
+    frame(screen, 16);
+    on.set(true);
+    frame(screen, 16);
+    expect(words(screen).replace(" [ x >", "")).toBe("* [ x ] end");
+  });
+});

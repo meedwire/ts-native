@@ -89,3 +89,7 @@ test("@media (prefers-reduced-motion): contexto booleano, reduce e no-preference
   expect(active("reduce")).toBe("101");
   expect(active("no-preference")).toBe("010");
 });
+
+test("a general word stays the word of the shorthand: no longhand is made up", () => {
+  for (const word of ["inherit", "unset", "initial"]) for (const name of ["transition", "animation"]) expect(declared(`.a { ${name}: ${word} }`)).toEqual({ [name]: word });
+});

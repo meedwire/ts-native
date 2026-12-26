@@ -145,7 +145,7 @@ Em todas:
 - Um `ReadableStream` como corpo de **envio** é juntado em memória antes de sair.
 - Uma resposta grande que ninguém lê fica aberta até ser lida, cancelada ou abortada.
 - `entries()`, `keys()` e `values()` devolvem listas, não iteradores. `Blob` não tem `endings`.
-- `for await` só anda sobre `ReadableStream`; outro iterável é erro de compilação.
+- Um `ReadableStream` só se percorre direto no `for await`; passá-lo como `AsyncIterable` ou a um `yield*` é erro de compilação.
 - `WebSocket`: sem `permessage-deflate`; mensagem até 512 MiB (acima, fecha com 1009); `MessageEvent` sem `source` e `ports`. Diferente do
   Node (undici), segue o padrão: `readyState` já é `CLOSED` no `error`.
 - `EventSource`: espera 3 s antes de reconectar, se o servidor não disser outra coisa.

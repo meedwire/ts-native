@@ -13,8 +13,9 @@ import { ARRAY_METHOD_TO_RUNTIME } from "./methods.ts";
 import ts from "typescript";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { NATIVE_TS_ARRAY_INTRINSICS } from "../ts/catalog.ts";
+import { typeIs } from "../../parser/type-is.ts";
 import { memberSourceOf, type AstMember } from "../../optimizer/member-source.ts";
-import { isBuiltinSetConstructor, nodeIsStringIterable } from "../../parser/string-iterable.ts";
+import { assignedToPattern, isBuiltinSetConstructor, nodeIsStringIterable, nodeMayBeString } from "../../parser/string-iterable.ts";
 
 const ARRAY_METHOD_TO_INTRINSIC: Record<string, string> = {
   push: NATIVE_TS_ARRAY_INTRINSICS.pushNative,
@@ -45,6 +46,13 @@ export function sourceUsesArrayRuntime(sourceFile: ts.SourceFile, checker: ts.Ty
     if ((ts.isArrayBindingPattern(node) && nodeIsStringIterable(checker, node)) ||
       (ts.isNewExpression(node) && isBuiltinSetConstructor(checker, node.expression) &&
         node.arguments?.[0] !== undefined && nodeIsStringIterable(checker, node.arguments[0]))) {
+      found = true;
+      return;
+    }
+    // The same for what may be a string or not, a `for...of` of it included, and for `[a, b] = s`.
+    const assigned = ts.isArrayLiteralExpression(node) ? assignedToPattern(node) : null;
+    const walked = assigned ?? (ts.isForOfStatement(node) || ts.isSpreadElement(node) ? node.expression : ts.isArrayBindingPattern(node) ? node : null);
+    if (walked !== null && (nodeMayBeString(checker, walked) || (assigned !== null && nodeIsStringIterable(checker, assigned)))) {
       found = true;
       return;
     }
@@ -81,15 +89,9 @@ interface ArraySourceLookup {
 }
 
 function isArrayLikeType(checker: ts.TypeChecker, type: ts.Type): boolean {
-  if (type.isUnion()) {
-    return type.types.every((part) => isArrayLikeType(checker, part));
-  }
-  if (checker.isArrayType(type) || checker.isTupleType(type)) return true;
   // An interface that extends Array (RegExpMatchArray, RegExpExecArray) is an array too.
-  if (type.isClassOrInterface()) {
-    for (const base of checker.getBaseTypes(type)) if (isArrayLikeType(checker, base)) return true;
-  }
-  return false;
+  return typeIs(type, (part) => checker.isArrayType(part) || checker.isTupleType(part) ||
+    (part.isClassOrInterface() && checker.getBaseTypes(part).some((base) => isArrayLikeType(checker, base))));
 }
 
 function getArrayPropertyName(astNode: AstMember): string | null {

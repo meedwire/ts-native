@@ -7,7 +7,7 @@ import {
   collectNativeFfiBindingsFromSources,
   collectSystemLibraryImports,
 } from "./bindings.ts";
-import { resolveNativeFfiPass } from "./transform.ts";
+import { compiledFfiNames, resolveNativeFfiPass } from "./transform.ts";
 import { resolveForeignAddressPass } from "./foreign-address-pass.ts";
 import type { FeatureModule } from "../contracts.ts";
 import type { NativeFfiBindings } from "./bindings.ts";
@@ -69,4 +69,5 @@ export const nativeFfiFeature: FeatureModule<
     });
   },
   extendSkipNames(): void {},
+  compiledNames: compiledFfiNames,
 };

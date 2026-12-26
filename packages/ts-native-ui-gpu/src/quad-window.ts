@@ -4,47 +4,23 @@ import "native:string";
 import { hasChangedWatchers, onChangedWatchers, type UINode } from "@meedwire/ts-native-ui";
 import { usesNativeViews } from "@meedwire/ts-native-ui/native";
 import type { Stylesheet } from "@meedwire/ts-native-ui-css";
-import { APP_FACE_FIRST_ID, appFaceBake } from "@meedwire/ts-native-ui-engine/text/app-fonts";
-import { appFaceDecodeAtlasInto } from "@meedwire/ts-native-ui-engine/text/app-font-atlas-device";
-import { COLOR_SOURCE, SHEET_WIDTH, SYSTEM_SOURCE, atlasOf, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
+import { SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { gradientCount, gradientTable, gradientTurn } from "@meedwire/ts-native-ui-engine/box-tree/looks";
 import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { QUAD, cutCount, cutTable, groupCount, groupTable, layerCount, matrixCount, matrixTable, patchCount, patchTable, spaceCount, spaceTable } from "@meedwire/ts-native-ui-engine/box-tree/paint";
-import { pictureRead, pictureSized, pictureUploads, pictures, sheetCovers, wantedPictures } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
+import { pictureRead, pictureSized, pictureUploads, pictures, wantedPictures } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { settleNatives, type NativeLayer } from "@meedwire/ts-native-ui-engine/box-tree/natives";
 import { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
-import { SYSTEM_HEIGHT, SYSTEM_WIDTH, systemColors, systemMasks } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
 import { collectWhenStill, PAGE_RAN } from "./quad-gc.ts";
 import { QuadRenderer } from "./quad-renderer.ts";
 import type { QuadFrame } from "./quad-frame.ts";
-import type { FaceBitmap } from "./quad-renderer.ts";
-import { closeQuadSurface, openQuadSurface, presentQuads, quadFaceAddress, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, sizeQuadSurface } from "./quad-surface";
+import { closeQuadSurface, openQuadSurface, presentQuads, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, sizeQuadSurface } from "./quad-surface";
 import type { PictureFile } from "./quad-surface";
 
 const QUAD_ROOM = 1 << 16;
 const AROUND_WHITE = { r: 1, g: 1, b: 1, a: 1 };
 // ms between two looks at the pictures that are being decoded.
 const PICTURE_LOOK = 4;
-const appFaceBitmaps: number[] = [];
-
-// Where the bitmap of a face is, of the letters of the system, or of a picture that goes to the sheet of the glyphs.
-function quadFaceBitmap(face: number): FaceBitmap {
-  if (face < 0) {
-    const cover = sheetCovers[-1 - face]!;
-    return { address: cover.address, width: cover.across, height: cover.down };
-  }
-  if (face === SYSTEM_SOURCE) return { address: systemMasks, width: SYSTEM_WIDTH, height: SYSTEM_HEIGHT };
-  if (face === COLOR_SOURCE) return { address: systemColors, width: SYSTEM_WIDTH, height: SYSTEM_HEIGHT };
-  const atlas = atlasOf(face)!;
-  if (face < APP_FACE_FIRST_ID) return { address: quadFaceAddress(face), width: atlas.atlasWidth, height: atlas.atlasHeight };
-  while (appFaceBitmaps.length <= face) appFaceBitmaps.push(0);
-  if (appFaceBitmaps[face] === 0 && appFaceBake(face) !== undefined) {
-    const address = reserveRegion(atlas.atlasWidth * atlas.atlasHeight);
-    appFaceDecodeAtlasInto(face, address);
-    appFaceBitmaps[face] = address;
-  }
-  return { address: appFaceBitmaps[face]!, width: atlas.atlasWidth, height: atlas.atlasHeight };
-}
 
 export class QuadWindow {
   app: () => UINode;
@@ -189,7 +165,7 @@ export class QuadWindow {
     presentQuads((device, target, encoder): void => {
       let renderer = this.renderer;
       if (renderer === undefined) {
-        renderer = new QuadRenderer(device, quadSurfaceFormat(), quadFaceBitmap);
+        renderer = new QuadRenderer(device, quadSurfaceFormat());
         this.renderer = renderer;
       }
       for (const up of pictureUploads.splice(0)) {

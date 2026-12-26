@@ -20,11 +20,10 @@ export function ejectHost(ctx: ProjectContext, platform: Platform): string {
   if (!existsSync(source)) throw new Error(`eject: ${platform} nao tem host para copiar`);
   cpSync(source, target, { recursive: true, filter: (from) => !LEFT_OUT.has(basename(from)) });
   if (platform === "android") {
-    const { ntuiCompiler, ntuiFaces } = androidTools(), from = realpathSync(target);
+    const { ntuiCompiler } = androidTools(), from = realpathSync(target);
     appendFileSync(resolve(target, "gradle.properties"), `
 # O app (app/build.gradle.kts diz o que cada um e)
 ntuiCompiler=${relative(from, ntuiCompiler)}
-ntuiFaces=${relative(from, ntuiFaces)}
 ntuiEntry=../${ctx.manifest.entry}
 ntuiAppId=${appId(ctx.manifest)}
 ntuiAppName=${ctx.manifest.title ?? ctx.manifest.name}

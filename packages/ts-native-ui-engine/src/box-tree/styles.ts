@@ -3,8 +3,8 @@
 import "native:string";
 import { Map } from "native:map";
 import { mem } from "native:mem";
-import type { ParsedValue, SelectorAttribute, SelectorNode } from "@meedwire/ts-native-ui-css";
-import { SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_FOCUS_VISIBLE, evaluateMathValue, extendCustomEnv, mathProgramCode, mathProgramHasPercent, parseGridAreas, parseGridLine, parseGridTracks, parseValue, splitSpaceTopLevel, splitTopLevel, type GridAreas, type GridTrack, type GridTrackList } from "@meedwire/ts-native-ui-css";
+import type { ParsedScalarValue, ParsedValue, SelectorAttribute, SelectorNode } from "@meedwire/ts-native-ui-css";
+import { MATH_ABS, MATH_ROUND, SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_OPEN, evaluateMathValue, extendCustomEnv, parseClipPath, parseContent, internMathProgram, mathProgramCode, mathProgramHasPercent, mathProgramText, parseGridAreas, parseGridLine, parseGridTracks, parseValue, splitSpaceTopLevel, splitTopLevel, type GridAreas, type GridTrack, type GridTrackList } from "@meedwire/ts-native-ui-css";
 import { tabularFace, fontFaceMetrics, hasFontFamily, resolveFontFaceIdStyled } from "../text/faces";
 import { BOX_BORDER, BOX_PADDING, FIT_GIVEN, FIT_INSIDE, FIT_OVER, REPEATS, REPEATS_NOT, addBackground, knownBackground, type BackgroundLayer } from "./backgrounds";
 import { HOLE, filePicture, pictures } from "./pictures";
@@ -14,29 +14,32 @@ import {
   C_ALIGN_CONTENT, C_ALIGN_ITEMS, C_ALIGN_SELF, C_APPEARANCE, C_ASPECT_RATIO, C_BORDER_STYLE, C_BORDER_WIDTH, C_BOX_SIZING, C_COLUMN_GAP, C_DISPLAY, C_FLEX_BASIS,
   C_FLEX_DIRECTION, C_FLEX_GROW, C_FLEX_SHRINK, C_FLEX_WRAP, C_FONT_FAMILY, C_FONT_NUMERIC, C_FONT_SIZE, C_FONT_STYLE, C_FONT_WEIGHT, C_HEIGHT, C_INSET, C_JUSTIFY_CONTENT,
   C_LETTER_SPACING, C_LINE_HEIGHT, C_MARGIN, C_MAX_HEIGHT, C_MAX_WIDTH, C_MIN_HEIGHT, C_MIN_WIDTH, C_ORDER, C_OVERFLOW_X, C_OVERFLOW_Y, C_PADDING, C_POSITION,
-  C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
+  C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_DECORATION_STYLE, C_DECORATION_THICK, C_UNDERLINE_OFFSET, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
   C_BACKDROP, C_FILTER, C_LINE_CLAMP, C_TEXT_OVERFLOW, C_ACCENT, C_OBJECT_FIT, C_TRANSFORM, C_TRANSFORM_ORIGIN, C_VISIBILITY, C_Z_INDEX, C_ROW_GAP, C_TEXT_ALIGN, C_TEXT_INDENT, C_TEXT_TRANSFORM, C_OVERFLOW_WRAP, C_WORD_BREAK, transformText, C_VERTICAL_ALIGN, C_WHITE_SPACE, C_WIDTH,
   C_TRANSITION, C_TRANSITION_DELAY, C_TRANSITION_DURATION, C_TRANSITION_TIMING, C_BAR_COLOR, C_BAR_WIDTH, C_CARET, C_HINT, C_OBJECT_POSITION, C_OUTLINE_COLOR, C_OUTLINE_OFFSET, C_OUTLINE_STYLE, C_OUTLINE_WIDTH, C_SCROLL_MARGIN, C_SCROLL_PADDING, C_SNAP_ALIGN, C_SNAP_TYPE,
-  CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
+  C_CLIP_PATH, C_CONTENT, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
 } from "./cascade";
+import { BAR, barRules, isClosed } from "./gauge";
+import { INHERITED } from "./ready-sheet";
+import { CIRCLE, FARTHEST, INSET, NEAREST, SHAPE, shapeKeys, shapeTable } from "./shapes";
 import { putAnimations, clock, layered, sampleTrack, track, type Clock, trackOpacity, type Track } from "./keyframes";
 import { ntuiWebFilterText } from "../filter-spec";
 import { addFilters, filterBits } from "./filters";
-import { BLACK, addGlows, addGradient, addShadows, addTransform, colorOf, hexOf, noteBehind, noteReach, rgba } from "./looks";
-import { SAYS_COLOR, SAYS_LINE, SAYS_SEEN, SAYS_SIZE, SAYS_SPACING, turnsOf, type Turn } from "./transitions";
+import { BLACK, addGlows, addGradient, addShadows, addTransform, colorOf, hexOf, noteBehind, noteReach, reliefOf, rgba } from "./looks";
+import { SAYS_COLOR, SAYS_LINE, SAYS_SEEN, SAYS_SHUT, SAYS_SIZE, SAYS_SPACING, turnsOf, type Turn } from "./transitions";
 import {
   A_JUSTIFY_SELF, F_GRID, GRID, GRID_AREA_COLUMNS, GRID_AREA_ROWS, GRID_AT, GRID_AUTO, GRID_COLUMNS, GRID_COUNT, GRID_FIRST, GRID_FIT, GRID_FLOW, GRID_JUSTIFY, GRID_REPEAT, GRID_ROWS,
   GRID_TRACK, GT_FR, GT_LIMIT, GT_MAX, GT_MIN, PLACE_BACK, PLACE_LINE, PLACE_PAST, PLACE_SHIFT, PLACE_SPAN, RARE_GRID, RARE_PLACE_X, RARE_PLACE_Y, gridTable, knownGrid, newGrid,
   A_AROUND, A_AUTO, A_BASELINE, A_BETWEEN, A_CENTER, A_CONTENT, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_RAISE, A_SAFE_END, A_SELF, A_START, A_STRETCH, A_TEXT, A_WHITE, AUTO, F_ABSOLUTE,
   F_ATOMIC, F_BOTTOM_BASELINE, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_MIDDLE, F_NONE, F_NOWRAP, F_PERCENT_EDGES, F_PLAIN_ITEM, F_PLAIN_LINE, F_RATIO_BORDER,
-  S_BOTTOM, S_LEFT, S_RIGHT, F_RELATIVE, F_REVERSE, F_ROOT, F_STICKY, F_WRAP, F_WRAP_REVERSE, FIT_CONTENT, MAX_CONTENT, MIN_CONTENT, O_ADD, O_CLAMP, O_DIVIDE, O_LENGTH, O_MAX, O_MIN, O_MULTIPLY,
-  O_NUMBER, O_SUBTRACT, PX, R_BASELINE, R_BOTTOM, R_LENGTH, R_MIDDLE, R_SUB, R_SUPER, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ALIGN, S_ASCENT, S_BASIS, S_BT, S_COLUMN_GAP,
+  S_BOTTOM, S_LEFT, S_RIGHT, F_RELATIVE, F_REVERSE, F_ROOT, F_STICKY, F_WRAP, F_WRAP_REVERSE, FIT_CONTENT, MAX_CONTENT, MIN_CONTENT, O_ABS, O_ADD, O_CLAMP, O_DIVIDE, O_LENGTH, O_MAX, O_MIN, O_MULTIPLY,
+  O_NUMBER, O_ROUND, O_SUBTRACT, PX, R_BASELINE, R_BOTTOM, R_LENGTH, R_MIDDLE, R_SUB, R_SUPER, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ALIGN, S_ASCENT, S_BASIS, S_BT, S_COLUMN_GAP,
   S_DESCENT, S_DOWN, S_FACE, S_FLAGS, S_GROW, S_H, S_INDENT, S_IT, S_LINE, S_MAX_H, S_MAX_W, S_MIN_H, S_MIN_W, S_MT, S_ORDER, S_RAISE, S_RATIO, S_ROW_GAP, S_SHRINK,
   S_SIZE, S_SPACING, S_SPLIT, S_TOP, S_UP, S_W, S_X_HALF, STYLE,
-  L_BEHIND, L_BORDER, L_CHECK, L_DASH_AT, L_DOT, L_FILL, L_GHOST, L_GRADIENT, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW, L_SIDES, L_STRIKE, L_UNDERLINE, S_FILL, S_GRADIENT, S_INK,
+  HAS_SHAPE_AT, L_SHAPED, L_BEHIND, L_BORDER, L_CHECK, L_DASH_AT, L_DOT, L_FILL, L_GHOST, L_GRADIENT, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW, L_SIDES, L_STRIKE, L_UNDERLINE, S_FILL, S_GRADIENT, S_INK,
   S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII, S_FILTER, S_GLOW, S_SHADOW, S_TRANSFORM, S_Z,
   addExpression, addOperation, lengthWord, sumWord, newStyle, resolveFixed, styleTable, wordPercent, F_TALL_APART,
-  F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
+  F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_ZERO, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, HAS_PAIRS_AT, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
   CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
 } from "./tables";
 import { CUT_ALL, CUT_ANY, CUT_WORD, WHITE_KIND, WHITE_NORMAL, WHITE_PRE, WHITE_PRE_LINE, WHITE_PRE_WRAP } from "./text";
@@ -48,73 +51,86 @@ export const CASE_NONE = 0, CASE_UPPER = 1, CASE_LOWER = 2, CASE_CAPITAL = 3;
 const HINT_INK = rgba(117, 117, 117, 1);
 
 // What children inherit, and the number of the record. Sizes are in px.
-export class ComputedStyle {
-  id = 0;
-  fontSize = 16;
-  family = "";
-  weight = 400;
-  italic = "normal";
-  tabular = false;
-  face = 0;
-  lineKind = LINE_NORMAL;
-  lineValue = 0;
-  line = 0;
-  letterSpacing = 0;
-  white = WHITE_NORMAL;
-  overflowWrap = 0;
-  wordBreak = 0;
-  nowrap = false;
-  align = 0;
-  indent = 0;
-  letterCase = CASE_NONE;
-  ink = BLACK;
+export interface ComputedStyle {
+  id: number;
+  fontSize: number;
+  family: string;
+  weight: number;
+  italic: string;
+  tabular: boolean;
+  face: number;
+  lineKind: number;
+  lineValue: number;
+  line: number;
+  letterSpacing: number;
+  white: number;
+  overflowWrap: number;
+  wordBreak: number;
+  nowrap: boolean;
+  align: number;
+  indent: number;
+  letterCase: number;
+  ink: number;
   // The lines under, over and through the text (L_MARKS), and their color.
-  marks = 0;
-  markInk = BLACK;
+  marks: number;
+  markInk: number;
+  // As in S_LINED, the offset apart: it is inherited, and the rest goes with the line.
+  lined: number;
+  under: number;
   // Its `text-shadow`, and the size of the font where it was said.
-  glow = "";
-  glowSize = 0;
-  unseen = false;
-  ghost = false;
+  glow: string;
+  glowSize: number;
+  unseen: boolean;
+  ghost: boolean;
   // The colors of the caret and of the scroll bars, when they are not the usual ones.
-  caret: number | undefined = undefined;
-  thumb: number | undefined = undefined;
-  tray = 0;
+  caret: number | undefined;
+  thumb: number | undefined;
+  tray: number;
   // Its record of what few styles have, 0 = none.
-  rare = 0;
-  env = 0;
+  rare: number;
+  env: number;
   // Whether children are items of a flex container or of a grid, and the record of a bare text inside (0 = not made yet).
-  flex = false;
-  grid: GridTemplate | undefined = undefined;
-  column = false;
-  hidden = false;
+  flex: boolean;
+  grid: GridTemplate | undefined;
+  column: boolean;
+  hidden: boolean;
   // Out of the flow.
-  outside = false;
-  textStyle = 0;
+  outside: boolean;
+  textStyle: number;
   // The text of an empty field.
-  hintStyle = 0;
-  hintInk = HINT_INK;
+  hintStyle: number;
+  hintInk: number;
   // As a flex item: 1 in a row, 2 in a column, and whether it is stretched across.
-  axis = 0;
-  stretched = false;
+  axis: number;
+  stretched: boolean;
   // Whether a rule says the width or the height.
-  wide = false;
-  tall = false;
+  wide: boolean;
+  tall: boolean;
   // The instant after which its animation no longer moves, 0 = it has none.
-  until = 0;
+  until: number;
   // What of it an animation changes, if that is all it does, and the `transform-origin` it turns around.
-  track: Track | undefined = undefined;
-  origin = "";
-  clock: Clock | undefined = undefined;
+  track: Track | undefined;
+  origin: string;
+  clock: Clock | undefined;
   // What takes time when it changes, and what says of its transform and its shadows; SAYS: what of the text it does not take from its parent.
-  turns: Turn[] | undefined = undefined;
-  turn = "";
-  shadow = "";
+  turns: Turn[] | undefined;
+  turn: string;
+  shadow: string;
   // Its filters, with every length in px.
-  filter = "";
-  backdrop = "";
-  says = 0;
-  pictures: PictureStyle[] = [];
+  filter: string;
+  backdrop: string;
+  says: number;
+  pictures: PictureStyle[];
+}
+// That of the page itself.
+export function firstStyle(): ComputedStyle {
+  return {
+    id: 0, fontSize: 16, family: "", weight: 400, italic: "normal", tabular: false, face: 0, lineKind: LINE_NORMAL, lineValue: 0, line: 0, letterSpacing: 0,
+    white: WHITE_NORMAL, overflowWrap: 0, wordBreak: 0, nowrap: false, align: 0, indent: 0, letterCase: CASE_NONE, ink: BLACK, marks: 0, markInk: BLACK, lined: 0,
+    under: 0, glow: "", glowSize: 0, unseen: false, ghost: false, caret: undefined, thumb: undefined, tray: 0, rare: 0, env: 0, flex: false, grid: undefined,
+    column: false, hidden: false, outside: false, textStyle: 0, hintStyle: 0, hintInk: HINT_INK, axis: 0, stretched: false, wide: false, tall: false, until: 0,
+    track: undefined, origin: "", clock: undefined, turns: undefined, turn: "", shadow: "", filter: "", backdrop: "", says: 0, pictures: [],
+  };
 }
 // A record of a style for one picture: its size comes from it. HINT: the size in the attributes of the element, 0 = none.
 export interface PictureStyle { id: number; picture: number; hintW: number; hintH: number }
@@ -195,6 +211,23 @@ function lengthOf(v: ParsedValue | undefined, fallback: number): number {
 function tallOf(v: ParsedValue | undefined): number {
   return v !== undefined && v.kind === "length" && v.unit === "%" && v.value === 0 ? sumWord(0, 0) : lengthOf(v, AUTO_WORD);
 }
+// A value as a child takes it with `inherit`: the units of the font are of the font it was said in, and a percentage stays one.
+function takenValue(v: ParsedScalarValue): ParsedScalarValue {
+  if (v.kind !== "length" || v.unit === "%") return v;
+  let value = pixelsOf(v, 0, 0), unit = "px";
+  if (v.unit === "calc" && mathProgramHasPercent(v.value)) {
+    const code = mathProgramCode(v.value).slice();
+    for (let i = 3; i + 1 < code.length; i += 2) {
+      const op = code[i] ?? 0, each = op === 4 ? boxFont : op === 17 ? zeroWidth() : op === 18 ? lineHeight() : -1;
+      if (each < 0) continue;
+      code[i] = 2;
+      code[i + 1] = each * (code[i + 1] ?? 0);
+    }
+    value = internMathProgram(mathProgramText(v.value) + " " + code.join(" "), code);
+    unit = "calc";
+  }
+  return { kind: "length", value, unit, numberValue: value, unitText: unit };
+}
 // A program of the CSS parser. Sums and products by a number are one entry; `min`, `max` and `clamp` keep their operations.
 function mathOf(index: number): number {
   const code = mathProgramCode(index);
@@ -216,6 +249,8 @@ function mathOf(index: number): number {
     else if (op < 10 || op === 17 || op === 18) addOperation(O_LENGTH, lengthWord(pixelsOf({ kind: "length", value: n, unit: op === 17 ? "ch" : op === 18 ? "lh" : mathUnits[op] ?? "px", numberValue: n, unitText: "" }, 0, 0) * PX));
     else if (op < 14) addOperation(op === 10 ? O_ADD : op === 11 ? O_SUBTRACT : op === 12 ? O_MULTIPLY : O_DIVIDE, 0);
     else if (op === 16) addOperation(O_CLAMP, 0);
+    else if (op === MATH_ROUND) addOperation(O_ROUND, n);
+    else if (op === MATH_ABS) addOperation(O_ABS, 0);
     else for (let k = 1; k < n; k++) addOperation(op === 14 ? O_MIN : O_MAX, 0);
   }
   return word;
@@ -301,7 +336,7 @@ function inherit(out: ComputedStyle, parent: ComputedStyle): void {
   out.fontSize = parent.fontSize; out.family = parent.family; out.weight = parent.weight; out.italic = parent.italic; out.tabular = parent.tabular; out.face = parent.face;
   out.lineKind = parent.lineKind; out.lineValue = parent.lineValue; out.line = parent.line; out.letterSpacing = parent.letterSpacing;
   out.white = parent.white; out.overflowWrap = parent.overflowWrap; out.wordBreak = parent.wordBreak; out.nowrap = parent.nowrap; out.align = parent.align; out.indent = parent.indent; out.letterCase = parent.letterCase; out.env = parent.env;
-  out.ink = parent.ink; out.marks = parent.marks; out.markInk = parent.markInk; out.glow = parent.glow; out.glowSize = parent.glowSize; out.unseen = parent.unseen; out.ghost = parent.ghost;
+  out.ink = parent.ink; out.marks = parent.marks; out.markInk = parent.markInk; out.lined = parent.lined; out.under = parent.under; out.glow = parent.glow; out.glowSize = parent.glowSize; out.unseen = parent.unseen; out.ghost = parent.ghost;
   out.caret = parent.caret; out.thumb = parent.thumb; out.tray = parent.tray;
 }
 function computeText(out: ComputedStyle, v: CascadeValues, parent: ComputedStyle): void {
@@ -372,6 +407,7 @@ function writeText(s: number, c: ComputedStyle): void {
   mem.writeI32(s, S_INDENT, whole(c.indent * PX));
   mem.writeI32(s, S_INK, c.ink);
   mem.writeI32(s, S_MARK, c.markInk);
+  mem.writeI32(s, S_LINED, c.marks === 0 ? 0 : c.lined | (c.under << 16));
   mem.writeI32(s, S_GLOW, addGlows(c.glow, c.ink, c.glowSize));
   mem.writeI32(s, S_PAINT, c.marks | (c.unseen ? L_HIDDEN : 0) | (c.ghost ? L_GHOST : 0));
   mem.writeF32(s, S_OPACITY, 1);
@@ -390,7 +426,7 @@ export function bareTextStyle(c: ComputedStyle): number {
   const s = styleTable + c.textStyle * STYLE;
   writeAuto(s);
   writeText(s, c);
-  mem.writeI32(s, S_FLAGS, (c.flex ? F_ROOT | F_PLAIN_ITEM : F_INLINE) | (c.nowrap ? F_NOWRAP : 0) | (c.lineKind === LINE_NORMAL ? F_LINE_NORMAL : 0));
+  mem.writeI32(s, S_FLAGS, ((c.says & SAYS_SHUT) !== 0 ? F_NONE : 0) | (c.flex ? F_ROOT | F_PLAIN_ITEM : F_INLINE) | (c.nowrap ? F_NOWRAP : 0) | (c.lineKind === LINE_NORMAL ? F_LINE_NORMAL : 0));
   mem.writeI32(s, S_ALIGN, (A_AUTO << A_SELF) | (A_AUTO << A_JUSTIFY_SELF) | (c.align << A_TEXT) | (c.white << A_WHITE));
   return c.textStyle;
 }
@@ -543,6 +579,16 @@ function readPosition(raw: string): void {
   placeX = x;
   placeY = y;
 }
+// The number of the shape of a `clip-path`, 0 = it has none.
+function shapeOf(raw: string, fontSize: number): number {
+  const key = `${raw}|${fontSize}`, known = shapeKeys.indexOf(key), said = known > 0 || raw === "" ? undefined : parseClipPath(raw);
+  if (said === undefined) return Math.max(known, 0);
+  const at = shapeTable + shapeKeys.length * SHAPE, inset = said.length > 2;
+  mem.writeI32(at, 0, inset ? INSET : said[0] === "closest-side" ? NEAREST : said[0] === "farthest-side" ? FARTHEST : CIRCLE);
+  for (let i = 0; i < said.length; i++) mem.writeI32(at, 4 + i * 4, lengthOf(parseValue("width", said[i]!), 0));
+  if (!inset) { readPosition(said[1]!); mem.writeI32(at, 8, placeX); mem.writeI32(at, 12, placeY); }
+  return shapeKeys.push(key) - 1;
+}
 const REPEAT_WORDS = ["repeat", "no-repeat", "space", "round"], BOX_WORDS = ["border-box", "padding-box", "content-box"];
 function wordIn(words: string[], word: string): number { const at = words.indexOf(word); return at < 0 ? 0 : at; }
 // The `url(...)` of a layer without the quotes; "" when it is something else.
@@ -619,6 +665,9 @@ function writeRare(s: number, c: ComputedStyle, v: CascadeValues, parent: Comput
     mem.writeI32(r, RARE_PADS + i * 4, pad === AUTO_WORD ? 0 : pad);
     mem.writeI32(r, RARE_MARGINS + i * 4, lengthOf(v.get(C_SCROLL_MARGIN + i), 0));
   }
+  for (let i = 0; i < 4; i++) has |= Math.max(0, pairStyles.indexOf(wordOf(v.get(C_BORDER_STYLE + i)))) << (HAS_PAIRS_AT + i * 2);
+  const shape = shapeOf(wordOf(v.get(C_CLIP_PATH)), c.fontSize);
+  if (shape > 0) { has |= shape << HAS_SHAPE_AT; mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_SHAPED | L_LAYER | L_GROUP); }
   mem.writeI32(r, RARE_HAS, has);
   if ((mem.readI32(s, S_FLAGS) & F_GRID) !== 0) mem.writeI32(r, RARE_GRID, gridRecord(c, v));
   mem.writeI32(r, RARE_PLACE_X, lineCode(v.get(C_GRID_COLUMN_START), parent.grid, false, false) | (lineCode(v.get(C_GRID_COLUMN_END), parent.grid, false, true) << 16));
@@ -706,6 +755,8 @@ function computeLooks(out: ComputedStyle, v: CascadeValues, parent: ComputedStyl
   if (touched !== "" && touched !== "inherit") out.ghost = touched === "none";
   const position = wordOf(v.get(C_POSITION));
   if (position === "absolute" || position === "fixed" || wordOf(v.get(C_DISPLAY)).startsWith("inline-")) out.marks = 0;
+  const under = v.get(C_UNDERLINE_OFFSET);
+  if (under !== undefined) out.under = under.kind === "keyword" ? 0 : Math.max(1, Math.min(LINED_ZERO * 2 - 1, Math.round(pixelsOf(under, boxFont, 0) * 32) + LINED_ZERO));
   if (marked === undefined) return;
   let marks = 0;
   for (const word of marked.kind === "list" ? marked.items : [marked]) {
@@ -715,14 +766,19 @@ function computeLooks(out: ComputedStyle, v: CascadeValues, parent: ComputedStyl
   if (marks === 0) return;
   out.marks |= marks;
   out.markInk = colorOf(v.get(C_DECORATION_COLOR), out.ink, out.ink);
+  const thick = v.get(C_DECORATION_THICK);
+  out.lined = Math.max(0, lineStyles.indexOf(wordOf(v.get(C_DECORATION_STYLE)))) | (Math.min(8191, Math.round(Math.max(0, pixelsOf(thick, boxFont, 0)) * 32) || (thick?.kind === "length" ? 1 : 0)) << 3);
 }
+// By number: LINED_* and PAIR_*.
+const lineStyles = ["solid", "double", "dotted", "dashed", "wavy"], pairStyles = ["double", "groove", "ridge"];
 function writeLooks(s: number, c: ComputedStyle, v: CascadeValues, item: boolean, placed: boolean): void {
   let bits = mem.readI32(s, S_PAINT), lines = 0, first = 0, fixed = false;
   const fill = colorOf(v.get(C_BACKGROUND_COLOR), c.ink, 0);
   mem.writeI32(s, S_FILL, fill);
   if (fill >>> 24 !== 0) bits |= L_FILL;
   for (let i = 0; i < 4; i++) {
-    const line = colorOf(v.get(C_BORDER_COLOR + i), c.ink, c.ink), radius = lengthOf(v.get(C_RADIUS + i), 0);
+    const marks = wordOf(v.get(C_BORDER_STYLE + i)), own = colorOf(v.get(C_BORDER_COLOR + i), c.ink, c.ink), radius = lengthOf(v.get(C_RADIUS + i), 0);
+    const line = marks === "inset" || marks === "outset" ? reliefOf(own, (i === 0 || i === 3) === (marks === "inset")) : own;
     mem.writeI32(s, S_LINES + i * 4, line);
     mem.writeI32(s, S_RADII + i * 4, radius);
     if (radius !== 0) bits |= L_ROUND | L_OVAL;
@@ -730,8 +786,8 @@ function writeLooks(s: number, c: ComputedStyle, v: CascadeValues, item: boolean
     if (mem.readI32(s, S_BT + i * 4) === 0) continue;
     if (line >>> 24 !== 0) bits |= L_BORDER;
     if (lines > 0 && line !== first) bits |= L_SIDES;
-    const marks = wordOf(v.get(C_BORDER_STYLE + i));
     if (marks === "dashed") bits |= 1 << (L_DASH_AT + i * 2); else if (marks === "dotted") bits |= 2 << (L_DASH_AT + i * 2);
+    else if (marks === "double" || marks === "groove" || marks === "ridge") { bits |= 3 << (L_DASH_AT + i * 2); v.rare = true; }
     first = line;
     lines += 1;
   }
@@ -915,6 +971,9 @@ function sameAttributes(a: SelectorAttribute[] | undefined, b: SelectorAttribute
 }
 
 const WHITE = -1;
+const NO_BOX: ParsedValue = { kind: "keyword", value: "none" };
+// Among the states a kind reacts to: there is a box it makes that moves.
+const MAKES_MOTION = 1 << 30;
 const grayOf = (level: number, a: number, text: string): ParsedValue => ({ kind: "color", r: level, g: level, b: level, a, text });
 // Measured in Chrome over white and over a dark background.
 const CONTROL_BLUE: ParsedValue = { kind: "color", r: 0, g: 117, b: 255, a: 1, text: "#0075ff" };
@@ -929,10 +988,20 @@ function controlRules(dot: boolean, state: number, accent: ParsedValue | undefin
 }
 
 const RING_RULES: CascadeEntry[] = [{ id: C_OUTLINE_STYLE, value: { kind: "keyword", value: "auto" }, name: "", raw: "", important: false }];
+// The states of a control inside of `parent`: a <fieldset> that is off turns off what is in it.
+export function statesIn(bits: number, parent: SelectorNode): number {
+  if ((bits & (SELECTOR_STATE_DISABLED | SELECTOR_STATE_ENABLED)) === 0) return bits;
+  let up: SelectorNode | undefined = parent;
+  while (up !== undefined && up.tagName !== "fieldset") up = up.parent;
+  const off = (bits & SELECTOR_STATE_OWN_DISABLED) !== 0 || (up !== undefined && ((up.stateBits ?? 0) & SELECTOR_STATE_DISABLED) !== 0);
+  return (bits & ~(SELECTOR_STATE_DISABLED | SELECTOR_STATE_ENABLED)) | (off ? SELECTOR_STATE_DISABLED : SELECTOR_STATE_ENABLED);
+}
 // The states of an element that the browser itself draws in another way.
 function drawnStates(n: SelectorNode, name: string): number {
   const bits = n.stateBits ?? 0;
-  return (name === n.tagName ? 0 : bits & (SELECTOR_STATE_CHECKED | SELECTOR_STATE_DISABLED)) | (n.tagName === "input" ? bits & SELECTOR_STATE_FOCUS_VISIBLE : 0);
+  const ring = (bits & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? bits & SELECTOR_STATE_FOCUS_VISIBLE : 0;
+  if (n.tagName === "details") return ring | (bits & SELECTOR_STATE_OPEN);
+  return ring | (!name.includes("input-") ? 0 : bits & (SELECTOR_STATE_CHECKED | SELECTOR_STATE_DISABLED)) | (n.tagName === "input" || name === "summary" ? bits & SELECTOR_STATE_FOCUS_VISIBLE : name === "a-link" ? bits & (SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE) : 0);
 }
 
 // The parents `node` was made with, that know how many children they have, in the states and beside the elements of those it has now.
@@ -945,8 +1014,13 @@ export class StyleBook {
   view: StyleViewport;
   values = new CascadeValues();
   known = new Map<string, ComputedStyle>();
+  // The words of `content`, by the number of the style, and what the elements of a kind may make, by the number of the kind.
+  words = new Map<number, string[]>();
+  makes = new Map<number, number>();
   number = nextNumber();
   hidden = 0;
+  // What a style took with `inherit`, by its number, for a child that takes it too.
+  taken = new Map<number, (ParsedValue | undefined)[]>();
   constructor(sheet: CascadeSheet, view: StyleViewport) {
     kindList.length = 0;
     this.sheet = sheet;
@@ -988,9 +1062,28 @@ export class StyleBook {
     return made;
   }
 
+  // The boxes that an element of a kind makes, M_BEFORE and M_AFTER. One whose own moves makes its element one that things happen to.
+  makesFor(kind: StyleKind): number {
+    const known = this.makes.get(kind.at);
+    if (known !== undefined) return known;
+    const bits = makesOf(this.sheet, kind.node);
+    for (const one of [M_BEFORE, M_AFTER]) if ((bits & one) !== 0) { const { turns, until } = this.madeKind(kind, one).style; if (turns !== undefined || until > 0) kind.reacts |= MAKES_MOTION; }
+    this.makes.set(kind.at, bits);
+    return bits;
+  }
+  madeKind(kind: StyleKind, which: number): StyleKind {
+    const name = which === M_BEFORE ? "::before" : "::after";
+    return this.kindOf(kind, { tagName: name, id: "", className: "", defaultsName: name, stateBits: 0, parent: kind.node });
+  }
+  // What such a box says: its strings and the attributes of its element.
+  madeText(kind: StyleKind): string {
+    let out = "";
+    for (const part of this.words.get(kind.style.id) ?? []) out += part.charCodeAt(0) === 61 ? part.slice(1) : kind.node.parent?.attributes?.find((a) => a.name === part.slice(1))?.value ?? "";
+    return out;
+  }
   // The kind of the same element with other states or below another kind of parent.
-  kindLike(kind: StyleKind, parent: StyleKind, stateBits: number): StyleKind {
-    const n = kind.node;
+  kindLike(kind: StyleKind, parent: StyleKind, states: number): StyleKind {
+    const n = kind.node, stateBits = statesIn(states, parent.node);
     if (this.sheet.placed.length === 0 && this.sheet.source.attributeNames.length === 0) return this.kindFor(parent, n.tagName, n.defaultsName ?? n.tagName, n.id, n.className, stateBits);
     return this.kindOf(parent, { ...n, stateBits, parent: withStates(n.parent, parent.node) });
   }
@@ -1004,7 +1097,7 @@ export class StyleBook {
   styleAt(kind: StyleKind, parent: ComputedStyle, matched: CascadeRule[], time: number, into: ComputedStyle): void {
     const n = kind.node, name = n.defaultsName ?? n.tagName, still = this.view;
     this.view = { ...still, time };
-    this.compute(parent, n.tagName, name, matched, drawnStates(n, name), into);
+    this.compute(parent, n, name, matched, drawnStates(n, name), into);
     this.view = still;
   }
   // The same for one whose animation changes only what is painted, when `into` is already of it. Returns false if it takes styleAt.
@@ -1025,23 +1118,44 @@ export class StyleBook {
     if (state !== 0) key += "#" + state;
     const known = this.known.get(key);
     if (known !== undefined) return known;
-    const out = this.compute(parent, node.tagName, name, matched, state, undefined);
+    const out = this.compute(parent, node, name, matched, state, undefined);
     this.known.set(key, out);
     return out;
   }
 
-  compute(parent: ComputedStyle, tag: string, name: string, matched: CascadeRule[], states: number, into: ComputedStyle | undefined): ComputedStyle {
-    const state = states & ~SELECTOR_STATE_FOCUS_VISIBLE, ring = state !== states;
-    const out = into ?? new ComputedStyle(), v = this.values, names: string[] = [], raws: string[] = [];
+  // `inherit` of what is not inherited is the value of the parent. Its rules are read again, so only a style that says it costs something.
+  private take(v: CascadeValues, out: ComputedStyle, parent: ComputedStyle, node: SelectorNode | undefined): void {
+    const from = new CascadeValues(), above = this.taken.get(parent.id), own: (ParsedValue | undefined)[] = [], font = boxFont, text = boxText;
+    if (node !== undefined) {
+      from.put(uaRules(node.defaultsName ?? node.tagName), false, parent.env);
+      putRules(from, matchedRules(this.sheet, node), parent.env);
+    }
+    boxFont = parent.fontSize;
+    boxText = parent;
+    for (let i = 0; i < v.values.length; i++) {
+      own.push(undefined);
+      if (v.get(i) !== INHERITED) continue;
+      const said = from.get(i);
+      own[i] = said === INHERITED ? above?.[i] : said === undefined ? undefined : said.kind === "list" ? { kind: "list", items: said.items.map(takenValue) } : takenValue(said);
+      v.values[i] = own[i];
+    }
+    boxFont = font;
+    boxText = text;
+    if (out.id === 0) out.id = newStyle();
+    this.taken.set(out.id, own);
+  }
+  compute(parent: ComputedStyle, node: SelectorNode, name: string, matched: CascadeRule[], states: number, into: ComputedStyle | undefined): ComputedStyle {
+    const state = states & ~SELECTOR_STATE_FOCUS_VISIBLE, ring = state !== states, tag = node.tagName;
+    const out = into ?? firstStyle(), v = this.values, names: string[] = [], raws: string[] = [];
     boxView = this.view;
     inherit(out, parent);
     customEntries(matched, names, raws);
     if (names.length > 0) out.env = extendCustomEnv(parent.env, names, raws);
     v.clear();
-    v.put(uaRules(name), false, out.env);
+    v.put(uaRules((state & SELECTOR_STATE_ACTIVE) !== 0 ? "a-active" : name), false, out.env);
     if (ring) v.put(RING_RULES, false, out.env);
     putRules(v, matched, out.env);
-    let native = name !== tag;
+    let native = name.includes("input-");
     if (native && wordOf(v.get(C_APPEARANCE)) === "none") {
       native = false;
       v.clear();
@@ -1049,7 +1163,7 @@ export class StyleBook {
       if (ring) v.put(RING_RULES, false, out.env);
       putRules(v, matched, out.env);
     }
-    const accent = v.get(C_ACCENT), dot = name === "input-radio";
+    const accent = v.get(C_ACCENT), dot = name.endsWith("input-radio");
     if (native && state !== 0) {
       v.clear();
       v.put(uaRules(name), false, out.env);
@@ -1057,10 +1171,20 @@ export class StyleBook {
       v.put(controlRules(dot, state, accent), false, out.env);
       putRules(v, matched, out.env);
     }
+    if (tag === BAR && node.parent !== undefined) {
+      const said = new CascadeValues();
+      putRules(said, matchedRules(this.sheet, node.parent), parent.env);
+      v.put(barRules(name, node.parent, said), false, out.env);
+    }
+    if (v.takes) this.take(v, out, parent, node.parent);
+    const said = isMadeName(tag) ? v.get(C_CONTENT) : undefined, words = said !== undefined && said.kind === "string" ? parseContent(said.value) : undefined;
+    // Without `content` there is no box.
+    if (isMadeName(tag) && words === undefined && tag !== BAR) v.values[C_DISPLAY] = NO_BOX;
+    if (tag !== "summary" && !isMadeName(tag) && isClosed(node.parent)) v.values[C_DISPLAY] = NO_BOX;
     out.turns = undefined;
     if (v.rare && v.get(C_TRANSITION_DURATION) !== undefined) out.turns = turnsOf(wordOf(v.get(C_TRANSITION)) || "all", wordOf(v.get(C_TRANSITION_DURATION)), wordOf(v.get(C_TRANSITION_TIMING)) || "ease", wordOf(v.get(C_TRANSITION_DELAY)) || "0s");
     out.says = (v.get(C_COLOR) === undefined ? 0 : SAYS_COLOR) | (v.get(C_VISIBILITY) === undefined ? 0 : SAYS_SEEN) | (v.get(C_FONT_SIZE) === undefined ? 0 : SAYS_SIZE)
-      | (v.get(C_LETTER_SPACING) === undefined ? 0 : SAYS_SPACING) | (v.get(C_LINE_HEIGHT) === undefined ? 0 : SAYS_LINE);
+      | (v.get(C_LETTER_SPACING) === undefined ? 0 : SAYS_SPACING) | (v.get(C_LINE_HEIGHT) === undefined ? 0 : SAYS_LINE) | (isClosed(node) ? SAYS_SHUT : 0);
     out.until = putAnimations(v, this.sheet.source.keyframes, this.view.time, out.env);
     // What is important of a transform or an opacity goes before what the track says of them.
     const fade = v.get(C_OPACITY), move = v.get(C_TRANSFORM);
@@ -1068,6 +1192,7 @@ export class StyleBook {
     out.track = v.get(C_OPACITY) === fade && v.get(C_TRANSFORM) === move ? track : undefined;
     out.clock = clock;
     if (out.id === 0) out.id = newStyle(); else mem.fill(styleTable + out.id * STYLE, 0, STYLE);
+    if (words !== undefined && into === undefined) this.words.set(out.id, words);
     const s = styleTable + out.id * STYLE;
     computeText(out, v, parent);
     const typed = name === "input";

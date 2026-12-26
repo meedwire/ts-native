@@ -11,7 +11,7 @@
 // elemento nem por quadro. O ambiente 0 e o vazio. `--x` herda: o elemento filho parte do
 // ambiente do pai e empilha as proprias por cima (a mais interna vence no `customEnvLookup`).
 import { isNameChar } from "../utils/char";
-import { startsWithIgnoreCase, trim } from "../utils/string";
+import { eqIgnoreCase, isGeneralWord, startsWithIgnoreCase, trim } from "../utils/string";
 
 // Valor guardado em `Declaration.value` das declaracoes cujo texto usa `var()`: a substituicao
 // depende do ambiente do elemento, entao o parse deixa a declaracao CRUA e o motor resolve.
@@ -24,19 +24,28 @@ const envValid: boolean[] = [true];
 
 const MAX_VAR_DEPTH = 32;
 
+// Whether `name(` starts at a place of a text.
+function callsAt(text: string, i: number, name: string): boolean {
+  return startsWithIgnoreCase(text, i, name) && (i === 0 || !isNameChar(text.charCodeAt(i - 1)));
+}
+// What only the element knows (`var()`) or only the system does (`env()`).
 export function textUsesVar(text: string): boolean {
-  let i = 0;
-  while (i + 3 < text.length) {
-    if (
-      (text.charCodeAt(i) === 118 || text.charCodeAt(i) === 86) &&
-      startsWithIgnoreCase(text, i, "var(") &&
-      (i === 0 || !isNameChar(text.charCodeAt(i - 1)))
-    ) {
-      return true;
-    }
-    i += 1;
+  for (let i = 0; i + 3 < text.length; i++) {
+    const code = text.charCodeAt(i) | 32;
+    if ((code === 118 && callsAt(text, i, "var(")) || (code === 101 && callsAt(text, i, "env("))) return true;
   }
   return false;
+}
+// `env()`. The page is laid out inside of what the bars and the cutout of the system leave, like one of a browser without `viewport-fit=cover`,
+// so there is nothing more to keep away from. null = one that does not exist.
+const INSETS = ["safe-area-inset-", "safe-area-max-inset-", "keyboard-inset-"], SIDES = ["top", "right", "bottom", "left", "width", "height"];
+function systemValue(name: string): string | null {
+  for (const inset of INSETS) if (name.startsWith(inset)) {
+    // Only the keyboard has a size.
+    const side = SIDES.indexOf(name.slice(inset.length));
+    return side >= 0 && (side < 4 || inset === "keyboard-inset-") ? "0px" : null;
+  }
+  return null;
 }
 
 export function isCustomPropertyName(name: string): boolean {
@@ -150,25 +159,21 @@ function lookupForSubstitution(name: string, depth: number): string | null {
   return customEnvValue(node);
 }
 
-// Substitui todos os `var()` de `text`. null = invalido no tempo de valor computado.
+// Substitui todos os `var()` e `env()` de `text`. null = invalido no tempo de valor computado.
 function substitute(text: string, depth: number): string | null {
   if (depth > MAX_VAR_DEPTH) return null;
   let out = "";
   let i = 0;
   while (i < text.length) {
-    const code = text.charCodeAt(i);
-    if (
-      (code === 118 || code === 86) &&
-      startsWithIgnoreCase(text, i, "var(") &&
-      (i === 0 || !isNameChar(text.charCodeAt(i - 1)))
-    ) {
+    const code = text.charCodeAt(i) | 32, system = code === 101 && callsAt(text, i, "env(");
+    if (system || (code === 118 && callsAt(text, i, "var("))) {
       const close = findClosingParen(text, i + 3);
       if (close < 0) return null;
       const comma = findTopLevelComma(text, i + 4, close);
       const nameEnd = comma < 0 ? close : comma;
       const name = trim(text.slice(i + 4, nameEnd));
-      if (!isCustomPropertyName(name)) return null;
-      const found = lookupForSubstitution(name, depth);
+      if (!system && !isCustomPropertyName(name)) return null;
+      const found = system ? systemValue(name) : lookupForSubstitution(name, depth);
       if (found !== null) out += found;
       else if (comma >= 0) {
         const fallback = substitute(text.slice(comma + 1, close), depth + 1);
@@ -193,8 +198,16 @@ function resolveOwn(index: number, depth: number): void {
     subResolved[index] = "";
     return;
   }
+  const value = trim(resolved);
+  // As palavras gerais: uma propriedade própria é herdada, então todas menos `initial` dão o valor do pai.
+  if (isGeneralWord(value)) {
+    const node = !eqIgnoreCase(value, "initial") ? customEnvLookup(subEnv, subNames[index] ?? "") : -1;
+    subOk[index] = node >= 0 && customEnvIsValid(node);
+    subResolved[index] = subOk[index] === true ? customEnvValue(node) : "";
+    return;
+  }
   subOk[index] = true;
-  subResolved[index] = trim(resolved);
+  subResolved[index] = value;
 }
 
 // Resolve `var()` num valor de propriedade comum no ambiente do elemento. undefined = invalido

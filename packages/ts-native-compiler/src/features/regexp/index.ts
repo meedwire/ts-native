@@ -8,6 +8,7 @@
 import ts from "typescript";
 import { resolve } from "path";
 import type { NativeRegExpRuntimeCapabilities } from "../../runtime/capability-types.ts";
+import { typeIsString } from "../../parser/string-iterable.ts";
 import type { FeatureModule } from "../contracts.ts";
 
 interface RegExpBindings {
@@ -35,7 +36,7 @@ export function sourceUsesRegExp(source: ts.SourceFile, checker: ts.TypeChecker 
       const name = node.expression.name.text;
       // s.match/matchAll/search build a RegExp from a string pattern too.
       if ((name === "match" || name === "matchAll" || name === "search") && checker !== undefined &&
-        (checker.getTypeAtLocation(node.expression.expression).getFlags() & ts.TypeFlags.StringLike) !== 0) {
+        typeIsString(checker.getTypeAtLocation(node.expression.expression))) {
         found = true;
         return;
       }

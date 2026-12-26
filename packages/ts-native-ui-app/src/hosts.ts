@@ -47,19 +47,16 @@ export interface AndroidBuild extends AppBuild { abi?: "arm64-v8a" | "armeabi-v7
   // The assembly of the app, when it was compiled before.
   program?: string }
 
-const COMPILER = fileOf("@meedwire/ts-native-compiler", "src/cli.ts"), FACES = fileOf("@meedwire/ts-native-ui-engine", "src/text/generated");
+const COMPILER = fileOf("@meedwire/ts-native-compiler", "src/cli.ts");
 export const macHost = (): string => fileOf("@meedwire/ts-native-ui-macos", "host");
 export const androidHost = (): string => fileOf("@meedwire/ts-native-ui-android", "host");
-// What a copy of the Android host needs to build with no `ts-native`: the compiler and the bitmaps of the fonts.
-export const androidTools = (): { ntuiCompiler: string; ntuiFaces: string } => ({ ntuiCompiler: COMPILER, ntuiFaces: FACES });
+// What a copy of the Android host needs to build with no `ts-native`: the compiler.
+export const androidTools = (): { ntuiCompiler: string } => ({ ntuiCompiler: COMPILER });
 export const fileName = (name: string): string => name.replace(/[^\w.-]+/g, "-");
 
-// The pictures and fonts a window reads while it runs. `src` of a picture is from the folder of the app, and only `assets` goes with it.
-function putResources(app: AppBuild, faces: string, pictures: string): void {
-  mkdirSync(faces, { recursive: true });
+// The pictures a window reads while it runs. `src` of a picture is from the folder of the app, and only `assets` goes with it.
+function putResources(app: AppBuild, pictures: string): void {
   const folder = dirname(app.entry);
-  for (const file of readdirSync(FACES)) if (file.endsWith(".a8.bin")) copyFileSync(join(FACES, file), join(faces, file));
-  rmSync(join(pictures, "assets"), { recursive: true, force: true });
   for (const at of [folder, join(folder, "app")]) if (existsSync(join(at, "assets"))) cpSync(join(at, "assets"), join(pictures, "assets"), { recursive: true });
 }
 
@@ -73,6 +70,8 @@ export function buildMacApp(app: AppBuild): string {
 }
 export function putMacApp(app: AppBuild): string {
   const bundle = join(app.out, fileName(app.name) + ".app"), inside = (path: string): string => join(bundle, "Contents", path), library = join(app.out, "app.dylib");
+  // What an app of before had there is not of this one.
+  rmSync(inside("Resources"), { recursive: true, force: true });
   for (const part of ["MacOS", "Frameworks", "Resources"]) mkdirSync(inside(part), { recursive: true });
   copyFileSync(library, inside("Frameworks/app.dylib"));
   const source = join(app.host ?? macHost(), "main.swift"), program = inside("MacOS/app"), written = existsSync(program) ? statSync(program).mtimeMs : 0;
@@ -80,7 +79,7 @@ export function putMacApp(app: AppBuild): string {
   if (written < Math.max(statSync(source).mtimeMs, statSync(join(app.out, "NativeApp.swiftmodule")).mtimeMs)) {
     runTool("xcrun", ["swiftc", "-O", "-swift-version", "5", "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`, "-I", app.out, source, library, "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks", "-o", program], app.out);
   }
-  putResources(app, inside("Resources"), inside("Resources/app-assets"));
+  putResources(app, inside("Resources/app-assets"));
   if (app.icon !== undefined) makeIcon(app, "macos", inside("Resources/icon.icns"));
   const bar = app.mac?.menuBar;
   writeFileSync(inside("Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
@@ -144,7 +143,7 @@ export function buildWindowsApp(app: AppBuild): string {
     entry: app.entry, name, shared: false, outputDirectory: ".", optimize: app.opt ?? "O2", window: true, sources: [about],
   });
   renameSync(program, join(folder, name + ".exe"));
-  putResources(app, resources, resources);
+  putResources(app, resources);
   return folder;
 }
 

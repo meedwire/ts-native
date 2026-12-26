@@ -144,7 +144,7 @@ function __ntui_web_deco_call_body(layer: string, name: string): string {
   return layer.slice(name.length + 1, layer.length - 1).trim();
 }
 
-// Color stops of the arguments `parts[first..]` against a gradient line of `lineLength` px. Returns the
+// Color stops of the arguments `parts[first..]` against a gradient line of `lineLength` px (0: around a turn, by angles). Returns the
 // `<n> (<pos> <#color>)...` text, or "" when a stop is not understood.
 function __ntui_web_deco_stops(
   parts: string[],
@@ -170,8 +170,7 @@ function __ntui_web_deco_stops(
       if (__ntui_web_deco_is_percent(token)) {
         fraction = __ntui_web_deco_length(token, fontSize, 1);
       } else {
-        const px = __ntui_web_deco_length(token, fontSize, Number.NaN);
-        if (!Number.isNaN(px) && lineLength > 0) fraction = px / lineLength;
+        fraction = lineLength > 0 ? __ntui_web_deco_length(token, fontSize, Number.NaN) / lineLength : __ntui_web_deco_angle(token) / 360;
       }
       if (Number.isNaN(fraction)) return "";
       colors.push(color);
@@ -236,6 +235,11 @@ function __ntui_web_deco_stops(
   return out;
 }
 
+// Whether the first argument is already a color, with or without its positions.
+function __ntui_web_deco_is_stop(lead: string, currentColor: string): boolean {
+  return __ntui_web_deco_color(__ntui_web_deco_split(lead, true)[0] ?? "", currentColor).length > 0;
+}
+
 function __ntui_web_deco_radii_text(radii: number[]): string {
   return (
     __ntui_web_deco_fmt(radii[0] ?? 0) +
@@ -260,8 +264,7 @@ function __ntui_web_deco_linear(
   let angle = 180;
   let first = 0;
   const lead = parts[0] ?? "";
-  const leadColor = __ntui_web_deco_color(lead, currentColor);
-  if (leadColor.length === 0) {
+  if (!__ntui_web_deco_is_stop(lead, currentColor)) {
     first = 1;
     const tokens = __ntui_web_deco_split(lead, true);
     if ((tokens[0] ?? "").toLowerCase() === "to") {
@@ -328,6 +331,35 @@ function __ntui_web_deco_is_horizontal_word(token: string): boolean {
   return word === "left" || word === "right";
 }
 
+// Where the words after `at` say, in px, or [] when they are not understood.
+function __ntui_web_deco_center(position: string[], width: number, height: number, fontSize: number): number[] {
+  if (position.length < 1 || position.length > 2) return [];
+  const one = position[0] ?? "", two = position[1] ?? "center";
+  // `top left` is `left top`: a vertical keyword first swaps the axes
+  const swap = __ntui_web_deco_is_vertical_word(one) || __ntui_web_deco_is_horizontal_word(two);
+  const x = __ntui_web_deco_axis_position(swap ? two : one, true, width, fontSize), y = __ntui_web_deco_axis_position(swap ? one : two, false, height, fontSize);
+  return Number.isNaN(x) || Number.isNaN(y) ? [] : [x, y];
+}
+
+// Around a center: `cg <x> <y> <from, in turns> 0 <radii> <stops, in turns>`.
+function __ntui_web_deco_conic(body: string, width: number, height: number, radii: number[], currentColor: string, fontSize: number): string {
+  const parts = __ntui_web_deco_split(body, false), lead = parts[0] ?? "";
+  let first = 0, from = 0, center = [width * 0.5, height * 0.5];
+  if (!__ntui_web_deco_is_stop(lead, currentColor)) {
+    let tokens = __ntui_web_deco_split(lead, true);
+    first = 1;
+    if ((tokens[0] ?? "").toLowerCase() === "from") {
+      from = __ntui_web_deco_angle(tokens[1] ?? "") / 360;
+      tokens = tokens.slice(2);
+    }
+    if (tokens.length > 0) center = (tokens[0] ?? "").toLowerCase() === "at" ? __ntui_web_deco_center(tokens.slice(1), width, height, fontSize) : [];
+    if (Number.isNaN(from) || center.length === 0) return "";
+  }
+  const stops = __ntui_web_deco_stops(parts, first, 0, currentColor, fontSize);
+  if (stops.length === 0) return "";
+  return ["cg", __ntui_web_deco_fmt(center[0] ?? 0), __ntui_web_deco_fmt(center[1] ?? 0), __ntui_web_deco_fmt(from), "0", __ntui_web_deco_radii_text(radii), stops].join(" ");
+}
+
 function __ntui_web_deco_radial(
   body: string,
   width: number,
@@ -345,7 +377,7 @@ function __ntui_web_deco_radial(
   let centerY = height * 0.5;
   let first = 0;
   const lead = parts[0] ?? "";
-  if (__ntui_web_deco_color(lead, currentColor).length === 0) {
+  if (!__ntui_web_deco_is_stop(lead, currentColor)) {
     first = 1;
     const tokens = __ntui_web_deco_split(lead, true);
     let atIndex = tokens.length;
@@ -381,27 +413,10 @@ function __ntui_web_deco_radial(
       if (Number.isNaN(radiusX) || Number.isNaN(radiusY) || radiusX <= 0 || radiusY <= 0) return "";
     }
     if (atIndex < tokens.length) {
-      const position: string[] = [];
-      tokenIndex = atIndex + 1;
-      while (tokenIndex < tokens.length) {
-        position.push(tokens[tokenIndex] ?? "");
-        tokenIndex += 1;
-      }
-      if (position.length < 1 || position.length > 2) return "";
-      const one = position[0] ?? "";
-      const two = position.length === 2 ? (position[1] ?? "") : "center";
-      // `top left` is `left top`: a vertical keyword first swaps the axes
-      const swap = __ntui_web_deco_is_vertical_word(one) || __ntui_web_deco_is_horizontal_word(two);
-      const xToken = swap ? two : one;
-      const yToken = swap ? one : two;
-      if (position.length === 1 && __ntui_web_deco_is_vertical_word(one)) {
-        centerX = width * 0.5;
-        centerY = __ntui_web_deco_axis_position(one, false, height, fontSize);
-      } else {
-        centerX = __ntui_web_deco_axis_position(xToken, true, width, fontSize);
-        centerY = __ntui_web_deco_axis_position(yToken, false, height, fontSize);
-      }
-      if (Number.isNaN(centerX) || Number.isNaN(centerY)) return "";
+      const center = __ntui_web_deco_center(tokens.slice(atIndex + 1), width, height, fontSize);
+      if (center.length === 0) return "";
+      centerX = center[0] ?? 0;
+      centerY = center[1] ?? 0;
     }
   }
   if (sizeKeyword.length > 0) {
@@ -457,6 +472,11 @@ function __ntui_web_deco_radial(
   );
 }
 
+// Whether a gradient goes on past its last stop from the first one: the spec is the same.
+export function ntuiWebGradientRepeats(layer: string): boolean {
+  return __ntui_web_deco_starts_with(layer, "repeating-");
+}
+
 // The spec of the first supported gradient layer of a `background-image` value, or "" when there is none.
 // `radii` are the box corner radii (top-left, top-right, bottom-right, bottom-left) in px.
 export function ntuiWebBackgroundImageSpec(
@@ -471,7 +491,7 @@ export function ntuiWebBackgroundImageSpec(
   const layers = __ntui_web_deco_split(raw, false);
   let index = 0;
   while (index < layers.length) {
-    const layer = layers[index] ?? "";
+    const said = layers[index] ?? "", layer = ntuiWebGradientRepeats(said) ? said.slice(10) : said;
     const linear = __ntui_web_deco_call_body(layer, "linear-gradient");
     if (linear.length > 0) {
       const spec = __ntui_web_deco_linear(linear, width, height, radii, currentColor, fontSize);
@@ -480,6 +500,11 @@ export function ntuiWebBackgroundImageSpec(
     const radial = __ntui_web_deco_call_body(layer, "radial-gradient");
     if (radial.length > 0) {
       const spec = __ntui_web_deco_radial(radial, width, height, radii, currentColor, fontSize);
+      if (spec.length > 0) return spec;
+    }
+    const conic = __ntui_web_deco_call_body(layer, "conic-gradient");
+    if (conic.length > 0) {
+      const spec = __ntui_web_deco_conic(conic, width, height, radii, currentColor, fontSize);
       if (spec.length > 0) return spec;
     }
     index += 1;

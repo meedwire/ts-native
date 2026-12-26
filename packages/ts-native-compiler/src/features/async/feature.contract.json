@@ -7,7 +7,10 @@
   ],
   "runtimeEntries": [
     "runtime/index.ts",
-    "runtime/microtask.ts"
+    "runtime/generator.ts",
+    "runtime/async-generator.ts",
+    "runtime/microtask.ts",
+    "runtime/unsettled.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -23,7 +26,12 @@
     "fixtures/checks/async/async_control_flow.ts",
     "fixtures/checks/async/async_promise_api.ts",
     "fixtures/checks/async/async_thenable.ts",
-    "fixtures/checks/language/queue_microtask_global.ts"
+    "fixtures/checks/language/queue_microtask_global.ts",
+    "fixtures/checks/modules/top_level_await/index.ts",
+    "fixtures/checks/language/generator.ts",
+    "fixtures/checks/language/generator_types.ts",
+    "fixtures/checks/async/async_long_chain.ts",
+    "fixtures/checks/language/async_generator.ts"
   ],
   "matrixIds": [
     "async_basic",
@@ -34,7 +42,17 @@
     "async_thenable",
     "async_thenable_o2",
     "language_queue_microtask_global",
-    "language_queue_microtask_global_o2"
+    "language_queue_microtask_global_o2",
+    "modules_top_level_await",
+    "modules_top_level_await_o2",
+    "language_generator",
+    "language_generator_o2",
+    "language_generator_types",
+    "language_generator_types_o2",
+    "async_long_chain",
+    "async_long_chain_o2",
+    "language_async_generator",
+    "language_async_generator_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

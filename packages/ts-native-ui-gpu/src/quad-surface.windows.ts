@@ -8,16 +8,12 @@ import { createD3d12DeviceSync } from "@meedwire/native-webgpu/d3d12/device";
 import type { D3D12Surface } from "@meedwire/native-webgpu/d3d12/device";
 import { win32WriteGuid } from "@meedwire/native-win32/guid";
 import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
-import { FACE_NAMES } from "@meedwire/ts-native-ui-engine/text/faces";
 import { WIN_JOB, WIN_JOB_FORMAT, WIN_JOB_FRAME, WIN_JOB_HEIGHT, WIN_JOB_OUT, WIN_JOB_STATE, WIN_JOB_TEXELS, WIN_JOB_WIDTH, ntuiDecodePicture } from "./quad-picture-thread.windows.ts";
 
 export interface PictureFile { width: number; height: number; address: number; job: number }
 
 const surfaceKernel = foreign.lib("kernel32");
 const surfaceWide = surfaceKernel.fn<(page: u32, flags: u32, text: utf8, bytes: i32, out: ptr, room: i32) => i32>("MultiByteToWideChar");
-const surfaceFile = surfaceKernel.fn<(path: ptr, access: u32, share: u32, security: ptr, how: u32, flags: u32, like: ptr) => ptr>("CreateFileW");
-const surfaceMapping = surfaceKernel.fn<(file: ptr, security: ptr, protect: u32, high: u32, low: u32, name: ptr) => ptr>("CreateFileMappingW");
-const surfaceView = surfaceKernel.fn<(mapping: ptr, access: u32, high: u32, low: u32, bytes: usize) => ptr>("MapViewOfFile");
 const surfaceThread = surfaceKernel.fn<(security: ptr, stack: usize, start: ptr, argument: ptr, flags: u32, id: ptr) => ptr>("CreateThread");
 const surfaceClose = surfaceKernel.fn<(handle: ptr) => i32>("CloseHandle");
 const surfaceOle = foreign.lib("ole32");
@@ -28,14 +24,13 @@ const surfaceRelease = surfaceCom.fn<(self: ptr) => u32>(2);
 const pictureOpen = surfaceCom.fn<(factory: ptr, path: ptr, vendor: ptr, access: u32, options: u32, out: ptr) => i32>(3);
 const pictureFrame = surfaceCom.fn<(decoder: ptr, index: u32, out: ptr) => i32>(13);
 const pictureSize = surfaceCom.fn<(frame: ptr, width: ptr, height: ptr) => i32>(3);
-const faceAddresses: number[] = [];
 const PATH_ROOM = 4096, PICTURE_TEXELS = 1 << 26;
 
 let quadSurface: D3D12Surface | undefined = undefined;
 let through = false;
 let quadResources = "", quadPath = 0, quadFactory = 0;
 
-// Where the bitmaps of the fonts and the pictures of the app are.
+// Where the pictures of the app are.
 export function setQuadResources(folder: string): void { quadResources = folder; }
 // A path as the system reads it, until the next one is asked.
 function resourcePath(path: string): number {
@@ -82,19 +77,6 @@ export function openPicture(source: string): PictureFile | undefined {
 // 0 while it is decoded, 1 when its texels are there, -1 when they will not be.
 export function pictureState(file: PictureFile): number { return mem.readI32(file.job, WIN_JOB_STATE); }
 export function closePicture(file: PictureFile): void { forgetRegion(file.job, WIN_JOB); }
-// Mapped, not read: only the pages of the glyphs in use come to memory.
-export function quadFaceAddress(face: number): number {
-  while (faceAddresses.length <= face) faceAddresses.push(0);
-  if (faceAddresses[face] === 0) {
-    const name = "font-atlas-" + FACE_NAMES[face]! + ".a8.bin", file = surfaceFile(resourcePath(name), 0x80000000, 1, 0, 3, 0, 0), mapping = surfaceMapping(file, 0, 2, 0, 0, 0);
-    const address = mem.addr(surfaceView(mapping, 4, 0, 0, 0));
-    if (address === 0) throw new Error("no bitmap of the font: " + name);
-    faceAddresses[face] = address;
-    surfaceClose(mapping);
-    surfaceClose(file);
-  }
-  return faceAddresses[face]!;
-}
 // Nothing is kept between two runs of the app yet.
 export function keepPrograms(): void {}
 export function quadSurfaceFormat(): GPUTextureFormat { return "bgra8unorm"; }

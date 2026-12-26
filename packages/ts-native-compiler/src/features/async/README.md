@@ -18,6 +18,11 @@ Fixtures compare the output with Node line by line
 (`fixtures/checks/async/async_control_flow.ts`, `async_unhandled_rejection.ts`,
 at O0 and O2, ARM64 and x86_64).
 
+## Outside of every function
+
+A module with such an `await` and the ones that import it become functions (`pipeline/module-await.ts`), run in the order of
+ES modules. `runtime/unsettled.ts` ends the program with code 13 when one of them never ends (executables only).
+
 ## Where an await may sit
 
 Anywhere in the body: inside `if`, `while`, `do/while`, `for` (condition,
@@ -29,10 +34,22 @@ evaluated before an await are kept in temporaries, so the evaluation order is
 JavaScript's (`x + await f()` reads `x` first). Native bindings and module
 names (`console`, `mem`) are never copied.
 
-`for await...of` walks a `ReadableStream` (features/web); over anything else it is
-rejected at compile time.
+`for await...of` walks a `ReadableStream` by its reader (features/web), an async iterable by its protocol, and anything that `for...of` walks with
+an `await` for each value.
 
-Not yet: `for...in` with an await in its body (rejected at compile time), top-level `await`, and `Promise.any`.
+Not yet: `for...in` with an await in its body (rejected at compile time) and `Promise.any`.
+
+## Generators
+
+`function*` is the same coroutine with another border: `yield` gives the value back to who called `next()`, with no queue
+(`runtime/generator.ts`, woven only where one is written, and without `runtime/index.ts`). Two frame slots have another use there: see the
+top of that file. `for...of` over a `Generator` resumes the frame itself, with no `{ value, done }` per turn. Fixtures: `fixtures/checks/language/generator*.ts`.
+
+`async function*` is an async function that also stops at `yield`: `next`, `return` and `throw` give a promise each and wait in line for the body
+(`runtime/async-generator.ts`, woven where one is written or a `for await` walks what may not be async).
+
+Not yet: `yield` in a `for...in`, `yield*` and `for await` of a text, and a `ReadableStream` where an `AsyncIterable` goes (rejected at compile
+time, with what to write).
 
 An object with its own `then` is waited for as in JavaScript: its `then` runs from the queue, and only its first answer counts. The question costs
 nothing in a program that writes no member called `then` (`__ntsc_async_has_then`).

@@ -2,15 +2,12 @@ import { console } from "native:console";
 import { mem } from "native:mem";
 import { signal } from "@meedwire/ts-native-ui";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
-import { setAtlas } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, setSystemLetters } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
-import { FONT_ATLAS_SANS_SERIF } from "@meedwire/ts-native-ui-engine/text/generated/font-atlas-sans-serif";
 import { describeScene } from "@meedwire/ts-native-ui-test/scene-api";
 
 // A letter that no font of the app has comes from the system, here one whose letters are squares of half the font size over the baseline, a
 // font size wide. What is measured is what is drawn, and it is asked once for each letter: never for what the fonts have.
 
-setAtlas(0, FONT_ATLAS_SANS_SERIF);
 let measured = 0, drawn = 0;
 setSystemLetters({
   measure(): number { measured += 1; return 1; },

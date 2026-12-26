@@ -56,6 +56,7 @@ para medir por diferença) e os tipos `SceneElement` e `SceneBox`.
 | Pergunta | O que confere |
 | --- | --- |
 | `expectLayout(sel).toMatchBox` | Caixa em px da janela |
+| `expectOpenedLink(address)` | O último endereço que um `<a>` abriu fora do app (`""` = nenhum); um caminho do app vai para as rotas |
 | `expectComputedStyle(sel).toMatch` / `toMatchText` | Valor calculado, em número ou em texto CSS |
 | `expectText(sel).toHaveLines` | Linhas, e trechos de cada linha com cor, tamanho e peso. Cada linha precisa de `text` |
 | `expectPaint().toContainCommands` / `notToContainCommands` | O que foi pintado: `op`, cor, caixa, raio, imagem. Diga a caixa sempre que a posição importar |

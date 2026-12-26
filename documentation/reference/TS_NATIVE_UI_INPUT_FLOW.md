@@ -25,15 +25,17 @@ O texto digitado mora no modelo, por campo. O elemento recebe só o que mostrar.
 - `<form onSubmit>` recebe o clique num botão que envia (sem `type`, ou `type="submit"`) e o Enter de um campo de texto: o Enter aperta o primeiro
   desses botões (desabilitado, nada acontece); sem nenhum, só um campo sozinho envia. O `onSubmit` do próprio campo vem antes.
 - De fora do componente: `ntuiInputGetValue("#id")` e `ntuiInputSetValue("#id", texto)`.
-- `maxLength` conta como o navegador; `readOnly` deixa selecionar e copiar; `disabled` não recebe foco nem toque.
+- `maxLength` conta como o navegador; `readOnly` deixa selecionar e copiar; `disabled` não recebe foco nem toque, seja do campo ou de um `<fieldset disabled>` em volta (o estado vem da árvore: `statesIn` em `styles.ts`).
 - `type="password"` mostra bolinhas e não copia.
 - `text-align` vale para o valor e para a dica enquanto o texto cabe; o que não cabe começa no início e rola dali. O cursor e o clique partem da
   posição do texto.
 
 ## 3. Foco
 
-- Só campos, caixas de marcar e botões de escolha recebem foco. Tab segue `tabIndex` e depois a ordem da página; `autoFocus` vale ao abrir.
-- `blur` e `focus` são avisados depois de tudo o que o clique faz.
+- Recebem foco: `<input>`, `<a href>`, o `<summary>` de um `<details>` e qualquer elemento com `tabIndex`; `<button>` só com `tabIndex`. O que está desligado ou fora da tela, não.
+- Tab segue `tabIndex` e depois a ordem da página (`-1` fica fora); `autoFocus` vale ao abrir. O clique dá o foco ao campo ou ao elemento com `tabIndex` mais próximo, sem
+  `:focus-visible` (que o campo de texto tem sempre). Enter e espaço apertam só o que é controle: num `<div tabIndex={0}>` não fazem nada, como no navegador.
+- `blur` e `focus` são avisados depois de tudo o que o clique faz, ou ao soltar o mouse quando não houve clique.
 - Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques escolhem a palavra.
 - `<label>` com `htmlFor` ou em volta do campo repassa o clique.
 

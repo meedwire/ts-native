@@ -9,6 +9,7 @@ import ts from "typescript";
 import { GLOBAL_FUNCTION_VALUES, isGlobalFunctionValuePosition, isLibErrorToString } from "../../parser/lower.ts";
 import { resolve } from "path";
 import type { NativeGlobalsRuntimeCapabilities } from "../../runtime/capability-types.ts";
+import { typeIsString } from "../../parser/string-iterable.ts";
 import type { FeatureModule } from "../contracts.ts";
 
 interface GlobalsBindings {
@@ -68,8 +69,8 @@ export function sourceUsesGlobals(sourceFile: ts.SourceFile): boolean {
       found = true;
       return;
     }
-    // `for (k in v)` walks the own keys with __ntsc_object_for_in_keys; `{ ...x }` copies them.
-    if (ts.isForInStatement(node) || ts.isSpreadAssignment(node)) {
+    // `for (k in v)` walks the own keys with __ntsc_object_for_in_keys; `{ ...x }` and `{ a, ...rest }` copy them.
+    if (ts.isForInStatement(node) || ts.isSpreadAssignment(node) || (ts.isBindingElement(node) && node.dotDotDotToken !== undefined && ts.isObjectBindingPattern(node.parent))) {
       found = true;
       return;
     }
@@ -167,7 +168,7 @@ function typeMayBeObject(type: ts.Type): boolean {
 export function sourceConvertsObjectsToText(sourceFile: ts.SourceFile, checker: ts.TypeChecker | undefined): boolean {
   if (!checker) return false;
   let found = false;
-  const isStringType = (node: ts.Expression): boolean => (checker.getTypeAtLocation(node).getFlags() & ts.TypeFlags.StringLike) !== 0;
+  const isStringType = (node: ts.Expression): boolean => typeIsString(checker.getTypeAtLocation(node));
   const mayBeObject = (node: ts.Expression): boolean => typeMayBeObject(checker.getTypeAtLocation(node));
   const visit = (node: ts.Node): void => {
     if (found) return;

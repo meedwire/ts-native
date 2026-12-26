@@ -1,16 +1,6 @@
 import type { ParsedSelector, SelectorComponent, SelectorNode, SelectorPart } from "../types";
 import { isWhitespace } from "../utils/char";
-import {
-  SELECTOR_STATE_ACTIVE,
-  SELECTOR_STATE_CHECKED,
-  SELECTOR_STATE_DISABLED,
-  SELECTOR_STATE_ENABLED,
-  SELECTOR_STATE_FOCUS,
-  SELECTOR_STATE_FOCUS_VISIBLE,
-  SELECTOR_STATE_FOCUS_WITHIN,
-  SELECTOR_STATE_HOVER,
-  SELECTOR_STATE_PLACEHOLDER_SHOWN,
-} from "./state-bits";
+import { stateBitOf } from "./state-bits";
 
 // Casamento de seletor sobre as `parts` ja parseadas (`runtime.ts`). E o UNICO casador:
 // o motor web e o pacote de teste de cena chamam estas funcoes. Nada aqui reparseia
@@ -157,19 +147,6 @@ function hasAttribute(node: SelectorNode, component: SelectorComponent): boolean
   return false;
 }
 
-function stateBitOf(state: string): number {
-  if (state === "hover") return SELECTOR_STATE_HOVER;
-  if (state === "active") return SELECTOR_STATE_ACTIVE;
-  if (state === "focus") return SELECTOR_STATE_FOCUS;
-  if (state === "focus-visible") return SELECTOR_STATE_FOCUS_VISIBLE;
-  if (state === "focus-within") return SELECTOR_STATE_FOCUS_WITHIN;
-  if (state === "disabled") return SELECTOR_STATE_DISABLED;
-  if (state === "enabled") return SELECTOR_STATE_ENABLED;
-  if (state === "checked") return SELECTOR_STATE_CHECKED;
-  if (state === "placeholder-shown") return SELECTOR_STATE_PLACEHOLDER_SHOWN;
-  return 0;
-}
-
 function hasState(node: SelectorNode, state: string): boolean {
   const bit = stateBitOf(state);
   if (bit !== 0 && node.stateBits !== undefined) return (node.stateBits & bit) !== 0;
@@ -214,12 +191,30 @@ function matchesNth(a: number, b: number, position: number): boolean {
   return diff <= 0 && diff % a === 0;
 }
 
+// The position, from 1, among the siblings that are alike: of the same type, or that match S in `:nth-child(An+B of S)`. 0 = it does not match S.
+function rankAmong(component: SelectorComponent, node: SelectorNode): number {
+  const among = component.group.length > 0;
+  if (among && !matchesGroup(component.group, node)) return 0;
+  let rank = 1;
+  for (let other = node.previousSibling; other !== undefined; other = other.previousSibling) {
+    // The rows of a list that are not in view: only how many there are is known, and they count as alike.
+    if (other.tagName.length === 0) return rank + (other.siblingIndex ?? 0) + 1;
+    if (among ? matchesGroup(component.group, other) : textEqualsIgnoreCase(other.tagName, node.tagName)) rank += 1;
+    if (component.nthA === 0 && rank > component.nthB) break;
+  }
+  return rank;
+}
+
 function matchesStructural(component: SelectorComponent, node: SelectorNode): boolean {
   const kind = component.pseudoState;
   if (kind === "first-child") return node.previousSibling === undefined;
   const total = siblingCountOf(node);
   if (kind === "last-child") return total >= 0 && selectorNodeSiblingIndex(node) + 1 === total;
   if (kind === "only-child") return total === 1 && node.previousSibling === undefined;
+  if (kind === "nth-child" && (component.group.length > 0 || component.value !== kind)) {
+    const rank = rankAmong(component, node);
+    return rank > 0 && matchesNth(component.nthA, component.nthB, rank);
+  }
   if (kind === "nth-child") {
     return matchesNth(component.nthA, component.nthB, selectorNodeSiblingIndex(node) + 1);
   }
@@ -252,16 +247,12 @@ function matchesComponentRaw(component: SelectorComponent, node: SelectorNode): 
     return hasState(node, component.value);
   }
   if (type === "attribute") return hasAttribute(node, component);
-  if (type === "group") {
-    // `:is`/`:where`/`:not`: alguma alternativa (seletor complexo) casa ESTE no.
-    let alternative = 0;
-    while (alternative < component.group.length) {
-      const parts = component.group[alternative];
-      alternative += 1;
-      if (parts !== undefined && matchesSelectorParts(parts, node)) return true;
-    }
-    return false;
-  }
+  return type === "group" && matchesGroup(component.group, node);
+}
+
+// `:is`/`:where`/`:not`: alguma alternativa (seletor complexo) casa ESTE no.
+function matchesGroup(group: SelectorPart[][], node: SelectorNode): boolean {
+  for (const parts of group) if (matchesSelectorParts(parts, node)) return true;
   return false;
 }
 

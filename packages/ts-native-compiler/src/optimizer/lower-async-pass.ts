@@ -13,10 +13,12 @@
  * switch, labeled loops and the middle of an expression. The step function
  * restores every function-level variable from the frame and runs
  *
- *   __ntsc_async_dispatch: while (true) {
- *     try { <inject a rejected await>; switch (state) { ... } }
+ *   while (true) {
+ *     try { <inject a rejected await>; __ntsc_async_dispatch: while (true) switch (state) { ... } }
  *     catch (e) { <route e to the state's catch/finally, or reject the task> }
  *   }
+ *
+ * A jump goes on inside the `try`: entering one saves the registers, and a loop with an await jumps some times for each turn.
  *
  * Each state's handler is fixed when the state is built (the try region it
  * lives in). A `finally` runs through a completion record (normal, return,
@@ -25,6 +27,9 @@
  * (`features/async/runtime/index.ts`) resumes it from the microtask queue,
  * never inline. Statements with no await, no return and no jump out of
  * themselves stay native.
+ *
+ * A generator is the same machine with another border (`Border`): its constructor does not run the body, a `yield` gives the value back to
+ * who asked (`features/async/runtime/generator.ts`), and it may be resumed to return, which goes to the `finally` around the `yield`.
  */
 
 import { writtenOrder } from "../ir/object-literal.ts";
@@ -37,6 +42,7 @@ import type {
   IRSwitchClause,
   TopLevelStmt,
   AssignOp,
+  IRAwaitExpression,
   IRBinary,
 } from "../ir/nodes.ts";
 import { NATIVE_CALL_THIS_INTRINSIC, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_SET_INTRINSICS } from "../features/ts/catalog.ts";
@@ -60,6 +66,18 @@ export const NATIVE_ASYNC_SCHEDULER = {
   finish: "__ntsc_async_finish",
   unhandled: "__ntsc_async_unhandled",
 } as const;
+
+/** What a generator calls, defined by `features/async/runtime/generator.ts`. */
+const GENERATOR_RUNTIME = { make: "__ntsc_generator_make", walk: "__ntsc_generator_walk" } as const;
+/** And an async one, by `features/async/runtime/async-generator.ts`. */
+const ASYNC_GENERATOR_RUNTIME = {
+  make: "__ntsc_async_generator_make", yields: "__ntsc_async_generator_yield", delegate: "__ntsc_async_generator_delegate", end: "__ntsc_async_generator_end", fail: "__ntsc_async_generator_fail",
+} as const;
+// Its flags and the way it is resumed, as that runtime has them.
+const GENERATOR_SUSPENDED = 0;
+const GENERATOR_DONE = 1;
+const GENERATOR_DELEGATES = 3;
+const RESUME_RETURN = 2;
 
 const DISPATCH_LABEL = "__ntsc_async_dispatch";
 const ENV = "_env";
@@ -241,6 +259,49 @@ function isSelfContained(stmt: TopLevelStmt): boolean {
     !hasEscapingJump(stmt);
 }
 
+// ── Borders ──────────────────────────────────────────────────────────────────
+
+/** Where the body meets who runs it: the promise queue, or who calls `next()`. The statements end the step. */
+interface Border {
+  /** What `yield` and `return` give is waited for first. */
+  readonly waits?: true;
+  /** What the call gives, when it is not the frame. */
+  readonly make?: string;
+  /** The state to go on from and the variables are saved; the operand is in OPERAND. */
+  suspend(yields: IRAwaitExpression["yields"]): TopLevelStmt[];
+  settle(value: IRNode): TopLevelStmt[];
+  /** REJECTION left the body. */
+  fail(place: string): TopLevelStmt[];
+}
+
+const PROMISE_BORDER: Border = {
+  suspend: () => [exprStmt(call(NATIVE_ASYNC_SCHEDULER.await, [ident(OPERAND), ident(FRAME)])), { kind: "return" }],
+  settle: (value) => [exprStmt(call(NATIVE_ASYNC_SCHEDULER.resolve, [ident(FRAME), value])), { kind: "return" }],
+  fail: (place) => [exprStmt(call(NATIVE_ASYNC_SCHEDULER.reject, [ident(FRAME), ident(REJECTION), { kind: "StringLiteral", value: place }])), { kind: "return" }],
+};
+
+const GENERATOR_BORDER: Border = {
+  make: GENERATOR_RUNTIME.make,
+  suspend: (yields) => yields === "delegate"
+    ? [frameStore(SLOT_ERROR, call(GENERATOR_RUNTIME.walk, [ident(OPERAND)])), frameStore(SLOT_FLAGS, lit(GENERATOR_DELEGATES)), { kind: "return" }]
+    : [frameStore(SLOT_FLAGS, lit(GENERATOR_SUSPENDED)), { kind: "return", value: ident(OPERAND) }],
+  settle: (value) => [assign(OPERAND, value), frameStore(SLOT_FLAGS, lit(GENERATOR_DONE)), { kind: "return", value: ident(OPERAND) }],
+  fail: () => [frameStore(SLOT_FLAGS, lit(GENERATOR_DONE)), { kind: "throw", expression: ident(REJECTION) }],
+};
+
+const ASYNC_GENERATOR_BORDER: Border = {
+  waits: true,
+  make: ASYNC_GENERATOR_RUNTIME.make,
+  suspend: (yields) => yields === undefined ? PROMISE_BORDER.suspend(yields)
+    : [yields === "start" ? frameStore(SLOT_FLAGS, lit(GENERATOR_SUSPENDED))
+      : exprStmt(call(yields === "delegate" ? ASYNC_GENERATOR_RUNTIME.delegate : ASYNC_GENERATOR_RUNTIME.yields, [ident(FRAME), ident(OPERAND)])), { kind: "return" }],
+  settle: (value) => [exprStmt(call(ASYNC_GENERATOR_RUNTIME.end, [ident(FRAME), value])), { kind: "return" }],
+  fail: (place) => [exprStmt(call(ASYNC_GENERATOR_RUNTIME.fail, [ident(FRAME), ident(REJECTION), { kind: "StringLiteral", value: place }])), { kind: "return" }],
+};
+
+const borderOf = ({ generator }: IRFunctionDeclaration): Border =>
+  generator === undefined ? PROMISE_BORDER : generator === "async" ? ASYNC_GENERATOR_BORDER : GENERATOR_BORDER;
+
 // ── Flattening ───────────────────────────────────────────────────────────────
 
 interface Region {
@@ -262,14 +323,15 @@ interface JumpTarget {
   depth: number;
 }
 
-type Handler =
-  | { kind: "catch"; state: number; catchVar: string | null }
-  | { kind: "finally"; state: number; kindVar: string; valueVar: string };
+interface FinallyHandler { kind: "finally"; state: number; kindVar: string; valueVar: string }
+type Handler = { kind: "catch"; state: number; catchVar: string | null } | FinallyHandler;
 
 class AsyncFlattener {
   readonly states: TopLevelStmt[][] = [];
   readonly handlers: Array<Handler | null> = [];
   readonly vars: string[] = [];
+  /** The `finally` around each `yield`, by the state that goes on from it: where a resumption that returns goes. */
+  readonly returns = new Map<number, FinallyHandler>();
   usesEnv = false;
   private current = 0;
   private closed = false;
@@ -279,7 +341,7 @@ class AsyncFlattener {
   private readonly usedNames = new Set<string>();
   private tempCounter = 0;
 
-  constructor(readonly fnName: string, params: readonly string[]) {
+  constructor(readonly fnName: string, params: readonly string[], private readonly border: Border) {
     this.scopes.push(new Map());
     for (const param of params) this.declare(param);
     this.enter(this.newState());
@@ -459,18 +521,20 @@ class AsyncFlattener {
 
   // Awaits
 
-  /** Suspends on `operand` (await-free); returns the variable holding the result. */
-  emitAwait(operand: IRNode): string {
-    const result = this.temp();
+  /** Suspends on `operand` (await-free); returns the variable holding the result, "" when nobody reads it. */
+  emitAwait(operand: IRNode, yields?: IRAwaitExpression["yields"], read = true): string {
+    if (yields === "value" && this.border.waits === true) operand = ident(this.emitAwait(operand));
+    const result = read ? this.temp() : "";
     this.emit(assign(OPERAND, operand));
     this.emit(exprStmt(call(SAVE_MARKER, [])));
     const resume = this.newState();
     this.emit(frameStore(SLOT_STATE, lit(resume)));
-    this.emit(exprStmt(call(NATIVE_ASYNC_SCHEDULER.await, [ident(OPERAND), ident(FRAME)])));
-    this.emit({ kind: "return" });
+    for (const stmt of this.border.suspend(yields)) this.emit(stmt);
     this.closed = true;
     this.enter(resume);
-    this.emit(assign(result, ident(VALUE)));
+    const around = yields === undefined ? null : this.finallyAround();
+    if (around !== null) this.returns.set(resume, around);
+    if (read) this.emit(assign(result, ident(VALUE)));
     return result;
   }
 
@@ -525,7 +589,7 @@ class AsyncFlattener {
     if (!containsAwait(node)) return node;
     switch (node.kind) {
       case "AwaitExpression":
-        return ident(this.emitAwait(this.hoist(node.operand)));
+        return ident(this.emitAwait(this.hoist(node.operand), node.yields));
 
       case "Binary": {
         if (node.op === "and" || node.op === "or") {
@@ -702,18 +766,21 @@ class AsyncFlattener {
     this.jumpTo(state);
   }
 
+  /** The `finally` that a return from here runs first. */
+  private finallyAround(): FinallyHandler | null {
+    const region = this.regions.findLast((one) => one.finallyState !== null && one.part !== "finally");
+    return region === undefined || region.finallyState === null ? null : { kind: "finally", state: region.finallyState, kindVar: region.kindVar, valueVar: region.valueVar };
+  }
+
   emitReturn(value: IRNode): void {
-    for (let index = this.regions.length - 1; index >= 0; index--) {
-      const region = this.regions[index]!;
-      if (region.finallyState !== null && region.part !== "finally") {
-        this.emit(assign(region.valueVar, value));
-        this.emit(assign(region.kindVar, lit(COMPLETION_RETURN)));
-        this.jumpTo(region.finallyState);
-        return;
-      }
+    const around = this.finallyAround();
+    if (around !== null) {
+      this.emit(assign(around.valueVar, value));
+      this.emit(assign(around.kindVar, lit(COMPLETION_RETURN)));
+      this.jumpTo(around.state);
+      return;
     }
-    this.emit(exprStmt(call(NATIVE_ASYNC_SCHEDULER.resolve, [ident(FRAME), value])));
-    this.emit({ kind: "return" });
+    for (const stmt of this.border.settle(value)) this.emit(stmt);
     this.closed = true;
   }
 
@@ -744,12 +811,17 @@ class AsyncFlattener {
         return;
       }
       case "expr": {
+        if (stmt.ir.kind === "AwaitExpression" && stmt.ir.yields !== undefined) {
+          this.emitAwait(this.hoist(this.rename(stmt.ir.operand)), stmt.ir.yields, false);
+          return;
+        }
         const value = this.hoist(this.rename(stmt.ir));
         if (!(value.kind === "Identifier" && value.name.startsWith("__ntsc_at"))) this.emit(exprStmt(value));
         return;
       }
       case "return":
-        this.emitReturn(stmt.value ? this.hoist(this.rename(stmt.value)) : undef());
+        if (stmt.value !== undefined && this.border.waits === true) this.emitReturn(ident(this.emitAwait(this.hoist(this.rename(stmt.value)))));
+        else this.emitReturn(stmt.value ? this.hoist(this.rename(stmt.value)) : undef());
         return;
       case "throw":
         this.emit({ ...stmt, expression: this.hoist(this.rename(stmt.expression)) });
@@ -1033,11 +1105,36 @@ function splitCallThis(fn: IRFunctionDeclaration): { thisDecl: TopLevelStmt | nu
   return { thisDecl: null, body: fn.body };
 }
 
+/** A generator resumed by `return(value)`: the `finally` around its `yield` runs, or it ends there. */
+function resumedToReturn(returns: ReadonlyMap<number, FinallyHandler>, border: Border): TopLevelStmt {
+  const clauses = [...returns].map(([state, around]): IRSwitchClause => ({
+    type: "case",
+    value: lit(state),
+    body: [
+      assign(around.kindVar, lit(COMPLETION_RETURN)),
+      assign(around.valueVar, ident(VALUE)),
+      assign(STATE, lit(around.state)),
+      assign(ERROR_PENDING, lit(0)),
+      { kind: "break" },
+    ],
+  }));
+  return {
+    kind: "if",
+    condition: strictEq(ident(ERROR_PENDING), lit(RESUME_RETURN)),
+    then: [{ kind: "switch", discriminant: ident(STATE), clauses: [...clauses, { type: "default", body: border.settle(ident(VALUE)) }] }],
+  };
+}
+
+/** The parameters evaluate something: it runs when the generator is made, before any `next()`. */
+const startsAtCall = (body: readonly TopLevelStmt[]): boolean =>
+  body.some((stmt) => stmt.kind === "expr" && stmt.ir.kind === "AwaitExpression" && stmt.ir.yields === "start");
+
 function transformAsyncFn(fn: IRFunctionDeclaration): IRFunctionDeclaration[] {
+  const border = borderOf(fn);
   const stepName = `__ntsc_async_${fn.name}_step`;
   const { thisDecl, body } = splitCallThis(fn);
   const inputs = thisDecl !== null && thisDecl.kind === "decl" ? [...fn.params, thisDecl.name] : fn.params;
-  const flattener = new AsyncFlattener(fn.name, inputs);
+  const flattener = new AsyncFlattener(fn.name, inputs, border);
   for (const stmt of body) flattener.flatten(stmt);
   flattener.finish();
 
@@ -1079,9 +1176,9 @@ function transformAsyncFn(fn: IRFunctionDeclaration): IRFunctionDeclaration[] {
     decl(OPERAND, undef()),
     decl(REJECT, lit(0)),
     decl(REJECTION, undef()),
+    ...(border.make === undefined ? [] : [resumedToReturn(flattener.returns, border)]),
     {
       kind: "while",
-      label: DISPATCH_LABEL,
       condition: { kind: "BooleanLiteral", value: true },
       body: [
         {
@@ -1092,9 +1189,8 @@ function transformAsyncFn(fn: IRFunctionDeclaration): IRFunctionDeclaration[] {
               condition: { kind: "Binary", op: "strictNe", left: ident(ERROR_PENDING), right: lit(0) },
               then: [assign(ERROR_PENDING, lit(0)), { kind: "throw", expression: ident(VALUE) }],
             },
-            { kind: "switch", discriminant: ident(STATE), clauses },
             // Every state ends in a jump, a suspension or a settlement.
-            assign(REJECT, lit(1)),
+            { kind: "while", label: DISPATCH_LABEL, condition: { kind: "BooleanLiteral", value: true }, body: [{ kind: "switch", discriminant: ident(STATE), clauses }] },
           ],
           catchClause: {
             variable: CAUGHT,
@@ -1104,7 +1200,7 @@ function transformAsyncFn(fn: IRFunctionDeclaration): IRFunctionDeclaration[] {
         {
           kind: "if",
           condition: { kind: "Binary", op: "strictNe", left: ident(REJECT), right: lit(0) },
-          then: [exprStmt(call(NATIVE_ASYNC_SCHEDULER.reject, [ident(FRAME), ident(REJECTION), { kind: "StringLiteral", value: sourcePlace(fn.loc) }])), { kind: "return" }],
+          then: border.fail(sourcePlace(fn.loc)),
         },
       ],
     },
@@ -1133,8 +1229,8 @@ function transformAsyncFn(fn: IRFunctionDeclaration): IRFunctionDeclaration[] {
       slotOf.get(name)!,
       params.has(name) ? ident(name) : name === ENV_LOCAL ? ident(ENV) : undef(),
     )),
-    exprStmt(call(stepName, [ident(FRAME), undef(), lit(0)])),
-    { kind: "return", value: ident(FRAME) },
+    ...(border.make === undefined || startsAtCall(body) ? [exprStmt(call(stepName, [ident(FRAME), undef(), lit(0)]))] : []),
+    { kind: "return", value: border.make === undefined ? ident(FRAME) : call(border.make, [ident(FRAME)]) },
   ];
 
   const ctor: IRFunctionDeclaration = {
@@ -1186,8 +1282,8 @@ export function lowerAsyncPass(statements: TopLevelStmt[]): TopLevelStmt[] {
   return statements.flatMap(transformStatement);
 }
 
-/** True when the statements declare an async function at any depth. */
+/** True when the statements declare an async function at any depth: one that uses the promise queue. */
 export function declaresAsyncFunction(statements: readonly TopLevelStmt[]): boolean {
   return statements.some((stmt) =>
-    stmtContains(stmt, (inner) => inner.kind === "function" && (inner.isAsync === true || declaresAsyncFunction(inner.body))));
+    stmtContains(stmt, (inner) => inner.kind === "function" && ((inner.isAsync === true && inner.generator !== "sync") || declaresAsyncFunction(inner.body))));
 }

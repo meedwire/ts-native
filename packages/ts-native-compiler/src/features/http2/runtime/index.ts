@@ -9,6 +9,7 @@ import { __ntsc_net_Server, __ntsc_net_Socket, __ntsc_net_connect, __ntsc_net_is
 import { __ntsc_tls_Server, __ntsc_tls_connect } from "native:tls";
 import { __ntsc_url_URL } from "native:url";
 import { __ntsc_http_connection_listener } from "native:http";
+import { __NtscHttp2Http1Server } from "./http1.ts";
 import { __ntsc_json_object_keys_api } from "native:ts";
 import { setTimeout as __ntsc_http2_server_set_timeout, clearTimeout as __ntsc_http2_server_clear_timeout } from "native:timers";
 import { __ntsc_errors_invalid_arg_type } from "native:errors";
@@ -82,11 +83,14 @@ function __ntsc_http2_initialize_tls_options(optionsParam: unknown, servername?:
 }
 
 /** Node's connectionListener: the server session of an accepted (or TLS) socket. */
-function __ntsc_http2_connection_listener(server: __ntsc_net_Server, options: __NtscHttp2Headers, socket: __ntsc_net_Socket): void {
+function __ntsc_http2_connection_listener(server: __ntsc_net_Server, options: __NtscHttp2Headers, socket: __ntsc_net_Socket, http1: __NtscHttp2Http1Server | null): void {
   const alpn = __ntsc_http2_get(socket, "alpnProtocol");
   if (alpn === false || alpn === "http/1.1") {
-    if (options["allowHTTP1"] === true) {
-      __ntsc_http_connection_listener(server as never, socket);
+    if (http1 !== null) {
+      const timeout = __ntsc_http2_get(server, "timeout");
+      http1.timeout = typeof timeout === "number" ? timeout : 0;
+      __ntsc_http_connection_listener(http1, socket);
+      socket.server = server;
       return;
     }
     if (!server.emit("unknownProtocol", socket)) {
@@ -147,7 +151,7 @@ export class __ntsc_http2_Http2Server extends __ntsc_net_Server {
     this.__ntsc_options = options;
     this.timeout = 0;
     this.on("connection", (socket: unknown): void => {
-      __ntsc_http2_connection_listener(this, this.__ntsc_options, socket as __ntsc_net_Socket);
+      __ntsc_http2_connection_listener(this, this.__ntsc_options, socket as __ntsc_net_Socket, null);
     });
     __ntsc_http2_setup_compat(this, options);
     if (typeof requestListener === "function") this.on("request", requestListener as __NtscHttp2Listener);
@@ -179,20 +183,37 @@ export class __ntsc_http2_Http2Server extends __ntsc_net_Server {
 export class __ntsc_http2_Http2SecureServer extends __ntsc_tls_Server {
   __ntsc_options: __NtscHttp2Headers;
   timeout: number;
+  __ntsc_http1: __NtscHttp2Http1Server | null = null;
 
   constructor(optionsParam: unknown, requestListener?: unknown) {
     const options = __ntsc_http2_initialize_tls_options(optionsParam);
     super(options);
     this.__ntsc_options = options;
     this.timeout = 0;
+    if (options["allowHTTP1"] === true) {
+      const http1 = new __NtscHttp2Http1Server();
+      http1.owner = this;
+      this.__ntsc_http1 = http1;
+      this.on("listening", (): void => { http1.__ntsc_start_checking(); });
+    }
     this.on("secureConnection", (socket: unknown): void => {
-      __ntsc_http2_connection_listener(this, this.__ntsc_options, socket as __ntsc_net_Socket);
+      __ntsc_http2_connection_listener(this, this.__ntsc_options, socket as __ntsc_net_Socket, this.__ntsc_http1);
     });
     __ntsc_http2_setup_compat(this, options);
     if (typeof requestListener === "function") this.on("request", requestListener as __NtscHttp2Listener);
     this.on("tlsClientError", (error: unknown, socket: unknown): void => {
       if (!this.emit("clientError", error, socket)) (socket as __ntsc_net_Socket).destroy(error);
     });
+  }
+
+  close(callback?: (error?: unknown) => void): this {
+    if (this.__ntsc_http1 !== null) this.__ntsc_http1.__ntsc_pre_close();
+    super.close(callback);
+    return this;
+  }
+
+  closeIdleConnections(): void {
+    if (this.__ntsc_http1 !== null) this.__ntsc_http1.closeIdleConnections();
   }
 
   setTimeout(msecs: number, callback?: unknown): this {

@@ -28,12 +28,16 @@ const LOOP_FUNCTION = /^_*(ntsc_timer_|ntsc_timers_|ntsc_threads_(send|pool|take
 const LIVE_FUNCTIONS: ReadonlyMap<string, string> = new Map([["poolNext", "imageNext"]]);
 
 /** What the emitter copies for the threads, with the names that the lowering and the renames gave. */
-export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, string>, live = false): ThreadProgram {
+/** `late`: the module variables without a value where the thread starts (`pipeline/module-await.ts`). */
+export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, string>, late: Iterable<string>, live = false): ThreadProgram {
   const nameOf = (name: ts.Identifier): string => {
     const source = name.getSourceFile();
     return renames.get(`${source.fileName}:${name.getStart(source)}`) ?? name.text;
   };
   const refusedVariables = new Map<string, string>();
+  for (const name of late) {
+    refusedVariables.set(name, `[threads] a task reaches \`${name}\`, which its module computes as it runs, and a thread does not run a module with an \`await\` outside of a function: put that \`await\` in an \`async function main()\``);
+  }
   for (const [name, reason] of plan.refused) refusedVariables.set(nameOf(name), reason);
   const tasks = new Map(plan.names);
   for (const task of plan.sent) if (ts.isFunctionDeclaration(task) && task.name !== undefined) tasks.set(nameOf(task.name), task);

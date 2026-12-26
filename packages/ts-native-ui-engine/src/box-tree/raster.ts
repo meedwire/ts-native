@@ -1,11 +1,8 @@
 // A software model of the program that draws the quads, for tests: what the GPU should put on the screen.
 import { mem } from "native:mem";
-import { sheetCovers } from "./pictures";
-import { softCopy, Y_HEIGHT, Y_STEP, Y_WIDTH } from "./soften";
-import { reserveRegion } from "./memory";
-import { SYSTEM_WIDTH, systemColors, systemMasks } from "./system-letters";
-import { COLOR_SOURCE, COPY, SHEET_WIDTH, SYSTEM_SOURCE, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "./ink";
-import { D_AT, D_COLORS, D_KIND, D_SHAPE, D_STOPS, GRADIENT, gradientTable } from "./looks";
+import { sheetTexels, texelStride } from "./sheet-texels";
+import { COLOR_SOURCE, COPY, SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "./ink";
+import { D_AT, D_COLORS, D_KIND, D_REPEATS, D_SHAPE, D_STOPS, GRADIENT, gradientTable } from "./looks";
 import { P_ALPHA, P_BLUR, P_COLOR, P_DX, P_DY, P_KIND, P_MORE, P_NUMBERS, STEP_BYTES, STEP_BLUR, STEP_MATRIX } from "./filters";
 import { G_PATCH, PATCH, PATCH_BEHIND, PT_BOX, PT_COUNT, PT_KIND, PT_PAGE, PT_STEPS, Q_PATCH, TINT_CUT, patchTable, CUT, HOLE_CUT, cutCount, cutTable, QUAD, Q_BITS, Q_BOX, Q_EDGES, Q_FILL, Q_EMOJI, Q_GLYPH, Q_CHECK, Q_DASH, Q_DOTTED, Q_GRADIENT, Q_GROUP, Q_IMAGE, Q_LINE, Q_OVAL, Q_RECT, Q_RING, Q_SHADOW, Q_SHAPE, Q_STRIP, GROUP, MATRIX, M_CLIP, M_SHARP, SPACE, S_MATRIX, S_ROUND_MOVED, groupCount, groupTable, matrixTable, spaceTable } from "./paint";
 
@@ -61,43 +58,17 @@ function markDistance(at: number, across: number, wide: number, marks: [number, 
   return round ? longSide(near, across) - wide / 2 : near - marks[0] / 2;
 }
 
-// The glyph to soften, read from the memory of the engine.
-let texels = 0;
 // The sheet of the letters in color, four bytes a texel, the colors multiplied by alpha.
 export let colorSheet: Coverage = { width: SHEET_WIDTH, height: 0, data: new Uint8Array(0) };
 // Takes the glyphs that are still missing to the sheet.
-export function fillSheet(sheet: Coverage, atlas: (face: number) => Coverage): Coverage {
+export function fillSheet(sheet: Coverage): Coverage {
   const out = sheet.turn === sheetTurn ? sheet : { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight), turn: sheetTurn };
   if (colorSheet.turn !== sheetTurn || colorSheet.height !== colorHeight) colorSheet = { width: SHEET_WIDTH, height: colorHeight, data: new Uint8Array(SHEET_WIDTH * colorHeight * 4), turn: sheetTurn };
   for (let i = 0; i < copyCount; i++) {
-    const at = copyTable + i * COPY, face = mem.readI32(at, 0), w = mem.readI32(at, 12);
-    if (face === COLOR_SOURCE) {
-      const first = systemColors + (mem.readI32(at, 8) * SYSTEM_WIDTH + mem.readI32(at, 4)) * 4;
-      for (let y = 0; y < mem.readI32(at, 16); y++) for (let x = 0; x < w * 4; x++) colorSheet.data[((mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20)) * 4 + x] = mem.readU8(first, y * SYSTEM_WIDTH * 4 + x);
-      continue;
-    }
-    const cover = face < 0 ? sheetCovers[-1 - face] : undefined;
-    if (cover !== undefined) {
-      for (let y = 0; y < cover.down; y++) for (let x = 0; x < w; x++) out.data[(mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20) + x] = mem.readU8(cover.address, y * w + x);
-      continue;
-    }
-    if (face === SYSTEM_SOURCE) {
-      const first = systemMasks + mem.readI32(at, 8) * SYSTEM_WIDTH + mem.readI32(at, 4), blurred = mem.readI32(at, Y_STEP) > 0, cells = blurred ? softCopy(at, first, SYSTEM_WIDTH) : first, stride = blurred ? w : SYSTEM_WIDTH;
-      for (let y = 0; y < mem.readI32(at, 16); y++) for (let x = 0; x < w; x++) out.data[(mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20) + x] = mem.readU8(cells, y * stride + x);
-      continue;
-    }
-    const from = atlas(face);
-    if (mem.readI32(at, Y_STEP) > 0) {
-      const wide = mem.readI32(at, Y_WIDTH), tall = mem.readI32(at, Y_HEIGHT);
-      if (texels === 0) texels = reserveRegion(1 << 20);
-      for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) mem.writeU8(texels, y * wide + x, from.data[(mem.readI32(at, 8) + y) * from.width + mem.readI32(at, 4) + x]!);
-      const soft = softCopy(at, texels, wide);
-      for (let y = 0; y < mem.readI32(at, 16); y++) for (let x = 0; x < w; x++) out.data[(mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20) + x] = mem.readU8(soft, y * w + x);
-      continue;
-    }
+    const at = copyTable + i * COPY, colored = mem.readI32(at, 0) === COLOR_SOURCE, to = colored ? colorSheet : out, size = colored ? 4 : 1, from = sheetTexels(at), stride = texelStride;
     for (let y = 0; y < mem.readI32(at, 16); y++) {
-      const row = (mem.readI32(at, 8) + y) * from.width + mem.readI32(at, 4);
-      out.data.set(from.data.subarray(row, row + w), (mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20));
+      const row = ((mem.readI32(at, 24) + y) * SHEET_WIDTH + mem.readI32(at, 20)) * size;
+      for (let x = 0; x < mem.readI32(at, 12) * size; x++) to.data[row + x] = mem.readU8(from, y * stride + x);
     }
   }
   clearCopies();
@@ -230,12 +201,13 @@ function drawQuad(quads: number, n: number, out: Float32Array, area: number[], s
       if (moved && (px < clip[0]! || py < clip[1]! || px > clip[2]! || py > clip[3]!)) continue;
       let c = [fill[0]!, fill[1]!, fill[2]!], a = fill[3]! / 255;
       if (kind === Q_BOX) {
+        const outer = cover(boxDistance(px, py, l, t, r, b, rx, ry));
         if ((bt | br | bb | bl) !== 0) {
-          const inner = cover(boxDistance(px, py, l + bl, t + bt, r - br, b - bb, ix, iy)), la = line[3]! / 255, sum = a * inner + la * (1 - inner);
-          if (sum > 0) c = c.map((v, i) => (v * a * inner + line[i]! * la * (1 - inner)) / sum);
+          const inside = Math.min(cover(boxDistance(px, py, l + bl, t + bt, r - br, b - bb, ix, iy)) / Math.max(outer, 0.0001), 1), la = line[3]! / 255, sum = a * inside + la * (1 - inside);
+          if (sum > 0) c = c.map((v, i) => (v * a * inside + line[i]! * la * (1 - inside)) / sum);
           a = sum;
         }
-        a *= cover(boxDistance(px, py, l, t, r, b, rx, ry));
+        a *= outer;
       } else if (kind === Q_RING) {
         const far = (d: number, wide: number): number => (wide > 0 ? d / wide : 1e9), sides = [far(py - t, bt), far(r - px, br), far(b - py, bb), far(px - l, bl)];
         if (sides.indexOf(Math.min(...sides)) !== side) continue;
@@ -268,7 +240,9 @@ function drawQuad(quads: number, n: number, out: Float32Array, area: number[], s
         a *= whole / 255;
       } else if (kind === Q_GRADIENT) {
         const at = [0, 1, 2, 3].map((i) => mem.readF32(g, D_SHAPE + i * 4)), stops = mem.readI32(g, D_STOPS), cx = px - (l + r) / 2, cy = py - (t + b) / 2;
-        const p = mem.readI32(g, D_KIND) === 0 ? (cx * at[0]! + cy * at[1]!) * at[2]! + 0.5 : longSide((px - l - at[0]!) * at[2]!, (py - t - at[1]!) * at[3]!);
+        const gx = px - l - at[0]!, gy = py - t - at[1]!, form = mem.readI32(g, D_KIND), first = mem.readF32(g, D_AT), long = mem.readF32(g, D_AT + (stops - 1) * 4) - first, part = (v: number): number => v - Math.floor(v);
+        let p = form === 0 ? (cx * at[0]! + cy * at[1]!) * at[2]! + 0.5 : form === 1 ? longSide(gx * at[2]!, gy * at[3]!) : part(Math.atan2(gx, -gy) / (Math.PI * 2) - at[2]!);
+        if (mem.readI32(g, D_REPEATS) !== 0) p = first + part((p - first) / long + 0.00001) * long;
         const stop = (i: number): number[] => { const alpha = mem.readU8(g, D_COLORS + i * 4 + 3) / 255; return [0, 1, 2].map((k) => mem.readU8(g, D_COLORS + i * 4 + k) * alpha).concat(alpha); };
         let i = 0;
         while (i < stops - 1 && p >= mem.readF32(g, D_AT + (i + 1) * 4) - 0.00001) i += 1;

@@ -75,7 +75,6 @@ private final class Library {
     let waitTimers = waitForTimer
 
     init(layer: CAMetalLayer) {
-        for byte in Bundle.main.resourcePath!.utf8 { textByte(Int32(byte)) }
         let shows = ntui_host_start(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque()), UInt(bitPattern: unsafeBitCast(readPicture, to: Int.self)))
         if shows == 0 { fatalError("no GPU to draw with") }
     }

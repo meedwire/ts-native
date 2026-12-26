@@ -3,19 +3,21 @@
 import "native:string";
 import { mem } from "native:mem";
 import {
-  SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorAttribute, type SelectorNode,
+  SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OPEN, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorAttribute, type SelectorNode,
 } from "@meedwire/ts-native-ui-css";
 import {
-  attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
+  NODE_ELEMENT, attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
   runComponent, svgNodeOf, svgText, textOf, type OwnedRun, type OwnerScope, type SignalCell, type UIComponentNode, type UIElement, type UINode,
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
-import { bareTextStyle, hintTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, ComputedStyle, newKind, PAGE, splitStyle, type StyleBook, type StyleKind } from "./styles";
-import { INLINE, inlineClass } from "./cascade";
+import { bareTextStyle, hintTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
+import { INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
+import { BAR, MARKER, TRIANGLE, barName, hasBar, isHead } from "./gauge";
 import { freeFragments } from "./fragments";
 import { filtersFull, resetFilters } from "./filters";
 import { resetTransforms, transformsFull } from "./looks";
+import { resetShapes } from "./shapes";
 import { reserveRegion } from "./memory";
 import {
   B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, F_ROOT, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS, STYLE,
@@ -72,7 +74,7 @@ export function clearTree(): boolean {
 }
 // Styles are not given back one by one: with many in use everything is composed again.
 export function looksFull(): boolean { return stylesFull() || transformsFull() || filtersFull(); }
-export function resetLooks(): void { resetStyles(); resetTransforms(); resetFilters(); }
+export function resetLooks(): void { resetStyles(); resetTransforms(); resetFilters(); resetShapes(); }
 
 // Receives each element and where its record is.
 export type NodeListener = (element: UIElement, node: number) => void;
@@ -102,6 +104,7 @@ export function disabledOf(e: UIElement): boolean { return attributeOn(e, "disab
 export function isControlled(e: UIElement): boolean { return e.props.checked !== undefined && e.props.checked !== null; }
 export function checkedOf(e: UIElement): boolean { return attributeOn(e, isControlled(e) ? "checked" : "defaultChecked"); }
 
+export function openOf(e: UIElement): boolean { return attributeOn(e, "open"); }
 function srcsetOf(e: UIElement): string { const text = attributeText(e, "srcSet"); return text.length > 0 ? text : attributeText(e, "srcset"); }
 function attributeOf(e: UIElement, name: string): string | undefined {
   let text = "";
@@ -111,15 +114,28 @@ function attributeOf(e: UIElement, name: string): string | undefined {
   else if (name === "placeholder") text = textOf(e.props.placeholder);
   else if (name === "value") text = textOf(e.props.value);
   else if (name === "name") text = attributeText(e, "name");
+  else if (name === "max") text = attributeText(e, "max");
+  else if (name === "min") text = attributeText(e, "min");
   else if (name === "for") text = attributeText(e, "htmlFor");
+  else if (name === "href") return isLink(e) ? attributeText(e, "href") : undefined;
   else if (name === "disabled") return disabledOf(e) ? "" : undefined;
   else if (name === "readonly") return attributeOn(e, "readOnly") ? "" : undefined;
   else if (name === "checked") return checkedOf(e) ? "" : undefined;
+  else if (name === "open" || name === "hidden") return attributeOn(e, name) ? "" : undefined;
   return text.length > 0 ? text : undefined;
 }
+// An <a> without an address is only a place in the text.
+export function isLink(e: UIElement): boolean { return e.tagName === "a" && e.props.href !== undefined && e.props.href !== null; }
+// What the sheet of the browser calls an element.
+function defaultsOf(e: UIElement, tag: string, control: number): string {
+  const name = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag === "dialog" && attributeOn(e, "open") ? "dialog-open" : tag === "a" && isLink(e) ? "a-link" : tag;
+  return attributeOn(e, "hidden") ? "hidden " + name : name;
+}
 function stateOf(e: UIElement, tag: string): number {
-  if (tag !== "input" && tag !== "button" && tag !== "select" && tag !== "textarea") return 0;
-  let bits = disabledOf(e) ? SELECTOR_STATE_DISABLED : SELECTOR_STATE_ENABLED;
+  let bits = e.props.tabIndex === undefined ? 0 : SELECTOR_STATE_TAKES_FOCUS;
+  if (tag === "details" || tag === "dialog") return openOf(e) ? bits | SELECTOR_STATE_OPEN : bits;
+  if (tag !== "input" && tag !== "button" && tag !== "select" && tag !== "textarea" && tag !== "fieldset") return bits;
+  bits |= disabledOf(e) ? SELECTOR_STATE_DISABLED | SELECTOR_STATE_OWN_DISABLED : SELECTOR_STATE_ENABLED;
   const kind = tag === "input" ? controlKind(e) : 0;
   if (kind === 1 || kind === 2) return checkedOf(e) ? bits | SELECTOR_STATE_CHECKED : bits;
   if (textOf(e.props.placeholder).length > 0 && textOf(e.props.value).length === 0) bits |= SELECTOR_STATE_PLACEHOLDER_SHOWN;
@@ -143,6 +159,13 @@ function countIn(child: UINode): number {
 export function onlySpaces(text: string): boolean {
   for (let i = 0; i < text.byteLength; i++) if (text.byteAt(i) > 32) return false;
   return true;
+}
+// What stands for the box an element makes where the page asks for an element.
+const madeElement = (tagName: string): UIElement => ({ nodeKind: NODE_ELEMENT, tagName, props: {}, children: [], key: undefined, id: "", className: "" });
+const MADE_BEFORE = madeElement("::before"), MADE_AFTER = madeElement("::after");
+// The style of the text in one: it takes no room while there is nothing to say.
+export function madeTextStyle(book: StyleBook, kind: StyleKind, text: string): number {
+  return text.length === 0 || (kind.style.flex && onlySpaces(text)) ? book.hiddenStyle() : bareTextStyle(kind.style);
 }
 export function cased(text: string, how: number): string {
   if (how === CASE_NONE) return text;
@@ -236,7 +259,7 @@ export class Composer {
   // The page: a block of the width of the viewport around the root of the app.
   pageKind(): StyleKind {
     if (this.top === undefined) {
-      const base = new ComputedStyle(), node: SelectorNode = { tagName: "div", id: "", className: "" }, plain = this.book.styleFor(base, node);
+      const base = firstStyle(), node: SelectorNode = { tagName: "div", id: "", className: "" }, plain = this.book.styleFor(base, node);
       base.id = plain.id;
       base.line = plain.line;
       const s = styleTable + plain.id * STYLE;
@@ -350,26 +373,49 @@ export class Composer {
     this.writeContent(node, shown.text, own);
     this.finish(node, false);
   }
+  // The box that an element makes before or after what it has. Its text is a node of its own, there when a rule can give it one.
+  make(kind: StyleKind, which: number, parent: number, words: boolean): boolean {
+    const own = this.book.madeKind(kind, which), { style } = own, at = this.newNode(style.id, parent, B_ELEMENT);
+    mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, own.at);
+    this.listener(which === M_BEFORE ? MADE_BEFORE : MADE_AFTER, at);
+    if (words) {
+      const text = this.book.madeText(own), node = this.newNode(madeTextStyle(this.book, own, text), at, 0);
+      this.writeContent(node, text, style);
+      this.finish(node, false);
+    }
+    this.finish(at, false);
+    return style.outside;
+  }
+  bar(kind: StyleKind, name: string, parent: number): void {
+    const own = this.book.kindFor(kind, BAR, name, "", "", 0), at = this.newNode(name === MARKER ? pictureStyle(own.style, svgPicture(name, TRIANGLE), 0, 0, 0, 0) : own.style.id, parent, B_ELEMENT);
+    mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, own.at);
+    this.finish(at, false);
+  }
   element(e: UIElement, parent: number, inside: StyleKind, above: SelectorNode | undefined): boolean {
     const tag = e.tagName, control = tag === "input" ? controlKind(e) : 0, count = e.children.length;
-    const defaults = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag, state = stateOf(e, tag);
+    const defaults = defaultsOf(e, tag, control), state = statesIn(stateOf(e, tag), inside.node);
     const node = this.plain ? undefined : this.selectorNode(e, above, state, defaults);
     const kind = node === undefined ? this.book.kindFor(inside, tag, defaults, idTextOf(e), this.className(e), state) : this.book.kindOf(inside, node);
     const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : own.id, parent, tag === "br" ? B_ELEMENT | B_BREAK : B_ELEMENT);
     const out = own.outside, only = count === 1 ? e.children[0]! : undefined;
+    const makes = this.book.sheet.makes.length === 0 || (control === 0 && " input img svg br native textarea select iframe progress meter ".includes(` ${tag} `)) ? 0 : this.book.makesFor(kind), words = (makes & M_WORDS) !== 0;
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, kind.at);
     this.listener(e, at);
-    let outside = false;
-    if (defaults === "input") this.fieldText(e, at, own);
+    // A <summary> has the triangle that says whether what comes after it is there.
+    const heads = isHead(kind.node);
+    if (heads) this.bar(kind, MARKER, at);
+    let outside = (makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words);
+    if (tag === "input" && control === 0) this.fieldText(e, at, own);
+    else if (hasBar(tag)) this.bar(kind, barName(e), at);
     else if (count === 0 && !(this.rows !== undefined && isListContent(e))) {
       const text = control === 1 || control === 2 ? "" : tag === "img" ? this.alt : fieldValue(e);
       if (text.length > 0) {
-        if (own.flex || out) this.text(text, at, own); else this.writeContent(at, text, own);
+        if (own.flex || out || makes !== 0 || heads) this.text(text, at, own); else this.writeContent(at, text, own);
       }
-    } else if (typeof only === "string" && only.length > 0 && !own.flex && !out) {
+    } else if (typeof only === "string" && only.length > 0 && !own.flex && !out && makes === 0 && tag !== "details" && !heads) {
       this.writeContent(at, only, own);
     } else if (this.rows !== undefined && isListContent(e)) {
-      outside = this.rows(e, at, kind, node);
+      if (this.rows(e, at, kind, node)) outside = true;
     } else {
       const sources = this.sources;
       if (tag === "picture") this.sources = this.sourcesIn(e, count);
@@ -377,6 +423,7 @@ export class Composer {
       for (let i = 0; i < count; i++) if (this.child(e.children[i]!, at, kind, node)) outside = true;
       this.sources = sources;
     }
+    if ((makes & M_AFTER) !== 0 && this.make(kind, M_AFTER, at, words)) outside = true;
     this.finish(at, outside);
     this.last = node;
     return outside || out;

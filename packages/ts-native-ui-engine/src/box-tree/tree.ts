@@ -2,12 +2,12 @@
 // only their nodes are written again, and only the boxes that see a difference are laid out again.
 import { Map } from "native:map";
 import { mem } from "native:mem";
-import { SELECTOR_STATE_INTERACTION_MASK, SELECTOR_STATE_CHECKED, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorNode } from "@meedwire/ts-native-ui-css";
+import { SELECTOR_STATE_INTERACTION_MASK, SELECTOR_STATE_CHECKED, SELECTOR_STATE_OPEN, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorNode } from "@meedwire/ts-native-ui-css";
 import {
   attributeOn, attributeText, isComponentNode, isElement, isListContent, isSignal, newOwnerScope, nodeFromSignal, ownsSomething, releaseOwnerScope, runComponent, sameComponent, takeChangedWatchers,
   unwatchSignals, watchSignals, type OwnerScope, type UIComponentNode, type UIElement, type UINode, type OwnedRun, type SignalCell,
 } from "@meedwire/ts-native-ui";
-import { cased, classText, dropEarlyRuns, fieldShows, signalsOf, Composer, holdsBlock, newNodes, nodeEnd, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes } from "./compose";
+import { cased, classText, dropEarlyRuns, fieldShows, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes } from "./compose";
 import { forgetLastFragment, scratchMark, scratchReset, scratchTake } from "./fragments";
 import { layoutTree } from "./out-of-flow";
 import { clearScrolls, setPageScroll, setScroll } from "./paint";
@@ -18,11 +18,11 @@ import { carryNative, newNative, type NativeHeld } from "./natives";
 import { pictureLost, pictures, picturesSettled } from "./pictures";
 import { forgetInk, kindOfNode, restyle, restyleText, sameLayout, samePicture, staleUpTo, unplace } from "./restyle";
 import { matchedRules, placeBits, sameAround, type CascadeRule } from "./cascade";
-import { leaveClassOf, mayStay, sameElement, twinOf, type Leaver } from "./leaving";
+import { isMade, leaveClassOf, mayStay, sameElement, twinOf, type Leaver } from "./leaving";
 import { freeLooks, keepLooksIn, newLooks } from "./looks";
 import { NTUI_WEB_MOTION_PHASE_AFTER, NTUI_WEB_MOTION_PHASE_BEFORE, ntuiWebMotionSample, ntuiWebMotionSampleOut } from "../motion-timing";
 import { E_ANIMATION, E_ANIMATION_END, E_ITERATION, changesFor, changesInside, changesText, showChanges, writeChanges, type Changes, type Words } from "./transitions";
-import { anySnaps, bareTextStyle, hintTextStyle, ComputedStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type StyleBook, type StyleKind } from "./styles";
+import { anySnaps, bareTextStyle, hintTextStyle, firstStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
   AUTO, B_ELEMENT, B_ESCAPES, B_KNOWN, B_LEAVING, B_MOVED, B_OUTSIDE, B_SIZES, B_STALE, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_BITS, N_EXTRA, N_H, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
   L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable,
@@ -76,7 +76,7 @@ export interface Place {
   // What of it is on its way from the style it had, and the number of the record it showed before the last change.
   changes: Changes | undefined;
   shown: number;
-  // Whether the person checked it or not, when that is not what the element says.
+  // Whether the person checked it or not, or opened it, when that is not what the element says.
   checked: boolean | undefined;
   // Somebody holds on to it: it is told where it goes on.
   held: boolean;
@@ -240,7 +240,7 @@ export class Tree {
     const p = e.props;
     if (p.mount !== undefined) return true;
     if (this.book.sheet.turns && hearsMotion(e)) return true;
-    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || e.tagName === "button" || e.tagName === "input" || e.tagName === "label";
+    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || p.tabIndex !== undefined || " button input label details summary ".includes(` ${e.tagName} `) || isLink(e);
   }
   // The place of an element, by the number of its node.
   placeOf(node: number): Place | undefined {
@@ -842,7 +842,12 @@ export class Tree {
       next.box = old.box;
       next.x = old.x;
       next.y = old.y;
-      if (old.checked !== undefined) { next.checked = old.checked; this.restate(next, old.checked ? SELECTOR_STATE_CHECKED : 0, SELECTOR_STATE_CHECKED, to, false); }
+      // What the app says now of a <details> is stronger than what the person did, when it is something else than before.
+      if (old.checked !== undefined && openOf(e) === openOf(next.element!)) {
+        const bit = e.tagName === "details" ? SELECTOR_STATE_OPEN : SELECTOR_STATE_CHECKED;
+        next.checked = old.checked;
+        this.restate(next, old.checked ? bit : 0, bit, to, false);
+      }
       if (states !== 0) this.restate(next, states, 0, to, false);
       if (!this.resizing) this.begin(next, old.inside.style, mem.readI32(addressOf(old.node), N_STYLE), old.changes);
       if (old.motion !== undefined && sameAnimation(old.motion.kind.style, next.inside.style)) this.startMotion(next, old.motion.born, old.motion.turn);
@@ -880,14 +885,14 @@ export class Tree {
   beside(parent: number): void {
     const end = parent + mem.readI32(parent, N_SPAN) * NODE, inside = kindOfNode(parent), places = this.places;
     let count = 0, at = 0, before: SelectorNode | undefined = undefined;
-    for (let c = parent + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) if ((mem.readI32(c, N_BITS) & (B_ELEMENT | B_LEAVING)) === B_ELEMENT) count += 1;
+    for (let c = parent + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) if ((mem.readI32(c, N_BITS) & (B_ELEMENT | B_LEAVING)) === B_ELEMENT && !isMade(c)) count += 1;
     while (at < places.length && places[at]!.node <= numberOfNode(parent)) at += 1;
     const above: SelectorNode = { ...inside.node, childCount: count };
     for (let c = parent + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
       const number = numberOfNode(c), after = number + mem.readI32(c, N_SPAN);
       // What a signal or a component gives here is written after these.
       for (; at < places.length && places[at]!.node === number && places[at]!.kind !== P_ELEMENT; at++) places[at]!.before = before;
-      if ((mem.readI32(c, N_BITS) & (B_ELEMENT | B_LEAVING)) === B_ELEMENT) {
+      if ((mem.readI32(c, N_BITS) & (B_ELEMENT | B_LEAVING)) === B_ELEMENT && !isMade(c)) {
         const kind = kindOfNode(c), node: SelectorNode = { ...kind.node, parent: above, previousSibling: before, siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1 }, now = this.book.kindOf(inside, node);
         before = node;
         if (now !== kind) {
@@ -944,6 +949,8 @@ export class Tree {
       if ((mem.readI32(at, N_BITS) & B_ELEMENT) !== 0) this.splitAgain(at);
       for (let p = at, more = true; more && p !== n;) { p -= mem.readI32(p, N_UP) * NODE; more = this.splitAgain(p); }
       staleUpTo(at, parent);
+      // The inlines it is in have no lines if it was all they had.
+      for (let p = at; p > n;) { p -= mem.readI32(p, N_UP) * NODE; if ((mem.readI32(styleOf(p), S_FLAGS) & (F_INLINE | F_ATOMIC)) !== F_INLINE) break; unplace(p); }
       if ((mem.readI32(styleOf(at), S_FLAGS) & (F_ABSOLUTE | F_FIXED)) !== 0) outside = true;
     }
     this.settleParents(parent, n + mem.readI32(n, N_SPAN) * NODE, 0, outside);
@@ -1074,7 +1081,7 @@ export class Tree {
     const n = addressOf(place.node), kind = place.inside, old = place.motion;
     if (kind.style.until <= 0) { place.motion = undefined; return; }
     const parent = kindOfNode(n - mem.readI32(n, N_UP) * NODE).style;
-    place.motion = { style: old?.style ?? new ComputedStyle(), kind, parent, matched: matchedRules(this.book.sheet, kind.node), looks: old?.looks ?? newLooks(), born, done: false, turn, waits: false };
+    place.motion = { style: old?.style ?? firstStyle(), kind, parent, matched: matchedRules(this.book.sheet, kind.node), looks: old?.looks ?? newLooks(), born, done: false, turn, waits: false };
   }
   // Moves the animations to an instant, in ms. Returns whether any goes on after it.
   tick(now: number): boolean {

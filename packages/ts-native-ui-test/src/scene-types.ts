@@ -270,6 +270,8 @@ export interface SceneActionContext {
   expectComputedStyleTextToMatch(selector: string, expected: SceneExpectedComputedStyleText): void;
   expectLayout(selector: string): SceneLayoutExpectation;
   expectLayoutToMatchBox(selector: string, expected: SceneExpectedBox): void;
+  // O ultimo endereco que um `<a>` abriu fora do app; "" = nenhum.
+  expectOpenedLink(address: string): void;
   expectText(selector: string): SceneTextExpectation;
   expectTextToHaveLines(selector: string, expected: SceneExpectedTextLine[]): void;
   expectPaint(): ScenePaintExpectation;

@@ -1,4 +1,4 @@
-// calc()/min()/max()/clamp() (CSS Values 4): compile once at parse, fold when absolute, evaluate at layout.
+// calc()/min()/max()/clamp()/round()/abs() (CSS Values 4): compile once at parse, fold when absolute, evaluate at layout.
 import { expect, test } from "bun:test";
 
 // The CSS package pulls the `native:string` intrinsic module in; under Bun it is only a marker.
@@ -41,6 +41,15 @@ test("relative operands are deferred and evaluated against the context", () => {
   expect(evaluate("min(50%, 150px)", 400)).toBe(150);
   expect(evaluate("max(10%, 100px)", 400)).toBe(100);
   expect(evaluate("min(10vmin, 10vmax)", 400)).toBe(30);
+});
+
+test("round() goes to a multiple of its step, and abs() drops the sign", () => {
+  const rounded = ["round(45px, 10px)", "round(-45px, 10px)", "round(up, 41px, 10px)", "round(down, -41px, 10px)", "round(to-zero, -49px, 10px)", "round(40px, -10px)", "round(7px, 0px)", "abs(3px - 10px)"];
+  expect(rounded.map((text) => lengthOf("width", text)?.value)).toEqual([50, -40, 50, -50, -40, 40, 0, 7]);
+  expect(evaluate("round(up, 33%, 1em)", 400)).toBe(140);
+  expect(evaluate("abs(10% - 50px)", 400)).toBe(10);
+  expect(parseValue("order", "round(2.5)")).toEqual({ kind: "number", value: 3, numberValue: 3 });
+  for (const text of ["round(47px)", "round(47px, 10)", "round(sideways, 47px, 10px)", "round(up 47px, 10px)", "abs(1px, 2px)"]) expect(lengthOf("width", text)).toBeUndefined();
 });
 
 test("number-typed results feed number properties", () => {
@@ -94,6 +103,14 @@ test("var() substitution, fallback, cycle and inheritance", () => {
   const child = extendCustomEnv(root, ["--a"], ["99px"]);
   expect(resolveVarText("var(--a) var(--b)", child)).toBe("99px 10px");
   expect(extendCustomEnv(0, ["--a"], ["10px"])).toBe(extendCustomEnv(0, ["--a"], ["10px"]));
+});
+
+test("env() is what the system says, or the fallback for what it does not", () => {
+  expect(resolveVarText("calc(ENV(safe-area-inset-top, 12px) + 4px)", 0)).toBe("calc(0px + 4px)");
+  expect(resolveVarText("env( keyboard-inset-height )", 0)).toBe("0px");
+  expect(resolveVarText("env(safe-area-inset-width, 3px) env(titlebar-area-x, env(safe-area-inset-left))", 0)).toBe("3px 0px");
+  expect(resolveVarText("env(titlebar-area-x)", 0)).toBeUndefined();
+  expect(resolveVarText("my-env(1)", 0)).toBe("my-env(1)");
 });
 
 test("declaration blocks parse a substituted declaration (important kept)", () => {

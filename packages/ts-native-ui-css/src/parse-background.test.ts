@@ -80,3 +80,7 @@ test("a rule with no background shorthand derives nothing", () => {
   const out = declarationsOf(".a { color: red }");
   expect(out.some((d) => d.startsWith("background"))).toBe(false);
 });
+
+test("a general word stays the word of the shorthand: no longhand is made up", () => {
+  for (const word of ["inherit", "UNSET", "initial", "revert", "revert-layer"]) expect(declarationsOf(`.a { background: ${word} }`)).toEqual(["background=" + word]);
+});

@@ -7,7 +7,7 @@ import { ntuiInputDisplayText, ntuiInputModelReset } from "../input/text-editing
 import { clearTree } from "./compose";
 import { reserveRegion } from "./memory";
 import { pagePosition } from "./out-of-flow";
-import { clearScrolls, M_CLIP, MATRIX, matrixTable, Q_BITS, Q_GROUP, Q_LINE, Q_SHADOW, QUAD, S_MATRIX, SPACE, spaceTable } from "./paint";
+import { clearScrolls, M_CLIP, MATRIX, matrixTable, Q_BITS, Q_GROUP, Q_LINE, Q_SHADOW, QUAD, S_MATRIX, S_ROUND, SPACE, spaceTable } from "./paint";
 import { KEY_BACKSPACE, KEY_ENTER, KEY_TAB, POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "./screen";
 import type { StyleBook } from "./styles";
 import { N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, NODE, PX } from "./tables";
@@ -256,7 +256,9 @@ function pictureOf(screen: Screen): number[][] {
     if ((bits & 15) !== Q_SHADOW && matrix === matrixTable && outside(q, space)) continue;
     for (let at = 0; at < 16; at += 4) row.push(mem.readF32(q, at));
     for (let at = 16; at < Q_BITS; at += 4) row.push((bits & 15) === Q_GROUP && at === Q_LINE ? 0 : mem.readI32(q, at));
-    for (let at = 0; at < SPACE; at += 4) row.push(at === S_MATRIX ? 0 : mem.readF32(space, at));
+    // The bounds of a box that cut nothing of the quad do not count: a field that once had the focus has them, and a new one has not.
+    const whole = (bits & 15) !== Q_SHADOW && matrix === matrixTable && inside(q, space);
+    for (let at = 0; at < SPACE; at += 4) row.push(at === S_MATRIX || (whole && at < S_ROUND) ? 0 : mem.readF32(space, at));
     for (let at = 0; at < M_CLIP + 16; at += 4) row.push(mem.readF32(matrix, at));
     out.push(row);
   }
@@ -265,6 +267,10 @@ function pictureOf(screen: Screen): number[][] {
 function outside(q: number, clip: number): boolean {
   const x = mem.readF32(q, 0), y = mem.readF32(q, 4);
   return x >= mem.readF32(clip, 8) || y >= mem.readF32(clip, 12) || x + mem.readF32(q, 8) <= mem.readF32(clip, 0) || y + mem.readF32(q, 12) <= mem.readF32(clip, 4);
+}
+function inside(q: number, clip: number): boolean {
+  const x = mem.readF32(q, 0), y = mem.readF32(q, 4);
+  return x >= mem.readF32(clip, 0) && y >= mem.readF32(clip, 4) && x + mem.readF32(q, 8) <= mem.readF32(clip, 8) && y + mem.readF32(q, 12) <= mem.readF32(clip, 12);
 }
 function picturesDiffer(a: number[][], b: number[][]): string {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {

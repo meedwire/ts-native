@@ -23,13 +23,16 @@
   ],
   "fixtures": [
     "fixtures/checks/native-http2/http2_node_api.ts",
-    "fixtures/checks/native-http2/http2_wire_bytes.ts"
+    "fixtures/checks/native-http2/http2_wire_bytes.ts",
+    "fixtures/checks/native-http2/allow_http1.ts"
   ],
   "matrixIds": [
     "native_http2_node_api",
     "native_http2_node_api_o2",
     "native_http2_wire_bytes",
-    "native_http2_wire_bytes_o2"
+    "native_http2_wire_bytes_o2",
+    "native_http2_allow_http1",
+    "native_http2_allow_http1_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

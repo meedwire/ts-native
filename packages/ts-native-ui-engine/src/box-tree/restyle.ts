@@ -1,6 +1,7 @@
 // Gives an element and what is inside it the styles of another kind: a state came or went, or an animation moved on.
 import { mem } from "native:mem";
-import { nodeKinds, releaseExtra } from "./compose";
+import { isMadeName } from "./cascade";
+import { cased, madeTextStyle, nodeKinds, releaseExtra } from "./compose";
 import { pictures } from "./pictures";
 import { bareTextStyle, hintTextStyle, kindList, pictureStyle, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
@@ -79,6 +80,7 @@ export function restyle(book: StyleBook, n: number, to: StyleKind, moved: number
   if (from === to || (mem.readI32(n, N_BITS) & B_MOVED) !== 0) return;
   mem.writeI32(nodeKinds, numberOf(n) * 4, to.at);
   if (writeStyle(n, from.style.pictures.length === 0 ? to.style.id : samePicture(from.style, was, to.style))) moved.push(n);
+  if (isMadeName(to.node.tagName)) { if (n + NODE < end) restyleMade(book, n + NODE, to, moved); return; }
   for (let c = n + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
     if ((mem.readI32(c, N_BITS) & B_ELEMENT) !== 0) {
       const kind = kindOfNode(c);
@@ -87,6 +89,16 @@ export function restyle(book: StyleBook, n: number, to: StyleKind, moved: number
     }
     if ((mem.readI32(c, N_BITS) & B_MOVED) === 0) restyleText(c, from.style, to.style, moved);
   }
+}
+// The text of a box that an element makes: with another style it may say something else.
+function restyleMade(book: StyleBook, c: number, to: StyleKind, moved: number[]): void {
+  const text = book.madeText(to), shown = cased(text, to.style.letterCase), moves = writeStyle(c, madeTextStyle(book, to, text));
+  if (textContent[mem.readI32(c, N_TEXT)] === shown) { if (moves) moved.push(c); return; }
+  let own = mem.readI32(c, N_TEXT);
+  if ((mem.readI32(c, N_BITS) & B_SHARED) !== 0) { own = newText(); mem.writeI32(c, N_TEXT, own); }
+  mem.writeI32(c, N_BITS, (mem.readI32(c, N_BITS) | B_STALE) & ~(B_SHARED | B_SIZES | B_USED | B_KNOWN));
+  measureText(own, shown, to.style.face, to.style.white);
+  moved.push(c);
 }
 // The same for a text directly in it. What is neither only takes room, and has a style of its own.
 export function restyleText(c: number, from: ComputedStyle, to: ComputedStyle, moved: number[]): void {

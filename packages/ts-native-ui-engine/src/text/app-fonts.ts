@@ -1,5 +1,5 @@
 // Registro das faces de fonte DO APP (`@font-face`): o app declara `src: url(assets/...ttf)` e as faces entram aqui com
-// os dados ja ASSADOS em tempo de compilacao (`AppFontBake`: medida + glifos + atlas). Os ids 0 e 1 sao as
+// os dados ja ASSADOS em tempo de compilacao (`AppFontBake`: medida + contornos). Os ids 0 e 1 sao as
 // faces embutidas (text/faces.ts); as do app comecam em 2, na ordem de registro.
 //
 // Casamento de face = CSS Fonts 4 §5.2: primeiro o ESTILO (italico pede italico/oblique; normal pede normal), depois o

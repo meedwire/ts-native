@@ -78,6 +78,9 @@ export interface UICheckedEvent {
   currentTarget: UICheckedTarget;
 }
 export type UIEventHandler = (event: UIPointerEvent) => unknown;
+// A person opened or closed a `<details>`.
+export interface UIToggleEvent { type: "toggle"; open: boolean; target: UIElement; currentTarget: UIElement }
+export type UIToggleHandler = (event: UIToggleEvent) => unknown;
 export type UIScrollEventHandler = (event: UIScrollEvent) => unknown;
 export type UILayoutEventHandler = (event: UILayoutEvent) => unknown;
 export type UIAnimationEventHandler = (event: UIAnimationEvent) => unknown;

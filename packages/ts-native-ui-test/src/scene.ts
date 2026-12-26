@@ -180,6 +180,9 @@ class SceneRun {
   sameColor(what: string, expected: string | undefined, actual: number): void { if (expected !== undefined && sceneColor(expected) !== actual) this.fail(what + " esperado " + expected + ", recebido " + sceneHex(actual)); }
   expectLayout(selector: string): SceneLayoutExpectation { return { toMatchBox: (expected: SceneExpectedBox): void => this.expectLayoutToMatchBox(selector, expected) }; }
 
+  // O ultimo endereco que um `<a>` abriu fora do app; "" = nenhum.
+  expectOpenedLink(address: string): void { this.sameText("endereco aberto", address, this.page().opened.at(-1) ?? ""); }
+
   // Texto.
   linesIn(box: SceneBox): SceneLine[] {
     const slack = this.tolerance();

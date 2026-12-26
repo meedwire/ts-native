@@ -232,10 +232,18 @@ fn gradientColor(index: u32, p: vec2f, box: vec4f) -> vec4f {
   var t = 0.0;
   if (gradients[index].info.x == 0u) {
     t = dot(p - (box.xy + box.zw) * 0.5, shape.xy) * shape.z + 0.5;
-  } else {
+  } else if (gradients[index].info.x == 1u) {
     t = length((p - box.xy - shape.xy) * shape.zw);
+  } else {
+    let d = p - box.xy - shape.xy;
+    t = fract(atan2(d.x, -d.y) / 6.2831853 - shape.z);
   }
   let last = i32(gradients[index].info.y) - 1;
+  if (gradients[index].info.z != 0u) {
+    let first = gradients[index].at[0].x;
+    let long = gradients[index].at[last / 4][last % 4] - first;
+    t = first + fract((t - first) / long + 0.00001) * long;
+  }
   var from = 0;
   // A pixel exactly on a stop is past it, whatever the rounding of the GPU says.
   for (var i = 1; i <= last; i++) {
@@ -341,7 +349,8 @@ fn fs_main(in: Varying) -> @location(0) vec4f {
           color = in.line;
           a = in.line.a * max(outer - inner, 0.0);
         } else if (e.x + e.y + e.z + e.w > 0.0) {
-          let sum = mix(times(in.line), times(in.fill), inner);
+          // The line is what is left of the box: on the edge of a side without one there is none.
+          let sum = mix(times(in.line), times(in.fill), min(inner / max(outer, 0.0001), 1.0));
           color = vec4f(sum.rgb / max(sum.a, 0.0001), 1.0);
           a = sum.a * outer;
         } else {

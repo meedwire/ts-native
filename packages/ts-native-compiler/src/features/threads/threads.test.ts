@@ -130,6 +130,23 @@ describe("the copy of the program", () => {
     expect(made).toEqual(["darwin arm64 true", "darwin x86_64 true", "linux arm64 true", "linux x86_64 true", "windows x86_64 true", "android arm64 true"]);
   }, 120000);
 
+  test("has the constants and classes of a module with an `await` outside of a function, and refuses what the module computes", () => {
+    const reach = (declared: string, read: string): string =>
+      assemblyOf(`import { background } from "native:threads";\nconst make = (): number => 4;\n${declared}\nvoid (await background(() => ${read}));\n`, "arm64", "darwin");
+    for (const [declared, read] of [
+      ["class A { static readonly step = 2; n = A.step; }\nclass B extends A { m = 1; }", "new B().n"],
+      ["class Refused extends RangeError {}", "new Refused().message"],
+      ["const LIST: readonly number[] = [1, 2];", "LIST.length"],
+      ["const NAMES = { a: 1, inner: { b: [2] } } as const;", "NAMES.inner.b[0]"],
+    ] as const) expect(reach(declared, read)).toContain("_ntsc_threads_loop__thread:");
+    for (const [name, declared, read] of [
+      ["N", "const N = make();", "N"],
+      ["A", "class A { static readonly step: number = make(); n = 1; }", "new A().n"],
+      ["B", "class A { static readonly step: number = make(); n = 1; }\nclass B extends A {}", "new B().n"],
+      ["LIST", "const LIST: readonly number[] = [make()];", "LIST.length"],
+    ] as const) expect(reach(declared, read)).toContain(`a task reaches \`${name}\`, which its module computes as it runs`);
+  }, 120000);
+
   test("is refused where a thread has no place for it", () => {
     expect(assemblyOf(task, "armv7", "android")).toContain("native:threads does not run on android armv7");
     expect(assemblyOf(task, "x86_64", "android")).toContain("native:threads does not run on android x86_64");

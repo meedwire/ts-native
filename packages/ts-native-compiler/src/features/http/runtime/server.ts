@@ -428,12 +428,17 @@ export class __ntsc_http_Server extends __ntsc_net_Server {
     this.__ntsc_checking = timer;
   }
 
-  close(callback?: (error?: unknown) => void): this {
+  /** Node's httpServerPreClose. */
+  __ntsc_pre_close(): void {
     this.closeIdleConnections();
     if (this.__ntsc_checking !== null) {
       __ntsc_http_clear_interval(this.__ntsc_checking);
       this.__ntsc_checking = null;
     }
+  }
+
+  close(callback?: (error?: unknown) => void): this {
+    this.__ntsc_pre_close();
     super.close(callback);
     return this;
   }

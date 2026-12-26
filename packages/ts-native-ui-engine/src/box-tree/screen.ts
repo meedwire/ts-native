@@ -3,7 +3,7 @@ import "native:string";
 import { console } from "native:console";
 import { mem } from "native:mem";
 import {
-  SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_FOCUS_WITHIN, SELECTOR_STATE_HOVER, type Stylesheet,
+  SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_FOCUS_WITHIN, SELECTOR_STATE_HOVER, SELECTOR_STATE_OPEN, SELECTOR_STATE_TAKES_FOCUS, type Stylesheet,
 } from "@meedwire/ts-native-ui-css";
 import {
   attributeOn, attributeText, checkedHandler, controlKind, fieldHandler, runReactiveTransaction, type UICheckedTarget, type UIElement, type UIEventHandler, type UINode, type UIPointerEvent, type UIProps,
@@ -13,8 +13,9 @@ import {
   ntuiInputModelForget, ntuiInputModelBlur, ntuiInputModelCutSelection, ntuiInputModelFocus, ntuiInputModelHandleKey, ntuiInputModelInsertText, ntuiInputModelRedo, ntuiInputModelSetValue, ntuiInputModelUndo, ntuiInputSelectAll,
   ntuiInputSelectedText, ntuiInputSelectionEnd, ntuiInputSelectionStart, ntuiInputSelectWordAt, ntuiInputSetCaret, ntuiInputSetMarkedText, ntuiInputSetRange,
 } from "../input/text-editing.ts";
-import { loadSheet } from "./cascade";
-import { checkedOf, disabledOf, fieldShows, fieldValue, isControlled, looksFull } from "./compose";
+import { isMadeName, loadSheet } from "./cascade";
+import { isHead } from "./gauge";
+import { checkedOf, fieldShows, fieldValue, isControlled, isLink, looksFull, openOf } from "./compose";
 import { SLOWEST, Speed, throwLength, throwPart, throwTime } from "./momentum";
 import { nodeAt, paintPage, setEditing, setPan, setScroll, touchedX } from "./paint";
 import { pagePosition } from "./out-of-flow";
@@ -285,11 +286,11 @@ export class Screen {
   at(x: number, y: number): number { return nodeAt(this.root, Math.floor(x * PX), Math.floor(y * PX), this.scale); }
   // Whether what is at a point in px is a component of the system: what happens there is for it.
   nativeAt(x: number, y: number): boolean { return this.tree.natives.length > 0 && this.tree.placeOf(this.at(x, y))?.native !== undefined; }
-  // The element with a place that holds a node, itself included.
+  // The element with a place that holds a node, itself included. A box that an element makes is the element itself.
   holderOf(node: number): Place | undefined {
     for (let n = node; n > 0;) {
       const place = this.tree.placeOf(n), up = mem.readI32(addressOf(n), N_UP);
-      if (place !== undefined) return place;
+      if (place !== undefined && (place.element === undefined || !isMadeName(place.element.tagName))) return place;
       if (up === 0) return undefined;
       n -= up;
     }
@@ -316,7 +317,11 @@ export class Screen {
     if (what === POINTER_DOWN) { if (this.finger < 0) this.down(id, x, y, now, mouse); return; }
     if (this.finger !== id) { if (this.finger < 0 && mouse && what === POINTER_MOVE) this.hover(x, y); return; }
     if (what === POINTER_MOVE) this.drag(x, y, now);
-    else if (what === POINTER_UP) this.up(x, y, now);
+    else if (what === POINTER_UP) {
+      this.up(x, y, now);
+      // A press that ended as no click (the mouse chose words, or left) gave the focus too.
+      if (this.told !== this.focus) { this.tellFocus(); this.settle(); }
+    }
     else this.cancel();
   }
   down(id: number, x: number, y: number, now: number, mouse: boolean): void {
@@ -341,7 +346,7 @@ export class Screen {
       this.lastClick = now;
       const field = this.fieldAt(node);
       this.focusFrom(field);
-      if (field !== undefined) { this.putCaret(field, node, left, x, this.clicks > 1, false); this.selecting = true; }
+      if (field !== undefined && isText(field)) { this.putCaret(field, node, left, x, this.clicks > 1, false); this.selecting = true; }
       this.light(SELECTOR_STATE_ACTIVE, node);
     } else if (holder !== undefined) { this.pressAt = now + PRESS_AFTER; this.wake = Math.min(this.wake, this.pressAt); }
   }
@@ -421,7 +426,7 @@ export class Screen {
       this.clicks = again && now - this.lastClick < TWICE ? 2 : 1;
       this.lastClick = now;
       this.focusFrom(field);
-      if (field !== undefined) this.putCaret(field, node, left, x, this.clicks > 1, false);
+      if (field !== undefined && isText(field)) this.putCaret(field, node, left, x, this.clicks > 1, false);
     }
     this.click(node, x, y);
   }
@@ -516,18 +521,18 @@ export class Screen {
     if (events.length === 0) return false;
     this.tree.events = [];
     for (const { place, code, name, seconds } of events) {
-      const target = place.element;
+      const own = place.element?.tagName ?? "", pseudoElement = isMadeName(own) ? own : "", target = pseudoElement === "" ? place.element : this.holderOf(place.node)?.element;
       if (target === undefined || place.gone) continue;
       for (let node = place.node; ; node -= mem.readI32(addressOf(node), N_UP)) {
         const e = this.tree.placeOf(node)?.element;
         if (e !== undefined && code < E_ANIMATION) {
           const type = code === E_RUN ? "transitionrun" : code === E_START ? "transitionstart" : code === E_END ? "transitionend" : "transitioncancel";
           const handler = transitionHandler(e.props, code);
-          if (handler !== undefined) callApp(() => handler({ type, propertyName: name, elapsedTime: seconds, pseudoElement: "", target, currentTarget: e }));
+          if (handler !== undefined) callApp(() => handler({ type, propertyName: name, elapsedTime: seconds, pseudoElement, target, currentTarget: e }));
         } else if (e !== undefined) {
           const type = code === E_ANIMATION ? "animationstart" : code === E_ITERATION ? "animationiteration" : "animationend";
           const handler = animationHandler(e.props, code);
-          if (handler !== undefined) callApp(() => handler({ type, animationName: name, elapsedTime: seconds, pseudoElement: "", target, currentTarget: e }));
+          if (handler !== undefined) callApp(() => handler({ type, animationName: name, elapsedTime: seconds, pseudoElement, target, currentTarget: e }));
         }
         if (addressOf(node) === this.root) break;
       }
@@ -591,22 +596,31 @@ export class Screen {
       const e = place.element;
       if (e === undefined) continue;
       const kind = e.tagName === "input" || e.tagName === "label" ? controlKind(e) : 0, onPress = e.props.onPress, onClick = e.props.onClick;
-      const control = kind === 3 ? this.controlOf(place, e) : undefined, form = sends(e) ? this.formOf(place) : undefined;
-      if (kind !== 1 && kind !== 2 && control === undefined && form === undefined && onPress === undefined && onClick === undefined) continue;
-      if (disabledOf(e)) break;
+      const control = kind === 3 ? this.controlOf(place, e) : undefined, form = sends(e) ? this.formOf(place) : undefined, details = place.kind === P_ELEMENT && isHead(place.inside.node) ? this.tree.placeOf(place.node - mem.readI32(addressOf(place.node), N_UP)) : undefined;
+      if (kind !== 1 && kind !== 2 && control === undefined && form === undefined && onPress === undefined && onClick === undefined && details === undefined && !isLink(e)) continue;
+      if (isOff(place)) break;
       if (kind === 1 || kind === 2) this.toggle(place, e);
       else if (control !== undefined) {
         const own = control.element!;
-        if (isText(control)) { if (node < control.node || node >= control.node + mem.readI32(addressOf(control.node), N_SPAN)) this.focusFrom(disabledOf(own) ? undefined : control); }
-        else if (!disabledOf(own)) { this.toggle(control, own); this.setFocus(control, false); }
+        if (isText(control)) { if (node < control.node || node >= control.node + mem.readI32(addressOf(control.node), N_SPAN)) this.focusFrom(isOff(control) ? undefined : control); }
+        else if (!isOff(control)) { this.toggle(control, own); this.setFocus(control, false); }
       }
       if (onPress !== undefined) callApp(() => onPress({ type: "press", x, y, target, currentTarget: e }));
       else if (onClick !== undefined) callApp(() => onClick({ type: "click", x, y, target, currentTarget: e }));
+      if (isLink(e)) callApp(() => followLink(attributeText(e, "href")));
+      if (details !== undefined) this.unfold(details);
       if (form !== undefined) tell(form, form.props.onSubmit, "submit", undefined);
       break;
     }
     this.tellFocus();
     this.settle();
+  }
+  unfold(place: Place): void {
+    const e = place.element!, open = !(place.checked ?? openOf(e)), onToggle = e.props.onToggle;
+    this.check(place, open);
+    this.tree.layout();
+    this.changed();
+    if (onToggle !== undefined) callApp(() => onToggle({ type: "toggle", open, target: e, currentTarget: e }));
   }
   // The form around a place, when it hears of being sent.
   formOf(place: Place): UIElement | undefined {
@@ -660,15 +674,16 @@ export class Screen {
   }
   check(place: Place, on: boolean): void {
     place.checked = on;
-    this.tree.setState(place, on ? SELECTOR_STATE_CHECKED : 0, SELECTOR_STATE_CHECKED);
+    const bit = place.element?.tagName === "details" ? SELECTOR_STATE_OPEN : SELECTOR_STATE_CHECKED;
+    this.tree.setState(place, on ? bit : 0, bit);
   }
 
-  // The field a touch is in, if a person can write or choose in it.
+  // What gets the focus from a touch: the field it is in, if a person can write or choose in it, or the closest one with `tabIndex`.
   fieldAt(node: number): Place | undefined {
-    for (let place = this.holderOf(node); place !== undefined; place = this.above(place)) if (isText(place)) return disabledOf(place.element!) ? undefined : place;
+    for (let place = this.holderOf(node); place !== undefined; place = this.above(place)) if (isText(place) || asksFocus(place) || isControl(place)) return !isOff(place) && (isText(place) || asksFocus(place)) ? place : undefined;
     return undefined;
   }
-  focusFrom(field: Place | undefined): void { this.setFocus(field, field !== undefined); }
+  focusFrom(field: Place | undefined): void { this.setFocus(field, field !== undefined && isText(field)); }
   setFocus(place: Place | undefined, visible: boolean): void {
     const old = this.focus;
     if (old === place) return;
@@ -786,7 +801,7 @@ export class Screen {
   insert(text: string): void {
     const field = this.focus;
     if (field === undefined) return;
-    if (!isText(field)) { if (text === " ") this.click(field.node, 0, 0); return; }
+    if (!isText(field)) { if (text === " " && isControl(field)) this.click(field.node, 0, 0); return; }
     const before = ntuiInputGetValue(field.field);
     ntuiInputClearMarkedText();
     if (canEdit(field)) ntuiInputModelInsertText(roomFor(field.element!, before, text));
@@ -810,6 +825,7 @@ export class Screen {
   key(code: number, modifiers: number): boolean {
     if (code === KEY_TAB) return this.focusNext((modifiers & MOD_SHIFT) !== 0);
     const field = this.focus;
+    if (field !== undefined && code === KEY_ENTER && field.element!.tagName !== "input" && (isControl(field) || isLink(field.element!))) { this.click(field.node, 0, 0); return true; }
     if (field === undefined || !isText(field)) return false;
     const e = field.element!, before = ntuiInputGetValue(field.field);
     if (code === KEY_ENTER) {
@@ -845,10 +861,14 @@ export class Screen {
     return text;
   }
   // By `tabIndex` and then in the order of the page.
+  isShown(place: Place): boolean {
+    for (let n = addressOf(place.node); n !== this.root; n -= mem.readI32(n, N_UP) * NODE) if ((mem.readI32(styleOf(n), S_FLAGS) & F_NONE) !== 0) return false;
+    return true;
+  }
   focusNext(back: boolean): boolean {
     const stops: Place[] = [], order: number[] = [];
     for (const place of this.tree.places) {
-      if (!takesFocus(place)) continue;
+      if (!takesFocus(place) || !this.isShown(place)) continue;
       const index = tabIndexOf(place.element!);
       if (index < 0) continue;
       const rank = index === 0 ? 100000 : index;
@@ -928,13 +948,22 @@ function isText(place: Place): boolean { return place.kind === P_ELEMENT && plac
 // A button sends the form it is in unless it says that it is of another type.
 function sends(e: UIElement): boolean { if (e.tagName !== "button") return false; const type = attributeText(e, "type"); return type !== "button" && type !== "reset"; }
 function isSecret(place: Place): boolean { return place.element !== undefined && attributeText(place.element, "type") === "password"; }
-function canEdit(place: Place): boolean { return place.element !== undefined && !attributeOn(place.element, "readOnly") && !disabledOf(place.element); }
-function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && place.element.tagName === "input" && !disabledOf(place.element); }
+// By its own `disabled` or by that of a <fieldset> around it.
+function isOff(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_DISABLED) !== 0; }
+function canEdit(place: Place): boolean { return place.element !== undefined && !attributeOn(place.element, "readOnly") && !isOff(place); }
+function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && !isOff(place) && (place.element.tagName === "input" || isLink(place.element) || isHead(place.inside.node) || asksFocus(place)); }
+// Says `tabIndex`.
+function asksFocus(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0; }
+// What the space presses. A click on it is its own, and gives the focus to nothing around it.
+function isControl(place: Place): boolean { const tag = place.element?.tagName; return tag === "button" || tag === "input" || (tag === "summary" && isHead(place.inside.node)); }
 function tabIndexOf(e: UIElement): number { const index = parseInt(attributeText(e, "tabIndex"), 10); return index === index ? index : 0; }
 // Every handler of the app runs in here. The signals it sets are told to who listens to them after it, all at once. What it throws goes
 // to the log, and the page goes on with what was done until then, like in a browser.
 let logError = (text: string): void => console.error(text);
 export function setErrorLog(log: (text: string) => void): void { logError = log; }
+// Where a link goes. The pages are of the app and the rest is of the system, so the program says it (`ts-native-ui-app`).
+let followLink = (address: string): void => { throw new Error("nothing here opens " + address); };
+export function setLinks(follow: (address: string) => void): void { followLink = follow; }
 function callApp(run: () => unknown): void {
   try { runReactiveTransaction(run); } catch (error) { logError("uncaught " + errorText(error)); }
 }

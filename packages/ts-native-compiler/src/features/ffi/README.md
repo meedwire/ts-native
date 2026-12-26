@@ -18,6 +18,8 @@ Feature built-in para interoperabilidade outbound `ts-native -> C/C++` com surfa
 - Chamadas com argumentos acima do limite de registradores usam stack args ABI para a chamada TS interna do wrapper e para a chamada C/JNI externa.
 - retorno `utf8`: os bytes são copiados (`ntsc_string_from_bytes`) antes de o wrapper voltar; o C pode mudar ou liberar os dele em seguida. Quem devolve memória que o chamador libera continua com o chamador
 - `utf8 | null`: `null` atravessa como endereço zero, na ida e na volta. Prova: `c_call`
+- retorno `utf8` sem texto (NULL): a chamada que não pergunta por `null` lança um `TypeError` que manda declarar `utf8 | null` (`parser/foreign-text.ts`; KNOWN_ISSUES §453)
+- `ptr` num parâmetro inteiro menor que um endereço (`i32`, `u32`, `number`…) não compila: use `ptr` ou `usize`
 - `string` em `native:ffi` continua significando `utf8`/`char*`; ponteiro para objeto `String` TS usa um alias explícito, registrado pelo pacote que precisa dele (`registerFfiPointerTypeAlias`).
 
 - `lib.fn<T>(symbol, { variadicFixedArity: N })`: prefixo fixo literal de 1 até a aridade, parâmetros integer/pointer/utf8/bool; Apple ARM64 coloca cauda na pilha, AMD64 zera AL. Canary `native_ffi_variadic_integer` executa `snprintf` sem adaptador C. O wrapper TS continua com assinatura fixa.

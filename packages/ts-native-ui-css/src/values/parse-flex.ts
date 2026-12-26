@@ -18,7 +18,9 @@ export function parseFlexValue(rawValue: string): ParsedValue {
     normalized === "auto" ||
     normalized === "initial" ||
     normalized === "unset" ||
-    normalized === "revert"
+    normalized === "inherit" ||
+    normalized === "revert" ||
+    normalized === "revert-layer"
   ) {
     return { kind: "keyword", value: normalized };
   }

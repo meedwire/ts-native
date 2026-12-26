@@ -1,4 +1,5 @@
 import "native:string";
+import { parseColor } from "@meedwire/ts-native-ui-css";
 // SVG: leitura de numeros, cores, transformacoes e viewBox. Funcoes puras (sem estado, sem DOM): o mesmo codigo roda no Bun
 // (testes) e no nativo. Nomes de topo levam o prefixo `ntuiSvg` (escopo plano unico entre pacotes).
 
@@ -172,73 +173,10 @@ export function ntuiSvgParseTransform(text: string): NtuiSvgMatrix {
 
 // ---- cor ----------------------------------------------------------------------------------------------------------------
 
-const NTUI_SVG_NAMED_COLORS: string[] = [
-  "black", "#000000", "white", "#ffffff", "red", "#ff0000", "green", "#008000", "blue", "#0000ff", "yellow", "#ffff00",
-  "gray", "#808080", "grey", "#808080", "silver", "#c0c0c0", "orange", "#ffa500", "purple", "#800080", "pink", "#ffc0cb",
-  "cyan", "#00ffff", "aqua", "#00ffff", "magenta", "#ff00ff", "fuchsia", "#ff00ff", "lime", "#00ff00", "navy", "#000080",
-  "teal", "#008080", "maroon", "#800000", "olive", "#808000", "brown", "#a52a2a", "gold", "#ffd700", "transparent", "#00000000",
-];
-
-function hexValue(code: number): number {
-  if (code >= 48 && code <= 57) return code - 48;
-  if (code >= 97 && code <= 102) return code - 87;
-  if (code >= 65 && code <= 70) return code - 55;
-  return -1;
-}
-
-/** Cor -> [r, g, b, a] em 0..1; `[]` se nao e uma cor solida que o SVG daqui entende (`none`, `url(#..)`, nome desconhecido). */
+/** Cor do CSS -> [r, g, b, a] em 0..1; `[]` se nao e uma (`none`, `url(#..)`, nome desconhecido). */
 export function ntuiSvgParseColor(text: string): number[] {
-  const t = text.trim().toLowerCase();
-  if (t.length === 0 || t === "none") return [];
-  if (t.charCodeAt(0) === 35) {
-    const hex = t.substring(1);
-    const digits: number[] = [];
-    for (let i = 0; i < hex.length; i += 1) {
-      const v = hexValue(hex.charCodeAt(i));
-      if (v < 0) return [];
-      digits.push(v);
-    }
-    if (digits.length === 3 || digits.length === 4) {
-      const alpha = digits.length === 4 ? (at(digits, 3) * 17) / 255 : 1;
-      return [(at(digits, 0) * 17) / 255, (at(digits, 1) * 17) / 255, (at(digits, 2) * 17) / 255, alpha];
-    }
-    if (digits.length === 6 || digits.length === 8) {
-      const alpha = digits.length === 8 ? (at(digits, 6) * 16 + at(digits, 7)) / 255 : 1;
-      return [
-        (at(digits, 0) * 16 + at(digits, 1)) / 255,
-        (at(digits, 2) * 16 + at(digits, 3)) / 255,
-        (at(digits, 4) * 16 + at(digits, 5)) / 255,
-        alpha,
-      ];
-    }
-    return [];
-  }
-  if (t.startsWith("rgb")) {
-    const open = t.indexOf("(");
-    const close = t.indexOf(")");
-    if (open < 0 || close < open) return [];
-    const body = t.substring(open + 1, close);
-    const channels: number[] = [];
-    let i = 0;
-    while (i < body.length) {
-      while (i < body.length && (ntuiSvgIsSpace(body.charCodeAt(i)) || body.charCodeAt(i) === 44 || body.charCodeAt(i) === 47)) i += 1;
-      if (i >= body.length) break;
-      if (ntuiSvgScanNumber(body, i) === 0) return [];
-      const value = ntuiSvgScanValue;
-      i = ntuiSvgScanEnd;
-      const percent = i < body.length && body.charCodeAt(i) === 37;
-      if (percent) i += 1;
-      const index = channels.length;
-      if (index < 3) channels.push(Math.min(1, Math.max(0, percent ? value / 100 : value / 255)));
-      else channels.push(Math.min(1, Math.max(0, percent ? value / 100 : value)));
-    }
-    if (channels.length < 3) return [];
-    return [at(channels, 0), at(channels, 1), at(channels, 2), channels.length > 3 ? at(channels, 3) : 1];
-  }
-  for (let i = 0; i + 1 < NTUI_SVG_NAMED_COLORS.length; i += 2) {
-    if (NTUI_SVG_NAMED_COLORS[i] === t) return ntuiSvgParseColor(NTUI_SVG_NAMED_COLORS[i + 1] ?? "");
-  }
-  return [];
+  const color = parseColor(text);
+  return color === null ? [] : [color.r / 255, color.g / 255, color.b / 255, color.a];
 }
 
 // ---- viewBox / preserveAspectRatio ---------------------------------------------------------------------------------------

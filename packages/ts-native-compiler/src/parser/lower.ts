@@ -1,8 +1,18 @@
 import { isNativeModuleType } from "../optimizer/native-typed-receiver.ts";
 import { typeIsTypedArray } from "./typed-array-type.ts";
 import { enumMemberValue, enumObject, isNamedDeclaration } from "./enum.ts";
-import { constantValue, propertyKeyText } from "./property-key.ts";
-import { isBuiltinSetConstructor, nodeIsStringIterable } from "./string-iterable.ts";
+import { constantValue, symbolKey, propertyKeyText } from "./property-key.ts";
+import { isLiteralAccessor, isMadeByLiteralOf } from "./literal-accessor.ts";
+import { functionProperty } from "./function-properties.ts";
+import { heldBy, isUsingList, lowerHeld, newSuppressedError, owes, SUPPRESSED, type Owed } from "./using.ts";
+import { awaitWalk, entersLibraryWalk, iteratorReturns, walksGenerator, ITERATOR_RUNTIME, lowerIteratorLoop, walkKind, type WalkKind } from "./own-iterator.ts";
+import { memberNameKey, privateNameOwner } from "./private-name.ts";
+import { foreignTextNeeded } from "./foreign-text.ts";
+import { arrayMade } from "./array-constructor.ts";
+import { namespaceHasValues } from "./namespace.ts";
+import { liveLoop } from "./live-loop.ts";
+import { assignedToPattern, isBuiltinSetConstructor, nodeIsStringIterable, nodeMayBeString, typeIsString } from "./string-iterable.ts";
+import { typeIs } from "./type-is.ts";
 import { buildJniExportName } from "../features/jni/symbols.ts";
 import { EVENT_TARGET_GLOBALS, isEventTargetGlobal } from "../features/events/index.ts";
 import { TEXT_ENCODING_GLOBALS, isTextEncodingGlobal } from "../features/util/index.ts";
@@ -49,7 +59,8 @@ import {
   forwardsReactiveChildren,
   jsxExpressionContainsReactiveGetCall,
 } from "../pipeline/tsx.ts";
-import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS } from "../features/ts/catalog.ts";
+import type { WaitingModule } from "../pipeline/module-await.ts";
+import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_FILLED, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TEXT_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS } from "../features/ts/catalog.ts";
 import {
   CLASS_SUPER_BINDING,
   CLASS_THIS_BINDING,
@@ -325,22 +336,18 @@ function undefinedTest(value: IRNode): IRNode {
 }
 
 /**
- * `{ a, ...rest }`: the properties of the rest binding's static type, read from
- * the source (an open type has no list of them).
+ * `{ a, ...rest }`: a new object, with the layout of the rest's type, that gets what the source has at run time besides the keys the
+ * pattern took (`__ntsc_object_rest`). `taken`: those keys, a text or the value of a calculated one.
  */
-function objectRestLiteral(restName: ts.Node, holder: IRNode, ctx: LoweringContext): IRNode {
-  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
-  const type = checker?.getTypeAtLocation(restName);
-  if (!checker || !type || checker.getIndexInfosOfType(type).length > 0) {
-    throw new Error(`[lower] rest de objeto exige um tipo de objeto fechado em ${getErrorLoc(restName, ctx)}`);
-  }
-  return {
-    kind: "ObjectLiteral",
-    properties: type.getProperties().map((property) => ({
-      key: property.name,
-      value: { kind: "MemberAccess", object: holder, property: property.name, computed: false } as IRNode,
-    })),
+function objectRest(restName: ts.Node, holder: IRNode, taken: readonly (string | IRNode)[], ctx: LoweringContext): IRNode {
+  const mark = "\u0001", isConstant = taken.every((key) => typeof key === "string");
+  const text: IRNode = isConstant ? { kind: "StringLiteral", value: taken.length === 0 ? "" : mark + taken.join(mark) + mark } : {
+    kind: "TemplateLiteral",
+    quasis: [mark, ...taken.map(() => mark)],
+    expressions: taken.map((key): IRNode => typeof key === "string" ? { kind: "StringLiteral", value: key } : key),
   };
+  const made: IRNode = { kind: "ObjectLiteral", properties: [], objectRest: true, loc: getLoc(restName) };
+  return { kind: "Call", callee: { kind: "Identifier", name: isConstant ? "__ntsc_object_rest" : "__ntsc_object_rest_by_name" }, args: [made, holder, text] };
 }
 
 /**
@@ -353,7 +360,7 @@ function patternElementRead(pattern: ts.Node, holder: IRNode, key: string, ctx: 
   if (checker && pattern.pos >= 0) {
     const property = checker.getPropertyOfType(checker.getTypeAtLocation(pattern), key);
     const getter = (property?.declarations ?? []).some((declaration) =>
-      ts.isGetAccessorDeclaration(declaration) && !declaration.getSourceFile().hasNoDefaultLib);
+      ts.isGetAccessorDeclaration(declaration) && !isLiteralAccessor(declaration) && !declaration.getSourceFile().hasNoDefaultLib);
     if (getter) {
       return {
         kind: "Call",
@@ -380,7 +387,7 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
     kind: "decl",
     name: temp,
     initializer: fromString ? typedCall(NATIVE_STRING_CODE_POINTS, [source], undefined)
-      : ts.isArrayBindingPattern(pattern) ? listedValues(pattern, source, ctx) : source,
+      : ts.isArrayBindingPattern(pattern) ? listedValues(pattern, source, ctx, namedElements(pattern.elements)) : source,
   }];
   const element = (binding: ts.BindingElement, access: IRNode): void => {
     if (!binding.initializer) {
@@ -399,15 +406,19 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
     out.push(...lowerPatternBinding(binding.name, withDefault, ctx, declare));
   };
   if (ts.isObjectBindingPattern(pattern)) {
+    const hasRest = pattern.elements.at(-1)?.dotDotDotToken !== undefined, taken: (string | IRNode)[] = [];
     for (const binding of pattern.elements) {
       if (binding.dotDotDotToken) {
-        out.push(...lowerPatternBinding(binding.name, objectRestLiteral(binding.name, holder, ctx), ctx, declare));
+        out.push(...lowerPatternBinding(binding.name, objectRest(binding.name, holder, taken, ctx), ctx, declare));
         continue;
       }
       const key = binding.propertyName ?? binding.name;
       if (ts.isComputedPropertyName(key)) {
-        element(binding, { kind: "MemberAccess", object: holder, property: lowerExpression(key.expression, ctx), computed: true });
+        const property = hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
+        taken.push(property);
+        element(binding, { kind: "MemberAccess", object: holder, property, computed: true });
       } else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)) {
+        taken.push(key.text);
         element(binding, patternElementRead(pattern, holder, key.text, ctx));
       } else {
         throw unsupportedLoweringError("expression", key, ctx);
@@ -431,6 +442,13 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
   return out;
 }
 
+/** A calculated key that is read twice: by its element and by the rest of the pattern. */
+function heldKey(key: ts.Expression, out: TopLevelStmt[], ctx: LoweringContext): IRNode {
+  const name = destructureTemp(ctx);
+  out.push({ kind: "decl", name, initializer: lowerExpression(key, ctx) });
+  return { kind: "Identifier", name };
+}
+
 /** `[a, b] = [b, a]`, `({ x, y: z = 1 } = o)`: the same reads, written to existing targets. */
 function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: LoweringContext): TopLevelStmt[] {
   while (ts.isParenthesizedExpression(target)) target = target.expression;
@@ -440,14 +458,13 @@ function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: Lowe
   const temp = destructureTemp(ctx);
   const holder: IRNode = { kind: "Identifier", name: temp };
   // The value's type, for getters: the right side of `pattern = value` (a nested pattern reads by name).
-  let assigned: ts.Node = target;
-  while (ts.isParenthesizedExpression(assigned.parent)) assigned = assigned.parent;
-  const sourceTypeNode = ts.isBinaryExpression(assigned.parent) && assigned.parent.left === assigned &&
-    assigned.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ? assigned.parent.right : null;
+  const sourceTypeNode = assignedToPattern(target);
   const out: TopLevelStmt[] = [{
     kind: "decl",
     name: temp,
-    initializer: ts.isArrayLiteralExpression(target) ? listedValues(sourceTypeNode ?? target, source, ctx) : source,
+    initializer: !ts.isArrayLiteralExpression(target) ? source
+      : sourceTypeNode !== null && nodeIsStringIterable(ctx.checkerByFile?.get(ctx.sourceFile.fileName), sourceTypeNode) ? typedCall(NATIVE_STRING_CODE_POINTS, [source], undefined)
+      : listedValues(sourceTypeNode ?? target, source, ctx, namedElements(target.elements)),
   }];
   const element = (elementTarget: ts.Expression, access: IRNode, initializer: ts.Expression | undefined): void => {
     if (initializer === undefined && ts.isBinaryExpression(elementTarget) &&
@@ -470,20 +487,24 @@ function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: Lowe
     }, ctx));
   };
   if (ts.isObjectLiteralExpression(target)) {
+    const last = target.properties.at(-1), hasRest = last !== undefined && ts.isSpreadAssignment(last), taken: (string | IRNode)[] = [];
     for (const property of target.properties) {
       if (ts.isShorthandPropertyAssignment(property)) {
+        taken.push(property.name.text);
         element(property.name, sourceTypeNode !== null ? patternElementRead(sourceTypeNode, holder, property.name.text, ctx) : { kind: "MemberAccess", object: holder, property: property.name.text, computed: false },
           property.objectAssignmentInitializer);
       } else if (ts.isPropertyAssignment(property)) {
         const key = property.name;
-        const access: IRNode = ts.isComputedPropertyName(key)
-          ? { kind: "MemberAccess", object: holder, property: lowerExpression(key.expression, ctx), computed: true }
+        const calculated = !ts.isComputedPropertyName(key) ? null : hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
+        taken.push(calculated ?? (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text);
+        const access: IRNode = calculated !== null
+          ? { kind: "MemberAccess", object: holder, property: calculated, computed: true }
           : sourceTypeNode !== null
             ? patternElementRead(sourceTypeNode, holder, (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text, ctx)
             : { kind: "MemberAccess", object: holder, property: (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text, computed: false };
         element(property.initializer, access, undefined);
       } else if (ts.isSpreadAssignment(property)) {
-        out.push(...lowerAssignmentPattern(property.expression, objectRestLiteral(property.expression, holder, ctx), ctx));
+        out.push(...lowerAssignmentPattern(property.expression, objectRest(property.expression, holder, taken, ctx), ctx));
       } else {
         throw unsupportedLoweringError("expression", property, ctx);
       }
@@ -533,7 +554,7 @@ function lowerAssignmentTarget(left: ts.Expression, ctx: LoweringContext): IRIde
     return resolved;
   }
   if (ts.isPropertyAccessExpression(left)) {
-    return { kind: "MemberAccess", object: lowerExpression(left.expression, ctx), property: left.name.text, computed: false, loc: getLoc(left) };
+    return { kind: "MemberAccess", object: lowerExpression(left.expression, ctx), property: memberNameKey(left.name), computed: false, loc: getLoc(left) };
   }
   if (ts.isElementAccessExpression(left) && left.argumentExpression) {
     return {
@@ -565,6 +586,7 @@ function lowerBlockScope(
   ctx: LoweringContext,
   extra: readonly ScopeBinding[] = [],
   prefix?: (blockCtx: LoweringContext) => TopLevelStmt[],
+  around: (blockCtx: LoweringContext, body: TopLevelStmt[]) => TopLevelStmt[] = (_, body) => body,
 ): TopLevelStmt[] {
   const entered = enterScope(
     ctx.lexical,
@@ -572,7 +594,7 @@ function lowerBlockScope(
     () => `__env_block_${ctx.state.nextEnvId++}`,
   );
   const blockCtx: LoweringContext = { ...ctx, lexical: entered.state };
-  return [...entered.prologue, ...(prefix ? prefix(blockCtx) : []), ...lowerFunctionBodyStatements(statements, blockCtx)];
+  return [...entered.prologue, ...(prefix ? prefix(blockCtx) : []), ...around(blockCtx, lowerFunctionBodyStatements(statements, blockCtx))];
 }
 
 /** O tipo declarado da variavel e, pelo checker, `number`, `boolean` ou `string` (nada de uniao, `any` ou `unknown`): marca o `decl` correspondente. */
@@ -628,10 +650,15 @@ function getTemplateParts(
   return { cooked, raw, expressions };
 }
 
-function isAsyncFunctionLike(
-  node: ts.FunctionLikeDeclaration,
-): boolean {
-  return hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+/** Whether the body of the function stops and goes on, and for whom. */
+function suspension(node: ts.FunctionLikeDeclaration): Pick<IRFunctionDeclaration, "isAsync" | "generator"> {
+  return node.asteriskToken !== undefined ? { isAsync: true, generator: hasModifier(node, ts.SyntaxKind.AsyncKeyword) ? "async" : "sync" } : { isAsync: hasModifier(node, ts.SyntaxKind.AsyncKeyword) };
+}
+
+/** After what the parameters of a generator evaluate, which happens at the call: the rest waits for the first `next()`. */
+function generatorStart(node: ts.FunctionLikeDeclaration): TopLevelStmt[] {
+  if (node.asteriskToken === undefined || node.parameters.every((one) => one.initializer === undefined && ts.isIdentifier(one.name))) return [];
+  return [{ kind: "expr", ir: { kind: "AwaitExpression", operand: { kind: "UndefinedLiteral" }, yields: "start" } }];
 }
 
 export interface LoweringState {
@@ -646,6 +673,8 @@ export interface LoweringState {
    * the top level. The one it had before keeps its number, and is the same function for whoever still has it.
    */
   numberOf?: (node: ts.Node, lexical: LexicalState, next: () => number) => number;
+  /** The function that throws for each C function that gave no text (`noForeignText`). */
+  noForeignText?: Map<string, string>;
 }
 
 /** The number in the name of a function that the source gives no name of its own at the top level. */
@@ -706,6 +735,10 @@ export interface LoweringContext {
    * Ver pipeline/diagnostics.ts (planTopLevelSymbolRenames).
    */
   topLevelRenames?: Map<string, string>;
+  /** The modules that run after an `await` outside of every function (`pipeline/module-await.ts`), by file name. */
+  waitingModules?: ReadonlyMap<string, WaitingModule>;
+  /** The program writes a `[Symbol.iterator]`: see `own-iterator.ts`. */
+  ownIterators?: boolean;
   hoistedFunctions: TopLevelStmt[];
   state: LoweringState;
   scopes: Set<string>[]; // Stack of maps for each function: name -> isCaptured
@@ -785,9 +818,16 @@ function keyInSymbol(key: string, index: number): string {
 
 /** The text of the name of a member, which the program knows while it compiles. */
 function memberKey(member: ts.ClassElement | ts.ObjectLiteralElement, ctx: LoweringContext): string {
-  const key = member.name === undefined || ts.isPrivateIdentifier(member.name) ? null : propertyKeyText(member.name, ctx.checkerByFile?.get(ctx.sourceFile.fileName));
+  const { name } = member;
+  const key = name === undefined ? null : ts.isPrivateIdentifier(name) ? memberNameKey(name) : propertyKeyText(name, ctx.checkerByFile?.get(ctx.sourceFile.fileName));
   if (key === null) throw unsupportedLoweringError("expression", member, ctx);
   return key;
+}
+
+/** The slot that `#x in value` looks for: an accessor has the one of its method. */
+function declaredSlotKey(name: ts.PrivateIdentifier, ctx: LoweringContext): string {
+  const member = privateNameOwner(name)?.members.find((one) => one.name !== undefined && ts.isPrivateIdentifier(one.name) && one.name.text === name.text);
+  return member !== undefined && ts.isAccessor(member) ? accessorMethodKey(member, ctx) : memberNameKey(name);
 }
 
 function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
@@ -858,20 +898,67 @@ function lowerClassFieldInitializerThunk(
   locNode: ts.Node,
 ): IRNode {
   const { value, temporaries } = lowerClassFieldInitializer(initializer, ctx, params, locNode);
-  ctx.hoistedFunctions.push({
-    kind: "function",
-    name: generatedName,
-    params: [],
-    paramTypes: [],
-    body: [...temporaries, { kind: "return", value, loc: getLoc(locNode) }],
-    loc: getLoc(locNode),
+  return classStep(generatedName, [...temporaries, { kind: "return", value, loc: getLoc(locNode) }], ctx, locNode);
+}
+
+/** `static { ... }`: runs in its turn among the static fields, with the class as `this`, and gives nothing. */
+function lowerClassStaticBlock(
+  block: ts.ClassStaticBlockDeclaration,
+  generatedName: string,
+  ctx: LoweringContext,
+  params: { className: string | null; thisName: string; superName: string | null },
+): IRNode {
+  return withClassLoweringContext(ctx, params, () => {
+    const { bodyCtx, prologue } = enterFunctionScope(block, generatedName, ctx, [], [], null);
+    const body = lowerFunctionBodyStatements(block.body.statements, bodyCtx);
+    return classStep(generatedName, [...takeTemporaries(bodyCtx.lexical), ...prologue, ...body], ctx, block);
   });
-  return {
-    kind: "Closure",
-    functionName: generatedName,
-    environment: getClosureEnvNode(ctx),
-    loc: getLoc(locNode),
+}
+
+/** A step of the making of a class: a function of its own, that the emitter calls in the order of `__staticMembers`. */
+function classStep(generatedName: string, body: TopLevelStmt[], ctx: LoweringContext, locNode: ts.Node): IRNode {
+  const loc = getLoc(locNode);
+  ctx.hoistedFunctions.push({ kind: "function", name: generatedName, params: [], paramTypes: [], body, loc });
+  return { kind: "Closure", functionName: generatedName, environment: getClosureEnvNode(ctx), loc };
+}
+
+function classStepMetadata(step: IRNode, locNode: ts.Node): IRNode {
+  const loc = getLoc(locNode);
+  return { kind: "ObjectLiteral", loc, properties: [
+    { key: "kind", value: { kind: "StringLiteral", value: "block", loc } },
+    { key: "initializer", value: step },
+  ] };
+}
+
+/** Whether the static fields and blocks may read the class by its name, themselves or by what they call. */
+function readsOwnNameWhileMade(node: ts.ClassDeclaration): boolean {
+  const name = node.name?.text;
+  if (name === undefined) return false;
+  const runs = (code: ts.Node): boolean => {
+    if (ts.isFunctionLike(code)) return false;
+    return ts.isCallExpression(code) || ts.isNewExpression(code) || ts.isPropertyAccessExpression(code) || ts.isElementAccessExpression(code) ||
+      ts.isTaggedTemplateExpression(code) || (ts.isIdentifier(code) && code.text === name) || ts.forEachChild(code, runs) === true;
   };
+  const names = (code: ts.Node): boolean => !ts.isTypeNode(code) && ((ts.isIdentifier(code) && code.text === name &&
+    !(ts.isPropertyAccessExpression(code.parent) && code.parent.name === code)) || ts.forEachChild(code, names) === true);
+  const steps = node.members.some((member) => ts.isClassStaticBlockDeclaration(member) ? runs(member.body)
+    : ts.isPropertyDeclaration(member) && hasModifier(member, ts.SyntaxKind.StaticKeyword) && member.initializer !== undefined && runs(member.initializer));
+  return steps && node.members.some(names);
+}
+
+/**
+ * A class has its name inside its body before its first static field: `static readonly RED = new Color("red")`. The variable gets the class only
+ * when the whole of it is made, so it is given before: by the emitter for one that is read as a variable (`__self`), by a first step for one in a record.
+ */
+function lowerClassOwnName(node: ts.ClassLikeDeclarationBase, generatedName: string, ctx: LoweringContext): { self: IRNode | null; step: IRNode | null } {
+  if (!ts.isClassDeclaration(node) || node.name === undefined || !readsOwnNameWhileMade(node)) return { self: null, step: null };
+  const name = renamedText(node.name, node.name.text, ctx), loc = getLoc(node.name);
+  const outside = bindingReference(name, ctx, loc);
+  if (outside.kind === "Identifier") return { self: outside, step: null };
+  const target = bindingReference(name, { ...ctx, lexical: enterFunction(ctx.lexical, nextFunctionId(ctx), true) }, loc);
+  if (target.kind !== "MemberAccess") return { self: null, step: null };
+  const store: TopLevelStmt = { kind: "expr", ir: { kind: "Assignment", op: "assign", target, value: lowerClassEnvAccess("this", node.name), loc } };
+  return { self: null, step: classStepMetadata(classStep(generatedName, [store], ctx, node.name), node.name) };
 }
 
 function buildInstanceFieldAssignment(
@@ -1050,7 +1137,15 @@ function lowerClassLike(
   let explicitConstructorName: string | null = null;
   let constructorValue: IRNode = { kind: "NullLiteral", loc: getLoc(node) };
 
+  const ownName = lowerClassOwnName(node, `__class_field_init_${safeName}_own_name_${classId}`, ctx);
+  if (ownName.step !== null) staticMembers.push(ownName.step);
+
   for (const [memberIndex, member] of node.members.entries()) {
+    if (ts.isClassStaticBlockDeclaration(member)) {
+      if (member.body.statements.length === 0) continue;
+      staticMembers.push(classStepMetadata(lowerClassStaticBlock(member, `__class_field_init_${safeName}_block_${memberIndex}_${classId}`, ctx, { className, thisName, superName }), member));
+      continue;
+    }
     // Only a type: the class that extends this one has it.
     if (ts.canHaveModifiers(member) && hasModifier(member, ts.SyntaxKind.AbstractKeyword)) continue;
     if (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) {
@@ -1192,6 +1287,7 @@ function lowerClassLike(
   ];
   const construct = lowerClassConstruct(node, safeName, classId, ctx);
   if (construct !== null) classProperties.push({ key: "__construct", value: construct });
+  if (ownName.self !== null) classProperties.push({ key: "__self", value: ownName.self });
   // Function.prototype.name of the class, unless it declares its own static `name`.
   const declaresStaticName = node.members.some((member) =>
     hasModifier(member, ts.SyntaxKind.StaticKeyword) && member.name !== undefined &&
@@ -1199,25 +1295,27 @@ function lowerClassLike(
   if (!declaresStaticName) {
     classProperties.push({ key: "name", value: { kind: "StringLiteral", value: classFunctionName(node, ctx), loc: getLoc(node) } });
   }
-  const localClass = localClassKey(node);
+  const localClass = localClassKey(node, ctx);
   return { kind: "ObjectLiteral", properties: classProperties, ...(localClass === null ? {} : { localClass }), loc: getLoc(node) };
 }
 
-/** What says which class it is, for one inside a function, a block or a loop. */
-function localClassKey(node: ts.ClassLikeDeclarationBase): string | null {
+/** What says which class it is, for one inside a function, a block or a loop, or in a module that waits, which is a function. */
+function localClassKey(node: ts.ClassLikeDeclarationBase, ctx: LoweringContext): string | null {
   let around = node.parent;
   while (!ts.isBlock(around) && !ts.isFunctionLike(around) && !ts.isSourceFile(around) && !ts.isCaseBlock(around)) around = around.parent;
-  return ts.isSourceFile(around) ? null : `${node.getSourceFile().fileName}:${node.pos}`;
+  const { fileName } = node.getSourceFile();
+  return ts.isSourceFile(around) && ctx.waitingModules?.has(fileName) !== true ? null : `${fileName}:${node.pos}`;
 }
 
 /** The key of the local class that `expression` names: a `class`, or a `const` that is one. */
 function localClassNamed(expression: ts.Expression, ctx: LoweringContext): string | null {
   if (!ts.isIdentifier(expression)) return null;
-  const declaration = ctx.checkerByFile?.get(expression.getSourceFile().fileName)?.getSymbolAtLocation(expression)?.valueDeclaration;
+  const checker = ctx.checkerByFile?.get(expression.getSourceFile().fileName), symbol = checker?.getSymbolAtLocation(expression);
+  const declaration = (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker?.getAliasedSymbol(symbol) : symbol)?.valueDeclaration;
   if (declaration === undefined) return null;
-  if (ts.isClassLike(declaration)) return localClassKey(declaration);
+  if (ts.isClassLike(declaration)) return localClassKey(declaration, ctx);
   const constant = ts.isVariableDeclaration(declaration) && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 ? declaration.initializer : undefined;
-  return constant !== undefined && ts.isClassExpression(constant) ? localClassKey(constant) : null;
+  return constant !== undefined && ts.isClassExpression(constant) ? localClassKey(constant, ctx) : null;
 }
 
 /** An expression that gives a class: what it names goes with it. */
@@ -1270,7 +1368,7 @@ function lowerClassConstruct(
       kind: "return",
       value: {
         kind: "Call",
-        callee: lowerExpression(node.name, ctx),
+        callee: lowerClassName(node.name, ctx),
         args: [{ kind: "Identifier", name: argsName, loc }],
         spreadArgs: true,
         isNew: true,
@@ -1610,70 +1708,34 @@ function lowerJniDecoratorClass(
   return out;
 }
 
-// `using r = expr;` — libera o recurso ao SAIR do escopo, por qualquer via.
-//
-// Baixa para a mesma coisa que a especificacao define: o resto do bloco vira um
-// try cujo finally chama a liberacao. Isso so passou a valer depois que o
-// finally foi consertado para rodar em `return` (antes so rodava em excecao),
-// entao `using` sem aquele fix seria uma promessa vazia.
-//
-// DESVIO CONSCIENTE DO TC39: chama `r.dispose()`, nao `r[Symbol.dispose]()`.
-// Nome de membro computado e PROIBIDO de proposito no modo TS Native Strong e
-// `Symbol` nao existe no runtime; exigir o protocolo padrao seria pedir uma
-// feature que o desenho da linguagem recusa. O nome fica explicito no erro
-// quando o objeto nao tem `dispose`.
-function isUsingDeclaration(statement: ts.Statement): boolean {
-  if (!ts.isVariableStatement(statement)) return false;
-  return (statement.declarationList.flags & ts.NodeFlags.Using) !== 0;
-}
-
-function lowerUsingScope(
-  statements: readonly ts.Statement[],
-  index: number,
-  ctx: LoweringContext,
-  lowerRest: (rest: readonly ts.Statement[], ctx: LoweringContext) => TopLevelStmt[],
-): TopLevelStmt[] {
-  const statement = statements[index] as ts.VariableStatement;
-  const declarations = statement.declarationList.declarations;
-  if (declarations.length !== 1) {
-    throw new Error(
-      `[lower] \`using\` aceita uma declaracao por vez em ${getErrorLoc(statement, ctx)}`,
-    );
-  }
-  const declaration = declarations[0]!;
-  if (!ts.isIdentifier(declaration.name)) {
-    throw new Error(
-      `[lower] \`using\` exige um nome simples em ${getErrorLoc(declaration, ctx)}`,
-    );
-  }
-  if (!declaration.initializer) {
-    throw new Error(
-      `[lower] \`using\` exige inicializador em ${getErrorLoc(declaration, ctx)}`,
-    );
-  }
-  const name = renamedText(declaration.name, declaration.name.text, ctx);
-  const decls = bindingDeclaration(name, lowerExpression(declaration.initializer, ctx), ctx);
-  const rest = lowerRest(statements.slice(index + 1), ctx);
-  const dispose: TopLevelStmt = {
-    kind: "expr",
-    ir: {
-      kind: "Call",
-      callee: {
-        kind: "MemberAccess",
-        object: bindingReference(name, ctx, undefined),
-        property: "dispose",
-        computed: false,
-      },
-      args: [],
-      // Chamada de METODO precisa do receptor: sem `thisArg`, `this` dentro do
-      // dispose le lixo (crashou com uma classe que tem campo).
-      thisArg: bindingReference(name, ctx, undefined),
-    },
+/**
+ * A block from its first `using` on (parser/using.ts). The functions it declares are the block's: they come before, and `later` has none.
+ */
+function lowerHeldBlock(later: readonly ts.Statement[], ctx: LoweringContext): TopLevelStmt[] {
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), id = ctx.state.nextEnvId++;
+  const all = later.flatMap((one) => ts.isVariableStatement(one) && isUsingList(one.declarationList) ? one.declarationList.declarations.map((declaration) => heldBy(declaration, checker)) : []);
+  const owed: Owed | undefined = owes(all) ? { variable: { kind: "Identifier", name: `__ntsc_held_owed_${id}` } } : undefined;
+  let last = true;
+  const hold = (declarations: readonly ts.VariableDeclaration[], at: number, after: () => TopLevelStmt[]): TopLevelStmt[] => {
+    const declaration = declarations[at];
+    if (declaration === undefined) return after();
+    if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) throw unsupportedLoweringError("statement", declaration, ctx);
+    const name = renamedText(declaration.name, declaration.name.text, ctx), isLast = last;
+    last = false;
+    const made = bindingDeclaration(name, lowerExpression(declaration.initializer, ctx), ctx);
+    const rest = hold(declarations, at + 1, after);
+    return [...made, ...lowerHeld({ value: bindingReference(name, ctx, undefined), held: heldBy(declaration, checker), owed, last: isLast, rest, id: ctx.state.nextEnvId++ })];
   };
-  return [
-    ...decls,
-    { kind: "try", tryBody: rest, catchClause: undefined, finallyBlock: [dispose] },
-  ];
+  const from = (start: number): TopLevelStmt[] => {
+    const out: TopLevelStmt[] = [];
+    for (let index = start; index < later.length; index += 1) {
+      const statement = later[index]!;
+      if (ts.isVariableStatement(statement) && isUsingList(statement.declarationList)) return [...out, ...hold(statement.declarationList.declarations, 0, () => from(index + 1))];
+      out.push(...lowerStatement(statement, ctx));
+    }
+    return out;
+  };
+  return [...(owed === undefined ? [] : [{ kind: "decl", name: owed.variable.name, initializer: { kind: "Literal", value: 0 } } satisfies TopLevelStmt]), ...from(0)];
 }
 
 // Corpo de funcao com HOISTING de declaracoes de funcao.
@@ -1707,11 +1769,10 @@ function lowerScopeStatements(
       hoisted.push(...lowerStatement(statement, ctx));
       continue;
     }
-    if (isUsingDeclaration(statement)) {
-      // O resto do bloco entra no try deste using — o que vier depois so existe
-      // enquanto o recurso existe.
-      rest.push(...lowerUsingScope(statements, index, ctx, lowerScopeStatements));
-      return [...hoisted, ...rest];
+    if (ts.isVariableStatement(statement) && isUsingList(statement.declarationList)) {
+      const later = statements.slice(index), isHoisted = (one: ts.Statement): boolean => ts.isFunctionDeclaration(one) && one.name !== undefined;
+      for (const one of later.filter(isHoisted)) hoisted.push(...lowerStatement(one, ctx));
+      return [...hoisted, ...rest, ...lowerHeldBlock(later.filter((one) => !isHoisted(one)), ctx)];
     }
     rest.push(...lowerStatement(statement, ctx));
   }
@@ -1728,12 +1789,12 @@ function lowerScopeStatements(
  * e o padrao grava nele (`enterFunctionScope`).
  */
 function lowerParameterDefaults(
-  node: ts.FunctionLikeDeclaration,
+  declared: readonly ts.ParameterDeclaration[],
   defaultsCtx: LoweringContext,
   parameterNames: ReadonlyMap<ts.ParameterDeclaration, string> = new Map(),
 ): TopLevelStmt[] {
   const out: TopLevelStmt[] = [];
-  for (const p of node.parameters) {
+  for (const p of declared) {
     if (p.initializer === undefined) continue;
     const name = ts.isIdentifier(p.name) ? p.name.getText(defaultsCtx.sourceFile) : parameterNames.get(p);
     if (name === undefined) continue;
@@ -1793,7 +1854,7 @@ interface FunctionScope {
  * `{ this, super, outer }` environment.
  */
 function enterFunctionScope(
-  node: ts.FunctionLikeDeclaration,
+  node: ts.FunctionLikeDeclaration | ts.ClassStaticBlockDeclaration,
   name: string,
   ctx: LoweringContext,
   params: readonly string[],
@@ -1810,9 +1871,10 @@ function enterFunctionScope(
   if (callThis) bindings.push({ name: callThis.name, captured: callThis.captured, initial: { kind: "Identifier", name: callThis.name } });
   for (const pattern of patternParams) bindings.push(...scopeBindings(patternDeclarations(pattern.parameter.name, ctx), ctx));
   // A function made by a default (`(x, f = () => x)`) reads the parameters, never the names of the body: they are a scope around it.
-  const outside = node.parameters.some((p) => p.initializer !== undefined && containsFunction(p.initializer)) ? bindings.splice(0) : null;
+  const declared = ts.isClassStaticBlockDeclaration(node) ? [] : node.parameters;
+  const outside = declared.some((p) => p.initializer !== undefined && containsFunction(p.initializer)) ? bindings.splice(0) : null;
   const own = new Set((outside ?? bindings).map((binding) => binding.name));
-  const body = (node as ts.FunctionLikeDeclaration).body;
+  const { body } = node;
   if (body !== undefined && ts.isBlock(body)) {
     const seen = own;
     for (const binding of scopeBindings([...blockScopedDeclarations(body.statements, ctx), ...varDeclarations(body, ctx)], ctx)) {
@@ -1827,7 +1889,7 @@ function enterFunctionScope(
   const parameterNames = new Map<ts.ParameterDeclaration, string>(patternParams.map((pattern) => [pattern.parameter, pattern.name]));
   const recordName = (): string => `_env_local_${ctx.state.nextEnvId++}`;
   const parameters = outside === null ? null : enterScope(lexical, outside, recordName);
-  const defaults = lowerParameterDefaults(node, { ...ctx, lexical: parameters?.state ?? plain.state, currentThisName }, parameterNames);
+  const defaults = lowerParameterDefaults(declared, { ...ctx, lexical: parameters?.state ?? plain.state, currentThisName }, parameterNames);
   const entered = enterScope(parameters?.state ?? lexical, bindings, recordName);
   const bodyCtx: LoweringContext = { ...ctx, lexical: entered.state, currentThisName };
   const destructured = patternParams.flatMap((pattern) =>
@@ -1835,7 +1897,9 @@ function enterFunctionScope(
       (bindingName, value) => bindingDeclaration(bindingName, value, bodyCtx)));
   return {
     bodyCtx,
-    prologue: [...(parameters?.prologue ?? []), ...defaults, ...entered.prologue, ...destructured],
+    prologue: [
+      ...(parameters?.prologue ?? []), ...defaults, ...entered.prologue, ...destructured, ...(ts.isClassStaticBlockDeclaration(node) ? [] : generatorStart(node)),
+    ],
   };
 }
 
@@ -1913,7 +1977,7 @@ function lowerFunction(
     params,
     paramTypes,
     ...lowerFunctionReturnType(node, ctx),
-    isAsync: isAsyncFunctionLike(node),
+    ...suspension(node),
     ...(callThis ? { bindsThis: true } : {}),
     ...(restIndex !== undefined ? { restIndex } : {}),
     body: [...(callThis ? [callThis.decl] : []), ...takeTemporaries(bodyCtx.lexical), ...prologue, ...body],
@@ -2084,6 +2148,7 @@ function lowerBuiltinError(
       loc,
     };
   }
+  if (name === SUPPRESSED) return newSuppressedError(args.map((argument) => lowerExpression(argument, ctx)), loc);
   return lowerBuiltinErrorMessage(name, args[0], ctx, loc);
 }
 
@@ -2203,7 +2268,8 @@ function accessorMethodKey(member: ts.AccessorDeclaration, ctx: LoweringContext)
 /**
  * Whether `obj.x` resolves to a getter/setter declared outside the standard
  * library (a class of the program or of a runtime, or the native types, whose
- * runtimes implement those members as accessors).
+ * runtimes implement those members as accessors). One of an object literal is
+ * called here only when `obj` is that literal; otherwise it is read by name.
  */
 function propertyAccessor(node: ts.PropertyAccessExpression, kind: "get" | "set", ctx: LoweringContext): boolean {
   const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
@@ -2212,7 +2278,7 @@ function propertyAccessor(node: ts.PropertyAccessExpression, kind: "get" | "set"
   const declarations = symbol?.declarations ?? [];
   return declarations.some((declaration) =>
     (kind === "get" ? ts.isGetAccessorDeclaration(declaration) : ts.isSetAccessorDeclaration(declaration)) &&
-    !declaration.getSourceFile().hasNoDefaultLib);
+    !declaration.getSourceFile().hasNoDefaultLib && (!isLiteralAccessor(declaration) || isMadeByLiteralOf(node.expression, declaration, checker)));
 }
 
 function lowerAccessorCall(node: ts.PropertyAccessExpression, kind: "get" | "set", args: IRNode[], ctx: LoweringContext): IRNode {
@@ -2222,7 +2288,7 @@ function lowerAccessorCall(node: ts.PropertyAccessExpression, kind: "get" | "set
     callee: {
       kind: "MemberAccess",
       object: lowerExpression(node.expression, ctx),
-      property: (kind === "get" ? "__ntsc_get_" : "__ntsc_set_") + node.name.text,
+      property: (kind === "get" ? "__ntsc_get_" : "__ntsc_set_") + memberNameKey(node.name),
       computed: false,
       loc,
     },
@@ -2366,7 +2432,7 @@ function isTypedArrayExpression(expression: ts.Expression, ctx: LoweringContext)
 
 /**
  * The value of `node` as something to iterate: a typed array keeps its elements outside the heap, so whoever
- * walks a list (for...of, a spread, a pattern, Array.from) gets them as an array, `__ntsc_typed_values`. Of a
+ * walks a list (a spread, a pattern, Array.from) gets them as an array, `__ntsc_typed_values`. Of a
  * union, one member is enough: the runtime gives back what is already an array.
  */
 function typedArrayValues(node: ts.Node, value: IRNode, ctx: LoweringContext): IRNode {
@@ -2387,14 +2453,43 @@ function typeMembers(node: ts.Node, ctx: LoweringContext): readonly ts.Type[] {
   return whole.isUnion() ? whole.types : [whole];
 }
 
+/** How a value is walked, in a program that writes an iterator; in any other, as its collection. */
+function walkOf(node: ts.Node, ctx: LoweringContext): WalkKind {
+  const checker = ctx.ownIterators === true ? ctx.checkerByFile?.get(ctx.sourceFile.fileName) : undefined;
+  if (checker === undefined) return "none";
+  const members = typeMembers(node, ctx), walk = walkKind(members, checker);
+  if (walk === "open" && members.some((member) => (member.flags & ts.TypeFlags.StringLike) !== 0)) {
+    throw new Error(`[lower] ${getErrorLoc(node, ctx)}: uma string ou um valor com iterador próprio não se percorrem do mesmo jeito; separe os dois com \`typeof valor === "string"\``);
+  }
+  return walk;
+}
+
+/** How many values an array pattern asks for; a rest asks for all of them (-1). */
+function namedElements(elements: ts.NodeArray<ts.ArrayBindingElement | ts.Expression>): number {
+  return elements.some((element) => ts.isSpreadElement(element) || (ts.isBindingElement(element) && element.dotDotDotToken !== undefined)) ? -1 : elements.length;
+}
+
+/** The values of `node` as a list, where the runtime or the pattern takes one: at most `count`, when what gives them has to be asked for each. */
+function listedValues(node: ts.Node, value: IRNode, ctx: LoweringContext, count = -1): IRNode {
+  const listed = collectionValues(node, value, ctx);
+  return walkOf(node, ctx) === "none" ? listed : typedCall(ITERATOR_RUNTIME.take, [listed, { kind: "Literal", value: count }], getLoc(node));
+}
+
+/** An argument, listed for a function of the library that would walk it by index. */
+function lowerArgument(arg: ts.Expression, ctx: LoweringContext): IRNode {
+  const value = lowerExpression(arg, ctx), checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  return checker !== undefined && walkOf(arg, ctx) !== "none" && entersLibraryWalk(arg, checker) ? listedValues(arg, value, ctx) : value;
+}
+
 /**
  * The same for a `Map`, a `Set` and their iterators where the values are taken as a list: a spread, an array pattern and `Array.from`.
  * `for...of` walks them in place.
  */
-function listedValues(node: ts.Node, value: IRNode, ctx: LoweringContext): IRNode {
+function collectionValues(node: ts.Node, value: IRNode, ctx: LoweringContext): IRNode {
   const members = typeMembers(node, ctx);
   if (members.length === 0) return value;
   let listed = typedArrayValues(node, value, ctx);
+  if (nodeMayBeString(ctx.checkerByFile?.get(ctx.sourceFile.fileName), node)) listed = typedCall(NATIVE_TEXT_POINTS, [listed], getLoc(node));
   if (members.some((member) => isNativeModuleType(member, ["Map", "NativeMapIterator"], "native:map"))) listed = typedCall(NATIVE_TS_MAP_INTRINSICS.toArray, [listed], getLoc(node));
   if (members.some((member) => isNativeModuleType(member, ["Set", "NativeSetIterator"], "native:set"))) listed = typedCall(NATIVE_TS_SET_INTRINSICS.toArray, [listed], getLoc(node));
   return listed;
@@ -2409,7 +2504,7 @@ function makesCollectionIterator(node: ts.Expression, ctx: LoweringContext): boo
 
 /**
  * What `for...of` walks when it is a `Map`, a `Set` or an iterator of one, told by its type: an indexed loop finds no `length` in any of them, and
- * walked nothing. A value that may be of more than one kind (`Set<string> | string[]`) is walked as a list of what it has when the loop starts.
+ * walked nothing. A typed array and a value that may be of more than one kind (`Set<string> | string[]`) are asked at each turn (`liveLoop`).
  */
 function lowerCollectionLoop(node: ts.ForOfStatement, collection: IRNode, variable: string, body: TopLevelStmt[], ctx: LoweringContext): TopLevelStmt | null {
   // The place is the loop's: at the place of the expression, the iterator would be taken for the collection it comes from.
@@ -2425,8 +2520,17 @@ function lowerCollectionLoop(node: ts.ForOfStatement, collection: IRNode, variab
     if (makesCollectionIterator(node.expression, ctx)) return null;
     return collectionIteratorLoop({ iterator: collection, names, variable, body, ctx, loc });
   }
-  const listed = listedValues(node.expression, collection, ctx);
-  return listed === collection ? null : { kind: "forOf", variable, iterable: listed, body };
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  const isKind = (names: readonly string[], module: string) => (member: ts.Type): boolean => isNativeModuleType(member, names, module);
+  const isMap = isKind(["Map", "NativeMapIterator"], "native:map"), isSet = isKind(["Set", "NativeSetIterator"], "native:set");
+  const isText = typeIsString;
+  const isTyped = (member: ts.Type): boolean => checker !== undefined && typeIsTypedArray(member, checker, 0);
+  const kinds = {
+    map: members.some(isMap), set: members.some(isSet), text: members.some(isText), typed: members.some(isTyped) ? typedFloatSuffix(node.expression, ctx) : null,
+    list: members.some((member) => !isMap(member) && !isSet(member) && !isText(member) && !isTyped(member)),
+  };
+  if (!kinds.map && !kinds.set && !kinds.text && kinds.typed === null) return null;
+  return liveLoop({ kinds, value: collection, variable, body, id: ctx.state.nextEnvId++, loc });
 }
 
 function collectionIteratorLoop(params: {
@@ -2481,7 +2585,7 @@ function lowerTypedArrayElementAccess(node: ts.Expression, ctx: LoweringContext)
   const loc = getLoc(node);
   const typedTarget = (target: ts.Expression): ts.ElementAccessExpression | null => {
     let inner = target;
-    while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+    while (ts.isParenthesizedExpression(inner) || ts.isNonNullExpression(inner)) inner = inner.expression;
     if (!ts.isElementAccessExpression(inner) || !inner.argumentExpression) return null;
     return isTypedArrayExpression(inner.expression, ctx) ? inner : null;
   };
@@ -2613,7 +2717,7 @@ function promiseCall(name: string, args: IRNode[], loc: SourceLoc | undefined): 
 /** Whether the expression's type is the standard library's Promise (or PromiseLike). */
 /** The type a value has where it is read: before a `.` it is there, since the chain asked (`lowerOptionalChain`) or the checker proved it. */
 export function readTypeOf(expression: ts.Expression, checker: ts.TypeChecker): ts.Type {
-  const type = checker.getTypeAtLocation(expression), parent = expression.parent;
+  const said = checker.getTypeAtLocation(expression), type = checker.getBaseConstraintOfType(said) ?? said, parent = expression.parent;
   return (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) && parent.expression === expression ? checker.getNonNullableType(type) : type;
 }
 
@@ -2663,15 +2767,16 @@ function expressionIsRegExp(expression: ts.Expression, ctx: LoweringContext): bo
   const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
   if (!checker || expression.pos < 0) return false;
   if (expression.kind === ts.SyntaxKind.RegularExpressionLiteral) return true;
-  const symbol = checker.getNonNullableType(checker.getTypeAtLocation(expression)).getSymbol();
-  return symbol !== undefined && symbol.getName() === "RegExp" &&
-    (symbol.declarations ?? []).some((declaration) => declaration.getSourceFile().hasNoDefaultLib);
+  return typeIs(checker.getTypeAtLocation(expression), (part) => {
+    const symbol = part.getSymbol();
+    return symbol !== undefined && symbol.getName() === "RegExp" && (symbol.declarations ?? []).some((declaration) => declaration.getSourceFile().hasNoDefaultLib);
+  });
 }
 
 function expressionIsString(expression: ts.Expression, ctx: LoweringContext): boolean {
   const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
   if (!checker || expression.pos < 0) return false;
-  return (readTypeOf(expression, checker).getFlags() & ts.TypeFlags.StringLike) !== 0;
+  return typeIsString(readTypeOf(expression, checker));
 }
 
 /** The regexp runtime's string methods: `match`/`matchAll`/`search` always, `replace`/`replaceAll`/`split` with a RegExp. */
@@ -2722,7 +2827,7 @@ const NUMBER_METHOD_CALLS: Record<string, string> = {
 function isToNumberOperand(expression: ts.Expression, ctx: LoweringContext): boolean {
   const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
   if (!checker || expression.pos < 0) return false;
-  const type = checker.getTypeAtLocation(expression);
+  const said = checker.getTypeAtLocation(expression), type = checker.getBaseConstraintOfType(said) ?? said;
   const members = type.isUnion() ? type.types : [type];
   const converts = (member: ts.Type): boolean =>
     (member.getFlags() & (ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined |
@@ -2883,7 +2988,7 @@ function lowerSpreadGlobalCall(node: ts.CallExpression, ctx: LoweringContext): I
 function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode | null {
   if (node.arguments.some((arg) => ts.isSpreadElement(arg))) return lowerSpreadGlobalCall(node, ctx);
   const loc = getLoc(node);
-  const args = (): IRNode[] => node.arguments.map((arg) => lowerExpression(arg, ctx));
+  const args = (): IRNode[] => node.arguments.map((arg) => lowerArgument(arg, ctx));
   const call = (name: string): IRNode => ({ kind: "Call", callee: { kind: "Identifier", name, loc }, args: args(), loc });
   const callee = node.expression;
   if (ts.isIdentifier(callee)) {
@@ -3059,7 +3164,7 @@ function lowerCallArguments(
     kind: "Call",
     callee,
     args: [...explicitThis, ...(spread ? [lowerSpreadList(args, ctx, loc)] : args.map((arg, index) => index === 0 && isArrayFrom((arg.parent as ts.CallExpression).expression, ctx)
-      ? listedValues(arg, lowerExpression(arg, ctx), ctx) : lowerExpression(arg, ctx)))],
+      ? listedValues(arg, lowerExpression(arg, ctx), ctx) : lowerArgument(arg, ctx)))],
     ...(binding.optionalCall ? { optionalCall: true } : {}),
     ...(binding.thisArg !== undefined ? { thisArg: binding.thisArg } : {}),
     ...(explicitThis.length > 0 ? { explicitThis: true } : {}),
@@ -3289,7 +3394,7 @@ export function lowerExpression(
       target = {
         kind: "MemberAccess",
         object: lowerExpression(left.expression, ctx),
-        property: left.name.text,
+        property: memberNameKey(left.name),
         computed: false,
         loc: getLoc(left),
       };
@@ -3349,6 +3454,10 @@ export function lowerExpression(
         loc: getLoc(node),
       };
     }
+    if (opToken === ts.SyntaxKind.InKeyword && ts.isPrivateIdentifier(node.left)) {
+      const loc = getLoc(node);
+      return { kind: "Binary", op: "in", left: { kind: "StringLiteral", value: declaredSlotKey(node.left, ctx), loc }, right: lowerExpression(node.right, ctx), loc };
+    }
     if (opToken === ts.SyntaxKind.AsteriskAsteriskToken) {
       const loc = getLoc(node);
       return {
@@ -3404,7 +3513,7 @@ export function lowerExpression(
       target = {
         kind: "MemberAccess",
         object: lowerExpression(targetExpr.expression, ctx),
-        property: targetExpr.name.text,
+        property: memberNameKey(targetExpr.name),
         computed: false,
         loc: getLoc(targetExpr),
       };
@@ -3429,10 +3538,12 @@ export function lowerExpression(
       const key: IRNode = typeof target.property === "string"
         ? { kind: "StringLiteral", value: target.property, loc: getLoc(targetExpr) }
         : target.property;
+      const remove: IRIdentifier = { kind: "Identifier", name: deleteRuntime, loc: getLoc(node) };
+      const accessorDelete = ctx.nativeExports?.get("native:objects")?.get("__ntsc_object_accessor_delete");
       return {
         kind: "Call",
-        callee: { kind: "Identifier", name: deleteRuntime, loc: getLoc(node) },
-        args: [target.object, key],
+        callee: accessorDelete === undefined ? remove : { ...remove, name: accessorDelete },
+        args: accessorDelete === undefined ? [target.object, key] : [target.object, key, remove],
         loc: getLoc(node),
       };
     }
@@ -3466,7 +3577,7 @@ export function lowerExpression(
         target = {
           kind: "MemberAccess",
           object: lowerExpression(operand.expression, ctx),
-          property: operand.name.text,
+          property: memberNameKey(operand.name),
           computed: false,
           loc: getLoc(operand),
         };
@@ -3502,7 +3613,7 @@ export function lowerExpression(
         target = {
           kind: "MemberAccess",
           object: lowerExpression(operand.expression, ctx),
-          property: operand.name.text,
+          property: memberNameKey(operand.name),
           computed: false,
           loc: getLoc(operand),
         };
@@ -3599,6 +3710,8 @@ export function lowerExpression(
   if (ts.isPropertyAccessExpression(node)) {
     const member = enumMemberValue(node, ctx.checkerByFile?.get(ctx.sourceFile.fileName));
     if (member !== undefined) return typeof member === "number" ? { kind: "Literal", value: member, loc: getLoc(node) } : { kind: "StringLiteral", value: member, loc: getLoc(node) };
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), known = checker === undefined ? null : functionProperty(node.expression, node.name.text, checker);
+    if (known !== null) return typeof known === "number" ? { kind: "Literal", value: known, loc: getLoc(node) } : { kind: "StringLiteral", value: known, loc: getLoc(node) };
     // `C.prototype` of a class is its `__methods` table, which every `new C()`
     // copies: `C.prototype.m = f` replaces `m` for the instances made after it
     // (KNOWN_ISSUES §118).
@@ -3613,7 +3726,7 @@ export function lowerExpression(
       return { kind: "Call", callee: { kind: "Identifier", name: CONSTRUCTOR_OF_FUNCTION, loc }, args: [lowerExpression(node.expression, ctx)], loc };
     }
     const obj = lowerExpression(node.expression, ctx);
-    const prop = node.name.text;
+    const prop = memberNameKey(node.name);
     return {
       kind: "MemberAccess",
       object: obj,
@@ -3627,6 +3740,8 @@ export function lowerExpression(
   if (ts.isElementAccessExpression(node)) {
     const obj = lowerExpression(node.expression, ctx);
     const arg = node.argumentExpression;
+    const walked = symbolKey(arg);
+    if (walked !== null) return { kind: "MemberAccess", object: obj, property: walked, computed: false, loc: getLoc(node) } satisfies IRMemberAccess;
     const prop = arg ? lowerElementKey(node, ctx) : { kind: "Literal" as const, value: 0 };
     return {
       kind: "MemberAccess",
@@ -3676,6 +3791,18 @@ export function lowerExpression(
             key,
             value: lowerFunction(prop, fnName, ctx),
           });
+        } else if (ts.isAccessor(prop)) {
+          // The two of a name go together, where the first one is written (`features/objects/runtime/accessors.ts`).
+          const pair = list.filter(ts.isAccessor).filter((one) => memberKey(one, ctx) === memberKey(prop, ctx));
+          if (pair[0] !== prop) continue;
+          for (const kind of [ts.SyntaxKind.GetAccessor, ts.SyntaxKind.SetAccessor]) {
+            const written = pair.find((one) => one.kind === kind);
+            const key = (kind === ts.SyntaxKind.GetAccessor ? "__ntsc_get_" : "__ntsc_set_") + memberKey(prop, ctx);
+            const value: IRNode = written === undefined
+              ? { kind: "UndefinedLiteral", loc: getLoc(prop) }
+              : lowerFunction(written, `__accessor_${key.replace(/[^A-Za-z0-9_]/g, "_")}_${functionNumber(written, ctx)}`, ctx);
+            properties.push({ key, value });
+          }
         } else {
           throw unsupportedLoweringError("expression", prop, ctx);
         }
@@ -3712,58 +3839,26 @@ export function lowerExpression(
     return { kind: "ArrayLiteral", elements, loc: getLoc(node) };
   }
 
+  if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), made = checker ? arrayMade(node, checker) : null;
+    if (made?.kind === "list") return { kind: "ArrayLiteral", elements: made.elements.map((element) => lowerExpression(element, ctx)), loc: getLoc(node) };
+    if (made?.kind === "filled") return typedCall(NATIVE_ARRAY_FILLED, [lowerExpression(made.length, ctx), lowerExpression(made.value, ctx)], getLoc(node));
+  }
   if (ts.isCallExpression(node)) {
-    const calledError = builtinErrorConstructor(node.expression, ctx);
-    if (calledError !== null) return lowerBuiltinError(calledError, node.arguments, ctx, getLoc(node));
-    const globalCall = lowerGlobalCall(node, ctx);
-    if (globalCall !== null) return globalCall;
-    // An abi.c export is an external entry point. A TS call would prepend a TS
-    // env and pass Values to its raw C registers. Follow the resolved signature
-    // so imported aliases and function-valued aliases cannot bypass this boundary.
-    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
-    const target = checker?.getResolvedSignature(node)?.declaration;
-    if (target && ts.isFunctionDeclaration(target) && ctx.nativeAbiCFunctionKeys?.has(nativeAbiFunctionKey(target))) {
-      throw new Error(
-        `[lower] abi.c '${target.name?.text ?? "<anonymous>"}' exige chamada pela ABI C via foreign.indirect em ${getErrorLoc(node, ctx)}`,
-      );
-    }
-    const functionMethod = checker ? functionPrototypeMethod(node, checker) : null;
-    if (functionMethod !== null && ts.isPropertyAccessExpression(node.expression)) {
-      // `fn.call(t, a, b)` / `fn.apply(t, list)`: a call of `fn` with `this` = t.
-      const [thisNode, ...rest] = node.arguments;
-      const thisValue: IRNode = thisNode !== undefined
-        ? lowerExpression(thisNode, ctx)
-        : { kind: "UndefinedLiteral", loc: getLoc(node) };
-      const callee = lowerExpression(node.expression.expression, ctx);
-      if (functionMethod === "call") {
-        return lowerCallArguments(callee, rest, ctx, getLoc(node), { thisValue });
-      }
-      if (functionMethod === "bind") {
-        // `fn.bind(t, a, b)`: a function that calls fn with this = t and a, b
-        // before its own arguments (globals runtime, KNOWN_ISSUES §120).
-        const loc = getLoc(node);
-        const bound: IRNode = rest.some((argument) => ts.isSpreadElement(argument))
-          ? lowerSpreadList(rest, ctx, loc)
-          : { kind: "ArrayLiteral", elements: rest.map((argument) => lowerExpression(argument, ctx)), loc };
-        return { kind: "Call", callee: { kind: "Identifier", name: "__ntsc_function_bind", loc }, args: [callee, thisValue, bound], loc };
-      }
-      const list = rest[0];
-      return {
-        kind: "Call",
-        callee,
-        args: [thisValue, list !== undefined ? lowerExpression(list, ctx) : { kind: "ArrayLiteral", elements: [] }],
-        explicitThis: true,
-        spreadArgs: true,
-        loc: getLoc(node),
-      };
-    }
-    let thisArg: IRNode | undefined = undefined;
-    if (ts.isPropertyAccessExpression(node.expression)) {
-      thisArg = lowerExpression(node.expression.expression, ctx);
-    } else if (ts.isElementAccessExpression(node.expression)) {
-      thisArg = lowerExpression(node.expression.expression, ctx);
-    }
-    return lowerCallArguments(lowerExpression(node.expression, ctx), node.arguments, ctx, getLoc(node), { thisArg, optionalCall: node.questionDotToken !== undefined });
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), foreignText = checker ? foreignTextNeeded(node, checker) : null;
+    const made = lowerCall(node, ctx);
+    return foreignText === null ? made : { kind: "NullishCoalescing", left: made, right: noForeignText(foreignText, node, ctx) };
+  }
+
+  if (ts.isYieldExpression(node)) {
+    const { expression } = node, delegate = node.asteriskToken !== undefined && expression !== undefined;
+    const value: IRNode = expression === undefined ? { kind: "UndefinedLiteral" } : lowerExpression(expression, ctx);
+    return {
+      kind: "AwaitExpression",
+      operand: delegate && walkOf(expression, ctx) === "none" ? collectionValues(expression, value, ctx) : value,
+      yields: delegate ? "delegate" : "value",
+      loc: getLoc(node),
+    };
   }
 
   if (ts.isAwaitExpression(node)) {
@@ -3879,6 +3974,73 @@ export function lowerExpression(
   }
   throw unsupportedLoweringError("expression", node, ctx);
   }
+
+function lowerCall(node: ts.CallExpression, ctx: LoweringContext): IRNode {
+  const calledError = builtinErrorConstructor(node.expression, ctx);
+  if (calledError !== null) return lowerBuiltinError(calledError, node.arguments, ctx, getLoc(node));
+  const globalCall = lowerGlobalCall(node, ctx);
+  if (globalCall !== null) return globalCall;
+  // An abi.c export is an external entry point. A TS call would prepend a TS
+  // env and pass Values to its raw C registers. Follow the resolved signature
+  // so imported aliases and function-valued aliases cannot bypass this boundary.
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  const target = checker?.getResolvedSignature(node)?.declaration;
+  if (target && ts.isFunctionDeclaration(target) && ctx.nativeAbiCFunctionKeys?.has(nativeAbiFunctionKey(target))) {
+    throw new Error(
+      `[lower] abi.c '${target.name?.text ?? "<anonymous>"}' exige chamada pela ABI C via foreign.indirect em ${getErrorLoc(node, ctx)}`,
+    );
+  }
+  const functionMethod = checker ? functionPrototypeMethod(node, checker) : null;
+  if (functionMethod !== null && ts.isPropertyAccessExpression(node.expression)) {
+    // `fn.call(t, a, b)` / `fn.apply(t, list)`: a call of `fn` with `this` = t.
+    const [thisNode, ...rest] = node.arguments;
+    const thisValue: IRNode = thisNode !== undefined
+      ? lowerExpression(thisNode, ctx)
+      : { kind: "UndefinedLiteral", loc: getLoc(node) };
+    const callee = lowerExpression(node.expression.expression, ctx);
+    if (functionMethod === "call") {
+      return lowerCallArguments(callee, rest, ctx, getLoc(node), { thisValue });
+    }
+    if (functionMethod === "bind") {
+      // `fn.bind(t, a, b)`: a function that calls fn with this = t and a, b
+      // before its own arguments (globals runtime, KNOWN_ISSUES §120).
+      const loc = getLoc(node);
+      const bound: IRNode = rest.some((argument) => ts.isSpreadElement(argument))
+        ? lowerSpreadList(rest, ctx, loc)
+        : { kind: "ArrayLiteral", elements: rest.map((argument) => lowerExpression(argument, ctx)), loc };
+      return { kind: "Call", callee: { kind: "Identifier", name: "__ntsc_function_bind", loc }, args: [callee, thisValue, bound], loc };
+    }
+    const list = rest[0];
+    return {
+      kind: "Call",
+      callee,
+      args: [thisValue, list !== undefined ? lowerExpression(list, ctx) : { kind: "ArrayLiteral", elements: [] }],
+      explicitThis: true,
+      spreadArgs: true,
+      loc: getLoc(node),
+    };
+  }
+  let thisArg: IRNode | undefined = undefined;
+  if (ts.isPropertyAccessExpression(node.expression)) {
+    thisArg = lowerExpression(node.expression.expression, ctx);
+  } else if (ts.isElementAccessExpression(node.expression)) {
+    thisArg = lowerExpression(node.expression.expression, ctx);
+  }
+  return lowerCallArguments(lowerExpression(node.expression, ctx), node.arguments, ctx, getLoc(node), { thisArg, optionalCall: node.questionDotToken !== undefined });
+}
+
+/** What takes the place of the text that a C function did not give: a function, one for each name, that throws. */
+function noForeignText(name: string, node: ts.CallExpression, ctx: LoweringContext): IRNode {
+  const made = ctx.state.noForeignText ??= new Map<string, string>(), loc = getLoc(node);
+  let functionName = made.get(name);
+  if (functionName === undefined) {
+    functionName = `__ntsc_no_foreign_text_${ctx.state.nextEnvId++}`;
+    made.set(name, functionName);
+    const message = `${name}: C gave no text (NULL); declare the result as \`utf8 | null\` and look for null`;
+    ctx.hoistedFunctions.push({ kind: "function", name: functionName, params: [], paramTypes: [], body: [{ kind: "throw", expression: { kind: "NewError", name: "TypeError", message, loc } }], loc });
+  }
+  return { kind: "Call", callee: { kind: "Closure", functionName, environment: getClosureEnvNode(ctx), loc }, args: [], loc };
+}
 
 function lowerJsxTagName(
   tagName: ts.JsxTagNameExpression,
@@ -4283,7 +4445,7 @@ function lowerNewArguments(
     return { args: [lowerSpreadList(args, ctx, getLoc(node))], spreadArgs: true };
   }
   return { args: args.map((arg, index) => {
-    if (index > 0 || !iterateFirst) return lowerExpression(arg, ctx);
+    if (index > 0 || !iterateFirst || walkOf(arg, ctx) !== "none") return lowerArgument(arg, ctx);
     const source = lowerIterationSource(arg, ctx);
     // The iterator of a Map has the shape of a Set's, so the checker takes it; the Set's runtime does not know it.
     return typeMembers(arg, ctx).some((member) => isNativeModuleType(member, ["NativeMapIterator"], "native:map")) ? listedValues(arg, source, ctx) : source;
@@ -4334,7 +4496,6 @@ function lowerAwaitLoop(params: {
 function lowerIterationStatement(node: ts.ForInStatement | ts.ForOfStatement, ctx: LoweringContext): TopLevelStmt[] {
   const walksString = ts.isForOfStatement(node) && nodeIsStringIterable(ctx.checkerByFile?.get(ctx.sourceFile.fileName), node.expression);
   let collection = lowerExpression(node.expression, ctx);
-  if (ts.isForOfStatement(node)) collection = typedArrayValues(node.expression, collection, ctx);
   if (ts.isForOfStatement(node) && isWebIterable(node.expression, ctx.checkerByFile?.get(ctx.sourceFile.fileName))) {
     collection = entriesOf(collection, getLoc(node.expression));
   }
@@ -4403,12 +4564,28 @@ function lowerIterationStatement(node: ts.ForInStatement | ts.ForOfStatement, ct
     const keysBody = [...bodyPrefix, ...lowerBlockScope(getStatementsFromStatement(node.statement), ctx, extra, destructure)];
     return [{ kind: "forOf", variable, iterable: keysCall, body: keysBody }];
   }
-  const body = [...bodyPrefix, ...lowerBlockScope(getStatementsFromStatement(node.statement), ctx, extra, destructure)];
+  const holds = ts.isVariableDeclarationList(node.initializer) && isUsingList(node.initializer) ? node.initializer.declarations[0] : undefined;
+  const around = holds === undefined ? undefined : (blockCtx: LoweringContext, rest: TopLevelStmt[]): TopLevelStmt[] => lowerHeld({
+    value: bindingReference(renamedText(holds.name as ts.Identifier, holds.name.getText(ctx.sourceFile), ctx), blockCtx, undefined),
+    held: heldBy(holds, ctx.checkerByFile?.get(ctx.sourceFile.fileName)), owed: undefined, last: true, rest, id: ctx.state.nextEnvId++,
+  });
+  const body = [...bodyPrefix, ...lowerBlockScope(getStatementsFromStatement(node.statement), ctx, extra, destructure, around)];
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), awaits = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
+  const label = ts.isLabeledStatement(node.parent) ? node.parent.label.getText(ctx.sourceFile) : undefined;
+  if (awaits && isWebAsyncIterable(node.expression, checker)) return lowerAwaitLoop({ stream: collection, variable, label, body, ctx, loc: getLoc(node) });
   if (walksString) return [lowerStringCodePointLoop({ text: collection, variable, body, ctx, loc: getLoc(node) })];
-  if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
-    if (!isWebAsyncIterable(node.expression, ctx.checkerByFile?.get(ctx.sourceFile.fileName))) throw unsupportedLoweringError("statement", node, ctx);
-    const label = ts.isLabeledStatement(node.parent) ? node.parent.label.getText(ctx.sourceFile) : undefined;
-    return lowerAwaitLoop({ stream: collection, variable, label, body, ctx, loc: getLoc(node) });
+  const walk = awaits ? "own" : walkOf(node.expression, ctx);
+  if (ts.isForOfStatement(node) && walk !== "none" && checker !== undefined) {
+    const members = typeMembers(node.expression, ctx), declared = ts.isVariableDeclarationList(node.initializer) ? node.initializer.declarations[0] : undefined;
+    const waits = awaits ? awaitWalk(members, checker) : undefined;
+    return lowerIteratorLoop({
+      bind: (value) => {
+        const bound: TopLevelStmt = { kind: "decl", name: variable, initializer: value };
+        return declared !== undefined && ts.isIdentifier(declared.name) ? markTypedDecl([bound], declared, variable, ctx) : [bound];
+      },
+      source: collectionValues(node.expression, collection, ctx), kind: walk, waits, returns: awaits || iteratorReturns(members, checker), generator: !awaits && walksGenerator(members, checker),
+      variable, body, id: ctx.state.nextEnvId++, loc: getLoc(node), label,
+    });
   }
   if (ts.isForOfStatement(node)) return [lowerCollectionLoop(node, collection, variable, body, ctx) ?? { kind: "forOf", variable, iterable: collection, body }];
   return [{ kind: "forIn", variable, reuseVariable, object: collection, body }];
@@ -4595,7 +4772,7 @@ function lowerStatementInner(
         params,
         paramTypes,
         ...lowerFunctionReturnType(node, ctx),
-        isAsync: isAsyncFunctionLike(node),
+        ...suspension(node),
         ...(callThis ? { bindsThis: true } : {}),
         ...(restIndex !== undefined ? { restIndex } : {}),
         body: [...(callThis ? [callThis.decl] : []), ...takeTemporaries(bodyCtx.lexical), ...prologue, ...body],
@@ -4767,7 +4944,7 @@ function lowerStatementInner(
   if (ts.isTypeAliasDeclaration(node)) {
     return [];
   }
-  if (ts.isEmptyStatement(node)) {
+  if (ts.isEmptyStatement(node) || (ts.isModuleDeclaration(node) && !namespaceHasValues(node))) {
     return [];
   }
   if (ts.isExportDeclaration(node)) {

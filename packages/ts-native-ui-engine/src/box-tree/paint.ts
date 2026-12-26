@@ -5,30 +5,31 @@
 // (4 u8, from the top); bits. A shadow has offset, blur and spread (4 i16, * 8) in place of line and edges.
 import { mem } from "native:mem";
 import { FRAGMENT, G_BASE, G_CUT, G_END, G_FIRST, G_H, G_NEXT, G_W, G_X, G_Y, fragmentTable } from "./fragments";
-import { INK, I_TEXELS, O_COLOR, SHAPE_ONLY, firstInk, forgetColors, growSheet, inkTable, isSheetLargest, lendInks, lentColors, placeCopy, placeGlyph, placedX, placedY, readyInks, softFace, sheetFull, sheetTurn } from "./ink";
+import { INK, I_TEXELS, I_TURN, O_COLOR, PARTS, R_ACROSS, R_DOWN, R_PARTS, firstInk, forgetColors, inkRun, inkTable, lendInks, lentColors, measureSheet, placeCopy, placeGlyph, placedX, placedY, renewSheet, sheetFull, sheetTurn } from "./ink";
 import {
   cutsColor, FILTER, FL_BACK, FL_BACK_STEPS, FL_COUNT, FL_REACH, FL_STEPS, P_ALPHA, P_BLUR, P_DX, P_DY, P_KIND, STEP_BYTES, STEP_BLUR, STEP_DROP, STEP_MATRIX, filterReach, filterTable, passThrough,
 } from "./filters";
 import { BOX_BORDER, BOX_CONTENT, backgrounds, placeTiles, stepX, stepY, tileH, tileW, tileX, tileY } from "./backgrounds";
-import { HOLE, coverOf, flatOf, pictures, type Picture, type PictureCover } from "./pictures";
+import { HOLE, coverOf, flatOf, pictures, waveCover, waveRoom, type Picture, type PictureCover } from "./pictures";
 import { MARK, MARK_CLOSE, MARK_OPEN, MARK_SOLID, M_COLOR, M_H, M_INKED, M_KIND, M_U, M_V, M_W, M_X as M_LEFT, M_Y as M_TOP, SMALL_DRAWING } from "../svg/svg-marks";
 import { alignShift } from "./layout";
-import { BLACK, TRANSFORM, anyBehind, H_BLUR, H_COLOR, H_DX, H_DY, H_INSET, H_SPREAD, SHADOW, SIZE_STEPS, gradientOf, readyGradients, resetGradients, shadowReach, shadowTable, solveGradient, T_GOING, transformTable } from "./looks";
+import { CIRCLE, FARTHEST, INSET, SHAPE, shapeTable } from "./shapes";
+import { BLACK, TRANSFORM, anyBehind, H_BLUR, H_COLOR, H_DX, H_DY, H_INSET, H_SPREAD, SHADOW, SIZE_STEPS, gradientOf, readyGradients, resetGradients, reliefOf, shadowReach, shadowTable, solveGradient, T_GOING, transformTable } from "./looks";
 import { reserveRegion } from "./memory";
 import { stickyShift } from "./out-of-flow";
 import { cutsNothing, readRoom, roomAcross, roomAlong, startsAtEnd, staysInside } from "./scroll";
 import {
-  L_BACKED, L_FILTERED, L_MARKS, S_FILTER, AUTO, B_LEAVING, B_OUTSIDE, B_SCROLLS, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
+  HAS_SHAPE_AT, L_BACKED, L_FILTERED, L_MARKS, L_SHAPED, S_FILTER, AUTO, B_LEAVING, B_OUTSIDE, B_SCROLLS, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
   L_BORDER, L_BOX, L_CHECK, L_DOT, L_FILL, L_GRADIENT, L_GHOST, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW,
   L_DASH_AT, L_DASHED, L_SIDES, L_STRIKE, L_UNDERLINE, NODE, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, S_ASCENT, S_BB, N_UP, PX,
   S_BL, S_BR, S_BT, S_FACE, S_FILL, S_FLAGS, S_GLOW, S_GRADIENT, S_IL, S_INDENT, S_INK, S_IR, S_IT, S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII,
-  S_SHADOW, S_SIZE, S_SPACING, S_TRANSFORM, S_Z, A_WHITE, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_IB,
+  S_SHADOW, S_SIZE, S_SPACING, S_TRANSFORM, S_Z, A_WHITE, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_DASHED, LINED_DOTTED, LINED_DOUBLE, LINED_WAVY, LINED_ZERO, S_IB,
   S_PICTURE, field, nodeTable, resolve, resolveFixed, styleOf, styleTable, F_PAN_X, F_PAN_Y, HAS_AT, HAS_BAR, HAS_CARET, RARE_BAR,
-  RARE_THUMB, RARE_TRACK, S_RARE, L_OUTLINE, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_CARET, RARE_HAS, RARE_LINE, RARE_OFFSET, RARE_WIDTH,
+  RARE_THUMB, RARE_TRACK, S_RARE, L_OUTLINE, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_CARET, RARE_HAS, RARE_LINE, RARE_OFFSET, RARE_WIDTH, HAS_PAIRS_AT, PAIR_DOUBLE, PAIR_GROOVE,
   rareOf, FINE,
 } from "./tables";
 import {
-  dotsLength, dotsText, BORROWED, FACE_BYTES, LOAN, NOT_OWN, O_MORE, O_SLOT, O_WIDTH, PLAIN_GLYPHS, PIECE, P_END, TEXT, TEXT_SYSTEM, T_BITS, T_FIRST, T_LEAD, T_LETTERS, T_PIECES, T_WIDTH, extraCount, extraTable, faceTable, glyphTable, lentTable, loanTable, newFaces, pieceTable,
+  dotsLength, dotsText, BORROWED, FACE_BYTES, LOAN, NOT_OWN, O_MORE, O_SLOT, O_WIDTH, PLAIN_GLYPHS, PIECE, P_END, TEXT, TEXT_SYSTEM, T_BITS, T_FIRST, T_LEAD, T_LETTERS, T_PIECES, T_WIDTH, extraCount, extraTable, faceTable, glyphTable, lentTable, loanTable, pieceTable,
   textContent, textLength, textTable, WHITE_KIND, WHITE_PRE, WHITE_PRE_WRAP,
 } from "./text";
 
@@ -189,14 +190,14 @@ export function nodeAt(root: number, x: number, y: number, scale: number): numbe
 }
 // Paints the page into `out`, `scale` device pixels per px, and returns how many quads there are. No more than `room` are written.
 export function paintPage(root: number, width: number, height: number, scale: number, out: number, room: number): number {
-  if (newFaces.length > 0) readyInks();
   readyGradients(scale);
   let count = paintFrame(root, 0, 0, width, height, scale, out, room);
-  for (let last = false; sheetFull !== 0 && !last;) {
-    last = isSheetLargest();
-    growSheet();
+  let renewed = false;
+  while (sheetFull !== 0 && renewSheet(renewed)) {
+    renewed = true;
     count = paintFrame(root, 0, 0, width, height, scale, out, room);
   }
+  if (renewed) measureSheet();
   if (wantedCount === 0) return count;
   resetGradients(scale);
   for (let turn = 0; turn < 2 && wantedCount > 0; turn++) {
@@ -636,6 +637,12 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
       n = next;
       continue;
     }
+    if ((look & L_SHAPED) !== 0) {
+      cutShape(n, s, inline, x, y, w, h, mem.readI32(top, K_BX), mem.readI32(top, K_BY));
+      space = shapedSpace(roundOf(space));
+      const cut = spaceBounds + space * 16;
+      if (mem.readI32(cut, 0) >= mem.readI32(cut, 8) || mem.readI32(cut, 4) >= mem.readI32(cut, 12)) { n = next; continue; }
+    }
     if (mem.readI32(cornerTable, space * CORNER + CORNER_CUTS) !== 0 && probing === 0 && !inline) space = awayFromCorners(n, x, y, w, h, space);
     const text = mem.readI32(n, N_TEXT);
     if (seen && (look & L_HIDDEN) === 0 && (pass === PASS_ALL || (n === self) === (pass === PASS_BEHIND))) {
@@ -693,6 +700,11 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
     else { mem.writeI32(top, K_AX, mem.readI32(from, K_AX)); mem.writeI32(top, K_AY, mem.readI32(from, K_AY)); mem.writeI32(top, K_ASPACE, mem.readI32(from, K_ASPACE)); }
     if ((flags & F_HOLDS_FIXED) !== 0) { mem.writeI32(top, K_FX, sx); mem.writeI32(top, K_FY, sy); mem.writeI32(top, K_FSPACE, space); }
     else { mem.writeI32(top, K_FX, mem.readI32(from, K_FX)); mem.writeI32(top, K_FY, mem.readI32(from, K_FY)); mem.writeI32(top, K_FSPACE, mem.readI32(from, K_FSPACE)); }
+    // It cuts what is placed by a box around it too.
+    if ((look & L_SHAPED) !== 0 && (bits & B_OUTSIDE) !== 0) {
+      if ((flags & F_HOLDS_ABSOLUTE) === 0) mem.writeI32(top, K_ASPACE, shapedSpace(roundOf(mem.readI32(top, K_ASPACE))));
+      if ((flags & F_HOLDS_FIXED) === 0) mem.writeI32(top, K_FSPACE, shapedSpace(roundOf(mem.readI32(top, K_FSPACE))));
+    }
   }
   while (top > hold) { if (mem.readI32(top, K_BAR) !== 0) endBars(mem.readI32(top, K_BAR)); top -= HOLD; }
   for (let i = 0; i < outlineCount; i++) paintOutline(outlineTable + i * OUTLINE);
@@ -895,16 +907,55 @@ function clippedSpace(s: number, look: number, x: number, y: number, w: number, 
 }
 // The same for a part of the box, that is as far from each edge as it says.
 function spaceWithin(s: number, look: number, x: number, y: number, w: number, h: number, bt: number, br: number, bb: number, bl: number, from: number): number {
+  const round = (look & L_ROUND) !== 0;
+  if (round) {
+    readRadii(s, w, h);
+    r0 = inner(r0, bl > bt ? bl : bt); r1 = inner(r1, br > bt ? br : bt); r2 = inner(r2, br > bb ? br : bb); r3 = inner(r3, bl > bb ? bl : bb);
+  }
+  return spaceOf(x + bl, y + bt, x + w - br, y + h - bb, round, from);
+}
+// What `clip-path` leaves of a box, for `shapedSpace`. Of one in a line it is the piece of its first line that counts, as in Chrome.
+// Its top, right, bottom and left, and the four radii.
+const leftTable = reserveRegion(32);
+function cutShape(n: number, s: number, inline: boolean, x: number, y: number, w: number, h: number, bx: number, by: number): void {
+  const first = inline ? mem.readI32(n, N_EXTRA) : 0;
+  if (first !== 0) {
+    const at = fragmentTable + first * FRAGMENT, own = mem.readI32(n, N_TEXT) !== 0 && mem.readI32(n, N_SPAN) === 1;
+    const it = own ? resolveFixed(mem.readI32(s, S_IT)) : 0, il = own ? resolveFixed(mem.readI32(s, S_IL)) : 0, ir = own && mem.readI32(at, G_NEXT) === 0 ? resolveFixed(mem.readI32(s, S_IR)) : 0;
+    x = bx + mem.readI32(at, G_X) - il;
+    y = by + mem.readI32(at, G_Y) - it;
+    w = mem.readI32(at, G_W) + il + ir;
+    h = mem.readI32(at, G_H) + it + it;
+  }
+  const at = shapeTable + (mem.readI32(rareOf(s), RARE_HAS) >>> HAS_SHAPE_AT) * SHAPE, kind = mem.readI32(at, 0);
+  if (kind === INSET) {
+    for (let i = 0; i < 4; i++) {
+      const from = (i & 1) === 1 ? x : y, room = (i & 1) === 1 ? w : h, cut = resolve(mem.readI32(at, 4 + i * 4), room);
+      mem.writeI32(leftTable, i * 4, from + (i % 3 === 0 ? cut : room - cut));
+    }
+    fourRadii(at + 20, w, mem.readI32(leftTable, 4) - mem.readI32(leftTable, 12), mem.readI32(leftTable, 8) - mem.readI32(leftTable, 0));
+  } else {
+    const one = mem.readI32(at, 4), across = resolve(mem.readI32(at, 8), w), down = resolve(mem.readI32(at, 12), h), l = Math.abs(across), r = Math.abs(w - across), t = Math.abs(down), b = Math.abs(h - down);
+    r0 = kind === CIRCLE ? resolve(one, Math.sqrt((w * w + h * h) / 2)) : kind === FARTHEST ? Math.max(Math.max(l, r), Math.max(t, b)) : Math.min(Math.min(l, r), Math.min(t, b));
+    r1 = r0; r2 = r0; r3 = r0;
+    for (let i = 0; i < 4; i++) mem.writeI32(leftTable, i * 4, ((i & 1) === 1 ? x + across : y + down) + (i % 3 === 0 ? -r0 : r0));
+  }
+  mem.writeF32(leftTable, 16, r0); mem.writeF32(leftTable, 20, r1); mem.writeF32(leftTable, 24, r2); mem.writeF32(leftTable, 28, r3);
+}
+function shapedSpace(from: number): number {
+  r0 = mem.readF32(leftTable, 16); r1 = mem.readF32(leftTable, 20); r2 = mem.readF32(leftTable, 24); r3 = mem.readF32(leftTable, 28);
+  return spaceOf(mem.readI32(leftTable, 12), mem.readI32(leftTable, 0), mem.readI32(leftTable, 4), mem.readI32(leftTable, 8), r0 + r1 + r2 + r3 > 0, from);
+}
+// The part of a space from (l, t) to (r, b), and ROUND: its corners are those in `r0` to `r3`.
+function spaceOf(l: number, t: number, r: number, b: number, round: boolean, from: number): number {
   const made = newSpace(from);
   if (made === from) return from;
   const at = spaceTable + made * SPACE, bounds = spaceBounds + made * 16;
-  const l = x + bl, t = y + bt, r = x + w - br, b = y + h - bb;
   if (l > mem.readI32(bounds, 0)) { mem.writeI32(bounds, 0, l); mem.writeF32(at, 0, edge(l)); }
   if (t > mem.readI32(bounds, 4)) { mem.writeI32(bounds, 4, t); mem.writeF32(at, 4, edge(t)); }
   if (r < mem.readI32(bounds, 8)) { mem.writeI32(bounds, 8, r); mem.writeF32(at, 8, edge(r)); }
   if (b < mem.readI32(bounds, 12)) { mem.writeI32(bounds, 12, b); mem.writeF32(at, 12, edge(b)); }
-  if ((look & L_ROUND) === 0) return made;
-  readRadii(s, w, h);
+  if (!round) return made;
   mem.writeF32(at, S_ROUND_MOVED, 1);
   mem.writeF32(at, 16, edge(l));
   mem.writeF32(at, 20, edge(t));
@@ -913,10 +964,10 @@ function spaceWithin(s: number, look: number, x: number, y: number, w: number, h
   const row = cornerTable + made * CORNER;
   mem.writeI32(row, CORNER_CUTS, mem.readF32(at, S_MATRIX) === 0 ? 1 : 0);
   mem.writeI32(row, CORNER_BOX, l); mem.writeI32(row, CORNER_BOX + 4, t); mem.writeI32(row, CORNER_BOX + 8, r); mem.writeI32(row, CORNER_BOX + 12, b);
-  writeCorner(at, row, 0, inner(r0, bl > bt ? bl : bt));
-  writeCorner(at, row, 4, inner(r1, br > bt ? br : bt));
-  writeCorner(at, row, 8, inner(r2, br > bb ? br : bb));
-  writeCorner(at, row, 12, inner(r3, bl > bb ? bl : bb));
+  writeCorner(at, row, 0, r0);
+  writeCorner(at, row, 4, r1);
+  writeCorner(at, row, 8, r2);
+  writeCorner(at, row, 12, r3);
   return made;
 }
 function writeCorner(space: number, row: number, at: number, radius: number): void {
@@ -927,17 +978,18 @@ function inner(radius: number, border: number): number { return radius > border 
 
 let r0 = 0, r1 = 0, r2 = 0, r3 = 0;
 // The radii of a box, reduced together when two do not fit on a side.
-function readRadii(s: number, w: number, h: number): void {
-  r0 = resolve(mem.readI32(s, S_RADII), w);
-  r1 = resolve(mem.readI32(s, S_RADII + 4), w);
-  r2 = resolve(mem.readI32(s, S_RADII + 8), w);
-  r3 = resolve(mem.readI32(s, S_RADII + 12), w);
-  const tall = (mem.readI32(s, S_PAINT) & L_OVAL) !== 0 ? w : h;
+function readRadii(s: number, w: number, h: number): void { fourRadii(s + S_RADII, w, w, (mem.readI32(s, S_PAINT) & L_OVAL) !== 0 ? w : h); }
+// The four radii at AT, their percentages of BASE.
+function fourRadii(at: number, base: number, w: number, h: number): void {
+  r0 = resolve(mem.readI32(at, 0), base);
+  r1 = resolve(mem.readI32(at, 4), base);
+  r2 = resolve(mem.readI32(at, 8), base);
+  r3 = resolve(mem.readI32(at, 12), base);
   let f = 1;
   if (r0 + r1 > w) f = w / (r0 + r1);
   if (r2 + r3 > w && w / (r2 + r3) < f) f = w / (r2 + r3);
-  if (r0 + r3 > tall && tall / (r0 + r3) < f) f = tall / (r0 + r3);
-  if (r1 + r2 > tall && tall / (r1 + r2) < f) f = tall / (r1 + r2);
+  if (r0 + r3 > h && h / (r0 + r3) < f) f = h / (r0 + r3);
+  if (r1 + r2 > h && h / (r1 + r2) < f) f = h / (r1 + r2);
   if (f < 1) { r0 *= f; r1 *= f; r2 *= f; r3 *= f; }
 }
 function sixteenths(v: number): number { const px = Math.floor(v * perUnit * 16 + 0.5); return px < 0 ? 0 : px > 65535 ? 65535 : px; }
@@ -979,9 +1031,13 @@ function paintBox(s: number, painted: number, x: number, y: number, w: number, h
   if ((look & L_SHADOW) !== 0) paintShadows(s, l, t, r, b, at, 0);
   const bt = resolveFixed(mem.readI32(s, S_BT)), br = resolveFixed(mem.readI32(s, S_BR)), bb = resolveFixed(mem.readI32(s, S_BB)), bl = resolveFixed(mem.readI32(s, S_BL));
   const framed = (look & L_BORDER) !== 0, apart = (look & (L_SIDES | L_GRADIENT | L_DASHED)) !== 0;
-  if ((look & L_FILL) !== 0 || (framed && !apart)) {
-    const lines = framed && !apart;
-    if (oval === 0 && mem.readF32(spaceTable + space * SPACE, S_MATRIX) === 0) {
+  // Two sides or more with the color of the top go in one quad with the fill, and the others over it. A translucent one would show both.
+  const most = framed && (look & (L_SIDES | L_GRADIENT | L_DASHED)) === L_SIDES && mem.readI32(s, S_LINES) === mem.readI32(s, S_LINES + 12)
+    && mem.readU8(s, S_LINES + 3) + mem.readU8(s, S_LINES + 7) + mem.readU8(s, S_LINES + 11) === 765;
+  if ((look & L_FILL) !== 0 || (framed && !apart) || most) {
+    const lines = framed && (!apart || most);
+    // The sides over it are as big as the box, so to leave its middle out of the first quad saves little and costs two more.
+    if (!most && oval === 0 && mem.readF32(spaceTable + space * SPACE, S_MATRIX) === 0) {
       if (lines) paintBands(l, t, r, b, fill, mem.readI32(s, S_LINES), borderEdge(bt), borderEdge(br), borderEdge(bb), borderEdge(bl), at); else paintBands(l, t, r, b, fill, 0, 0, 0, 0, 0, at);
     } else {
       const q = newQuad(l, t, r, b, Q_BOX | at);
@@ -1014,9 +1070,16 @@ function paintBox(s: number, painted: number, x: number, y: number, w: number, h
   if (framed && apart) {
     for (let side = 0; side < 4; side++) {
       const wide = side === 0 ? bt : side === 1 ? br : side === 2 ? bb : bl, line = mem.readI32(s, S_LINES + ((look & L_SIDES) !== 0 ? side * 4 : 0));
-      if (wide === 0 || line >>> 24 === 0) continue;
+      if (wide === 0 || line >>> 24 === 0 || (most && line === mem.readI32(s, S_LINES))) continue;
       const marks = (look >>> (L_DASH_AT + side * 2)) & 3;
-      if (marks !== 0) {
+      if (marks === 3 && borderEdge(wide) > 1) {
+        // All of them at once when they are alike, and double.
+        const whole = (look & (L_SIDES | L_DASHED)) === L_DASHED && bt === br && bt === bb && bt === bl && mem.readU8(rareOf(s), RARE_HAS + HAS_PAIRS_AT / 8) === 0;
+        paintPair(s, whole ? 4 : side, l, t, r, b, line, at);
+        if (whole) break;
+        continue;
+      }
+      if (marks === 1 || marks === 2) {
         // All the sides alike, around corners: one line. The marks of a box without them start again in each side.
         const round = (look & L_ROUND) !== 0;
         if (round && side > 0) continue;
@@ -1099,6 +1162,27 @@ function paintPictureAt(picture: Picture, l: number, t: number, r: number, b: nu
   if (marks === undefined) return false;
   paintDrawing(marks, l, t, ink, space);
   return true;
+}
+// A side of 2 px or more in two lines, one ring inside another; SIDE 4 = all of them, of one color.
+function paintPair(s: number, side: number, l: number, t: number, r: number, b: number, line: number, at: number): void {
+  const pair = (mem.readI32(rareOf(s), RARE_HAS) >> (HAS_PAIRS_AT + (side & 3) * 2)) & 3;
+  // The widths of the four sides in device px, a byte each, and what they take of the outer and of the inner line.
+  let wides = 0, outs = 0, ins = 0;
+  for (let i = 0; i < 4; i++) {
+    const wide = borderEdge(resolveFixed(mem.readI32(s, S_BT + i * 4))), out = pair === PAIR_DOUBLE ? Math.floor((wide + 1) / 3) : (wide + (i % 3 === 0 ? 1 : 0)) >> 1;
+    wides |= wide << (i * 8);
+    outs |= out << (i * 8);
+    ins |= (pair === PAIR_DOUBLE ? out : wide - out) << (i * 8);
+  }
+  for (let ring = 0; ring < 2; ring++) {
+    const d = ring * (wides - ins), dt = d & 255, dr = (d >>> 8) & 255, db = (d >>> 16) & 255, dl = d >>> 24;
+    const q = newQuad(l + dl, t + dt, r - dr, b - db, (side === 4 ? Q_BOX : Q_RING | (side << 4)) | at);
+    if (q === 0) return;
+    mem.writeI32(q, Q_LINE, pair === PAIR_DOUBLE ? line : reliefOf(line, ((side % 3 === 0) === (ring === 0)) === (pair === PAIR_GROOVE)));
+    writeRadii(q, Math.max(dl, dt) / perUnit, Math.max(dr, dt) / perUnit, Math.max(dr, db) / perUnit, Math.max(dl, db) / perUnit);
+    // Two that touch leave no seam at a corner when the outer one goes below the other.
+    mem.writeI32(q, Q_EDGES, ring === 1 ? ins : pair === PAIR_DOUBLE || line >>> 24 !== 255 ? outs : wides);
+  }
 }
 function paintDashes(l: number, t: number, r: number, b: number, side: number, marks: number, line: number, bt: number, br: number, bb: number, bl: number, round: boolean, at: number): void {
   const bits = Q_DASH | (marks === 2 ? Q_DOTTED : 0) | at;
@@ -1201,13 +1285,16 @@ function paintPicture(s: number, look: number, x: number, y: number, w: number, 
 }
 // A svg, as the rects and the masks it is made of. Each mark is where it was drawn, and those out of the clip are left out.
 let drawnFrom = 0, drawnEnd = 0, drawnInk = 0, drawnSpace = 0, drawnX = 0, drawnY = 0, drawnU = 0, drawnV = 0;
+function placeCover(cover: PictureCover): boolean {
+  if (cover.placed === sheetTurn || cover.down === 0) return true;
+  if (!placeCopy(-1 - cover.source, 0, 0, cover.across, cover.down)) return false;
+  cover.placed = sheetTurn;
+  cover.left = placedX;
+  cover.top = placedY;
+  return true;
+}
 function paintDrawing(cover: PictureCover, l: number, t: number, ink: number, space: number): void {
-  if (cover.placed !== sheetTurn && cover.down > 0) {
-    if (!placeCopy(-1 - cover.source, 0, 0, cover.across, cover.down)) return;
-    cover.placed = sheetTurn;
-    cover.left = placedX;
-    cover.top = placedY;
-  }
+  if (!placeCover(cover)) return;
   const from = quadAt;
   drawnFrom = cover.marks;
   drawnEnd = cover.marks + cover.count * MARK;
@@ -1304,12 +1391,12 @@ function paintCut(n: number, s: number, text: number, look: number, first: numbe
   if (mem.readI32(s, S_GLOW) !== 0) paintGlows(s, text, look & ~L_MARKS, first, end, x, base, room, space);
   glyphEnd = -1;
   const letters = quadAt;
-  paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, x * perUnit, base * perUnit, space << 16, mem.readI32(s, S_INK), 0);
+  paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, x * perUnit, base * perUnit, space << 16, mem.readI32(s, S_INK), -1);
   if (lentColors > 0) markColors(letters);
   glyphRoom = 0;
   const wide = Math.round(glyphEnd / perUnit);
   if (lineLog !== 0) logLine(s, text, first, end, x, base, wide, space);
-  if ((look & L_MARKS) !== 0) paintMarks(s, look, x, base, wide, space);
+  if ((look & L_MARKS) !== 0) paintMarks(s, look, x, base, wide, space, -1);
   let block = n;
   while ((mem.readI32(styleOf(block), S_FLAGS) & (F_INLINE | F_ATOMIC)) === F_INLINE) block -= mem.readI32(block, N_UP) * NODE;
   const bs = styleOf(block);
@@ -1338,27 +1425,26 @@ function logLine(s: number, text: number, first: number, end: number, x: number,
 function paintLine(s: number, text: number, look: number, first: number, end: number, x: number, base: number, wide: number, space: number): void {
   if (lineLog !== 0 && probing === 0) logLine(s, text, first, end, x, base, wide, space);
   if (mem.readI32(s, S_GLOW) !== 0) paintGlows(s, text, look, first, end, x, base, wide, space);
-  if ((look & (L_UNDERLINE | L_OVERLINE)) !== 0) paintMarks(s, look & ~L_STRIKE, x, base, wide, space);
+  if ((look & (L_UNDERLINE | L_OVERLINE)) !== 0) paintMarks(s, look & ~L_STRIKE, x, base, wide, space, -1);
   const letters = quadAt;
-  paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, x * perUnit, base * perUnit, space << 16, mem.readI32(s, S_INK), 0);
+  paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, x * perUnit, base * perUnit, space << 16, mem.readI32(s, S_INK), -1);
   if (lentColors > 0) markColors(letters);
-  if ((look & L_STRIKE) !== 0) paintMarks(s, L_STRIKE, x, base, wide, space);
+  if ((look & L_STRIKE) !== 0) paintMarks(s, L_STRIKE, x, base, wide, space, -1);
 }
 // The shadows of a line of text, from the last one: each has all of the line behind what comes after.
 function paintGlows(s: number, text: number, look: number, first: number, end: number, x: number, base: number, wide: number, space: number): void {
-  const list = mem.readI32(s, S_GLOW), from = list & 0xffffff, face = mem.readI32(s, S_FACE);
+  const list = mem.readI32(s, S_GLOW), from = list & 0xffffff;
   for (let i = from + (list >>> 24) - 1; i >= from; i--) {
     const glow = shadowTable + i * SHADOW, dx = mem.readI32(glow, H_DX), dy = mem.readI32(glow, H_DY), blur = mem.readI32(glow, H_BLUR), color = mem.readI32(glow, H_COLOR);
     if (color >>> 24 === 0) continue;
     const quad = quadAt;
-    if ((look & L_MARKS) !== 0) paintMarks(s, look, x + dx, base + dy, wide, space);
+    // Out of focus, a line is one rect whatever its style.
+    if ((look & L_MARKS) !== 0) paintMarks(s, look, x + dx, base + dy, wide, space, blur > 0 ? -8 : -1);
     for (let q = quad; q < quadAt; q += QUAD) {
-      mem.writeI32(q, Q_FILL, color);
+      mem.writeI32(q, (mem.readI32(q, Q_BITS) & 15) === Q_DASH ? Q_LINE : Q_FILL, color);
       if (blur > 0) blurRect(q, blur);
     }
-    // Zero also for a blur that is less than what the sheet can show.
-    const soft = blur === 0 ? 0 : softFace(face, blur * (FINE / PX) / 2 / mem.readI32(s, S_SIZE));
-    paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, (x + dx) * perUnit, (base + dy) * perUnit, space << 16, color, soft > 0 ? soft : SHAPE_ONLY);
+    paintGlyphs(textContent[text]!, s, textTable + text * TEXT, first, end, (x + dx) * perUnit, (base + dy) * perUnit, space << 16, color, blur * perUnit / 2);
   }
 }
 // A rect as the shadow of itself.
@@ -1369,14 +1455,39 @@ function blurRect(q: number, blur: number): void {
   mem.writeI32(q, Q_LINE, 0);
   mem.writeI32(q, Q_LINE + 4, eighths(blur));
 }
-function paintMarks(s: number, look: number, x: number, base: number, wide: number, space: number): void {
-  const size = mem.readI32(s, S_SIZE) * perFine, thick = size / 10 < 1 ? 1 : size / 10, tall = Math.floor(thick), ascent = mem.readI32(s, S_ASCENT) * perUnit;
-  const l = edge(x), r = edge(x + wide), y = base * perUnit, half = Math.ceil(thick / 2);
+// KEPT: which bits of S_LINED count.
+function paintMarks(s: number, look: number, x: number, base: number, wide: number, space: number, kept: number): void {
+  const lined = mem.readI32(s, S_LINED) & kept, how = lined & 7, own = (lined >> 3) & 8191, under = lined >>> 16, dashed = how === LINED_DOTTED || how === LINED_DASHED;
+  const unit = perUnit * PX / 32, thick = Math.max(1, own === 0 ? mem.readI32(s, S_SIZE) * perFine / 10 : Math.floor(own * unit + 0.5)), tall = Math.floor(dashed ? thick + 0.5 : thick);
+  const ascent = mem.readI32(s, S_ASCENT) * perUnit, l = edge(x), r = edge(x + wide), color = mem.readI32(s, S_MARK), at = space << 16;
   for (let mark = L_UNDERLINE; mark <= L_STRIKE; mark += mark) {
     if ((look & mark) === 0) continue;
-    const top = Math.floor((mark === L_UNDERLINE ? y + (half < 1 ? 1 : half) : mark === L_OVERLINE ? y - ascent : y - ascent / 3 - thick / 2) + 0.5);
-    const q = newQuad(l, top, r, top + tall, Q_RECT | (space << 16));
-    if (q !== 0) mem.writeI32(q, Q_FILL, mem.readI32(s, S_MARK));
+    let top = base * perUnit + (mark === L_UNDERLINE ? (under === 0 ? Math.ceil(thick / 2) : Math.floor((under - LINED_ZERO) * unit + 0.5)) : mark === L_OVERLINE ? -ascent - Math.floor(thick) : -ascent / 3 - thick / 2);
+    const next = mark === L_UNDERLINE ? thick + 1 : mark === L_OVERLINE ? -thick - 1 : how === LINED_DOUBLE ? thick + 1 : 0;
+    if (how === LINED_WAVY) { paintWave(l, r, top + next + 0.5, thick, color, at); continue; }
+    for (let i = how === LINED_DOUBLE ? 2 : 1; i > 0; i--) {
+      const from = Math.floor(top + 0.5), t = dashed ? Math.floor(from + thick / 2) - (tall >> 1) : from;
+      const q = newQuad(l, t, r, t + tall, (dashed ? Q_DASH | Q_STRIP | (how === LINED_DOTTED ? Q_DOTTED : 0) : Q_RECT) | at);
+      if (q === 0) return;
+      mem.writeI32(q, dashed ? Q_LINE : Q_FILL, color);
+      // Under a text small dots are not spread to end with it: the line is that of whole ones, and what is past the text is not painted.
+      if (how === LINED_DOTTED && tall <= 3) mem.writeU16(q, Q_SHAPE + 2, (Math.max(Math.ceil((r - l) / tall / 2 + 0.5), 2) * tall * 2 - tall - r + l) * 16);
+      if (thick < tall) fadeColor(q + Q_LINE, thick / tall);
+      top += next;
+    }
+  }
+}
+function paintWave(l: number, r: number, middle: number, thick: number, color: number, at: number): void {
+  const room = waveRoom(thick), t = Math.floor(middle) - room, cover = waveCover(thick, middle - t);
+  if (cover === undefined || !placeCover(cover)) return;
+  for (let x = l; x < r; x += cover.across) {
+    const w = Math.min(cover.across, r - x), q = newQuad(x, t, x + w, t + cover.down, Q_GLYPH | at);
+    if (q === 0) return;
+    mem.writeU16(q, Q_SHAPE, cover.left);
+    mem.writeU16(q, Q_SHAPE + 2, cover.top);
+    mem.writeU16(q, Q_SHAPE + 4, cover.left + w);
+    mem.writeU16(q, Q_SHAPE + 6, cover.top + cover.down);
+    mem.writeI32(q, Q_FILL, color);
   }
 }
 
@@ -1389,19 +1500,26 @@ function markColors(start: number): void {
   forgetColors();
 }
 // The glyphs of the pieces from `first` to `end`, with the pen at (x, y) in device px. The characters are read like `scanText` does.
-// SOFT: from `softFace`. ROOM: how far they may go in a line that is cut, 0 = all the way; at least one is painted. END: where they stopped.
+// Each goes to the nearest part of a px that its size tells apart, and the baseline to a whole px, as in Chrome: its texels are the px of the screen.
+// GLOW: how far out of focus a shadow is, in px; -1 for the text itself. ROOM: how far they may go in a line that is cut, 0 = all the way; at least one is painted. END: where they stopped.
 let glyphRoom = 0, glyphEnd = 0;
-function paintGlyphs(text: string, s: number, record: number, first: number, end: number, x: number, y: number, bits: number, color: number, soft: number): void {
-  const face = faceTable + mem.readI32(s, S_FACE) * FACE_BYTES, ink = inkTable + firstInk(mem.readI32(s, S_FACE), soft) * INK;
-  if (ink === inkTable) return;
+const LETTER = INK * PARTS;
+function paintGlyphs(text: string, s: number, record: number, first: number, end: number, x: number, y: number, bits: number, color: number, glow: number): void {
+  const face = faceTable + mem.readI32(s, S_FACE) * FACE_BYTES, size = mem.readI32(s, S_SIZE) * perFine, matrix = matrixTable + mem.readF32(spaceTable + (bits >>> 16) * SPACE, S_MATRIX) * MATRIX;
+  const run = inkRun(mem.readI32(s, S_FACE), size, mem.readF32(matrix, M_SHARP), glow);
+  if (run === 0) return;
+  // A matrix that only shifts says where the px of the screen are.
+  const shifts = matrix !== matrixTable && mem.readF32(matrix, 0) === 1 && mem.readF32(matrix, 4) === 0 && mem.readF32(matrix, 8) === 0 && mem.readF32(matrix, 12) === 1;
+  const byX = shifts ? mem.readF32(matrix, 16) : 0, byY = shifts ? mem.readF32(matrix, 20) : 0, across = mem.readF32(run, R_ACROSS), down = mem.readF32(run, R_DOWN), parts = mem.readI32(run, R_PARTS), turn = sheetTurn;
+  const ink = firstInk(run), penX = (x + byX) * across + 0.5, penY = Math.floor((y + byY) * down + 0.5) / down - byY;
   const own = mem.readI32(face, 0), glyphs = glyphTable + own * 4, kerns = glyphTable + mem.readI32(face, 4) * 4, columns = mem.readI32(face, 8);
-  const size = mem.readI32(s, S_SIZE) * perFine, perPoint = size / mem.readI32(face, 12), spacing = mem.readI32(s, S_SPACING) * perFine;
+  const perPoint = size / mem.readI32(face, 12), spacing = mem.readI32(s, S_SPACING) * perFine;
   const pieces = pieceTable + mem.readI32(record, T_FIRST) * PIECE, stop = mem.readI32(pieces, (end - 1) * PIECE + P_END), tag = Q_GLYPH | bits, white = field(s, A_WHITE) & WHITE_KIND, keeps = white === WHITE_PRE || white === WHITE_PRE_WRAP;
   let i = first <= 0 ? 0 : mem.readI32(pieces, (first - 1) * PIECE + P_END), points = 0, letters = 0, row = 0, gap = 0, solid = 0, q = quadAt;
   if (first < 0) { points = mem.readI32(record, T_LEAD); letters = 1; }
   // The letters that the system lends, 0 = none.
   let loan = 0;
-  if ((mem.readI32(record, T_BITS) & TEXT_SYSTEM) !== 0) { lendInks(text, i, stop, mem.readI32(s, S_FACE), soft); loan = loanTable; }
+  if ((mem.readI32(record, T_BITS) & TEXT_SYSTEM) !== 0) { lendInks(text, i, stop, mem.readI32(s, S_FACE), run, glow >= 0); loan = loanTable; }
   while (i < stop) {
     let c = text.byteAt(i), g = 0, at = 0;
     i += 1;
@@ -1417,7 +1535,7 @@ function paintGlyphs(text: string, s: number, record: number, first: number, end
       }
       const asked = g;
       g |= mem.readI32(glyphs, c * 4);
-      at = ink + c * INK;
+      at = ink + c * LETTER;
       if (g < 0) {
         g &= ~NOT_OWN;
         if (loan > 0 && (asked !== 0 || mem.readU8(lentTable, own + c) !== BORROWED)) {
@@ -1438,7 +1556,7 @@ function paintGlyphs(text: string, s: number, record: number, first: number, end
         c = 32;
       }
       g = mem.readI32(glyphs, c * 4);
-      at = ink + c * INK;
+      at = ink + c * LETTER;
     }
     if (gap !== 0) {
       gap = 0;
@@ -1454,11 +1572,13 @@ function paintGlyphs(text: string, s: number, record: number, first: number, end
       if (solid !== 0 && before + (g & 65535) * perPoint + spacing > glyphRoom + 0.01) { if (before <= glyphRoom || glyphEnd < 0) glyphEnd = before; quadAt = q; return; }
     }
     solid = 1;
-    if (mem.readF32(at, 8) > 0 && q < quadEnd && (mem.readI32(at, I_TEXELS) !== 0 || placeGlyph(mem.readI32(s, S_FACE), at, soft))) {
-      mem.writeF32(q, 0, x + points * perPoint + letters * spacing + mem.readF32(at, 0) * size);
-      mem.writeF32(q, 4, y + mem.readF32(at, 4) * size);
-      mem.writeF32(q, 8, mem.readF32(at, 8) * size);
-      mem.writeF32(q, 12, mem.readF32(at, 12) * size);
+    const place = Math.floor(penX + (points * perPoint + letters * spacing) * across);
+    at += (place & parts) * INK;
+    if (q < quadEnd && (mem.readI32(at, I_TURN) === turn || placeGlyph(run, at)) && mem.readF32(at, 8) > 0) {
+      mem.writeF32(q, 0, place / across - byX + mem.readF32(at, 0));
+      mem.writeF32(q, 4, penY + mem.readF32(at, 4));
+      mem.writeF32(q, 8, mem.readF32(at, 8));
+      mem.writeF32(q, 12, mem.readF32(at, 12));
       mem.writeI32(q, Q_SHAPE, mem.readI32(at, I_TEXELS));
       mem.writeI32(q, Q_SHAPE + 4, mem.readI32(at, I_TEXELS + 4));
       mem.writeI32(q, Q_FILL, color);

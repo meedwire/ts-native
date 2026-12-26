@@ -4,7 +4,8 @@
   "registrySymbol": "nativeArrayFeature",
   "requiresFeatures": [],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/index.ts",
+    "runtime/iterator.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -17,13 +18,25 @@
     "fixtures/checks/native-array/native_array_push_pop.ts",
     "fixtures/checks/native-array/native_array_length_reset.ts",
     "fixtures/checks/language/function_rest_spread.ts",
-    "fixtures/checks/language/language_array_sort.ts"
+    "fixtures/checks/language/language_array_sort.ts",
+    "fixtures/checks/language/own_iterator.ts",
+    "fixtures/checks/language/own_iterator_open.ts",
+    "fixtures/checks/language/own_iterator_places.ts",
+    "fixtures/checks/language/array_constructor.ts"
   ],
   "matrixIds": [
     "native_array_push_pop",
     "native_array_length_reset",
     "language_function_rest_spread",
-    "language_array_sort"
+    "language_array_sort",
+    "language_own_iterator",
+    "language_own_iterator_o2",
+    "language_own_iterator_open",
+    "language_own_iterator_open_o2",
+    "language_own_iterator_places",
+    "language_own_iterator_places_o2",
+    "language_array_constructor",
+    "language_array_constructor_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

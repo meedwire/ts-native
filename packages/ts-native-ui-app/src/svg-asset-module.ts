@@ -1,9 +1,10 @@
 // Assets SVG do app (`<img src="x.svg">`) embutidos no programa gerado: o provider varre os fontes do app atras de literais
 // `*.svg` que apontam para arquivo existente, le o markup na compilacao e emite `ntuiSvgAssetRegister(literal, markup)`.
 // O motor desenha o SVG (o decodificador do host nao le SVG); nada de arquivo ou rede em tempo de execucao.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import { fileOf } from "./packages.ts";
+import { sourcesOf } from "./app-sources.ts";
 
 export interface SvgAssetParts {
   importLines: string;
@@ -11,7 +12,6 @@ export interface SvgAssetParts {
 }
 
 const MAX_SVG_BYTES = 256 * 1024;
-const SOURCE_FILE = /\.(tsx|ts|jsx|js)$/;
 const SVG_LITERAL = /["'`]([^"'`\s\\]+\.svg)["'`]/g;
 
 function specifier(fromFile: string, toFile: string): string {
@@ -20,22 +20,11 @@ function specifier(fromFile: string, toFile: string): string {
   return s;
 }
 
-function collectSourceFiles(dir: string, out: string[]): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectSourceFiles(full, out);
-    else if (SOURCE_FILE.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(full);
-  }
-}
-
 /** Literais `*.svg` dos fontes de `appDir` e do `css` do app que resolvem (relativos a pasta do app) para um arquivo existente. */
-export function createSvgAssetParts(appDir: string, programPath: string, css = ""): SvgAssetParts {
-  const files: string[] = [];
-  collectSourceFiles(appDir, files);
+export function createSvgAssetParts(appDir: string, programPath: string, css = "", sources = sourcesOf(appDir)): SvgAssetParts {
   const registered = new Set<string>();
   let calls = "";
-  for (const text of [...files.sort().map((file) => readFileSync(file, "utf8")), css]) {
+  for (const text of [...sources, css]) {
     for (const match of text.matchAll(SVG_LITERAL)) {
       const literal = match[1] ?? "";
       if (literal.length === 0 || registered.has(literal) || /^[a-z][a-z0-9+.-]*:/i.test(literal)) continue;

@@ -3,13 +3,18 @@
  *
  * Enforces a strict TypeScript subset with predictable object/layout semantics.
  */
-import { propertyKeyText } from "../parser/property-key.ts";
+import { staticPrivateThroughSubclass } from "./static-private.ts";
+import { symbolKey, propertyKeyText } from "../parser/property-key.ts";
 import ts from "typescript";
 import { automaticJsxRuntime, readTsxRuntimeBindings, sourceFileContainsJsx } from "../pipeline/tsx.ts";
-import { isWebAsyncIterable } from "../features/web/index.ts";
 import { isLibErrorToString } from "../parser/lower.ts";
+import { typeIsString } from "../parser/string-iterable.ts";
+import { typeIs } from "../parser/type-is.ts";
+import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { unsupportedLibMember } from "./lib-members.ts";
+import { unknownProcessEvent } from "./process-events.ts";
 import { unfaithfulSyntax } from "./unfaithful-syntax.ts";
+import { unsupportedSyntax } from "./unsupported-syntax.ts";
 
 export interface StrictViolation {
   message: string;
@@ -72,7 +77,7 @@ function getLiteralUnionKeys(
 }
 
 function isArrayLikeType(checker: ts.TypeChecker, t: ts.Type): boolean {
-  return checker.isArrayType(t) || checker.isTupleType(t);
+  return typeIs(t, (part) => checker.isArrayType(part) || checker.isTupleType(part));
 }
 
 /**
@@ -85,16 +90,18 @@ function isTypedArrayLikeType(checker: ts.TypeChecker, t: ts.Type): boolean {
     checker.getPropertyOfType(apparent, "BYTES_PER_ELEMENT") !== undefined;
 }
 
+/** `v[0]` of a `string | string[]` or a `number[] | Uint8Array`: text and typed arrays keep their elements each in its own way, so the read of one is not the read of the other. */
+function indexesMixedKinds(checker: ts.TypeChecker, t: ts.Type): boolean {
+  const whole = checker.getNonNullableType(checker.getBaseConstraintOfType(t) ?? t);
+  if (!whole.isUnion()) return false;
+  const typed = whole.types.filter((part) => typeIsTypedArray(part, checker, 0)).length;
+  return typed > 0 && typed < whole.types.length || whole.types.some(typeIsString);
+}
+
 function isNumberLikeType(t: ts.Type): boolean {
   if ((t.flags & ts.TypeFlags.NumberLike) !== 0) return true;
   if (!t.isUnion()) return false;
   return t.types.every((part) => (part.flags & ts.TypeFlags.NumberLike) !== 0);
-}
-
-function isStringLikeType(t: ts.Type): boolean {
-  if ((t.flags & ts.TypeFlags.StringLike) !== 0) return true;
-  if (!t.isUnion()) return false;
-  return t.types.every((part) => (part.flags & ts.TypeFlags.StringLike) !== 0);
 }
 
 function symbolIsOptional(symbol: ts.Symbol): boolean {
@@ -264,11 +271,11 @@ function symbolRefersToNativeJson(
   return symbolRefersToNativeImport(checker, symbol, "native:json", "JSON");
 }
 
-/** An await in `node` that belongs to the enclosing function, not to a nested one. */
-function containsAwaitOutsideNestedFunctions(node: ts.Node): boolean {
-  if (ts.isAwaitExpression(node)) return true;
+/** An `await` or a `yield` in `node` that belongs to the enclosing function, not to a nested one. */
+function stopsOutsideNestedFunctions(node: ts.Node): boolean {
+  if (ts.isAwaitExpression(node) || ts.isYieldExpression(node)) return true;
   if (ts.isFunctionLike(node)) return false;
-  return ts.forEachChild(node, (child) => containsAwaitOutsideNestedFunctions(child) || undefined) ?? false;
+  return ts.forEachChild(node, (child) => stopsOutsideNestedFunctions(child) || undefined) ?? false;
 }
 
 function typeSymbolMatchesCollection(
@@ -539,6 +546,11 @@ function classHasExtendsClause(node: ClassLikeNode): boolean {
   );
 }
 
+/** The `X` of `class C extends X`, not the one of `implements X` or of an interface. */
+function isBaseClass(node: ts.ExpressionWithTypeArguments): boolean {
+  return ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(node.parent.parent);
+}
+
 const UNSUPPORTED_LIB_GLOBALS: ReadonlySet<string> = new Set(["Proxy", "Reflect", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry"]);
 
 export function collectTsNativeStrongDiagnostics(params: Parameters<typeof collectTsNativeStrongViolations>[0]): string[] {
@@ -722,6 +734,8 @@ export function collectTsNativeStrongViolations(params: {
 
   const validateTypedPropertyWrite = (target: ts.Expression): void => {
     if (ts.isPropertyAccessExpression(target)) {
+      // `value.#x` that no class around declares is already an error of the type checker.
+      if (ts.isPrivateIdentifier(target.name)) return;
       const objType = checker.getApparentType(checker.getTypeAtLocation(target.expression));
       if (isArrayLikeType(checker, objType) || isOpenIndexedType(checker, objType)) {
         return;
@@ -828,20 +842,12 @@ export function collectTsNativeStrongViolations(params: {
         ts.isGetAccessorDeclaration(member) ||
         ts.isSetAccessorDeclaration(member)
       ) {
-        if (member.name && ts.isPrivateIdentifier(member.name)) {
-          push(member.name, "#private fields ainda não são suportados no modo TS Native Strong");
-        }
         if (member.name && propertyKeyText(member.name, checker) === null && !ts.isPrivateIdentifier(member.name)) {
           push(
             member.name,
-            member.name.getText() === "[Symbol.iterator]"
-              ? "iterador próprio (`[Symbol.iterator]`) ainda não é suportado no modo TS Native Strong; dê à classe um método que devolve uma lista"
-              : "nome de membro calculado em classe só com uma constante no modo TS Native Strong",
+            "nome de membro calculado em classe só com uma constante no modo TS Native Strong",
           );
         }
-      }
-      if (ts.isClassStaticBlockDeclaration(member)) {
-        push(member, "static blocks ainda não são suportados no modo TS Native Strong");
       }
       for (const decorator of getDecoratorsSafe(member)) {
         const allowed =
@@ -908,7 +914,7 @@ export function collectTsNativeStrongViolations(params: {
       return;
     }
 
-    const unfaithful = unfaithfulSyntax(node, checker);
+    const unfaithful = unfaithfulSyntax(node, checker) ?? unsupportedSyntax(node, checker) ?? unknownProcessEvent(node, params.program, checker);
     if (unfaithful !== null) push(node, unfaithful);
 
     if (node.kind === ts.SyntaxKind.AnyKeyword) {
@@ -998,7 +1004,7 @@ export function collectTsNativeStrongViolations(params: {
     // `Unresolved identifier` at emit. Only the lib's own declaration counts (a user `Proxy` is a user symbol).
     if (ts.isIdentifier(node) && UNSUPPORTED_LIB_GLOBALS.has(node.text) &&
       !ts.isTypeReferenceNode(node.parent) && !ts.isTypeQueryNode(node.parent) && !ts.isQualifiedName(node.parent) &&
-      !ts.isExpressionWithTypeArguments(node.parent) &&
+      !(ts.isExpressionWithTypeArguments(node.parent) && !isBaseClass(node.parent)) &&
       checker.getSymbolAtLocation(node)?.declarations?.[0]?.getSourceFile().hasNoDefaultLib === true) {
       push(node, `\`${node.text}\` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry)`);
     }
@@ -1176,18 +1182,14 @@ export function collectTsNativeStrongViolations(params: {
       }
     }
 
-    if (ts.isForInStatement(node) && containsAwaitOutsideNestedFunctions(node.statement)) {
-      push(node, "for-in com await no corpo ainda não é suportado");
-    }
-
-    if (ts.isForOfStatement(node) && node.awaitModifier && !isWebAsyncIterable(node.expression, checker)) {
-      push(node, "for await...of só percorre um ReadableStream por enquanto");
+    if (ts.isForInStatement(node) && stopsOutsideNestedFunctions(node.statement)) {
+      push(node, "for-in com await ou yield no corpo ainda não é suportado; percorra `Object.keys(objeto)` com `for...of`");
     }
 
     if (ts.isPropertyAccessExpression(node)) {
       validateClassMemberAccess(node, currentClass);
       const receiverType = checker.getTypeAtLocation(node.expression);
-      if (isStringLikeType(receiverType)) {
+      if (typeIsString(receiverType)) {
         const member = node.name.text;
         if (member === "__proto__") {
           push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong");
@@ -1214,7 +1216,12 @@ export function collectTsNativeStrongViolations(params: {
       }
     }
 
-    if (ts.isPropertyAccessExpression(node) && !isStringLikeType(checker.getTypeAtLocation(node.expression))) {
+    if (ts.isPrivateIdentifier(node) && !ts.isClassElement(node.parent)) {
+      const why = staticPrivateThroughSubclass(node, ts.isPropertyAccessExpression(node.parent) ? node.parent.expression : null, params.program, checker);
+      if (why !== null) push(node.parent, why);
+    }
+
+    if (ts.isPropertyAccessExpression(node) && !typeIsString(checker.getTypeAtLocation(node.expression))) {
       const called = ts.isCallExpression(node.parent) && node.parent.expression === node;
       const why = called && node.name.text === "toString" && isLibErrorToString(node, checker) ? null : unsupportedLibMember(params.program, checker.getTypeAtLocation(node.expression), checker.getSymbolAtLocation(node.name), called, node.expression);
       if (why !== null) push(node, why);
@@ -1232,11 +1239,13 @@ export function collectTsNativeStrongViolations(params: {
       const receiver = checker.getTypeAtLocation(node.expression);
       // In `a?.b[0]` the type of `a?.b` has the undefined of the whole chain: the index only runs when there is a value.
       const objType = ts.isOptionalChain(node) ? checker.getNonNullableType(receiver) : receiver;
-      if (isStringLikeType(objType)) {
+      if (typeIsString(objType)) {
         push(
           node,
           "acesso indexado/dinâmico em string é proibido; use métodos canônicos de native:string",
         );
+      } else if (isNumberLikeType(checker.getTypeAtLocation(arg)) && indexesMixedKinds(checker, objType)) {
+        push(node, "índice num valor de mais de um tipo não é suportado no modo TS Native Strong; separe antes com `typeof v === \"string\"`, `Array.isArray(v)` ou `v instanceof Uint8Array`");
       } else if (isArrayLikeType(checker, objType)) {
         const argType = checker.getTypeAtLocation(arg);
         const isStaticLength = ts.isStringLiteralLike(arg) && arg.text === "length";
@@ -1248,7 +1257,7 @@ export function collectTsNativeStrongViolations(params: {
         }
       } else if (isTypedArrayLikeType(checker, objType) && isNumberLikeType(checker.getTypeAtLocation(arg))) {
         // `bytes[i]` with a numeric index: the element type is fixed, as in an array.
-      } else {
+      } else if (symbolKey(arg) === null) {
         const literalUnion = getLiteralUnionKeys(checker, arg);
         if (!isLiteralKeyExpression(arg) && !literalUnion) {
           push(

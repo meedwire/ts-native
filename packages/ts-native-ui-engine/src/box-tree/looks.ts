@@ -4,7 +4,7 @@ import { mem } from "native:mem";
 import { Map } from "native:map";
 import type { ParsedValue } from "@meedwire/ts-native-ui-css";
 import { parseValue } from "@meedwire/ts-native-ui-css";
-import { ntuiWebBackgroundImageSpec, ntuiWebBoxShadowSpecs } from "../decoration-spec";
+import { ntuiWebBackgroundImageSpec, ntuiWebBoxShadowSpecs, ntuiWebGradientRepeats } from "../decoration-spec";
 import { ntuiWebMotionTfPair, type NtuiWebMotionTfFunction } from "../motion-values";
 import { ntuiWebTransformLength, ntuiWebTransformOrigin, ntuiWebTransformSpec, ntuiWebTransformValues } from "../transform-spec";
 import { reserveRegion } from "./memory";
@@ -14,6 +14,24 @@ export function rgba(r: number, g: number, b: number, a: number): number {
   return Math.round(r) | (Math.round(g) << 8) | (Math.round(b) << 16) | (Math.round(a * 255) << 24);
 }
 export const BLACK = -16777216;
+function linear(level: number): number { const x = level / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }
+// A color with its strongest channel a third of the way up or down.
+function toned(color: number, by: number): number {
+  let top = 0, out = color & BLACK;
+  for (let i = 0; i < 24; i += 8) top = Math.max(top, (color >>> i) & 255);
+  if (top === 0) return by > 0 ? out | 0x545454 : color;
+  const k = Math.max(0, Math.min(1, top / 255 + by)) / (top / 255) * 256 / 255;
+  for (let i = 0; i < 24; i += 8) out |= Math.min(255, Math.floor(((color >>> i) & 255) * k)) << i;
+  return out;
+}
+// The dark or the light side of a border in relief, as Chrome paints it (measured over 3000 colors): one with nothing darker below it
+// gets lighter on both sides, and one that is almost white stays.
+export function reliefOf(color: number, dark: boolean): number {
+  const light = 0.2126 * linear(color & 255) + 0.7152 * linear((color >>> 8) & 255) + 0.0722 * linear((color >>> 16) & 255);
+  if (light >= 0.01445) return dark ? toned(color, -0.33) : light > 0.835 ? color : toned(color, 0.33);
+  const up = toned(color, 0.33);
+  return dark ? up : toned(up, 0.33);
+}
 export function colorOf(v: ParsedValue | undefined, ink: number, fallback: number): number {
   if (v === undefined) return fallback;
   if (v.kind === "keyword" || v.kind === "string") return v.value.toLowerCase() === "currentcolor" ? ink : fallback;
@@ -82,10 +100,11 @@ function shadowsOf(raw: string, ink: number, fontSize: number, own: boolean): nu
 }
 
 // A gradient depends on the size of its box, so the style keeps its text and each size in use has a record.
-// GRADIENT: source, width, height in px * 16, spare; geometry (4 f32); kind and stops (4 i32); 8 positions (f32); 8 colors.
-// The geometry of a linear one is the direction and 1 / length; that of a radial one, the center and 1 / each radius, in device px.
+// GRADIENT: source, width, height in px * 16, spare; geometry (4 f32); kind, stops, 1 when it repeats (4 i32); 8 positions (f32); 8 colors.
+// The geometry of a linear one is the direction and 1 / length; that of a radial one, the center and 1 / each radius, in device px; of
+// one around a center, the center and where it starts, in turns.
 export const GRADIENT = 112;
-export const D_SOURCE = 0, D_WIDTH = 4, D_HEIGHT = 8, D_SHAPE = 16, D_KIND = 32, D_STOPS = 36, D_AT = 48, D_COLORS = 80;
+export const D_SOURCE = 0, D_WIDTH = 4, D_HEIGHT = 8, D_SHAPE = 16, D_KIND = 32, D_STOPS = 36, D_REPEATS = 40, D_AT = 48, D_COLORS = 80;
 export const gradientTable = reserveRegion(1 << 20);
 export const STOPS = 8;
 interface GradientSource { raw: string; ink: string; fontSize: number }
@@ -117,7 +136,7 @@ export function solveGradient(source: number, width: number, height: number): vo
   if (from === undefined || gradientCount === GRADIENTS) return;
   gradientTurn += 1;
   const w = width / SIZE_STEPS, h = height / SIZE_STEPS, spec = ntuiWebBackgroundImageSpec(from.raw, w, h, [0, 0, 0, 0], from.ink, from.fontSize).split(" ");
-  const at = gradientTable + gradientCount * GRADIENT, linear = spec[0] === "lg", start = linear ? 6 : 9;
+  const at = gradientTable + gradientCount * GRADIENT, linear = spec[0] === "lg", around = spec[0] === "cg", start = linear ? 6 : 9;
   gradientCount += 1;
   mem.fill(at, 0, GRADIENT);
   mem.writeI32(at, D_SOURCE, source);
@@ -131,18 +150,19 @@ export function solveGradient(source: number, width: number, height: number): vo
     mem.writeF32(at, D_SHAPE + 4, y);
     mem.writeF32(at, D_SHAPE + 8, 1 / Math.max((Math.abs(w * x) + Math.abs(h * y)) * gradientScale, 0.001));
   } else for (let i = 0; i < 4; i++) {
-    const v = Number(spec[i + 1] ?? "0") * gradientScale;
-    mem.writeF32(at, D_SHAPE + i * 4, i < 2 ? v : 1 / Math.max(v, 0.001));
+    const n = Number(spec[i + 1] ?? "0"), v = n * gradientScale;
+    mem.writeF32(at, D_SHAPE + i * 4, i < 2 ? v : around ? n : 1 / Math.max(v, 0.001));
   }
   let count = Number(spec[start] ?? "0");
   if (count > STOPS) count = STOPS;
-  mem.writeI32(at, D_KIND, linear ? 0 : 1);
+  mem.writeI32(at, D_KIND, linear ? 0 : around ? 2 : 1);
   mem.writeI32(at, D_STOPS, count);
   for (let i = 0; i < STOPS; i++) {
     const from = start + 1 + (i < count ? i : count - 1) * 2;
     mem.writeF32(at, D_AT + i * 4, Number(spec[from] ?? "0"));
     mem.writeI32(at, D_COLORS + i * 4, colorIn(spec[from + 1] ?? ""));
   }
+  if (ntuiWebGradientRepeats(from.raw) && mem.readF32(at, D_AT + (count - 1) * 4) > mem.readF32(at, D_AT)) mem.writeI32(at, D_REPEATS, 1);
 }
 
 // TRANSFORM: a matrix as f32: a, b, c, d; the shift, in px and in parts of the width and height of the box: x0, xw, xh, y0, yw, yh; and T_GOING, 1 on the way.

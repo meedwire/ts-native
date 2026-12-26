@@ -19,10 +19,13 @@ let system: SystemLetters | undefined;
 export function setSystemLetters(letters: SystemLetters | undefined): void { system = letters; }
 export function hasSystemLetters(): boolean { return system !== undefined; }
 
-// SLOT: where its bytes are, how many, bold, the next one with the same hash, width in font sizes (f32), what `ink.ts` has for it, and
-// whether it shows nothing.
-const SLOT = 32, SLOTS = 1 << 16, L_BYTES = 0, L_COUNT = 4, L_BOLD = 8, L_NEXT = 12, L_WIDE = 16, L_HIDDEN = 28;
-export const L_INK = 20, L_SHADES = 24;
+// SLOT: where its bytes are, how many, bold, the next one with the same hash, width in font sizes (f32), what `ink.ts` has for it in this sheet
+// and which sheet that is; its drawing: NOT_YET, or none to see, or a shape, or one in color; how far that is from the pen, across and down, and
+// its place in `systemMasks`: left, top, width and height, with an empty texel around it.
+const SLOT = 56, SLOTS = 1 << 16, L_BYTES = 0, L_COUNT = 4, L_BOLD = 8, L_NEXT = 12, L_WIDE = 16;
+export const L_INKS = 20, L_TURN = 24, L_DRAWN = 28, L_LEFT = 32, L_TOP = 36, L_X = 40, L_Y = 44, L_W = 48, L_H = 52;
+const NOT_YET = 0;
+export const DRAWN_NONE = 1, DRAWN_SHAPE = 2, DRAWN_COLOR = 3;
 const slotTable = reserveRegion(SLOT * SLOTS);
 const HASHES = 4096, hashTable = reserveRegion(HASHES * 4);
 const WORDS = 1 << 21, wordTable = reserveRegion(WORDS);
@@ -52,7 +55,7 @@ export function systemLetter(text: string, start: number, point: number, end: nu
   mem.writeI32(own, L_BOLD, bold);
   mem.writeI32(own, L_NEXT, mem.readI32(bucket, 0));
   mem.writeF32(own, L_WIDE, wide);
-  mem.writeI32(own, L_HIDDEN, hidden ? 1 : 0);
+  if (hidden) mem.writeI32(own, L_DRAWN, DRAWN_NONE);
   mem.writeI32(bucket, 0, slot);
   slotCount += 1;
   wordTop += count;
@@ -68,16 +71,15 @@ export const systemMasks = reserveRegion(SYSTEM_WIDTH * SYSTEM_HEIGHT);
 // Those in color, in the same places, from the first one on: `systemMasks` has the shape of them, for a shadow.
 export let systemColors = 0;
 let canvas = 0, shelfX = 0, shelfY = 0, shelfH = 0;
-// The last one drawn: its place in the sheet, with an empty texel around it, and how far that is from the pen.
-export let drawnX = 0, drawnY = 0, drawnW = 0, drawnH = 0, drawnLeft = 0, drawnTop = 0, drawnColored = false;
-// False: there is nothing to see, or no room for it.
-export function drawSystemLetter(slot: number): boolean {
+// Asks the system for the drawing of a letter, the first time that it is painted. With nothing to see, or no room for it, there is none.
+export function drawSystemLetter(slot: number): void {
   const own = slotTable + slot * SLOT;
-  if (system === undefined || mem.readI32(own, L_HIDDEN) !== 0) return false;
+  if (system === undefined || mem.readI32(own, L_DRAWN) !== NOT_YET) return;
+  mem.writeI32(own, L_DRAWN, DRAWN_NONE);
   if (canvas === 0) canvas = reserveRegion(CANVAS_WIDTH * CANVAS_HEIGHT * 5);
   mem.fill(canvas, 0, CANVAS_WIDTH * CANVAS_HEIGHT * 4);
   const kind = system.draw(wordTable + mem.readI32(own, L_BYTES), mem.readI32(own, L_COUNT), mem.readI32(own, L_BOLD) !== 0, canvas);
-  if (kind === 0) return false;
+  if (kind === 0) return;
   let shape = canvas;
   if (kind === 2) {
     shape = canvas + CANVAS_WIDTH * CANVAS_HEIGHT * 4;
@@ -96,18 +98,22 @@ export function drawSystemLetter(slot: number): boolean {
     if (x < left) left = x;
     if (end > right) right = end;
   }
-  if (top < 0) return false;
+  if (top < 0) return;
   const w = right - left + 2, h = bottom - top + 3;
   if (shelfX + w > SYSTEM_WIDTH) { shelfX = 0; shelfY += shelfH; shelfH = 0; }
-  if (shelfY + h > SYSTEM_HEIGHT) return false;
+  if (shelfY + h > SYSTEM_HEIGHT) return;
   for (let y = 0; y < h - 2; y++) {
     const to = (shelfY + 1 + y) * SYSTEM_WIDTH + shelfX + 1, from = (top + y) * CANVAS_WIDTH + left;
     mem.copy(systemMasks + to, shape + from, w - 2);
     if (kind === 2) mem.copy(systemColors + to * 4, canvas + from * 4, (w - 2) * 4);
   }
-  drawnColored = kind === 2;
-  drawnX = shelfX; drawnY = shelfY; drawnW = w; drawnH = h; drawnLeft = left - 1 - PEN_X; drawnTop = top - 1 - PEN_Y;
+  mem.writeI32(own, L_DRAWN, kind === 2 ? DRAWN_COLOR : DRAWN_SHAPE);
+  mem.writeI32(own, L_LEFT, left - 1 - PEN_X);
+  mem.writeI32(own, L_TOP, top - 1 - PEN_Y);
+  mem.writeI32(own, L_X, shelfX);
+  mem.writeI32(own, L_Y, shelfY);
+  mem.writeI32(own, L_W, w);
+  mem.writeI32(own, L_H, h);
   shelfX += w;
   if (h > shelfH) shelfH = h;
-  return true;
 }

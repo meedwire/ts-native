@@ -79,12 +79,23 @@ test("radial: circle, sizes and positions", () => {
   expect(gradient("radial-gradient(circle at top, red, blue)", 100, 50).startsWith("rg 50 0 ")).toBe(true);
 });
 
+test("a first color may have two positions", () => {
+  expect(gradient("linear-gradient(red 0 50%, blue 0)")).toBe("lg 180 0 0 0 0 3 0 #ff0000ff 0.5 #ff0000ff 0.5 #0000ffff");
+  expect(gradient("radial-gradient(red 0 50%, blue)").startsWith("rg 50 25 70.7107 35.3553 0 0 0 0 3 ")).toBe(true);
+});
+
+test("around a center, by angles; a repeating one says the same", () => {
+  expect(gradient("conic-gradient(red, blue)")).toBe("cg 50 25 0 0 0 0 0 0 2 0 #ff0000ff 1 #0000ffff");
+  expect(gradient("conic-gradient(from 90deg at 10px top, red 0.25turn, blue 180deg 75%)")).toBe("cg 10 0 0.25 0 0 0 0 0 3 0.25 #ff0000ff 0.5 #0000ffff 0.75 #0000ffff");
+  expect(gradient("conic-gradient(from 10px, red, blue)")).toBe("");
+  expect(gradient("conic-gradient(red 10px, blue)")).toBe("");
+  expect(gradient("repeating-linear-gradient(red, blue 10px)")).toBe("lg 180 0 0 0 0 2 0 #ff0000ff 0.2 #0000ffff");
+});
+
 test("what is not supported is dropped", () => {
   expect(gradient("")).toBe("");
   expect(gradient("none")).toBe("");
   expect(gradient("url(a.png)")).toBe("");
-  expect(gradient("repeating-linear-gradient(red, blue 10px)")).toBe("");
-  expect(gradient("conic-gradient(red, blue)")).toBe("");
   expect(gradient("linear-gradient(red)")).toBe("");
   expect(gradient("linear-gradient(red, 30%, blue)")).toBe("");
   expect(gradient("linear-gradient(to nowhere, red, blue)")).toBe("");

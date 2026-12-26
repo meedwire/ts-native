@@ -16,7 +16,7 @@ const words = ["a", "the", "long", "word", "sentence", "of", "seven", "extraordi
 const phrase = (): string => { let t = ""; for (let i = random(6); i >= 0; i--) t += pick(words) + (i > 0 ? " " : ""); return t; };
 const PLAIN = ".row{display:flex;gap:4px}.col{display:flex;flex-direction:column}.box{padding:5px;border:1px solid red}.in{display:inline}.ib{display:inline-block;width:50%}.abs{position:absolute;top:2px;right:3px}"
   + ".rel{position:relative;min-height:20px}.half{width:50%}.grow{flex:1}.none{display:none}.big{font-size:22px}.low{margin:7px 0}.row .big{font-size:10px}";
-const PLACES = PLAIN + ".box:first-child{margin-left:9px}.row:last-child{padding-top:3px}.big + .low{height:33px}.col:nth-child(2n){width:120px}.box:only-child{width:80px}.rel:empty{height:44px}.low ~ .in{display:block}";
+const PLACES = PLAIN + ".box:first-child{margin-left:9px}.row:last-child{padding-top:3px}.big + .low{height:33px}.col:nth-child(2n){width:120px}.box:only-child{width:80px}.rel:empty{height:44px}.low ~ .in{display:block}.box:nth-child(even of .big){margin-top:7px}b:first-of-type{padding-left:2px}.box:nth-of-type(3){border-top:1px solid red}";
 const classes = ["row", "col", "box", "in", "ib", "abs", "rel", "half", "grow", "none", "big", "low"];
 
 // The state of the app, apart from the signals of each mount.
@@ -122,6 +122,14 @@ test("the same with rules about places", () => {
   const { wrong, changes, kept } = trial(PLACES, 700);
   console.log(`${changes} updates with places, ${kept} component runs saved, ${wrong.length} wrong`);
   expect(wrong).toEqual([]);
+});
+test("the same with boxes that the elements make", () => {
+  const made = ".box::before{content:'';display:block;height:7px}.big::after{content:'the end';display:block}.grow::before{content:'<' attr(class)}.none::before{content:'x'}.row>.low::after{content:'low';padding:3px}.rel::before{content:'';position:absolute;inset:0}.in::after{content:'!'}";
+  for (const css of [PLAIN + made.replace(" attr(class)", ""), PLACES + made + ".box:first-child::before{height:11px}.big + .low::before{content:'beside'}.rel:empty::after{content:'nothing'}"]) {
+    const { wrong, changes, kept } = trial(css, 400);
+    console.log(`${changes} updates with boxes, ${kept} component runs saved, ${wrong.length} wrong`);
+    expect(wrong).toEqual([]);
+  }
 });
 test("another screen costs its components, not each against all of the old ones", () => {
   // Every component of the old screen counts how often it is asked for its props; both screens use the same functions.

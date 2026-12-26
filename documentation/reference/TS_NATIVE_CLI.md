@@ -225,7 +225,7 @@ não diz nada.
 ## `eject`: o que muda e o que fica
 
 `eject` copia o host para `<projeto>/<plataforma>/` sem reescrever nada: o que é do app chega por fora (argumentos no macOS, `-P` no Gradle). No
-Android, a cópia ganha esses valores no fim do `gradle.properties` (`ntuiCompiler`, `ntuiFaces`, `ntuiEntry`, `ntuiAppId`, `ntuiAppName`, `ntuiPermissions`), para abrir no Android
+Android, a cópia ganha esses valores no fim do `gradle.properties` (`ntuiCompiler`, `ntuiEntry`, `ntuiAppId`, `ntuiAppName`, `ntuiPermissions`), para abrir no Android
 Studio e construir sem o `ts-native`. Não entram: `build/`, `.gradle/`, `.cxx/`, `.idea/`, `.kotlin/`, `local.properties`, `.DS_Store`.
 
 - No Windows não há o que copiar: a janela é código do motor.

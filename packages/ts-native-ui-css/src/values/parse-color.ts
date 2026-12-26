@@ -2,7 +2,7 @@ import "native:string";
 import type { ParsedColorValue } from "../types";
 import { lower, startsWithIgnoreCase, trim } from "../utils/string";
 import { splitSpaceTopLevel, splitTopLevel } from "../utils/split";
-import { findNamedColor, isSystemColorName } from "./color-keywords";
+import { isSystemColorName, namedColor } from "./color-keywords";
 import { col } from "./factories";
 import {
   convertColor, hueChannel, SPACE_A98, SPACE_HSL, SPACE_HWB, SPACE_LAB, SPACE_LCH, SPACE_LINEAR, SPACE_OKLAB, SPACE_OKLCH, SPACE_P3, SPACE_PROPHOTO, SPACE_REC2020, SPACE_RGB, SPACE_XYZ,
@@ -233,10 +233,8 @@ export function parseNamedColor(raw: string): ParsedColorValue | null {
   if (value === "currentcolor") {
     return makeColor(0, 0, 0, 1, "currentcolor");
   }
-  const named = findNamedColor(value);
-  if (named !== undefined) {
-    return makeColor(named.r, named.g, named.b, 1, colorTextFromRgba(named.r, named.g, named.b, 1));
-  }
+  const named = namedColor(value);
+  if (named !== "") return parseHexColor(named);
   if (isSystemColorName(value)) {
     return makeColor(0, 0, 0, 1, value);
   }

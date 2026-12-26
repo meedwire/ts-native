@@ -12,7 +12,8 @@ import { back, preload, push, replace, useParams, usePathname, useRouter } from 
 
 ## Descoberta de rotas
 
-O compilador escaneia `app/` por arquivos `.ts`/`.tsx`:
+Quem monta o app (`ts-native-ui-app`) escaneia `app/` por arquivos `.ts`/`.tsx`, e recusa uma estrutura errada (sem `app/index.tsx`, dois arquivos com o mesmo
+endereço). Num programa que não é da UI, uma pasta `app/` ou `routes/` é uma pasta como outra:
 
 - `app/index.tsx` - rota raiz `/`
 - `app/_layout.tsx` - layout (não gera rota)

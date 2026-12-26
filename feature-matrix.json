@@ -3094,7 +3094,7 @@
     },
     {
       "id": "ts_native_ui_css_selector_engine_contract",
-      "feature": "ts-native-ui-css: motor de seletores N-partes (compostos .a.b, > + ~ e descendente, :first/last/only-child, :nth-child/:nth-last-child An+B, :not, especificidade, classe case-sensitive) e regra com mais de 16 declaracoes",
+      "feature": "ts-native-ui-css: motor de seletores N-partes (compostos .a.b, > + ~ e descendente, :first/last/only-child, :nth-child/:nth-last-child An+B, :nth-child(An+B of S), :first-of-type, :nth-of-type, :not, especificidade, classe case-sensitive) e regra com mais de 16 declaracoes",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_css_selector_engine_contract.ts",
@@ -3431,8 +3431,50 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_scene_css_inherit",
+      "feature": "@meedwire/ts-native-ui/css: `inherit` de propriedade que não se herda toma o valor do pai, longa ou atalho (border, background, padding, transition...), com em do pai e em cadeia, e acompanha o pai quando ele muda; só quem o usa paga.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_css_inherit.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_CSS_INHERIT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_css_paint",
+      "feature": "@meedwire/ts-native-ui/css: valores que só se veem nos pixels, com os números do Chrome: border-style double, groove, ridge, inset e outset; text-decoration double, dotted, dashed e wavy, text-decoration-thickness e text-underline-offset; conic-gradient e os gradientes repeating-*; as caixas de ::before e ::after; clip-path com inset() e circle().",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_css_paint.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_CSS_PAINT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_html_elements",
+      "feature": "@meedwire/ts-native-ui/html: o que os elementos fazem sozinhos, com os números do Chrome: dialog com open; hidden em qualquer elemento; a com href (cor, :link, rota do app e endereço externo); progress e meter com a barra do Chrome; details e summary com o triângulo, o clique, o teclado e onToggle; fieldset disabled desliga os controles de dentro; tabIndex dá o foco a qualquer elemento.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_html_elements.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_HTML_ELEMENTS_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_scene_css_values_contract",
-      "feature": "@meedwire/ts-native-ui/css: resolvedor de valores W3C: calc()/min()/max()/clamp() (px/%/em/vw/vh/vmin/vmax, aninhado, invalido descartado), var()/--x (heranca, fallback, cadeia, ciclo invalido, atalho, case-sensitive), aspect-ratio (box-sizing, min-height, item flex), inset e !important (inclusive `! important`), com valores medidos no Chrome, pela Scene API sem stub.",
+      "feature": "@meedwire/ts-native-ui/css: resolvedor de valores W3C: calc()/min()/max()/clamp()/round()/abs() (px/%/em/vw/vh/vmin/vmax, aninhado, invalido descartado), var()/--x (heranca, fallback, cadeia, ciclo invalido, atalho, case-sensitive), aspect-ratio (box-sizing, min-height, item flex), inset e !important (inclusive `! important`), com valores medidos no Chrome, pela Scene API sem stub.",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_css_values_contract.tsx",
@@ -3460,7 +3502,7 @@
     },
     {
       "id": "ts_native_ui_scene_input_password_caret",
-      "feature": "@meedwire/ts-native-ui/web: cursor, clique-para-posicionar e selecao de um campo de senha caem sobre os pontos DESENHADOS (a medida do marcador U+2022 usa o avanco do proprio glifo do atlas, nao o do asterisco). Rodar no nativo: o Bun mede U+2022 como UTF-16.",
+      "feature": "@meedwire/ts-native-ui/web: cursor, clique-para-posicionar e selecao de um campo de senha caem sobre os pontos DESENHADOS (a medida do marcador U+2022 usa o avanco do proprio glifo da fonte, nao o do asterisco). Rodar no nativo: o Bun mede U+2022 como UTF-16.",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_input_password_caret.tsx",
@@ -4714,7 +4756,7 @@
     },
     {
       "id": "class_core_subset",
-      "feature": "classes gerais do core suportadas no subset aprovado: top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; validado pela suíte de classes em `tests/compiler.test.ts`; `native:jni` decorator-first reutiliza essa base; fora do subset ficam `instanceof`, `.prototype` observável, `#private`, static blocks e decorators fora de `native:jni`",
+      "feature": "classes gerais do core suportadas no subset aprovado: top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; validado pela suíte de classes em `tests/compiler.test.ts`; `native:jni` decorator-first reutiliza essa base; fora do subset ficam `instanceof`, `.prototype` observável e decorators fora de `native:jni`",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/classes/class_basic.ts",
@@ -5124,14 +5166,18 @@
     },
     {
       "id": "using_declaration",
-      "feature": "`using` é recusado na compilação pelo Strong, com a sugestão de `try`/`finally`; o lowering por `dispose()` não é alcançado",
-      "status": "partial",
-      "mode": "compile",
+      "feature": "`using` libera o recurso na saída normal, no `return` antecipado e na ordem inversa",
+      "status": "supported",
+      "mode": "run",
       "fixture": "fixtures/checks/language/using_declaration.ts",
       "assertions": {
-        "compileFails": true,
-        "compileOutputIncludes": [
-          "`using` ainda não é suportado"
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "failures=0",
+          "USING_DECLARATION_DONE"
+        ],
+        "stdoutIncludes": [
+          "USING_DECLARATION_DONE"
         ]
       }
     },
@@ -26306,22 +26352,6 @@
       "quick": true
     },
     {
-      "id": "top_level_await_errors",
-      "feature": "`await` no topo do módulo não compila (antes a expressão sumia sem aviso)",
-      "status": "supported",
-      "mode": "compile",
-      "fixture": "fixtures/checks/async/top_level_await_errors.ts",
-      "assertions": {
-        "compileFails": true,
-        "compileOutputIncludes": [
-          "top_level_await_errors.ts:6:1",
-          "top_level_await_errors.ts:7:15",
-          "top_level_await_errors.ts:8:18"
-        ]
-      },
-      "quick": true
-    },
-    {
       "id": "native_set_collection_loops",
       "feature": "`for...of` sobre Map, Set e seus iteradores: guardado em variável, com `await` no corpo, um de dois tipos e variável de fora do laço",
       "status": "supported",
@@ -26581,32 +26611,42 @@
     },
     {
       "id": "using_refused",
-      "feature": "`using` não compila, com a saída na mensagem (antes: `using r = null` passava e quebrava ao rodar)",
+      "feature": "Onde `using` ainda não compila (topo do módulo, cabeçalho do `for (;;)`, iterador da linguagem, cópia de quem tem o método), com o que escrever",
       "status": "supported",
       "mode": "compile",
       "fixture": "fixtures/checks/language/using_refused.ts",
       "assertions": {
         "compileFails": true,
         "compileOutputIncludes": [
-          "using_refused.ts:3:25",
-          "using_refused.ts:4:41",
-          "try { … } finally { … }"
+          "using_refused.ts:4:1",
+          "using_refused.ts:5:30",
+          "using_refused.ts:6:25",
+          "using_refused.ts:7:16",
+          "ponha em um bloco o trecho que usa o recurso",
+          "declare antes do laço",
+          "chame o `return()` dele",
+          "copie os campos pelo nome"
         ]
       },
       "quick": true
     },
     {
       "id": "using_refused_o2",
-      "feature": "`using` não compila, com a saída na mensagem (antes: `using r = null` passava e quebrava ao rodar) (O2)",
+      "feature": "Onde `using` ainda não compila (topo do módulo, cabeçalho do `for (;;)`, iterador da linguagem, cópia de quem tem o método), com o que escrever (O2)",
       "status": "supported",
       "mode": "compile",
       "fixture": "fixtures/checks/language/using_refused.ts",
       "assertions": {
         "compileFails": true,
         "compileOutputIncludes": [
-          "using_refused.ts:3:25",
-          "using_refused.ts:4:41",
-          "try { … } finally { … }"
+          "using_refused.ts:4:1",
+          "using_refused.ts:5:30",
+          "using_refused.ts:6:25",
+          "using_refused.ts:7:16",
+          "ponha em um bloco o trecho que usa o recurso",
+          "declare antes do laço",
+          "chame o `return()` dele",
+          "copie os campos pelo nome"
         ]
       },
       "optLevel": "O2",
@@ -28226,6 +28266,1978 @@
         ],
         "stdoutIncludes": [
           "socket 61efbfbd62efbfbdf09f9982"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_private_names",
+      "feature": "#private fields, methods, accessors and statics: a slot of the class that declares the name (a class and one that extends it may have the same #x), hidden from Object.keys, spread and for...in, with #x in value, across an exception, a collection and an await",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/private_names.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "base=5",
+          "110 twice inner=5",
+          "112 twice inner=6",
+          "108 twice deep=4 9",
+          "<renamed>=5 inner=6",
+          "3",
+          "true false true",
+          "true true false false",
+          "false true true",
+          "0 open 1 open,1",
+          "open,more 1 2 false",
+          "open false false true",
+          "1 0",
+          "1 2 first! 14/1 14 77 3 14",
+          "11.5 23 5.75 13 26 6.5",
+          "false",
+          "true 7 true false",
+          "inner only outer outer",
+          "6 9 7",
+          "40000 196294 item 59999",
+          "because failed, failed done",
+          "ABC 3 false"
+        ],
+        "stdoutIncludes": [
+          "ABC 3 false"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_private_names_o2",
+      "feature": "#private names at O2: same Node-identical output",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/private_names.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "base=5",
+          "110 twice inner=5",
+          "112 twice inner=6",
+          "108 twice deep=4 9",
+          "<renamed>=5 inner=6",
+          "3",
+          "true false true",
+          "true true false false",
+          "false true true",
+          "0 open 1 open,1",
+          "open,more 1 2 false",
+          "open false false true",
+          "1 0",
+          "1 2 first! 14/1 14 77 3 14",
+          "11.5 23 5.75 13 26 6.5",
+          "false",
+          "true 7 true false",
+          "inner only outer outer",
+          "6 9 7",
+          "40000 196294 item 59999",
+          "because failed, failed done",
+          "ABC 3 false"
+        ],
+        "stdoutIncludes": [
+          "ABC 3 false"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_static_blocks",
+      "feature": "static { } blocks: run in the order they are written among the static fields, with this, super, locals and closures of their own, across an exception, a collection and an await; a class has its own name inside its static fields (static RED = new Color())",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/static_blocks.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "first block1:first:first third:helper block2:third:helper:from block after class",
+          "own",
+          "0,4,9,16 14",
+          "another size",
+          "Base Derived 2 1",
+          "2 1",
+          "2 red true",
+          "blue none",
+          "inside done",
+          "TypeError no class",
+          "before",
+          "222 630",
+          "hidden",
+          "588890 60 item 59000",
+          "before static"
+        ],
+        "stdoutIncludes": [
+          "before static"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_static_blocks_o2",
+      "feature": "static { } blocks at O2: same Node-identical output",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/static_blocks.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "first block1:first:first third:helper block2:third:helper:from block after class",
+          "own",
+          "0,4,9,16 14",
+          "another size",
+          "Base Derived 2 1",
+          "2 1",
+          "2 red true",
+          "blue none",
+          "inside done",
+          "TypeError no class",
+          "before",
+          "222 630",
+          "hidden",
+          "588890 60 item 59000",
+          "before static"
+        ],
+        "stdoutIncludes": [
+          "before static"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_object_accessors",
+      "feature": "get and set in an object literal: read, written, listed, copied and deleted as a property, also through a type that declares a field",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/object_accessors.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "read: [20,10]",
+          "write: [7,7]",
+          "compound: [22,22]",
+          "method: 25",
+          "destructured: [50,25,1]",
+          "typed: [7,3,null]",
+          "typed write: [21,25]",
+          "list: [\"25-\",\"2-\",\"8g\"]",
+          "mixed: [1,2]",
+          "keys: [\"first\",\"second\",\"third\",\"only\"]",
+          "entries: [[\"first\",1],[\"second\",\"two\"],[\"third\",[3]],[\"only\",null]]",
+          "json: {\"first\":1,\"second\":\"two\",\"third\":[3]}",
+          "nested json: {\"inner\":{\"x\":21,\"y\":4},\"list\":[{\"step\":2,\"total\":25,\"double\":50,\"value\":25}]}",
+          "in: [true,true,false]",
+          "for in: [\"first\",\"second\",\"third\",\"only\"]",
+          "by key: [\"two\",1,25]",
+          "setter only: [3,null]",
+          "copy: [{\"x\":9,\"y\":4,\"extra\":true},2,2]",
+          "copy of a pair: [100,25,101,25]",
+          "assigned: {\"y\":4,\"x\":2}",
+          "assigned to a setter: 33",
+          "read only: [true,\"Cannot set property size of #<Object> which has only a getter\",1]",
+          "exception: [\"from get\",\"from set\",\"5\",3]",
+          "direct: true",
+          "captured: [2,3,\"s3\",71,\"s1s5019999\"]",
+          "receiver: [\"s3\",4,2]",
+          "chain: [\"deep\",2,[2,4],3]",
+          "optional: [\"s4\",5]",
+          "others: [\"s71\",42,\"dash\",[\"answer\",\"with-dash\"]]",
+          "union: [3,5,6]",
+          "generic: [2,2]",
+          "object rest: [1,{\"other\":\"r\"}]",
+          "before delete: [true,7]",
+          "after delete: [false,\"none\"]",
+          "written again: 8",
+          "async: [8,8,8,8]"
+        ],
+        "stdoutIncludes": [
+          "async: [8,8,8,8]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_object_accessors_o2",
+      "feature": "get and set in an object literal at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/object_accessors.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "read: [20,10]",
+          "write: [7,7]",
+          "compound: [22,22]",
+          "method: 25",
+          "destructured: [50,25,1]",
+          "typed: [7,3,null]",
+          "typed write: [21,25]",
+          "list: [\"25-\",\"2-\",\"8g\"]",
+          "mixed: [1,2]",
+          "keys: [\"first\",\"second\",\"third\",\"only\"]",
+          "entries: [[\"first\",1],[\"second\",\"two\"],[\"third\",[3]],[\"only\",null]]",
+          "json: {\"first\":1,\"second\":\"two\",\"third\":[3]}",
+          "nested json: {\"inner\":{\"x\":21,\"y\":4},\"list\":[{\"step\":2,\"total\":25,\"double\":50,\"value\":25}]}",
+          "in: [true,true,false]",
+          "for in: [\"first\",\"second\",\"third\",\"only\"]",
+          "by key: [\"two\",1,25]",
+          "setter only: [3,null]",
+          "copy: [{\"x\":9,\"y\":4,\"extra\":true},2,2]",
+          "copy of a pair: [100,25,101,25]",
+          "assigned: {\"y\":4,\"x\":2}",
+          "assigned to a setter: 33",
+          "read only: [true,\"Cannot set property size of #<Object> which has only a getter\",1]",
+          "exception: [\"from get\",\"from set\",\"5\",3]",
+          "direct: true",
+          "captured: [2,3,\"s3\",71,\"s1s5019999\"]",
+          "receiver: [\"s3\",4,2]",
+          "chain: [\"deep\",2,[2,4],3]",
+          "optional: [\"s4\",5]",
+          "others: [\"s71\",42,\"dash\",[\"answer\",\"with-dash\"]]",
+          "union: [3,5,6]",
+          "generic: [2,2]",
+          "object rest: [1,{\"other\":\"r\"}]",
+          "before delete: [true,7]",
+          "after delete: [false,\"none\"]",
+          "written again: 8",
+          "async: [8,8,8,8]"
+        ],
+        "stdoutIncludes": [
+          "async: [8,8,8,8]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "modules_top_level_await",
+      "feature": "await outside of every function: who imports the module waits, the others run meanwhile, in the order of Node",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/modules/top_level_await/index.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "base",
+          "dog rex 3 a 3 1 true",
+          "2 Red l m 1 2 2 3",
+          "6,7,8,9",
+          "499500",
+          "0 0 0",
+          "1 0 1",
+          "switch",
+          "3 1 and else",
+          "l",
+          "var",
+          "7",
+          "caught",
+          "slow starts",
+          "side runs",
+          "quick starts",
+          "late runs",
+          "quick ends side",
+          "slow ends after one",
+          "user runs 42 84",
+          "index starts",
+          "microtask",
+          "one 1 2 45 refused! 0,2,4,x,y,inner one 45 one19999",
+          "42 after one 84 43 3 quick 126 1 one 1 shapes"
+        ],
+        "stdoutIncludes": [
+          "42 after one 84 43 3 quick 126 1 one 1 shapes"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "modules_top_level_await_o2",
+      "feature": "await outside of every function at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/modules/top_level_await/index.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "base",
+          "dog rex 3 a 3 1 true",
+          "2 Red l m 1 2 2 3",
+          "6,7,8,9",
+          "499500",
+          "0 0 0",
+          "1 0 1",
+          "switch",
+          "3 1 and else",
+          "l",
+          "var",
+          "7",
+          "caught",
+          "slow starts",
+          "side runs",
+          "quick starts",
+          "late runs",
+          "quick ends side",
+          "slow ends after one",
+          "user runs 42 84",
+          "index starts",
+          "microtask",
+          "one 1 2 45 refused! 0,2,4,x,y,inner one 45 one19999",
+          "42 after one 84 43 3 quick 126 1 one 1 shapes"
+        ],
+        "stdoutIncludes": [
+          "42 after one 84 43 3 quick 126 1 one 1 shapes"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator",
+      "feature": "own iterator: [Symbol.iterator] in for...of, spread, destructuring, return() on early exit",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for of: 10",
+          "spread: [1,2,3,0,1,2,3]",
+          "arguments: 3",
+          "destructured: [1,3,7]",
+          "rest: [1,[2,3]]",
+          "from: [[1,2,3],[2,4,6],3]",
+          "ways out: [\"next 0,all0,next 1,all1,next 2,end\",\"next 0,return,end\",\"early return0 next 0\",[\"next 0\",\"return\"],\"next 0,return,caught throw0\"]",
+          "destructuring returns: [\"one0\",[\"next 0\",\"return\"]]",
+          "destructuring ends: [\"two0\",\"two1\",\"none\",[\"next 0\",\"next 1\",\"next 2\"]]",
+          "labels: [\"next 0\",\"next 0\",\"x0y0\",\"next 1\",\"return\",\"next 1\",\"next 0\",\"x1y0\",\"next 1\",\"return\",\"next 2\",\"next 0\",\"return\",\"return\"]",
+          "next throws: [\"broken\"]",
+          "own iterable: [[2,1,0],\"2! 1! 0!\"]",
+          "literal: [\"i\",\"j\",\"items\"]",
+          "many: [197780,[0,5000,10000,15000]]",
+          "async: [[\"a0\",\"a1\"],[\"next 0\",\"next 1\",\"return\"]]"
+        ],
+        "stdoutIncludes": [
+          "async: [[\"a0\",\"a1\"],[\"next 0\",\"next 1\",\"return\"]]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator_o2",
+      "feature": "own iterator (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for of: 10",
+          "spread: [1,2,3,0,1,2,3]",
+          "arguments: 3",
+          "destructured: [1,3,7]",
+          "rest: [1,[2,3]]",
+          "from: [[1,2,3],[2,4,6],3]",
+          "ways out: [\"next 0,all0,next 1,all1,next 2,end\",\"next 0,return,end\",\"early return0 next 0\",[\"next 0\",\"return\"],\"next 0,return,caught throw0\"]",
+          "destructuring returns: [\"one0\",[\"next 0\",\"return\"]]",
+          "destructuring ends: [\"two0\",\"two1\",\"none\",[\"next 0\",\"next 1\",\"next 2\"]]",
+          "labels: [\"next 0\",\"next 0\",\"x0y0\",\"next 1\",\"return\",\"next 1\",\"next 0\",\"x1y0\",\"next 1\",\"return\",\"next 2\",\"next 0\",\"return\",\"return\"]",
+          "next throws: [\"broken\"]",
+          "own iterable: [[2,1,0],\"2! 1! 0!\"]",
+          "literal: [\"i\",\"j\",\"items\"]",
+          "many: [197780,[0,5000,10000,15000]]",
+          "async: [[\"a0\",\"a1\"],[\"next 0\",\"next 1\",\"return\"]]"
+        ],
+        "stdoutIncludes": [
+          "async: [[\"a0\",\"a1\"],[\"next 0\",\"next 1\",\"return\"]]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator_open",
+      "feature": "Iterable<T>: a list or an own iterator behind the same type",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator_open.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "total: [6,3,9]",
+          "list: [[1,2],[1,2,99,5],[\"a\",\"b\"]]",
+          "head: [\"x\",\"a\",\"none\"]",
+          "first: [\"z\",\"a\",\"none\"]",
+          "named: \"n 0,1,2\"",
+          "either: [114,1,2,99,5,7]",
+          "either: [17,8,9]",
+          "assigned: [1,2]",
+          "set and map: [[\"a\",\"b\"],[\"k\",\"m\"]]",
+          "object: {\"k\":1}",
+          "maybe: \"a\"",
+          "maybe: \"b\"",
+          "pair: {\"key\":\"k\",\"value\":1}",
+          "by hand: [\"a\",\"b\",true]",
+          "promises: [3]"
+        ],
+        "stdoutIncludes": [
+          "promises: [3]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator_open_o2",
+      "feature": "Iterable<T>: list or own iterator (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator_open.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "total: [6,3,9]",
+          "list: [[1,2],[1,2,99,5],[\"a\",\"b\"]]",
+          "head: [\"x\",\"a\",\"none\"]",
+          "first: [\"z\",\"a\",\"none\"]",
+          "named: \"n 0,1,2\"",
+          "either: [114,1,2,99,5,7]",
+          "either: [17,8,9]",
+          "assigned: [1,2]",
+          "set and map: [[\"a\",\"b\"],[\"k\",\"m\"]]",
+          "object: {\"k\":1}",
+          "maybe: \"a\"",
+          "maybe: \"b\"",
+          "pair: {\"key\":\"k\",\"value\":1}",
+          "by hand: [\"a\",\"b\",true]",
+          "promises: [3]"
+        ],
+        "stdoutIncludes": [
+          "promises: [3]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator_places",
+      "feature": "own iterator as a field, a static, by super, recursive, with closures and try in the body",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator_places.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "[[0,1],[\"s\"],[0,2,4],[1,2,3,4]]",
+          "0",
+          "4",
+          "2",
+          "4 3",
+          "14",
+          "e0",
+          "f",
+          "e1",
+          "f",
+          "[10,11,12]"
+        ],
+        "stdoutIncludes": [
+          "[10,11,12]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_own_iterator_places_o2",
+      "feature": "own iterator places (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/own_iterator_places.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "[[0,1],[\"s\"],[0,2,4],[1,2,3,4]]",
+          "0",
+          "4",
+          "2",
+          "4 3",
+          "14",
+          "e0",
+          "f",
+          "e1",
+          "f",
+          "[10,11,12]"
+        ],
+        "stdoutIncludes": [
+          "[10,11,12]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_generator",
+      "feature": "generator functions: next, return, throw, yield* and finally; methods, inheritance, generics, GC and use inside async",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/generator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for 0",
+          "for 1",
+          "for 2",
+          "next 0 false",
+          "next 1 false",
+          "next fim true",
+          "next undefined true",
+          "[0,1,2,9,0,1]",
+          "0 2 undefined",
+          "0 [1,2,3]",
+          "4",
+          "talk um? false",
+          "talk dois? 2 false",
+          "soma 5",
+          "talk ultimo? false",
+          "talk 20 true",
+          "talk undefined true",
+          "padrao",
+          "criado",
+          "corpo",
+          "corpo",
+          "[1,3,5] [5,6,7]",
+          "return x true",
+          "return undefined true",
+          "return meio 2 false",
+          "meio dentro",
+          "meio fora",
+          "return meio limpando false",
+          "meio limpo",
+          "return pedido true",
+          "return undefined true",
+          "return de novo true",
+          "throw erro pego de fora false",
+          "erro fora",
+          "throw erro limpando false",
+          "erro limpo",
+          "throw normal true",
+          "true sem dono 0",
+          "throw undefined true",
+          "depois",
+          "true sem dono 1",
+          "throw undefined true",
+          "depois",
+          "1",
+          "quebrou",
+          "fecha break 3",
+          "fecha return 4",
+          "30",
+          "fecha throw 2",
+          "no laco",
+          "fecha b 2",
+          "fecha b 1",
+          "fecha a 2",
+          "fecha lista 1",
+          "0",
+          "true",
+          "again 7 false",
+          "yield* 1 false",
+          "yield* 2 false",
+          "yield* a false",
+          "yield* b false",
+          "yield* s false",
+          "yield* 0 false",
+          "yield* 1 false",
+          "yield* fim false",
+          "yield* fundo 1 false",
+          "yield* fundo pego para dentro false",
+          "fundo fora",
+          "yield* fundo limpando false",
+          "fundo limpo",
+          "yield* undefined false",
+          "yield* undefined true",
+          "deep 0 false",
+          "deep 51 true",
+          "em volta quebrou",
+          "[1,2]",
+          "[\"a\",\"b\"] [[0,\"a\"],[1,\"b\"]] 2 [\"estante\",\"prateleira\"]",
+          "0 C",
+          "10 D",
+          "-1 !",
+          "[3,6]",
+          "[1,4,9,16]",
+          "fecha tubo 4",
+          "[0,1,4,9] [\"1\",\"2\"] [\"aa\",\"bb\"]",
+          "[0,3,6]",
+          "maze 2 false",
+          "maze 12 false",
+          "maze 99 false",
+          "maze 5 false",
+          "maze sim true",
+          "maze undefined true",
+          "485000 p199-p299",
+          "async 6",
+          "async 1",
+          "async 2",
+          "async 3",
+          "fecha async 2",
+          "no meio"
+        ],
+        "stdoutIncludes": [
+          "no meio"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_generator_o2",
+      "feature": "generator functions: next, return, throw, yield* and finally; methods, inheritance, generics, GC and use inside async in O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/generator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for 0",
+          "for 1",
+          "for 2",
+          "next 0 false",
+          "next 1 false",
+          "next fim true",
+          "next undefined true",
+          "[0,1,2,9,0,1]",
+          "0 2 undefined",
+          "0 [1,2,3]",
+          "4",
+          "talk um? false",
+          "talk dois? 2 false",
+          "soma 5",
+          "talk ultimo? false",
+          "talk 20 true",
+          "talk undefined true",
+          "padrao",
+          "criado",
+          "corpo",
+          "corpo",
+          "[1,3,5] [5,6,7]",
+          "return x true",
+          "return undefined true",
+          "return meio 2 false",
+          "meio dentro",
+          "meio fora",
+          "return meio limpando false",
+          "meio limpo",
+          "return pedido true",
+          "return undefined true",
+          "return de novo true",
+          "throw erro pego de fora false",
+          "erro fora",
+          "throw erro limpando false",
+          "erro limpo",
+          "throw normal true",
+          "true sem dono 0",
+          "throw undefined true",
+          "depois",
+          "true sem dono 1",
+          "throw undefined true",
+          "depois",
+          "1",
+          "quebrou",
+          "fecha break 3",
+          "fecha return 4",
+          "30",
+          "fecha throw 2",
+          "no laco",
+          "fecha b 2",
+          "fecha b 1",
+          "fecha a 2",
+          "fecha lista 1",
+          "0",
+          "true",
+          "again 7 false",
+          "yield* 1 false",
+          "yield* 2 false",
+          "yield* a false",
+          "yield* b false",
+          "yield* s false",
+          "yield* 0 false",
+          "yield* 1 false",
+          "yield* fim false",
+          "yield* fundo 1 false",
+          "yield* fundo pego para dentro false",
+          "fundo fora",
+          "yield* fundo limpando false",
+          "fundo limpo",
+          "yield* undefined false",
+          "yield* undefined true",
+          "deep 0 false",
+          "deep 51 true",
+          "em volta quebrou",
+          "[1,2]",
+          "[\"a\",\"b\"] [[0,\"a\"],[1,\"b\"]] 2 [\"estante\",\"prateleira\"]",
+          "0 C",
+          "10 D",
+          "-1 !",
+          "[3,6]",
+          "[1,4,9,16]",
+          "fecha tubo 4",
+          "[0,1,4,9] [\"1\",\"2\"] [\"aa\",\"bb\"]",
+          "[0,3,6]",
+          "maze 2 false",
+          "maze 12 false",
+          "maze 99 false",
+          "maze 5 false",
+          "maze sim true",
+          "maze undefined true",
+          "485000 p199-p299",
+          "async 6",
+          "async 1",
+          "async 2",
+          "async 3",
+          "fecha async 2",
+          "no meio"
+        ],
+        "stdoutIncludes": [
+          "no meio"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_generator_types",
+      "feature": "generators without a written type, from another module, and seen as Iterable, Iterator or a union",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/generator_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "15",
+          "3 2.5",
+          "n",
+          "t",
+          "u",
+          "0",
+          "2",
+          "4",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0 true",
+          "function object"
+        ],
+        "stdoutIncludes": [
+          "function object"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_generator_types_o2",
+      "feature": "generators without a written type, from another module, and seen as Iterable, Iterator or a union in O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/generator_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "15",
+          "3 2.5",
+          "n",
+          "t",
+          "u",
+          "0",
+          "2",
+          "4",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0",
+          "1",
+          "0 true",
+          "function object"
+        ],
+        "stdoutIncludes": [
+          "function object"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "async_long_chain",
+      "feature": "laço longo de await: a fila larga o que já rodou, na ordem e sem crescer",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/async/async_long_chain.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "250000000000 true",
+          "700 2100 698000 699000 97 1097 2097 699194",
+          "5000"
+        ],
+        "stdoutIncludes": [
+          "5000"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "async_long_chain_o2",
+      "feature": "laço longo de await em -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/async/async_long_chain.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "250000000000 true",
+          "700 2100 698000 699000 97 1097 2097 699194",
+          "5000"
+        ],
+        "stdoutIncludes": [
+          "5000"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_async_generator",
+      "feature": "gerador assíncrono e for await: ordem, yield*, return, throw, fila de pedidos",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/async_generator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for 0",
+          "for 1",
+          "for 2",
+          "next 0 false",
+          "next fim true",
+          "next undefined true",
+          "fila 0 false",
+          "fila 1 false",
+          "fila fim true",
+          "fila undefined true",
+          "return x true",
+          "return undefined true",
+          "return meio 1 false",
+          "meio recebeu oi",
+          "return meio 2 false",
+          "meio fora",
+          "return meio limpando false",
+          "return pedido true",
+          "return undefined true",
+          "throw erro pego RangeError: de fora false",
+          "erro fora",
+          "throw erro limpando false",
+          "throw normal true",
+          "Error: antes do comeco",
+          "throw undefined true",
+          "1",
+          "Error: quebrou",
+          "dentro Error: promessa",
+          "2",
+          "dentro Error: no return",
+          "return ok true",
+          "fecha break 3",
+          "fecha return 4",
+          "30",
+          "fecha throw 2",
+          "Error: no laco",
+          "fecha b 2",
+          "fecha b 1",
+          "fecha a 2",
+          "yield* 1 false",
+          "yield* 2 false",
+          "yield* s false",
+          "yield* 0 false",
+          "yield* 1 false",
+          "fim",
+          "yield* 10 false",
+          "simples recebeu v6",
+          "yield* 11 false",
+          "fim simples",
+          "yield* fundo 1 false",
+          "yield* fundo pego Error: para dentro false",
+          "fundo fora",
+          "yield* fundo limpando false",
+          "undefined",
+          "yield* undefined true",
+          "yield* undefined true",
+          "simples pegou Error: para o simples",
+          "throw 2 false",
+          "throw undefined true",
+          "subiu Error: para o simples",
+          "throw undefined true",
+          "throw undefined true",
+          "1",
+          "3",
+          "5",
+          "pagina 0",
+          "pagina 1",
+          "livro",
+          "livro 0",
+          "livro 1",
+          "x",
+          "x 0",
+          "y",
+          "8",
+          "8",
+          "livro",
+          "a",
+          "b",
+          "c",
+          "10",
+          "simples recebeu undefined",
+          "11",
+          "k 1",
+          "1",
+          "Error: na lista",
+          "0 2 4",
+          "19900 410"
+        ],
+        "stdoutIncludes": [
+          "19900 410"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_async_generator_o2",
+      "feature": "gerador assíncrono e for await em -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/async_generator.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for 0",
+          "for 1",
+          "for 2",
+          "next 0 false",
+          "next fim true",
+          "next undefined true",
+          "fila 0 false",
+          "fila 1 false",
+          "fila fim true",
+          "fila undefined true",
+          "return x true",
+          "return undefined true",
+          "return meio 1 false",
+          "meio recebeu oi",
+          "return meio 2 false",
+          "meio fora",
+          "return meio limpando false",
+          "return pedido true",
+          "return undefined true",
+          "throw erro pego RangeError: de fora false",
+          "erro fora",
+          "throw erro limpando false",
+          "throw normal true",
+          "Error: antes do comeco",
+          "throw undefined true",
+          "1",
+          "Error: quebrou",
+          "dentro Error: promessa",
+          "2",
+          "dentro Error: no return",
+          "return ok true",
+          "fecha break 3",
+          "fecha return 4",
+          "30",
+          "fecha throw 2",
+          "Error: no laco",
+          "fecha b 2",
+          "fecha b 1",
+          "fecha a 2",
+          "yield* 1 false",
+          "yield* 2 false",
+          "yield* s false",
+          "yield* 0 false",
+          "yield* 1 false",
+          "fim",
+          "yield* 10 false",
+          "simples recebeu v6",
+          "yield* 11 false",
+          "fim simples",
+          "yield* fundo 1 false",
+          "yield* fundo pego Error: para dentro false",
+          "fundo fora",
+          "yield* fundo limpando false",
+          "undefined",
+          "yield* undefined true",
+          "yield* undefined true",
+          "simples pegou Error: para o simples",
+          "throw 2 false",
+          "throw undefined true",
+          "subiu Error: para o simples",
+          "throw undefined true",
+          "throw undefined true",
+          "1",
+          "3",
+          "5",
+          "pagina 0",
+          "pagina 1",
+          "livro",
+          "livro 0",
+          "livro 1",
+          "x",
+          "x 0",
+          "y",
+          "8",
+          "8",
+          "livro",
+          "a",
+          "b",
+          "c",
+          "10",
+          "simples recebeu undefined",
+          "11",
+          "k 1",
+          "1",
+          "Error: na lista",
+          "0 2 4",
+          "19900 410"
+        ],
+        "stdoutIncludes": [
+          "19900 410"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_threads_top_level_await",
+      "feature": "native:threads: a tarefa usa classes e constantes de um módulo com `await` fora de função",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-threads/top_level_await.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "task 47",
+          "same 47",
+          "many 23 35 47",
+          "Refused: no 3",
+          "later 23",
+          "THREADS_TOP_LEVEL_AWAIT_DONE"
+        ],
+        "stdoutIncludes": [
+          "THREADS_TOP_LEVEL_AWAIT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_threads_top_level_await_o2",
+      "feature": "native:threads: a tarefa usa classes e constantes de um módulo com `await` fora de função em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-threads/top_level_await.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "task 47",
+          "same 47",
+          "many 23 35 47",
+          "Refused: no 3",
+          "later 23",
+          "THREADS_TOP_LEVEL_AWAIT_DONE"
+        ],
+        "stdoutIncludes": [
+          "THREADS_TOP_LEVEL_AWAIT_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_using",
+      "feature": "`using` e `await using`: `[Symbol.dispose]` e `[Symbol.asyncDispose]` em toda saída do bloco, na ordem inversa, `null`, `SuppressedError`, laços, geradores e `async`",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/using.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "order: +a +b +c body value -c1 loud -b0 -a2 b",
+          "none: +i0 end0 -i00 +i1 end1 -i10 +i2 end2 -i20 late",
+          "continue: +i0 -i00 +i1 end1 -i10 +i2 end2 -i20 late",
+          "break: +i0 -i00 late",
+          "return: +i0 -i00 early i0",
+          "throw: +i0 -i00 Error(body)",
+          "maybe: +a a undefined null -a0 +b null b null -b0",
+          "not made: +a -a0 Error(no b)",
+          "broken false: +a +b +c !c -b0 !a SuppressedError [An error was suppressed during disposal] RangeError(free a) over RangeError(free c)",
+          "broken true: +a +b +c !c -b0 !a SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free c) over TypeError(body abc)",
+          "broken return: +a !a RangeError(free a)",
+          "made: true false SuppressedError: both SuppressedError [both] Error(x) over y",
+          "closure: early +held early -held0 heldheld",
+          "loops: turn1 literal1 literal2 turn3 literal3 literal10 literal20 literal9 block4 literal4",
+          "generator: +g 1 -g0 +g -g0 1,2",
+          "collector: 401020000",
+          "await using: +a +b +c body -c0 -b0 ~a -a ok",
+          "await using throw: +a +b +c body -c0 -b0 ~a -a Error(body abc)",
+          "await using broken: +a +b SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free b) over Error(bodyab)",
+          "await using broken: +a +b !b SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free b) over Error(bodyab)",
+          "one null: null after 0 end 1 2 3 4 5 6",
+          "two nulls: nullnull after 0 end 1 2 3 4 5 6",
+          "null and async: objectobject b after 0 end 1 2 3 4 5 6",
+          "sync, null: objectobject a after 0 end 1 2 3 4 5 6",
+          "null, sync: objectobject b after 0 end 1 2 3 4 5 6",
+          "sync by await: object a after 0 end 1 2 3 4 5 6",
+          "sync by await throws: +a a !a 0 RangeError(free a) 1 2 3 4 5 6",
+          "loop: object object a 0 object b 1 after 2 end 3 4 5 6",
+          "async generator: +held +held1 held1 ~held1 -held1 ~held -held",
+          "two async: +a +b ab ~b -b ~a -a",
+          "top: +top top ~top -top",
+          "USING_DONE"
+        ],
+        "stdoutIncludes": [
+          "USING_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_using_o2",
+      "feature": "`using` e `await using`, em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/using.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "order: +a +b +c body value -c1 loud -b0 -a2 b",
+          "none: +i0 end0 -i00 +i1 end1 -i10 +i2 end2 -i20 late",
+          "continue: +i0 -i00 +i1 end1 -i10 +i2 end2 -i20 late",
+          "break: +i0 -i00 late",
+          "return: +i0 -i00 early i0",
+          "throw: +i0 -i00 Error(body)",
+          "maybe: +a a undefined null -a0 +b null b null -b0",
+          "not made: +a -a0 Error(no b)",
+          "broken false: +a +b +c !c -b0 !a SuppressedError [An error was suppressed during disposal] RangeError(free a) over RangeError(free c)",
+          "broken true: +a +b +c !c -b0 !a SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free c) over TypeError(body abc)",
+          "broken return: +a !a RangeError(free a)",
+          "made: true false SuppressedError: both SuppressedError [both] Error(x) over y",
+          "closure: early +held early -held0 heldheld",
+          "loops: turn1 literal1 literal2 turn3 literal3 literal10 literal20 literal9 block4 literal4",
+          "generator: +g 1 -g0 +g -g0 1,2",
+          "collector: 401020000",
+          "await using: +a +b +c body -c0 -b0 ~a -a ok",
+          "await using throw: +a +b +c body -c0 -b0 ~a -a Error(body abc)",
+          "await using broken: +a +b SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free b) over Error(bodyab)",
+          "await using broken: +a +b !b SuppressedError [An error was suppressed during disposal] RangeError(free a) over SuppressedError [An error was suppressed during disposal] RangeError(free b) over Error(bodyab)",
+          "one null: null after 0 end 1 2 3 4 5 6",
+          "two nulls: nullnull after 0 end 1 2 3 4 5 6",
+          "null and async: objectobject b after 0 end 1 2 3 4 5 6",
+          "sync, null: objectobject a after 0 end 1 2 3 4 5 6",
+          "null, sync: objectobject b after 0 end 1 2 3 4 5 6",
+          "sync by await: object a after 0 end 1 2 3 4 5 6",
+          "sync by await throws: +a a !a 0 RangeError(free a) 1 2 3 4 5 6",
+          "loop: object object a 0 object b 1 after 2 end 3 4 5 6",
+          "async generator: +held +held1 held1 ~held1 -held1 ~held -held",
+          "two async: +a +b ab ~b -b ~a -a",
+          "top: +top top ~top -top",
+          "USING_DONE"
+        ],
+        "stdoutIncludes": [
+          "USING_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_function_name",
+      "feature": "`name` e `length` de uma função conhecida pelo nome (`function f`, `const f = …`, importada), constantes de compilação",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/function_name.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "plain 2 mixed 2 rest 1 receiver 1",
+          "overloaded 1 arrow 1 wrapped 2 own 0",
+          "later 2 walk 1 exported 3 chosen 1",
+          "local:0:plain 5 2",
+          "nested 2 3 main",
+          "main",
+          "FUNCTION_NAME_DONE"
+        ],
+        "stdoutIncludes": [
+          "FUNCTION_NAME_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_function_name_o2",
+      "feature": "`name` e `length` de uma função conhecida pelo nome (`function f`, `const f = …`, importada), constantes de compilação, em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/function_name.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "plain 2 mixed 2 rest 1 receiver 1",
+          "overloaded 1 arrow 1 wrapped 2 own 0",
+          "later 2 walk 1 exported 3 chosen 1",
+          "local:0:plain 5 2",
+          "nested 2 3 main",
+          "main",
+          "FUNCTION_NAME_DONE"
+        ],
+        "stdoutIncludes": [
+          "FUNCTION_NAME_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_ffi_top_level_await",
+      "feature": "native:ffi: `foreign.lib` e as funções dela num módulo com `await` fora de função",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_top_level_await.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 4 8",
+          "NATIVE_FFI_TOP_LEVEL_AWAIT_DONE"
+        ],
+        "stdoutIncludes": [
+          "NATIVE_FFI_TOP_LEVEL_AWAIT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_ffi_top_level_await_o2",
+      "feature": "native:ffi: `foreign.lib` e as funções dela num módulo com `await` fora de função em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_top_level_await.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 4 8",
+          "NATIVE_FFI_TOP_LEVEL_AWAIT_DONE"
+        ],
+        "stdoutIncludes": [
+          "NATIVE_FFI_TOP_LEVEL_AWAIT_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_http2_allow_http1",
+      "feature": "native:http2 createSecureServer with allowHTTP1: an HTTP/1.1 client is served by the HTTP/1 server (GET, keep-alive POST, upgrade, Expect, malformed request, close) and an h2 client by the same handler, like Node",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-http2/allow_http1.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "http1 1.1 201 x-version=1.1 GET /one []",
+          "http1 1.1 201 x-version=1.1 POST /body [some text]",
+          "connections 1",
+          "h2 201 x-version=2.0",
+          "h2 GET /two []",
+          "server upgrade /up echo",
+          "raw HTTP/1.1 101 Switching Protocols",
+          "server checkContinue /slow",
+          "raw HTTP/1.1 100 Continue",
+          "raw HTTP/1.1 400 Bad Request",
+          "closed"
+        ],
+        "stdoutIncludes": [
+          "closed"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_http2_allow_http1_o2",
+      "feature": "native:http2 createSecureServer with allowHTTP1: an HTTP/1.1 client is served by the HTTP/1 server (GET, keep-alive POST, upgrade, Expect, malformed request, close) and an h2 client by the same handler, like Node, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-http2/allow_http1.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "http1 1.1 201 x-version=1.1 GET /one []",
+          "http1 1.1 201 x-version=1.1 POST /body [some text]",
+          "connections 1",
+          "h2 201 x-version=2.0",
+          "h2 GET /two []",
+          "server upgrade /up echo",
+          "raw HTTP/1.1 101 Switching Protocols",
+          "server checkContinue /slow",
+          "raw HTTP/1.1 100 Continue",
+          "raw HTTP/1.1 400 Bad Request",
+          "closed"
+        ],
+        "stdoutIncludes": [
+          "closed"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_object_rest_runtime_keys",
+      "feature": "{ a, ...rest } copies what the object has at run time: undeclared fields, absent optionals, renamed and calculated keys, Record, in declarations, parameters, assignments and for...of, like Node",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/object_rest_runtime_keys.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "w color=red&extra=7&more=2 items 3",
+          "undefined color=red&extra=7&more=2 items&name=w",
+          "s 0 false color=blue&size=1",
+          "undefined undefined",
+          "w:color,extra,more:none s::none z:size:3",
+          "w color=red&extra=7&more=2 items",
+          "w color=red&extra=7&more=2 items tag=t",
+          "changed w color=red&extra=7&more=2 items&name=changed",
+          "b=2&x=3 a=1&x=3",
+          "ok<1>disabled=no&style=plain nodisabled=yes&style=bold",
+          "ok<2>onPress no-style,disabled",
+          "1 y=2&z=undefined y,z",
+          "1 last=3&plain=2",
+          "1 b=2&x=3",
+          "9 b=8&x=7",
+          "2 a=1&x=3 1",
+          "2 ana=1&caio=3 1 undefined",
+          "300000"
+        ],
+        "stdoutIncludes": [
+          "300000"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_object_rest_runtime_keys_o2",
+      "feature": "{ a, ...rest } copies what the object has at run time: undeclared fields, absent optionals, renamed and calculated keys, Record, in declarations, parameters, assignments and for...of, like Node, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/object_rest_runtime_keys.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "w color=red&extra=7&more=2 items 3",
+          "undefined color=red&extra=7&more=2 items&name=w",
+          "s 0 false color=blue&size=1",
+          "undefined undefined",
+          "w:color,extra,more:none s::none z:size:3",
+          "w color=red&extra=7&more=2 items",
+          "w color=red&extra=7&more=2 items tag=t",
+          "changed w color=red&extra=7&more=2 items&name=changed",
+          "b=2&x=3 a=1&x=3",
+          "ok<1>disabled=no&style=plain nodisabled=yes&style=bold",
+          "ok<2>onPress no-style,disabled",
+          "1 y=2&z=undefined y,z",
+          "1 last=3&plain=2",
+          "1 b=2&x=3",
+          "9 b=8&x=7",
+          "2 a=1&x=3 1",
+          "2 ana=1&caio=3 1 undefined",
+          "300000"
+        ],
+        "stdoutIncludes": [
+          "300000"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_process_unknown_event",
+      "feature": "native:process: a listener for a name that nothing emits, or for a signal, does not compile",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/native-process/process_unknown_event.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "process.on(\"exti\", …)`: nada emite `exti`",
+          "`beforeExit`",
+          "process.once(\"rejectionHandled\"",
+          "os sinais do sistema ainda não chegam ao programa, e `SIGINT`",
+          "process.off(\"beforExit\"",
+          "process_unknown_event.ts:5:",
+          "process_unknown_event.ts:8:"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_process_unknown_event_o2",
+      "feature": "native:process: a listener for a name that nothing emits, or for a signal, does not compile, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/native-process/process_unknown_event.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "process.on(\"exti\", …)`: nada emite `exti`",
+          "`beforeExit`",
+          "process.once(\"rejectionHandled\"",
+          "os sinais do sistema ainda não chegam ao programa, e `SIGINT`",
+          "process.off(\"beforExit\"",
+          "process_unknown_event.ts:5:",
+          "process_unknown_event.ts:8:"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_process_own_event",
+      "feature": "native:process: names that the program emits by itself, or that are only known at run time, are still accepted",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-process/process_own_event.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "reload settings",
+          "asked by the program",
+          "true true false",
+          "1 1",
+          "exit 0"
+        ],
+        "stdoutIncludes": [
+          "exit 0"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_process_own_event_o2",
+      "feature": "native:process: names that the program emits by itself, or that are only known at run time, are still accepted, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-process/process_own_event.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "reload settings",
+          "asked by the program",
+          "true true false",
+          "1 1",
+          "exit 0"
+        ],
+        "stdoutIncludes": [
+          "exit 0"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_ffi_text_absent",
+      "feature": "native:ffi utf8 return with no text (NULL): a call that does not look for null throws a TypeError that says what to declare",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_text_absent.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 two! true b c",
+          "TypeError find: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "TypeError inside: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "TypeError find: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "true two",
+          "true no text null default -1",
+          "not there"
+        ],
+        "stdoutIncludes": [
+          "not there"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_ffi_text_absent_o2",
+      "feature": "native:ffi utf8 return with no text (NULL): a call that does not look for null throws a TypeError that says what to declare, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_text_absent.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 two! true b c",
+          "TypeError find: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "TypeError inside: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "TypeError find: C gave no text (NULL); declare the result as `utf8 | null` and look for null",
+          "true two",
+          "true no text null default -1",
+          "not there"
+        ],
+        "stdoutIncludes": [
+          "not there"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_ffi_pointer_cut",
+      "feature": "native:ffi: a ptr given to a parameter narrower than an address does not compile",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_pointer_cut.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "um `ptr` tem 64 bits e `n: i32`",
+          "`n: u32` recebe um inteiro menor",
+          "`n: number` recebe",
+          "native_ffi_pointer_cut.ts:16:",
+          "native_ffi_pointer_cut.ts:17:",
+          "native_ffi_pointer_cut.ts:18:"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_ffi_pointer_cut_o2",
+      "feature": "native:ffi: a ptr given to a parameter narrower than an address does not compile, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/native-ffi/native_ffi_pointer_cut.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "um `ptr` tem 64 bits e `n: i32`",
+          "`n: u32` recebe um inteiro menor",
+          "`n: number` recebe",
+          "native_ffi_pointer_cut.ts:16:",
+          "native_ffi_pointer_cut.ts:17:",
+          "native_ffi_pointer_cut.ts:18:"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_mixed_loop_live",
+      "feature": "for...of, a spread and a pattern over a value of more than one kind (Set | array, string | string[]) and over a typed array: walked live, text by code point",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/mixed_loop_live.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 2 4 5 7  1 2 4 5 7   ",
+          "ac ab",
+          "10 11 3 4",
+          "1,2,3,4",
+          "3,4,0,4,4 3,4,0,4,4",
+          "1 2 9 0.5 2.25  12 2.75 3",
+          "a|🙂|b| a/🙂/b a,🙂 a,🙂 x|yz| x/yz x,yz x,yz",
+          "🙂 z",
+          "1;2;8; 1;2;8;"
+        ],
+        "stdoutIncludes": [
+          "1;2;8; 1;2;8;"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_mixed_loop_live_o2",
+      "feature": "for...of, a spread and a pattern over a value of more than one kind (Set | array, string | string[]) and over a typed array: walked live, text by code point, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/mixed_loop_live.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 2 4 5 7  1 2 4 5 7   ",
+          "ac ab",
+          "10 11 3 4",
+          "1,2,3,4",
+          "3,4,0,4,4 3,4,0,4,4",
+          "1 2 9 0.5 2.25  12 2.75 3",
+          "a|🙂|b| a/🙂/b a,🙂 a,🙂 x|yz| x/yz x,yz x,yz",
+          "🙂 z",
+          "1;2;8; 1;2;8;"
+        ],
+        "stdoutIncludes": [
+          "1;2;8; 1;2;8;"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_app_folder",
+      "feature": "folders named app and routes in a program that has no router are folders like any other",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/app_folder/main.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 /,/about"
+        ],
+        "stdoutIncludes": [
+          "3 /,/about"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_app_folder_o2",
+      "feature": "folders named app and routes in a program that has no router are folders like any other, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/app_folder/main.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 /,/about"
+        ],
+        "stdoutIncludes": [
+          "3 /,/about"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_array_constructor",
+      "feature": "new Array<T>(...) with its elements, and new Array<T>(n).fill(v)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/array_constructor.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "4 0,0,1.5,0",
+          "1 a b 1+2+3 true+false",
+          "7,7 true",
+          "length,value 9,9 0",
+          "3 RangeError: Invalid array length RangeError: Invalid array length RangeError: Invalid array length",
+          "000/005",
+          "3"
+        ],
+        "stdoutIncludes": [
+          "3"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_array_constructor_o2",
+      "feature": "new Array<T>(...) with its elements, and new Array<T>(n).fill(v), -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/array_constructor.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "4 0,0,1.5,0",
+          "1 a b 1+2+3 true+false",
+          "7,7 true",
+          "length,value 9,9 0",
+          "3 RangeError: Invalid array length RangeError: Invalid array length RangeError: Invalid array length",
+          "000/005",
+          "3"
+        ],
+        "stdoutIncludes": [
+          "3"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_namespace_types",
+      "feature": "a namespace that only has types",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/namespace_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 b"
+        ],
+        "stdoutIncludes": [
+          "3 b"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_namespace_types_o2",
+      "feature": "a namespace that only has types, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/namespace_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "3 b"
+        ],
+        "stdoutIncludes": [
+          "3 b"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_typed_array_subclass",
+      "feature": "elements of a typed array through this in a subclass, through a type parameter and through an intersection",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/typed_array_subclass.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "7 44 1 2 46 2,44,0",
+          "0.75 4.5",
+          "0.75 2 1",
+          "255 0"
+        ],
+        "stdoutIncludes": [
+          "255 0"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_typed_array_subclass_o2",
+      "feature": "elements of a typed array through this in a subclass, through a type parameter and through an intersection, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/typed_array_subclass.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "7 44 1 2 46 2,44,0",
+          "0.75 4.5",
+          "0.75 2 1",
+          "255 0"
+        ],
+        "stdoutIncludes": [
+          "255 0"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_unsupported_syntax",
+      "feature": "arguments, namespace with values, import(), debugger, extending a class of the runtime and new Array(n) are refused with what to write instead",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unsupported_syntax.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "declare um parâmetro rest",
+          "import * as Values from",
+          "montado inteiro na compilação",
+          "ponto de parada do `lldb`",
+          "não pode estender `Map`",
+          "não pode estender `Set`",
+          "não pode estender `Array`",
+          "não pode estender `Date`",
+          "não pode estender `Promise`",
+          "unsupported_syntax.ts:15:15",
+          "unsupported_syntax.ts:16:16",
+          "unsupported_syntax.ts:17:16",
+          "`WeakMap` não é suportado"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_unsupported_syntax_o2",
+      "feature": "arguments, namespace with values, import(), debugger, extending a class of the runtime and new Array(n) are refused with what to write instead, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unsupported_syntax.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "declare um parâmetro rest",
+          "import * as Values from",
+          "montado inteiro na compilação",
+          "ponto de parada do `lldb`",
+          "não pode estender `Map`",
+          "não pode estender `Set`",
+          "não pode estender `Array`",
+          "não pode estender `Date`",
+          "não pode estender `Promise`",
+          "unsupported_syntax.ts:15:15",
+          "unsupported_syntax.ts:16:16",
+          "unsupported_syntax.ts:17:16",
+          "`WeakMap` não é suportado"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_instanceof_not_imported",
+      "feature": "instanceof Map, Set and Date with no import say which import is missing",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/instanceof_not_imported.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "instanceof Map exige import explícito de native:map",
+          "instanceof Set exige",
+          "instanceof Date exige"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_instanceof_not_imported_o2",
+      "feature": "instanceof Map, Set and Date with no import say which import is missing, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/instanceof_not_imported.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "instanceof Map exige import explícito de native:map",
+          "instanceof Set exige",
+          "instanceof Date exige"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_value_by_limit",
+      "feature": "a value said by T extends X, by X & { ... } or by a union of texts has the methods of X (Map, Set, Date, RegExp, string, number, array), and row.when?.getTime() works",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/value_by_limit.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 2 a1z9 az true true",
+          "2 az az az true",
+          "4 a a.b.🙂. AB🙂 3 b🙂 ab🙂x 1",
+          "3 1 6 246 3 true 2",
+          "2 a.b. 2 cd.ef.",
+          "0 1970-01-01T00:00:00.000Z true",
+          "true b a-c b",
+          "3.5 2.50 -2.5 2 10.1",
+          "1 1 a1 undefined",
+          "3 1 3 248 undefined 1",
+          "2 1,3 true",
+          "a- 2 b 1 a+ c- 2 b 1 c+",
+          "a- undefined",
+          "a- AB undefined undefined",
+          "-bc a-c",
+          "false 7 7 null false 3 none 1970-01-01T00:00:00.009Z false 7 7 1970-01-01T00:00:00.009Z",
+          "undefined null 1970-01-01T00:00:00.007Z undefined 0",
+          "true 1 4",
+          "4,-1",
+          "1 2 a cd a cd 6 8 6 8"
+        ],
+        "stdoutIncludes": [
+          "1 2 a cd a cd 6 8 6 8"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_value_by_limit_o2",
+      "feature": "a value said by T extends X, by X & { ... } or by a union of texts has the methods of X (Map, Set, Date, RegExp, string, number, array), and row.when?.getTime() works, -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/value_by_limit.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 2 a1z9 az true true",
+          "2 az az az true",
+          "4 a a.b.🙂. AB🙂 3 b🙂 ab🙂x 1",
+          "3 1 6 246 3 true 2",
+          "2 a.b. 2 cd.ef.",
+          "0 1970-01-01T00:00:00.000Z true",
+          "true b a-c b",
+          "3.5 2.50 -2.5 2 10.1",
+          "1 1 a1 undefined",
+          "3 1 3 248 undefined 1",
+          "2 1,3 true",
+          "a- 2 b 1 a+ c- 2 b 1 c+",
+          "a- undefined",
+          "a- AB undefined undefined",
+          "-bc a-c",
+          "false 7 7 null false 3 none 1970-01-01T00:00:00.009Z false 7 7 1970-01-01T00:00:00.009Z",
+          "undefined null 1970-01-01T00:00:00.007Z undefined 0",
+          "true 1 4",
+          "4,-1",
+          "1 2 a cd a cd 6 8 6 8"
+        ],
+        "stdoutIncludes": [
+          "1 2 a cd a cd 6 8 6 8"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_mixed_index",
+      "feature": "v[0] of a value that may be text, a list or a typed array is refused with how to tell them apart",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/mixed_index.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "índice num valor de mais de um tipo",
+          "acesso indexado/dinâmico em string é proibido",
+          "não suporta string.normalize()"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_mixed_index_o2",
+      "feature": "v[0] of a value that may be text, a list or a typed array is refused with how to tell them apart, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/mixed_index.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "índice num valor de mais de um tipo",
+          "acesso indexado/dinâmico em string é proibido",
+          "não suporta string.normalize()"
         ]
       },
       "optLevel": "O2",

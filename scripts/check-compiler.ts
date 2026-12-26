@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "child_process";
-import { readFileSync, rmSync } from "fs";
+import { readdirSync, readFileSync, rmSync } from "fs";
 import { availableParallelism } from "os";
 import { basename, resolve } from "path";
 import { CompilePool } from "./build-cache/compile-pool.ts";
@@ -1740,6 +1740,24 @@ async function runFeatureChecks(entries: FeatureEntry[]): Promise<string[]> {
   matrixEntryTotal = entries.length;
   const expected = entries.map((entry) => CACHE.expectedMs(entry.id) ?? Number.POSITIVE_INFINITY);
   const order = entries.map((_, index) => index).sort((a, b) => expected[b]! - expected[a]! || a - b);
+  // O assembly de uma tela passa de 70 MB e a matriz inteira de 40 GB: o que uma compilação escreveu sai do disco
+  // quando a última entrada que a usa termina, e não no fim da matriz.
+  const waiting = new Map<string, number>();
+  for (const entry of entries) {
+    const key = createCompileCacheKey(entry);
+    waiting.set(key, (waiting.get(key) ?? 0) + 1);
+  }
+  const release = async (entry: FeatureEntry): Promise<void> => {
+    const key = createCompileCacheKey(entry);
+    const left = (waiting.get(key) ?? 1) - 1;
+    waiting.set(key, left);
+    if (left > 0) return;
+    const artifact = await compileCache.get(key)?.catch(() => null);
+    const names = [`matrix-retry-${entry.id}`, ...(artifact ? [basename(artifact.outBase)] : [])];
+    for (const file of readdirSync(workdir)) {
+      if (names.some((name) => file === name || file.startsWith(`${name}.`))) rmSync(resolve(workdir, file), { recursive: true, force: true });
+    }
+  };
   let nextIndex = 0;
   const workerCount = Math.max(1, lastMatrixConcurrency);
   await Promise.all(
@@ -1754,6 +1772,7 @@ async function runFeatureChecks(entries: FeatureEntry[]): Promise<string[]> {
           compileCache,
           compileLinkRequirements,
         );
+        await release(entries[index]!);
       }
     }),
   );

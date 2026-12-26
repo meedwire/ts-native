@@ -9,7 +9,7 @@ import {
   NATIVE_ROUTER_FEATURE_ID,
   type NativeRouterBindings,
 } from "./contract.ts";
-import { collectNativeRouterBindings } from "./routeDiscovery.ts";
+import { collectNativeRouterBindings, hasNativeRouterImport } from "./routeDiscovery.ts";
 import { transformNativeRouterStatements } from "./transform.ts";
 
 type NativeRouterRuntimeCapabilities = Record<string, never>;
@@ -20,7 +20,9 @@ export const nativeRouterFeature: FeatureModule<
 > = {
   id: NATIVE_ROUTER_FEATURE_ID,
   collectBindings(program: ts.Program): NativeRouterBindings {
-    return collectNativeRouterBindings(program);
+    // A folder named `app` or `routes` is a folder like any other in a program that does not use the router.
+    if (hasNativeRouterImport(program)) return collectNativeRouterBindings(program);
+    return { hasNativeRouterImport: false, discovery: { appDir: null, routes: [], layoutFiles: [], errors: [] } };
   },
   collectRuntimeCapabilities(): void {
     // no-op for V1: só validação de estrutura de rotas no compile-time.
@@ -32,7 +34,6 @@ export const nativeRouterFeature: FeatureModule<
     return [];
   },
   validatePrerequisites(params): string[] {
-    if (!params.bindings.hasNativeRouterImport && params.bindings.discovery.appDir === null) return [];
     return params.bindings.discovery.errors;
   },
   transformStatements(params) {

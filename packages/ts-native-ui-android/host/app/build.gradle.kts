@@ -1,7 +1,6 @@
 // The Android project of an app. What is of the app comes from outside: `ts-native` passes it with -P, and a copy made by `ts-native eject`
 // has it in its gradle.properties.
 //   ntuiEntry   the .tsx of the app                    ntuiCompiler  the compiler (`ts-native-compiler/src/cli.ts`)
-//   ntuiFaces   the bitmaps of the fonts (`ts-native-ui-engine/src/text/generated`)
 //   ntuiAppId   the application id                     ntuiOut       where to build (left out: `build`, beside each part)
 //   ntuiAppName the name under the icon                ntuiAbi       arm64-v8a (left out) or armeabi-v7a
 //   ntuiVersion, ntuiVersionCode  what people see and what the system compares (left out: 1.0 and 1)
@@ -21,7 +20,6 @@ fun given(name: String): String? = providers.gradleProperty(name).orNull?.takeIf
 fun needed(name: String): String = given(name) ?: throw GradleException("Pass -P$name (see app/build.gradle.kts)")
 
 val compiler = rootDir.resolve(needed("ntuiCompiler")).canonicalFile
-val faces = rootDir.resolve(needed("ntuiFaces")).canonicalFile
 val entry = rootDir.resolve(needed("ntuiEntry")).canonicalFile
 val abi = given("ntuiAbi") ?: "arm64-v8a"
 given("ntuiOut")?.let { layout.buildDirectory.set(rootDir.resolve(it).resolve("app")) }
@@ -114,7 +112,7 @@ android {
         manifestPlaceholders["appName"] = given("ntuiAppName") ?: needed("ntuiAppId")
         manifestPlaceholders["appIcon"] = if (given("ntuiRes") == null) "@android:drawable/sym_def_app_icon" else "@mipmap/ic_launcher"
         ndk { abiFilters += abi }
-        externalNativeBuild { cmake { arguments += listOf("-DAPP=$program", "-DFACES=$faces", "-DLIVE=${compiled != null}") } }
+        externalNativeBuild { cmake { arguments += listOf("-DAPP=$program", "-DLIVE=${compiled != null}") } }
     }
     externalNativeBuild {
         cmake {

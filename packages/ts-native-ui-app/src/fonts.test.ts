@@ -8,8 +8,15 @@ import { jsx, type UINode } from "@meedwire/ts-native-ui";
 import { registerAppFontFace } from "@meedwire/ts-native-ui-engine/text/app-fonts";
 import { FONT_FACE_SANS_SERIF, FONT_FACE_SANS_SERIF_700, fontFaceMetrics } from "@meedwire/ts-native-ui-engine/text/faces";
 import { bakeAppFont, defaultFallbackFontPath } from "./font-bake/bake";
+import { rasterizeGlyph } from "./font-bake/raster";
+import { readTtf } from "./font-bake/ttf-reader";
+import { clearCopies, copyCount, sheetHeight, SHEET_WIDTH } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { loadSheet } from "@meedwire/ts-native-ui-engine/box-tree/cascade";
 import { clearTree, nodeEnd } from "@meedwire/ts-native-ui-engine/box-tree/compose";
+import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
+import { QUAD } from "@meedwire/ts-native-ui-engine/box-tree/paint";
+import { fillSheet, rasterize } from "@meedwire/ts-native-ui-engine/box-tree/raster";
+import { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import { StyleBook, kindList } from "@meedwire/ts-native-ui-engine/box-tree/styles";
 import { NODE, N_H, N_TEXT, N_W, PX } from "@meedwire/ts-native-ui-engine/box-tree/tables";
 import { Tree } from "@meedwire/ts-native-ui-engine/box-tree/tree";
@@ -17,7 +24,7 @@ import { Tree } from "@meedwire/ts-native-ui-engine/box-tree/tree";
 afterAll(clearTree);
 test("the first family of the list that exists", () => {
   const face = registerAppFontFace("My Font", 400, "normal", {
-    metrics: fontFaceMetrics(FONT_FACE_SANS_SERIF), baseSizePx: 48, ascentPx: 40, descentPx: 8, atlasWidth: 1, atlasHeight: 1, glyphs: [], atlasRleBase64: "", fallbackGlyphCount: 0, missingGlyphCount: 0,
+    metrics: fontFaceMetrics(FONT_FACE_SANS_SERIF), fallbackGlyphCount: 0, missingGlyphCount: 0,
   });
   const faceOf = (css: string): number => {
     clearTree();
@@ -52,4 +59,41 @@ test("a letter the face does not have comes from the default one, in a line with
   expect(boxOf("a b ⌘", "width:16px")).toEqual([16, 61]);
   expect(boxOf(["a b ", jsx("b", { children: "⌘" })], "width:16px")).toEqual([16, 61]);
   expect(boxOf("a ⌘ b", "width:16px;display:-webkit-box;-webkit-line-clamp:2;overflow:hidden")).toEqual([16, 41]);
+});
+
+// How far the letters on the screen are from those of the font at that size, in parts of their ink. BLACK: what a page shows, white where it is empty.
+const roboto = readTtf(new Uint8Array(readFileSync(defaultFallbackFontPath(400)))), quads = reserveRegion(100 * QUAD);
+let sheet = { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) };
+function drawn(letter: string, css: string, density: number, width: number, height: number): Uint8Array {
+  const screen = new Screen(jsx("div", { className: "t", children: letter }), parse(`.t { position: absolute; left: 10px; top: 10px; color: #000; font-family: Roboto; ${css} }`), width / density, height / density, density);
+  screen.frame(16);
+  const count = screen.paint(quads, 100);
+  if (copyCount > 0) sheet = fillSheet(sheet);
+  clearCopies();
+  const pixels = rasterize(quads, count, width, height, sheet, [255, 255, 255]);
+  return Uint8Array.from({ length: width * height }, (_, i) => 255 - pixels[i * 4]!);
+}
+function apartFromFont(letter: string, px: number, density: number): number {
+  const width = px * 2, height = px * 2, got = drawn(letter, `font-size: ${px / density}px; line-height: 1;`, density, width, height);
+  const glyph = rasterizeGlyph(roboto.glyphOutline(roboto.cmap.get(letter.codePointAt(0)!)!)!, px / roboto.unitsPerEm)!;
+  let least = Infinity, ink = 0;
+  for (const value of glyph.pixels) ink += value;
+  // Wherever it is, by whole px.
+  for (let top = 0; top + glyph.height <= height; top++) for (let left = 10 * density + glyph.offsetX - 1; left <= 10 * density + glyph.offsetX + 1; left++) {
+    let apart = 0, found = 0;
+    for (let y = 0; y < glyph.height && apart < least; y++) for (let x = 0; x < glyph.width; x++) {
+      const value = got[(y + top) * width + x + left] ?? 0;
+      found += value;
+      apart += Math.abs(value - glyph.pixels[y * glyph.width + x]!);
+    }
+    if (found > 0) least = Math.min(least, apart);
+  }
+  return least / ink;
+}
+test("a letter of any size is in focus: it is drawn at the px it has on the screen, and not stretched from another size", () => {
+  // The two do not cut a curve in the same lines, which shows in a small letter. One stretched from 36 px was 0.1 to 0.2 apart.
+  for (const [px, density] of [[14, 1], [28, 2], [42, 3], [128, 2], [200, 1]] as const) for (const letter of "0Rg") {
+    const apart = apartFromFont(letter, px, density);
+    expect(apart, `${letter} at ${px} px, ${density} in one: ${apart}`).toBeLessThan(px < 64 ? 0.04 : 0.01);
+  }
 });

@@ -25,8 +25,8 @@ avanços** (`measure == render`). Mudança que quebre isso exige decisão regist
 
 ## 2. Fontes embutidas
 
-`text/faces.ts`; medidas em `text/generated/bundled-font-metrics.ts`; atlas em `text/generated/font-atlas-*.a8.bin`. Quem gera tudo junto:
-`scripts/generate/gen-font-metrics.ts`.
+`text/faces.ts`; medidas e contornos em `text/generated/bundled-font-metrics.ts` (52 KB as duas), que `scripts/generate/gen-font-metrics.ts` escreve a partir
+dos TTFs de `ts-native-ui-app/fonts`. `font-bake/bake.test.ts` falha se um mudar sem o outro.
 
 | Id | Fonte |
 | ---: | --- |
@@ -34,12 +34,20 @@ avanços** (`measure == render`). Mudança que quebre isso exige decisão regist
 | 1 | Roboto Bold: a padrão com peso a partir de 600 |
 | 2 em diante | Fontes do app, na ordem em que foram declaradas |
 
-- Os dois atlas somam 1,2 MB. Ficam mapeados do arquivo ou da biblioteca: só entra na memória a página dos glifos em uso. No Android
-  são o `font_atlas_a8.S`, no macOS arquivos do bundle, no Windows arquivos ao lado do EXE.
-- A GPU nunca vê esses atlas. Ela vê uma **folha** única, 1024×512, que cresce até 4096 de altura, com os glifos já usados, de qualquer fonte.
-  O emoji tem a sua, em cor (§4).
-- Folha cheia recomeça (`growSheet`, `sheetTurn`): **cada recomeço tem texturas novas e vazias**, mesmo com a altura de antes, e a de emoji junto. A amostra
-  de um glifo em posição fracionária lê parte do vão de 1 texel ao redor dele; com tinta da folha anterior ali, aparecem linhas na borda da letra (KNOWN_ISSUES §434).
+- **Nenhuma imagem de letra vai no programa.** Vai o contorno, em texto (`font-bake/outlines.ts` escreve, `box-tree/outlines.ts` lê): cerca de 20 KB por fonte.
+  A letra é desenhada pela área exata que cobre de cada pixel, no tamanho em **px da tela** que ela tem ali, uma vez, e fica na folha. Vale para qualquer
+  tamanho e densidade: não há tamanho em que o texto saia borrado.
+- **RUN** (`inkRun`, em `ink.ts`): uma fonte, num tamanho, numa ampliação, com um desfoque. Cada letra dela tem quatro **INK**, um por parte de px: a letra que
+  começa entre dois pixels é outro desenho, a 1/4 de px até 24 px, a 1/2 até 96, e no px inteiro acima disso. Na vertical a linha de base cai sempre num px inteiro.
+  Por isso o quad de uma letra começa num px e a GPU copia texel por texel.
+- Transform: uma translação parada encaixa como o texto comum. Escala redesenha a letra a cada quarto do caminho até o dobro (ao encolher, a cada metade), e a GPU
+  estica o que falta. Um texto que cresce numa animação custa alguns desenhos no caminho, não um por quadro.
+- Custo, compilado em O2 num M1: 0,5 ms para ler os contornos de uma fonte, quando a primeira letra dela é pintada; 4 µs para desenhar uma letra de 16 px, 11 µs a 42 px e
+  46 µs a 128 px. A tela de abertura paga 1 a 1,5 ms, uma vez.
+- A GPU vê uma **folha** única, 1024×512, com os desenhos em uso, de qualquer fonte (`sheet-texels.ts` dá os texels de cada um). O emoji tem a sua, em cor (§4).
+- Folha cheia recomeça (`renewSheet`, `sheetTurn`): o que saiu da tela sai dela, e o que está na tela é desenhado de novo. Só dobra de altura, até 4096, quando uma página sozinha
+  toma mais da metade. **Cada recomeço tem texturas novas e vazias**: a amostra de um glifo que anda ou gira lê o vão de 1 texel ao redor dele, e tinta da folha anterior ali
+  vira linha na borda da letra (KNOWN_ISSUES §434).
 - Não há negrito nem itálico sintético. `monospace` desenha a fonte padrão.
 
 ## 3. Medidas de CSS
@@ -51,8 +59,8 @@ avanços** (`measure == render`). Mudança que quebre isso exige decisão regist
 - `letter-spacing` conta depois de cada letra, a última inclusive.
 - `font-variant-numeric: tabular-nums` troca os algarismos pelos de largura igual (`tnum`) das fontes do app. Roboto já os tem assim; fonte sem
   `tnum` fica como está.
-- `text-shadow`: cada sombra é o texto inteiro outra vez, atrás, da última para a primeira. Desfocada, o glifo é desfocado uma vez por fonte e por
-  desfoque relativo ao tamanho (`softFace`), ao entrar na folha (`soften.ts`); depois custa o mesmo que uma letra. Herda. A transição entre duas
+- `text-shadow`: cada sombra é o texto inteiro outra vez, atrás, da última para a primeira. Desfocada, ela é outro RUN, e o glifo é desfocado uma vez,
+  ao entrar na folha (`soften.ts`), com menos texels quanto mais desfocado; depois custa o mesmo que uma letra. Herda. A transição entre duas
   sombras troca de uma vez, sem quadros intermediários.
 - Kerning por classes de glifo (ASCII 32 a 126), com ou sem `letter-spacing`. Não há ligaduras.
 
@@ -61,10 +69,10 @@ avanços** (`measure == render`). Mudança que quebre isso exige decisão regist
 Cada fonte tem 244 pontos: ASCII, Latin-1, π Δ √ • ✓ ™ € −, travessões, aspas curvas, reticências, † ‡ ‰ ‹ › ⁄, setas, ≈ ≠ ≤ ≥, ■ ▲ ▼ e os símbolos
 ⌘ ⌥ ⇧ ⌃ ⏎ ⌫ ✕ ⋮ ⋯ ★ ☆ ● ○ ▶ ◀ ☰ ♥ ∞, quando o arquivo os traz. Os dois Roboto trazem todos: os que faltavam são desenhos da DejaVu Sans, postos no próprio
 arquivo por `scripts/generate/add-symbols-to-roboto.py` (licença em `fonts/LICENSE-DejaVu.txt`), e o Chrome da comparação lê o mesmo arquivo. Ponto novo:
-`FONT_EXTRA_POINTS`, `kNtuiExtraCodepoints`, o programa acima e `scripts/generate/gen-font-metrics.ts`.
+`FONT_EXTRA_POINTS`, o programa acima e `scripts/generate/gen-font-metrics.ts`.
 
 **Letra que a fonte não tem** (avanço -1 na tabela de medida) sai do Roboto, regular ou bold pelo peso (`spareFace`, em `faces.ts`): o avanço dele na medida,
-o glifo do atlas dele no desenho (`LENT`, em `ink.ts`), sem kerning com as vizinhas. Vale para as fontes do app e não põe nada no
+o contorno dele no desenho (`outlineOf`, em `ink.ts`), sem kerning com as vizinhas. Vale para as fontes do app e não põe nada no
 pacote. Como no Chrome, com `line-height: normal` a linha que tem uma dessas letras abre espaço para as duas fontes (`lentLine`); as outras linhas do mesmo
 texto, não. Da fonte do app, só o ASCII ausente ainda é copiado para dentro dela na compilação.
 
@@ -76,11 +84,11 @@ laços a leem como está, e a linha de kerning sairia errada (um caractere de co
 (`setSystemLetters`, em `box-tree/system-letters.ts`, antes do primeiro texto). Letra aqui é o que o leitor vê como uma: `text/letters.ts` junta acentos,
 variações e sequências de emoji, igual para o campo de texto, a medida e o desenho.
 
-- O sistema mede e desenha cada letra **uma vez**, a 36 px, num quadro de 160×96; o desenho aparado fica em `systemMasks` e entra na folha dos glifos
-  como o de qualquer fonte. Depois disso a letra é um número (`systemLetter`).
+- O sistema mede e desenha cada letra **uma vez**, a 36 px, num quadro de 160×96; o desenho aparado fica em `systemMasks` e entra na folha dos glifos,
+  e a GPU o estica para o tamanho do texto: só estas letras ainda perdem nitidez quando grandes (KNOWN_ISSUES §432). Depois disso a letra é um número (`systemLetter`).
 - **Emoji** (`draw` devolve 2): o quadro vem em RGBA com a cor já multiplicada pelo alfa, vai para `systemColors` e entra numa segunda folha,
   1024×256, que cresce até 4096 e só existe depois do primeiro emoji (`colorHeight`). O quad é `Q_EMOJI`: da cor do texto ele só usa o alfa. A sombra é
-  a silhueta dele, em `systemMasks`, na cor da sombra (`SHAPE_ONLY` quando não há desfoque). Filtro de cor numa caixa com emoji passa pela textura do
+  a silhueta dele, em `systemMasks`, na cor da sombra. Filtro de cor numa caixa com emoji passa pela textura do
   filtro, porque não há cor de quad para trocar. `markColors` marca os quads depois do laço, que não tem registrador sobrando.
 - `scanText` e `paintGlyphs` não perguntam nada: `askLetters` responde antes, em `loanTable`, só para o texto que tem uma dessas letras. Um texto
   coberto pelas fontes nunca chega lá. Uma chamada dentro desses laços tira os dois da pista numérica e os deixa 15 vezes mais caros em O2: medir
@@ -103,15 +111,15 @@ texto letra a letra usa `byteAt`/`byteLength` ou `for...of`: não passa pela con
 @font-face { font-family: "Montserrat"; src: url("assets/fonts/Montserrat-Regular.ttf"); font-weight: 400; }
 ```
 
-1. Na compilação, `app-font-module.ts` (`ts-native-ui-app`) lê o TTF, e `font-bake/` extrai avanços e kerning e rasteriza os glifos (área exata, sem
-   hinting). Cerca de 120 KB por peso, recortado e comprimido, dentro do programa.
+1. Na compilação, `app-font-module.ts` (`ts-native-ui-app`) lê o TTF, e `font-bake/` extrai avanços, kerning e o contorno de cada
+   letra. Cerca de 20 KB por peso, dentro do programa.
 2. Ao abrir, `__ntui_ready` (escrita por `program.ts`) registra primeiro os dados de cada fonte, depois as faces que os usam, antes do primeiro
    texto ser medido: não há troca de fonte na tela.
-3. O atlas é descomprimido uma vez, no quadro em que a fonte aparece (`app-font-atlas-raw.ts`, menos de 1 ms por fonte no Mac).
+3. Os contornos são lidos uma vez, no quadro em que a fonte aparece, e cada letra é desenhada na primeira vez em que é pintada num tamanho (§2).
 
 Limites: só TTF local, sem fonte variável, sem rede. Peso que não foi declarado usa o mais próximo, pela regra do CSS.
 
 ## 6. Provas
 
-`fonts.test.ts`, `paint.test.ts`, `system-letters.test.ts` (com um sistema de mentira), as fixtures `ts_native_ui_system_letters` e `ts_native_ui_macos_system_letters` (o CoreText, só compilada), `ts-native-ui-android/src/system-letters.native.test.ts` (as mesmas conferências num aparelho do `adb`, pelo `run-on-art.ts`), `ts-native-ui-gpu/src/quad-emoji.native.test.ts` (Metal e Vulkan contra `raster.ts`), `font-bake/*.test.ts`, `ts-native-ui-app/src/program.test.ts` (o app compilado registra a fonte; a cena registra a sua), as fixtures `ts_native_ui_scene_text_*` e `ts_native_ui_web_app_font_face_scene`, e o texto de toda
+`fonts.test.ts` (a nitidez, de 14 px a 200 px e em densidades 1, 2 e 3), `font-bake/outlines.test.ts` (o desenho do motor contra outro), `paint.test.ts`, `system-letters.test.ts` (com um sistema de mentira), as fixtures `ts_native_ui_system_letters` e `ts_native_ui_macos_system_letters` (o CoreText, só compilada), `ts-native-ui-android/src/system-letters.native.test.ts` (as mesmas conferências num aparelho do `adb`, pelo `run-on-art.ts`), `ts-native-ui-gpu/src/quad-emoji.native.test.ts` (Metal e Vulkan contra `raster.ts`), `font-bake/*.test.ts`, `ts-native-ui-app/src/program.test.ts` (o app compilado registra a fonte; a cena registra a sua), as fixtures `ts_native_ui_scene_text_*` e `ts_native_ui_web_app_font_face_scene`, e o texto de toda
 tela de exemplo contra o Chrome (`bun run test:ui-chrome`).

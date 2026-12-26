@@ -1,9 +1,7 @@
 import { mem } from "native:mem";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
-import { setAtlas } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, setSystemLetters, type SystemLetters } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
-import { FONT_ATLAS_SANS_SERIF } from "@meedwire/ts-native-ui-engine/text/generated/font-atlas-sans-serif";
 import { describeScene } from "@meedwire/ts-native-ui-test/scene-api";
 
 // The letters that a system lends: where the ink of each is, not how the font of this version looks. Each system has its fixture, that calls
@@ -66,7 +64,6 @@ export function checkSystemLetters(lent: SystemLetters, forehead: string): void 
   check("nothing at the corner", mem.readU32(canvas, 0) === 0);
   for (const letter of ["🇧🇷", "👨\u200d👩\u200d👧", "👍🏽", "❤\ufe0f"]) check(`${letter} is one letter: ${wide(letter)}`, Math.abs(wide(letter) - face) < 0.05 && draw(letter) === 2);
 
-  setAtlas(0, FONT_ATLAS_SANS_SERIF);
   setSystemLetters(letters);
   describeScene("SystemLetters", (scene) => {
     scene.env({ platform: "macos", viewport: { width: 400, height: 200, density: 1 }, inset: 0 });

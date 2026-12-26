@@ -49,3 +49,28 @@ test("a program has what changes it while it runs only when the compiler is aske
   expect(of("darwin", { channel: `1:${key}:${key}` })).toContain("startLive({\n  port: 1, says:");
   expect(() => of("darwin", { channel: '1:"+evil+":x' })).toThrow();
 });
+
+// The compiler takes a folder named `app` for a folder like any other: the routes are of who makes the app, and so is what is wrong with them.
+test("an app whose pages are wrong is refused, with the reason", () => {
+  const made = (files: readonly string[]) => {
+    const app = mkdtempSync(join(tmpdir(), "ntui-program-"));
+    mkdirSync(join(app, "app"));
+    for (const file of files) writeFileSync(join(app, "app", file), "export default function Page() { return <div />; }");
+    writeFileSync(join(app, "ui.tsx"), "export {};");
+    return () => createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+  };
+  expect(made(["index.tsx", "about.tsx"])()).toHaveLength(1);
+  expect(made(["about.tsx"])).toThrow("app/index.tsx");
+  expect(made(["index.tsx", "[index].tsx"])).toThrow("conflito");
+});
+
+test("what opens a link is in the program of an app that has one, and in no other", () => {
+  const of = (page: string): string => {
+    const app = mkdtempSync(join(tmpdir(), "ntui-program-"));
+    writeFileSync(join(app, "ui.tsx"), `export default function App() { return ${page}; }`);
+    return createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} })[0]!.source;
+  };
+  expect(of("<article><abbr /></article>")).not.toMatch(/openLink|setLinks/);
+  expect(of('<a href="/orders">Orders</a>')).toMatch(/import \{ openLink \} from "[^"]*native-app\/src\/index\.ts"/);
+  expect(of('<a\n href="/orders">Orders</a>')).toContain("else openLink(address)");
+});

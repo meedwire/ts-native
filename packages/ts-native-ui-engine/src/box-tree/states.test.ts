@@ -6,7 +6,7 @@ import { jsx, signal, type UINode } from "@meedwire/ts-native-ui";
 import { C_PADDING, CascadeValues, entriesFor, loadSheet, matchedRules, putRules } from "./cascade";
 import { clearTree } from "./compose";
 import { TRANSFORM, keepLooksIn, newLooks, transformTable } from "./looks";
-import { ComputedStyle, StyleBook } from "./styles";
+import { StyleBook, firstStyle } from "./styles";
 import {
   F_ATOMIC, F_INLINE, F_NONE, N_H, N_SPAN, N_STYLE, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_INK, S_LINES, S_OPACITY, S_PAINT, S_SIZE, S_TRANSFORM, STYLE, styleOf, styleTable,
 } from "./tables";
@@ -21,6 +21,9 @@ const pressed = ".ink:active{color:red}.box:active{padding:9px;background:blue}.
   + ".in:not(.row):not(.col):active{display:block}.gone:not(.row):not(.col):active{display:none}.ib:not(:active){margin:3px}.row:active .in:active{color:green}.deep:active .in:not(.row):not(.col){display:block}";
 const PLACES = ".row:first-child{margin-top:4px}.box:active:last-child{height:40px}";
 const BESIDE = ".box:active + div{padding-left:11px}.deep:active ~ .in .box{color:blue}.ink:active ~ .bold{font-size:22px;width:70px}.row:not(:active) + .col{margin-top:3px}.grow:active + .ib > .box:last-child{display:none}";
+// Boxes that the elements make. With `:is` the class that stands for a state says which elements they are in no more than the state does.
+const MADE = ".box::before{content:'';display:block;height:7px}.ink:active::before{content:'pressed'}.deep::after{content:'deep ' attr(class)}.deep:active::after{content:none}.col:active>.in::before{content:'<';display:inline-block;padding:2px}"
+  + ".grow::before{content:'a';position:absolute;top:0}.grow:active::before{content:'bc';position:static}.bold:active::after{content:'';flex:1;height:3px;background:blue}.box:active+div::after{content:'after a box'}.ib:last-child::before{content:'last';text-transform:uppercase}";
 function book(css: string): StyleBook { return new StyleBook(loadSheet(parse(css), 400, 600), { width: 400, height: 600, rootFontSize: 16, time: 0 }); }
 
 interface Shape { name: string; on: boolean; words: string; inside: Shape[] }
@@ -52,10 +55,10 @@ function look(root: number): number[] {
 test("a state is what a class with its rules gives", () => {
   const wrong: string[] = [];
   let changes = 0;
-  for (let t = 1; t <= 600 && wrong.length < 5; t++) {
+  for (let t = 1; t <= 1000 && wrong.length < 5; t++) {
     seed = t * 6967;
     clearTree();
-    const css = still + pressed + (t % 2 === 0 ? PLACES : "") + (t % 3 === 0 ? BESIDE : ""), root = shape(3), shapes = all(root, []);
+    const css = still + pressed + (t % 2 === 0 ? PLACES : "") + (t % 3 === 0 ? BESIDE : "") + (t > 600 ? MADE : ""), root = shape(3), shapes = all(root, []);
     const live = new Tree(book(css), 400, 600);
     live.mount(build(root, false));
     const places = live.places.filter((p) => p.kind === P_ELEMENT);
@@ -70,7 +73,7 @@ test("a state is what a class with its rules gives", () => {
     const a = look(live.root);
     live.unmount();
     clearTree();
-    const other = new Tree(book(css.split(":active").join(".on")), 400, 600);
+    const other = new Tree(book(css.split(":active").join(t > 600 ? ":is(.on)" : ".on")), 400, 600);
     other.mount(build(root, true));
     const b = look(other.root);
     let where = a.length === b.length ? "" : `length ${a.length} ${b.length}`;
@@ -80,6 +83,18 @@ test("a state is what a class with its rules gives", () => {
   }
   console.log(`${changes} states, ${wrong.length} wrong`);
   expect(wrong).toEqual([]);
+});
+
+test("an inline whose words are hidden by what is around it takes no room", () => {
+  clearTree();
+  const live = new Tree(book(".in{display:inline}.out:active .gone{display:none}"), 400, 600);
+  live.mount(jsx("div", { className: "out", onClick: () => {}, children: jsx("div", { className: "in", children: jsx("div", { className: "in", children: jsx("b", { className: "gone", children: "words" }) }) }) }));
+  const inline = live.root + 2 * NODE;
+  expect(mem.readI32(inline, N_W)).toBeGreaterThan(0);
+  live.setState(live.places.find((p) => p.kind === P_ELEMENT)!, 2, 2);
+  live.layout();
+  expect([mem.readI32(inline, N_W) <= 0, mem.readI32(inline + NODE, N_W) <= 0, mem.readI32(inline, N_H)]).toEqual([true, true, 0]);
+  live.unmount();
 });
 
 test("an animation moves its element and nothing else, and goes on in the one that takes its place", () => {
@@ -119,7 +134,7 @@ test("each instant of an animation that only paints is what the whole style give
   const names = ["a", "b", "c", "d", "e"], App = (): UINode => jsx("div", { children: names.map((name) => jsx("div", { className: name })) });
   const live = new Tree(book(css), 400, 600);
   live.mount(jsx(App, {}));
-  const slow = names.map(() => newLooks()), out = names.map(() => new ComputedStyle());
+  const slow = names.map(() => newLooks()), out = names.map(() => firstStyle());
   let quick = 0;
   for (let time = 0; time < 900; time += 7) {
     live.tick(time);

@@ -27,6 +27,7 @@ import { moduleLexicalState, takeTemporaries } from "../parser/lexical-scopes.ts
 import { parseGeneratedSource } from "../ir/source-node.ts";
 import { createJsxRuntimeImporter } from "../pipeline/jsx-runtime-import.ts";
 import { collectSemanticErrors, collectSyntacticErrors, formatTsDiagnostic } from "../pipeline/diagnostics.ts";
+import { awaitsOutsideFunctions, lateNames } from "../pipeline/module-await.ts";
 import { collectFeatureExportNamesById, collectNativeImportAliasSourceByFile, collectTypedLayoutPassCheckers, selectTypedLayoutPassSources, transformStatementsByFeatures } from "../pipeline/features.ts";
 import { collectCapturedVars } from "../pipeline/lowering.ts";
 import { planNativeObjects } from "../features/native-object/index.ts";
@@ -439,6 +440,7 @@ export class LiveSession {
           for (const stmt of [...lowered, ...ctx.hoistedFunctions.slice(hoisted)]) if (stmt.kind === "function") touched.add(stmt.name);
         }
         if (part === undefined || !(again.has(part) || (fresh && (part.kind === "class" || part.kind === "effect")))) continue;
+        if (awaitsOutsideFunctions(node)) refuse(`${source.fileName}: an \`await\` outside of a function changed, and the module that waits for it runs once`);
         give(values, new Set([...part.names.map(finalName), ...fresh ? values.flatMap((stmt) => stmt.kind === "decl" ? [stmt.name] : []) : []]));
       }
     }
@@ -505,7 +507,7 @@ export class LiveSession {
 
   /** What goes to threads after a patch that has `files`. The other files are as they were, and so are their functions. */
   private threadsOf(ctx: LoweringContext, renames: ReadonlyMap<string, string>, files: ReadonlySet<string>) {
-    const now = threadProgram(ctx.threads ?? NO_THREADS, renames, true);
+    const now = threadProgram(ctx.threads ?? NO_THREADS, renames, lateNames(ctx.waitingModules), true);
     const sent = new Map([...this.sent, ...now.sentFrom]), stays = (name: string): boolean => now.sentFrom.has(name) || !files.has(sent.get(name)?.file ?? "");
     const names = [...sent.keys()], keeps = [...this.sent].flatMap(([name, { keeps: does }]) => does ? [name] : []);
     // It may be alive, and the new text does not say what became of it.

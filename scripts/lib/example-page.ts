@@ -12,8 +12,8 @@ import { attributeOn, childrenOf, isElement, isFragment, isListContent, textOf, 
 import { inlineStyleCss } from "../../packages/ts-native-ui/src/inline-style.ts";
 import { sceneFrame, ScenePage, type SceneBox } from "../../packages/ts-native-ui-test/src/scene-page.ts";
 import { fontDeclarations, readEntry, readStylesheets, rootRedirect } from "../../packages/ts-native-ui-app/src/entry.ts";
-import { bakeAppFont, decodeAtlasRle, defaultFallbackFontPath } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
-import { SHEET_WIDTH, setAtlas } from "../../packages/ts-native-ui-engine/src/box-tree/ink.ts";
+import { bakeAppFont, defaultFallbackFontPath } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
+import { SHEET_WIDTH } from "../../packages/ts-native-ui-engine/src/box-tree/ink.ts";
 import { gradientCount, gradientTable, GRADIENT } from "../../packages/ts-native-ui-engine/src/box-tree/looks.ts";
 import { reserveRegion } from "../../packages/ts-native-ui-engine/src/box-tree/memory.ts";
 import {
@@ -21,37 +21,26 @@ import {
 } from "../../packages/ts-native-ui-engine/src/box-tree/paint.ts";
 import { pictureRead, pictureSized, wantedPictures } from "../../packages/ts-native-ui-engine/src/box-tree/pictures.ts";
 import { RoutedPage, setRoutes } from "../../packages/ts-native-ui-engine/src/box-tree/routes.tsx";
-import { textures, type Coverage } from "../../packages/ts-native-ui-engine/src/box-tree/raster.ts";
+import { textures } from "../../packages/ts-native-ui-engine/src/box-tree/raster.ts";
 import { NODE, N_H, PX } from "../../packages/ts-native-ui-engine/src/box-tree/tables.ts";
 import { P_ELEMENT, P_LIST, P_SIGNAL, addressOf, type Place } from "../../packages/ts-native-ui-engine/src/box-tree/tree.ts";
 import { ntuiSvgAssetRegister } from "../../packages/ts-native-ui-engine/src/svg/svg-registry.ts";
-import { APP_FACE_FIRST_ID, appFaceBake, appFaceCount, registerAppFontFace } from "../../packages/ts-native-ui-engine/src/text/app-fonts.ts";
-import { FACE_NAMES } from "../../packages/ts-native-ui-engine/src/text/faces.ts";
+import { registerAppFontFace } from "../../packages/ts-native-ui-engine/src/text/app-fonts.ts";
 import { removeScratch, scratchFolder } from "../../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { readPng, type Picture } from "./chrome.ts";
 import { routesOf } from "./example-routes.ts";
 import type { Step } from "../ui-chrome.ts";
 
-const ROOT = resolve(import.meta.dir, "../.."), FONTS = resolve(ROOT, "packages/ts-native-ui-app/fonts"), GLYPHS = resolve(ROOT, "packages/ts-native-ui-engine/src/text/generated");
-const coverages: Coverage[] = [];
+const ROOT = resolve(import.meta.dir, "../.."), FONTS = resolve(ROOT, "packages/ts-native-ui-app/fonts");
 // How far a channel on the GPU may be from the software model of its program.
 const LEVELS = 3;
 
-async function loadFonts(css: string, dirs: string[]): Promise<void> {
-  for (const [i, name] of FACE_NAMES.entries()) {
-    const module = await import(resolve(GLYPHS, `font-atlas-${name}.ts`)), atlas = module[`FONT_ATLAS_${name.replaceAll("-", "_").toUpperCase()}`];
-    setAtlas(i, atlas);
-    coverages[i] = { width: atlas.atlasWidth, height: atlas.atlasHeight, data: readFileSync(resolve(GLYPHS, `font-atlas-${name}.a8.bin`)) };
-  }
+function loadFonts(css: string, dirs: string[]): void {
   for (const font of fontDeclarations(css)) {
     const file = dirs.map((dir) => resolve(dir, font.assetPath)).find((one) => existsSync(one));
     if (file === undefined) continue;
     const spare = new Uint8Array(readFileSync(defaultFallbackFontPath(font.weight)));
     registerAppFontFace(font.family, font.weight, font.style, bakeAppFont(new Uint8Array(readFileSync(file)), { fallbackTtf: spare, fallbackMaxCodepoint: 126, label: font.family }));
-  }
-  for (let i = 0; i < appFaceCount(); i++) {
-    const face = APP_FACE_FIRST_ID + i, bake = appFaceBake(face)!, { atlasWidth: width, atlasHeight: height } = bake;
-    coverages[face] = { width, height, data: decodeAtlasRle(Buffer.from(bake.atlasRleBase64, "base64"), width * height) };
   }
 }
 
@@ -78,7 +67,7 @@ function withOwnFonts(css: string, brought: Set<string>): string {
     return `${start}${[...kept, "Roboto"].join(", ")}`;
   });
 }
-const SWITCHES = new Set(["disabled", "readOnly", "checked"]), SKIPPED = new Set(["children", "style", "key", "autoFocus", "defaultChecked", "crossOrigin", "crossorigin", "loading"]);
+const SWITCHES = new Set(["disabled", "readOnly", "checked", "hidden", "open"]), SKIPPED = new Set(["children", "style", "key", "autoFocus", "defaultChecked", "crossOrigin", "crossorigin", "loading"]);
 
 // Runs in Chrome: builds the page again and gives the box of each element, as they are without what turns or moves them.
 const IN_CHROME = `
@@ -106,7 +95,8 @@ async function page({ copy, focus, scrolled, moving, rules, pointer }) {
   const still = document.createElement("style");
   still.textContent = "* { transform: none !important; translate: none !important; rotate: none !important; scale: none !important; }";
   document.head.append(still);
-  const boxes = all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+  // What a closed <details> has inside is not shown, and says where it would be.
+  const boxes = all.map((e) => { const r = e.checkVisibility() ? e.getBoundingClientRect() : new DOMRect(); return [r.x, r.y, r.width, r.height]; });
   still.remove();
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   return boxes;
@@ -119,10 +109,10 @@ export class ExamplePage extends ScenePage {
   brought = new Set<string>(["baloo2", "baloo 2", "quicksand"]);
   elementsNow: Place[] = [];
 
-  static async open(entry: string, width: number, height: number, route: string | undefined): Promise<ExamplePage> {
+  static async open(entry: string, width: number, height: number, route: string | undefined, density = 1): Promise<ExamplePage> {
     const about = readEntry(entry, readFileSync(entry, "utf8")), { css, dirs } = readStylesheets(entry, about.cssSpecifiers, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }, ROOT);
     const folder = dirname(entry), all = [...dirs, folder];
-    await loadFonts(css, all);
+    loadFonts(css, all);
     for (const file of new Bun.Glob("**/*.svg").scanSync(folder)) ntuiSvgAssetRegister(file, readFileSync(resolve(folder, file), "utf8"));
     let app: UINode;
     if (route === undefined) app = jsx((await import(entry)).default, {});
@@ -137,9 +127,8 @@ export class ExamplePage extends ScenePage {
       app = jsx(RoutedPage, {});
     }
     // A rule about places makes the engine keep what each place gave, which is what the copy for Chrome is made from. The bars of Chrome are hidden too.
-    const page = new ExamplePage(app, parse(`${css}\n.ntui-kept:first-child { order: 0; } * { scrollbar-width: none !important; }`), width, height, 1, {});
+    const page = new ExamplePage(app, parse(`${css}\n.ntui-kept:first-child { order: 0; } * { scrollbar-width: none !important; }`), width, height, density, {});
     page.folder = folder;
-    page.glyphs = (face) => coverages[face]!;
     page.behind = [255, 255, 255];
     for (const font of fontDeclarations(css)) page.brought.add(font.family.toLowerCase());
     page.css = withOwnFonts(css.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (whole, path: string) => {
@@ -240,7 +229,7 @@ export class ExamplePage extends ScenePage {
   private attributes(e: UIElement): Record<string, string> {
     const attributes: Record<string, string> = {};
     for (const [name, given] of Object.entries(e.props)) {
-      if (SKIPPED.has(name) || /^on[A-Z]/.test(name) || (name === "value" && e.tagName !== "input")) continue;
+      if (SKIPPED.has(name) || /^on[A-Z]/.test(name) || (name === "value" && !["input", "progress", "meter"].includes(e.tagName))) continue;
       const value = valueNow(given), to = NAMES[name] ?? name;
       if (SWITCHES.has(name)) { if (name !== "checked" && attributeOn(e, name as "disabled")) attributes[to] = ""; }
       else if (typeof value === "string" || typeof value === "number") attributes[to] = String(value);
@@ -250,6 +239,7 @@ export class ExamplePage extends ScenePage {
   private element(e: UIElement, place: Place, outer: Place): Copy {
     const number = this.elementsNow.push(place) - 1, attributes = this.attributes(e);
     if (e.tagName === "input" && (place.checked ?? (attributeOn(e, "checked") || attributeOn(e, "defaultChecked")))) attributes["checked"] = "";
+    if (e.tagName === "details") { if (place.checked ?? attributeOn(e, "open")) attributes["open"] = ""; else delete attributes["open"]; }
     if (e.props.style !== undefined) {
       const css = inlineStyleCss(e.props.style, `.ntui-${number}`), end = css.indexOf("}");
       attributes["style"] = withOwnFonts(css.slice(css.indexOf("{") + 1, end), this.brought);
@@ -281,7 +271,7 @@ html, body { margin: 0; padding: 0; } body { font-family: Roboto; font-size: 16p
 <style>${this.css}</style><style id="inline"></style><style>* { transition: none !important; caret-color: transparent !important; }</style>
 <script>${IN_CHROME}</script></head><body></body></html>`;
   }
-  drawn(): Picture { return { width: this.screen.width, height: this.screen.height, data: this.pixels() }; }
+  drawn(): Picture { return { width: Math.round(this.screen.width * this.screen.scale), height: Math.round(this.screen.height * this.screen.scale), data: this.pixels() }; }
   // The same frame drawn by the GPU program, as `packages/ts-native-ui-gpu/tools/quad-page.ts`: 14 counts, each table, the sheet, and the
   // textures (number, width, height, texels). "" when it
   // is the picture DRAWN too.

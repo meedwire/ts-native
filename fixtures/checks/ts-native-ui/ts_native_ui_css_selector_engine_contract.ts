@@ -102,6 +102,18 @@ check(":nth-child(-n+2)", s3, false);
 check(":nth-child(n+2)", s1, false);
 check(":nth-last-child(1)", s3, true);
 check(":nth-last-child(3)", s1, true);
+// entre os parecidos: `of S` e por tipo
+check("span:first-of-type", s1, true);
+check("span:first-of-type", s2, false);
+check("b:first-of-type", s3, true);
+check("span:nth-of-type(2)", s2, true);
+check("b:nth-of-type(2)", s3, false);
+check(":nth-child(1 of .x)", s1, true);
+check(":nth-child(even of span)", s2, true);
+check(":nth-child(even of b)", s3, false);
+check(":nth-child(2 of .x, b)", s3, true);
+check(":nth-child(2 of)", s2, false);
+checkSpecificity(":nth-child(2 of .x, #p)", 110);
 // negacao
 check(".x:not(.y)", s1, true);
 check(".x:not(.y)", s3, false);

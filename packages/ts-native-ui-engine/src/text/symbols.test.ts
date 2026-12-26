@@ -1,17 +1,19 @@
 // The symbols of keys, marks and arrows that a screen uses as text have a drawing of their own in the default face, regular and bold.
 import { expect, test } from "bun:test";
-import { FONT_ATLAS_SANS_SERIF } from "./generated/font-atlas-sans-serif";
-import { FONT_ATLAS_SANS_SERIF_700 } from "./generated/font-atlas-sans-serif-700";
-import { fontExtraAdvanceSlot } from "./translit";
+import { boxWidth, loadOutlines, measureOutline } from "../box-tree/outlines";
+import { FONT_FACE_SANS_SERIF, FONT_FACE_SANS_SERIF_700, fontFaceMetrics } from "./faces";
+import { FONT_EXTRA_ADVANCE_ASCII_COUNT, fontExtraAdvanceSlot } from "./translit";
 
 const SYMBOLS = "⌘⌥⇧⌃⏎⌫✓✕⋮⋯★☆●○▶◀☰♥∞←↑→↓↔■▲▼";
 
 test("the default faces draw the symbols", () => {
-  for (const atlas of [FONT_ATLAS_SANS_SERIF, FONT_ATLAS_SANS_SERIF_700]) {
+  for (const face of [FONT_FACE_SANS_SERIF, FONT_FACE_SANS_SERIF_700]) {
+    const metrics = fontFaceMetrics(face), first = loadOutlines(metrics.outlines);
     const missing = Array.from(SYMBOLS).filter((letter) => {
-      const point = letter.codePointAt(0) ?? 0;
-      const at = atlas.glyphs.findIndex((value, i) => i % 10 === 0 && value === point);
-      return fontExtraAdvanceSlot(point) < 0 || at < 0 || (atlas.glyphs[at + 7] ?? 0) === 0;
+      const extra = fontExtraAdvanceSlot(letter.codePointAt(0) ?? 0);
+      if (extra < 0) return true;
+      measureOutline(first + FONT_EXTRA_ADVANCE_ASCII_COUNT + extra, 36 / metrics.baseSize, 0);
+      return boxWidth === 0;
     });
     expect(missing).toEqual([]);
   }

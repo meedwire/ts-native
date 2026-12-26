@@ -4,6 +4,7 @@
 import ts from "typescript";
 import { memberSourceOf, type AstMember } from "../../optimizer/member-source.ts";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
+import { typeIsString } from "../../parser/string-iterable.ts";
 import { NATIVE_TS_STRING_INTRINSICS } from "../ts/catalog.ts";
 
 const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
@@ -40,12 +41,6 @@ interface StringSourceLookup {
   dynamicDispatch: boolean;
 }
 
-function isStringLikeType(type: ts.Type): boolean {
-  if ((type.flags & ts.TypeFlags.StringLike) !== 0) return true;
-  if (!type.isUnion()) return false;
-  return type.types.every((part) => (part.flags & ts.TypeFlags.StringLike) !== 0);
-}
-
 function getStringPropertyName(astNode: AstMember): string | null {
   if (ts.isPropertyAccessExpression(astNode)) return astNode.name.text;
   const arg = astNode.argumentExpression;
@@ -68,7 +63,7 @@ export function usesNativeStringMembers(params: {
       if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
         const property = getStringPropertyName(node);
         if (property && (property === "length" || property === "byteLength" || Object.prototype.hasOwnProperty.call(STRING_METHOD_TO_INTRINSIC, property))
-            && isStringLikeType(checker.getNonNullableType(checker.getTypeAtLocation(node.expression)))) {
+            && typeIsString(checker.getNonNullableType(checker.getTypeAtLocation(node.expression)))) {
           used = true;
           return;
         }
@@ -92,7 +87,7 @@ function resolveStringMember(
   if (!property) return null;
   const object = astNode.expression;
   const owner = lookup.checkerByFile?.get(astNode.getSourceFile().fileName) ?? checker;
-  if (!isStringLikeType(owner.getNonNullableType(owner.getTypeAtLocation(object)))) return null;
+  if (!typeIsString(owner.getNonNullableType(owner.getTypeAtLocation(object)))) return null;
   return { object, property };
 }
 

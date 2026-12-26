@@ -4,6 +4,7 @@
 import ts from "typescript";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { accessorReadObject } from "../../ir/accessor-read.ts";
+import { hasNativeModuleType, isNativeModuleType, type SourceTypes } from "../../optimizer/native-typed-receiver.ts";
 
 const DATE_METHOD_TO_INTRINSIC: Record<string, string> = {
   getTime: "__ntsc_date_get_time",
@@ -72,6 +73,7 @@ const DATE_METHOD_MAX_ARGS: Record<string, number> = {
 interface TransformEnv {
   dateConstructorNames: Set<string>;
   dateLikeLocs: Set<string>;
+  typed: SourceTypes;
   scopes: Array<Set<string>>;
 }
 
@@ -138,15 +140,9 @@ function locKeyForTs(node: ts.Node, category: string): string {
   return `${category}@${source.fileName}:${line + 1}:${character}`;
 }
 
+/** Always a date: of `Date | undefined`, an operator must not take the time of `undefined`. */
 function isNativeDateType(type: ts.Type): boolean {
-  const symbol = type.getSymbol();
-  if (!symbol) return false;
-  return (
-    symbol.getName() === "Date" &&
-    (symbol.getDeclarations() ?? []).some((decl) =>
-      ts.isModuleBlock(decl.parent) && decl.parent.parent.name.text === "native:date"
-    )
-  );
+  return !type.isUnion() && isNativeModuleType(type, ["Date"], "native:date");
 }
 
 function collectDateLikeLocs(
@@ -484,7 +480,8 @@ function transformNode(node: IRNode, env: TransformEnv): IRNode {
       if (
         callee.kind === "MemberAccess" &&
         typeof callee.property === "string" &&
-        isDateLikeNode(callee.object, env)
+        // `row.when?.getTime()`: the value kept for the chain stands for `row.when`.
+        (isDateLikeNode(callee.object, env) || hasNativeModuleType(callee.object, env.typed, ["Date"], "native:date"))
       ) {
         const intrinsic = DATE_METHOD_TO_INTRINSIC[callee.property];
         if (intrinsic) {
@@ -670,6 +667,7 @@ export function resolveNativeDatePass(params: {
   const env: TransformEnv = {
     dateConstructorNames: collectDateConstructorNames(params.orderedSources),
     dateLikeLocs: collectDateLikeLocs(params.checker, params.orderedSources, params.checkerByFile),
+    typed: params,
     scopes: [new Set()],
   };
   return params.statements.map((stmt) => transformStatement(stmt, env));

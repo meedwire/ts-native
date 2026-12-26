@@ -169,3 +169,40 @@ function roomFor(picture: Picture, bytes: number, flat: number): PictureCover | 
   covers.push(made);
   return made;
 }
+
+// One period of a wavy line under a text, in the sheet of the glyphs: a curve that goes down and then up, as thick as THICK, with its middle MIDDLE
+// device px below the top. The numbers are of Chrome.
+const waves: Picture = { ...NO_PICTURE, covers: [] };
+const WAVE_POINTS = 24;
+export function waveLength(thick: number): number { return 1 + 2 * Math.floor(2 * thick + 1); }
+function waveReach(thick: number): number { return 0.5 + Math.floor(3 * thick + 1); }
+// How many whole px the curve goes above and below its middle.
+export function waveRoom(thick: number): number { return Math.ceil(waveReach(thick) * 0.289 + thick / 2) + 1; }
+export function waveCover(thick: number, middle: number): PictureCover | undefined {
+  const across = waveLength(thick), down = waveRoom(thick) * 2 + 1, key = Math.round(middle * 16) * 65536 + Math.round(thick * 64);
+  for (const cover of waves.covers) if (cover.ink === key) return cover;
+  const cover = roomFor(waves, across * down, 0), reach = waveReach(thick) * 3;
+  if (cover === undefined) return undefined;
+  cover.ink = key;
+  cover.across = across;
+  cover.down = down;
+  cover.placed = -1;
+  for (let y = 0; y < down; y++) {
+    for (let x = 0; x < across; x++) {
+      let near = 1e9, fromX = 0, fromY = 0;
+      for (let i = -WAVE_POINTS; i <= WAVE_POINTS * 2; i++) {
+        const turns = Math.floor(i / WAVE_POINTS), u = i / WAVE_POINTS - turns, v = 1 - u;
+        const toX = (turns + 1.5 * u * v + u * u * u) * across - x - 0.5, toY = middle + reach * u * v * (v - u) - y - 0.5;
+        if (i > -WAVE_POINTS) {
+          const dx = toX - fromX, dy = toY - fromY, k = limitedTo(-(fromX * dx + fromY * dy) / (dx * dx + dy * dy)), px = fromX + dx * k, py = fromY + dy * k;
+          near = Math.min(near, px * px + py * py);
+        }
+        fromX = toX;
+        fromY = toY;
+      }
+      mem.writeU8(cover.address, y * across + x, Math.round(limitedTo(thick / 2 + 0.5 - Math.sqrt(near)) * 255));
+    }
+  }
+  return cover;
+}
+function limitedTo(k: number): number { return k < 0 ? 0 : k > 1 ? 1 : k; }

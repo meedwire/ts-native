@@ -76,8 +76,9 @@ test("the rows in view are there, and stay where they are", () => {
 });
 
 test("rules about places cost the rows that come and not the others, and count the rows that are not there", () => {
-  const places = ".row{height:40px}.row:nth-child(even){margin-left:5px}.row:first-child{height:50px}.row:last-child{height:60px}.other:first-child + .other ~ .b{color:red}";
-  for (const beside of ["", ".mark + .row{padding-left:3px}"]) {
+  const placed = ".row{height:40px}.row:nth-child(even){margin-left:5px}.row:first-child{height:50px}.row:last-child{height:60px}.other:first-child + .other ~ .b{color:red}";
+  for (const [beside, even] of [["", "nth-child(even)"], [".mark + .row{padding-left:3px}", "nth-child(even)"], ["", "nth-of-type(even)"], ["", "nth-child(even of .row)"]] as const) {
+    const places = placed.replace("nth-child(even)", even);
     clearTree();
     const Row = (p: { i: number }): UINode => jsx("div", { id: "r" + p.i, className: p.i % 7 === 3 ? "row mark" : "row", onClick: () => {}, children: jsx("b", { children: "row " + p.i } as never) } as never);
     const data = Array.from({ length: 700 }, (_, i) => ({ i }));

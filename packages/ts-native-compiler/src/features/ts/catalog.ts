@@ -124,8 +124,12 @@ export const NATIVE_CALL_STACK_ARG_INTRINSIC = "__ntsc_call_stack_arg";
 export const NATIVE_ARRAY_APPEND = "__ntsc_array_append";
 /** `xs.slice(i)` of the array runtime: the rest element of an array pattern. */
 export const NATIVE_ARRAY_SLICE = "__ntsc_array_slice";
+/** `new Array<T>(n).fill(v)`: a new list of `n` places, `v` in each. */
+export const NATIVE_ARRAY_FILLED = "__ntsc_array_filled";
 /** The code points of a string as an array of strings: the single decoder behind every string iteration (array runtime). */
 export const NATIVE_STRING_CODE_POINTS = "__ntsc_string_code_points";
+/** The same for a value that may be a string or not: what is not one is given back. */
+export const NATIVE_TEXT_POINTS = "__ntsc_text_points";
 /** `Math.max(...xs)` / `Math.min(...xs)`: the fold of a run-time list (array runtime). */
 export const NATIVE_MATH_MAX_LIST = "__ntsc_math_max_list";
 export const NATIVE_MATH_MIN_LIST = "__ntsc_math_min_list";
@@ -157,6 +161,7 @@ export const NATIVE_TS_MAP_INTRINSICS = {
   iterNext: "__ntsc_map_iter_next",
   toArray: "__ntsc_map_to_array",
   isMap: "__ntsc_map_is_map",
+  isIterator: "__ntsc_map_is_iter",
   iterMore: "__ntsc_map_iter_more",
   iterTake: "__ntsc_map_iter_take",
   iteratorPrefix: "__ntsc_map",
@@ -179,6 +184,7 @@ export const NATIVE_TS_SET_INTRINSICS = {
   iterNext: "__ntsc_set_iter_next",
   toArray: "__ntsc_set_to_array",
   isSet: "__ntsc_set_is_set",
+  isIterator: "__ntsc_set_is_iter",
   iterMore: "__ntsc_set_iter_more",
   iterTake: "__ntsc_set_iter_take",
   union: "__ntsc_set_union",
@@ -320,6 +326,7 @@ export const NATIVE_BUILTIN_ERRORS = [
   "EvalError",
   "URIError",
   "AggregateError",
+  "SuppressedError",
 ] as const;
 
 export function builtinErrorIndex(name: string): number {

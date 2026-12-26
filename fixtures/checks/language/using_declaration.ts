@@ -1,18 +1,8 @@
 import "native:string";
 import { console } from "native:console";
 
-// `using r = ...` libera o recurso ao SAIR do escopo, por qualquer via.
-//
-// ANTES: a sintaxe COMPILAVA e era tratada como um `const` — o recurso nunca era
-// liberado, sem erro nem aviso. Pior que nao suportar.
-//
-// DESVIO CONSCIENTE DO TC39: chama `r.dispose()`, nao `r[Symbol.dispose]()`.
-// Nome de membro computado e proibido de proposito no modo TS Native Strong e
-// `Symbol` nao existe no runtime — exigir o protocolo padrao seria pedir uma
-// feature que o desenho da linguagem recusa.
-//
-// So funciona porque `finally` passou a rodar em `return` (ver
-// try_finally_on_return); antes disso `using` seria uma promessa vazia.
+// `using r = ...` libera o recurso ao SAIR do bloco, por qualquer via, chamando `r[Symbol.dispose]()`.
+// Até 2026-12-26 não compilava (KNOWN_ISSUES 472). Os outros casos estão em `using.ts`.
 let failures = 0;
 let log = "";
 
@@ -28,7 +18,7 @@ class Recurso {
   constructor(nome: string) {
     this.nome = nome;
   }
-  dispose(): void {
+  [Symbol.dispose](): void {
     log = log + "[" + this.nome + "]";
   }
 }
@@ -52,7 +42,7 @@ function doisRecursos(): string {
   return "dois";
 }
 
-// O dispose usa `this`: a chamada precisa levar o receptor (sem isso, crashava).
+// O método usa `this`: a chamada precisa levar o receptor.
 function comCampo(): string {
   using r = new Recurso("campo");
   return "ok";

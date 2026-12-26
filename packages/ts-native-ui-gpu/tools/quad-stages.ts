@@ -10,7 +10,7 @@ addReadyShader(QUAD_WGSL, QUAD_STAGES);
 const device = createVulkanDeviceSync();
 if (device === null) console.log("NO_DEVICE");
 else {
-  const renderer = new QuadRenderer(device, "rgba8unorm", (_face: number) => ({ address: 0, width: 0, height: 0 }));
+  const renderer = new QuadRenderer(device, "rgba8unorm");
   console.log("START " + device.readyStages.length);
   while (renderer.warm()) {}
   console.log("PROGRAMS " + renderer.pipelines.length + " STAGES " + device.readyStages.length + " OF " + QUAD_STAGES.length);

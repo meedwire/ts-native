@@ -1,6 +1,6 @@
 // O HTML minimo de `scene.html`, virado em elementos.
 import "native:string";
-import type { UINode } from "@meedwire/ts-native-ui";
+import type { UINode, UIProps } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 
 interface SceneHtmlNode {
@@ -19,10 +19,7 @@ interface SceneHtmlNode {
   height: string;
   viewBox: string;
   loading: string;
-  decoding: string;
   crossorigin: string;
-  referrerpolicy: string;
-  fetchpriority: string;
   media: string;
   mimeType: string;
   // Atributos de `<input>` que o runtime guarda (`type`, `placeholder`, `disabled`);
@@ -34,6 +31,8 @@ interface SceneHtmlNode {
   checked: boolean;
   name: string;
   forId: string;
+  // O que esta escrito na abertura, para os atributos que qualquer elemento aceita.
+  source: string;
   children: SceneHtmlNode[];
 }
 
@@ -51,10 +50,7 @@ function sceneHtmlPlainNode(tagName: string, value: string): SceneHtmlNode {
     height: "",
     viewBox: "",
     loading: "",
-    decoding: "",
     crossorigin: "",
-    referrerpolicy: "",
-    fetchpriority: "",
     media: "",
     mimeType: "",
     placeholder: "",
@@ -62,6 +58,7 @@ function sceneHtmlPlainNode(tagName: string, value: string): SceneHtmlNode {
     checked: false,
     name: "",
     forId: "",
+    source: "",
     children: [],
   };
 }
@@ -107,13 +104,13 @@ function sceneHtmlIsVoidTag(raw: string): boolean {
   let end = 0;
   while (end < raw.length && raw.charCodeAt(end) > 32 && raw.charAt(end) !== "/") end += 1;
   const name = raw.slice(0, end);
-  return sameText(name, "img") ||
-    sameText(name, "source") ||
-    sameText(name, "br") ||
-    sameText(name, "hr") ||
-    sameText(name, "input") ||
-    sameText(name, "meta") ||
-    sameText(name, "link");
+  return name === "img" ||
+    name === "source" ||
+    name === "br" ||
+    name === "hr" ||
+    name === "input" ||
+    name === "meta" ||
+    name === "link";
 }
 
 function sceneParseOpeningTag(source: string): SceneHtmlNode {
@@ -132,10 +129,7 @@ function sceneParseOpeningTag(source: string): SceneHtmlNode {
     height: sceneReadAttr(source, "height"),
     viewBox: sceneReadAttr(source, "viewBox"),
     loading: sceneReadAttr(source, "loading"),
-    decoding: sceneReadAttr(source, "decoding"),
     crossorigin: sceneReadAttr(source, "crossorigin"),
-    referrerpolicy: sceneReadAttr(source, "referrerpolicy"),
-    fetchpriority: sceneReadAttr(source, "fetchpriority"),
     media: sceneReadAttr(source, "media"),
     mimeType: sceneReadAttr(source, "type"),
     placeholder: sceneReadAttr(source, "placeholder"),
@@ -143,6 +137,7 @@ function sceneParseOpeningTag(source: string): SceneHtmlNode {
     checked: sceneHasBooleanAttr(source, "checked"),
     name: sceneReadAttr(source, "name"),
     forId: sceneReadAttr(source, "for"),
+    source,
     children: [],
   };
 }
@@ -160,7 +155,7 @@ function sceneHasBooleanAttr(source: string, name: string): boolean {
     } else if (ch === "\"" || ch === "'") {
       quote = ch;
     } else if (ch === " " || ch === "=" || ch === "/") {
-      if (wordStart >= 0 && sameText(source.slice(wordStart, index), name)) return true;
+      if (wordStart >= 0 && source.slice(wordStart, index) === name) return true;
       wordStart = -1;
     } else if (wordStart < 0) {
       wordStart = index;
@@ -263,45 +258,44 @@ function sceneHtmlNodeToUi(node: SceneHtmlNode | undefined): UINode | string {
     else if (childCount > 1) childValue = children;
   }
   const value = node.value.length > 0 ? node.value : textOnlyValue;
-  if (sameText(node.tagName, "img") || sameText(node.tagName, "source")) {
-    // VARIAVEL, nao literal: props e um formato de campos opcionais e o literal
-    // fresco seria barrado pela checagem de propriedade excedente do TS.
-    const imageProps = {
-      children: childValue,
-      src: node.src,
-      alt: node.alt,
-      srcset: node.srcset,
-      sizes: node.sizes,
-      width: node.width,
-      height: node.height,
-      loading: node.loading,
-      decoding: node.decoding,
-      crossorigin: node.crossorigin,
-      referrerpolicy: node.referrerpolicy,
-      fetchpriority: node.fetchpriority,
-      media: node.media,
-      type: node.mimeType,
-    };
-    return jsx(node.tagName, { ...imageProps, value, id: node.id, className: node.className });
+  const tag = node.tagName, props: UIProps = { children: childValue, value, id: node.id, className: node.className };
+  if (sceneHasBooleanAttr(node.source, "hidden")) props.hidden = true;
+  if (node.disabled) props.disabled = true;
+  if (tag === "img" || tag === "source") {
+    props.src = node.src;
+    props.alt = node.alt;
+    props.srcset = node.srcset;
+    props.sizes = node.sizes;
+    props.width = node.width;
+    props.height = node.height;
+    props.loading = node.loading;
+    props.crossorigin = node.crossorigin;
+    props.media = node.media;
+    props.type = node.mimeType;
+  } else if (tag === "svg") {
+    props.width = node.width;
+    props.height = node.height;
+    props.viewBox = node.viewBox;
+  } else if (tag === "input") {
+    props.type = said(node.mimeType);
+    props.placeholder = said(node.placeholder);
+    props.name = said(node.name);
+    if (node.checked) props.defaultChecked = true;
+  } else if (tag === "label") props.htmlFor = said(node.forId);
+  else if (tag === "progress" || tag === "meter") {
+    props.value = said(sceneReadAttr(node.source, " value"));
+    props.min = said(sceneReadAttr(node.source, " min"));
+    props.max = said(sceneReadAttr(node.source, " max"));
+    props.low = said(sceneReadAttr(node.source, " low"));
+    props.high = said(sceneReadAttr(node.source, " high"));
+    props.optimum = said(sceneReadAttr(node.source, " optimum"));
+  } else {
+    if (sceneHasBooleanAttr(node.source, "open")) props.open = true;
+    if (node.source.includes(" href=")) props.href = sceneReadAttr(node.source, " href");
   }
-  if (sameText(node.tagName, "svg")) return jsx("svg", { children: childValue, width: node.width, height: node.height, viewBox: node.viewBox, id: node.id, className: node.className });
-  if (sameText(node.tagName, "input")) {
-    const inputProps = {
-      children: childValue,
-      type: node.mimeType.length > 0 ? node.mimeType : undefined,
-      placeholder: node.placeholder.length > 0 ? node.placeholder : undefined,
-      disabled: node.disabled ? true : undefined,
-      defaultChecked: node.checked ? true : undefined,
-      name: node.name.length > 0 ? node.name : undefined,
-    };
-    return jsx(node.tagName, { ...inputProps, value, id: node.id, className: node.className });
-  }
-  if (sameText(node.tagName, "label")) {
-    const labelProps = { children: childValue, htmlFor: node.forId.length > 0 ? node.forId : undefined };
-    return jsx(node.tagName, { ...labelProps, value, id: node.id, className: node.className });
-  }
-  return jsx(node.tagName, { children: childValue, value, id: node.id, className: node.className });
+  return jsx(tag, props);
 }
+function said(text: string): string | undefined { return text.length > 0 ? text : undefined; }
 
 /**
  * Converte um markup HTML mínimo (o mesmo subset aceito por `scene.html()`) em um
@@ -314,4 +308,3 @@ function sceneHtmlNodeToUi(node: SceneHtmlNode | undefined): UINode | string {
 export function sceneApiHtmlToUiNode(markup: string): UINode {
   return sceneHtmlNodeToUi(sceneParseHtml(markup));
 }
-function sameText(a: string, b: string): boolean { return a === b; }

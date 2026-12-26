@@ -94,6 +94,8 @@ export interface NativeArrayRuntimeCapabilities {
   splice: boolean;
   /** Spread (`[...xs]`, `f(...xs)`) or an Array.prototype method of the runtime: weave it. */
   runtime: boolean;
+  /** The program writes a `[Symbol.iterator]` (runtime/iterator.ts). */
+  iterators: boolean;
 }
 
 export interface NativeGlobalsRuntimeCapabilities {
@@ -116,6 +118,8 @@ export interface NativeGlobalsRuntimeCapabilities {
 export interface NativeObjectsRuntimeCapabilities {
   /** A source writes a property through a receiver typed with a string index signature. */
   expando: boolean;
+  /** A source writes `get`/`set` in an object literal (features/objects/runtime/accessors.ts). */
+  accessors: boolean;
   /** The build is an executable (properties added after creation are not woven into shared builds). */
   executable: boolean;
 }
@@ -222,6 +226,12 @@ export interface NativeAsyncRuntimeCapabilities {
   hasAsync: boolean;
   /** A source calls the queueMicrotask global (runtime/microtask.ts). */
   microtask: boolean;
+  /** A module has an `await` outside of every function (runtime/unsettled.ts). */
+  moduleAwait: boolean;
+  /** The program writes a `function*` (runtime/generator.ts). */
+  generators: boolean;
+  /** Or an `async function*`, or a `for await` over what may not be async (runtime/async-generator.ts). */
+  asyncGenerators: boolean;
 }
 
 export interface NativeThreadsRuntimeCapabilities {
@@ -412,6 +422,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       pop: false,
       splice: false,
       runtime: false,
+      iterators: false,
     },
     nativeGlobals: {
       used: false,
@@ -426,6 +437,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     },
     nativeObjects: {
       expando: false,
+      accessors: false,
       executable: false,
     },
     nativeAssert: {
@@ -492,6 +504,9 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     nativeAsync: {
       hasAsync: false,
       microtask: false,
+      moduleAwait: false,
+      generators: false,
+      asyncGenerators: false,
     },
     nativeThreads: {
       used: false,

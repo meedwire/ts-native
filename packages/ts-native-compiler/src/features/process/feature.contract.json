@@ -23,7 +23,9 @@
     "fixtures/checks/native-process/timers_timeout_overflow_warning.ts",
     "fixtures/checks/native-process/process_versions_config.ts",
     "fixtures/checks/native-process/process_stdout_pipe.ts",
-    "fixtures/checks/native-process/process_ids_hrtime_memory.ts"
+    "fixtures/checks/native-process/process_ids_hrtime_memory.ts",
+    "fixtures/checks/native-process/process_unknown_event.ts",
+    "fixtures/checks/native-process/process_own_event.ts"
   ],
   "matrixIds": [
     "native_process_basics",
@@ -36,7 +38,11 @@
     "native_process_stdout_pipe",
     "native_process_stdout_pipe_o2",
     "native_process_ids_hrtime_memory",
-    "native_process_ids_hrtime_memory_o2"
+    "native_process_ids_hrtime_memory_o2",
+    "native_process_unknown_event",
+    "native_process_unknown_event_o2",
+    "native_process_own_event",
+    "native_process_own_event_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

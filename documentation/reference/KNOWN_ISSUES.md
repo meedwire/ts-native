@@ -47,25 +47,6 @@ somente inteiros, string ASCII e chamadas de retorno à JVM. A causa exata ainda
 não foi isolada; não há correção aplicada nem alegação de paridade boolean.
 Contexto e limites: [NATIVE_INTEROP.md](NATIVE_INTEROP.md).
 
-## Atlas de fonte: 9,00 MB no binário, 93,8% bytes zero
-
-Medido em 2026-09-12 nos `.a8.bin` de
-`packages/ts-native-ui-engine/src/text/generated/`: 9,00 MB somados, dos quais
-apenas **0,55 MB é conteúdo entintado**. O empacotador coloca os glifos nas
-primeiras linhas do bitmap e o resto da altura declarada viaja zerado dentro do
-binário, via `.incbin` em `font_atlas_a8.S`.
-
-Efeito: num APK release de `examples/ts-native-ui-example`, o `.rodata` de fonte
-(9,00 MB) é MAIOR que todo o `.text` do app (6,96 MB).
-
-Correção de menor custo: recortar o atlas na altura realmente entintada —
-uma conta em `gen-font-metrics.ts` e dividir o UV pela nova altura. Leva a
-~1,67 MB sem alterar um pixel renderizado e sem tocar na paridade
-`measure == render`.
-
-Detalhes, alternativas e o contrato a preservar:
-[TS_NATIVE_UI_TEXT_FLOW.md](TS_NATIVE_UI_TEXT_FLOW.md).
-
 ## Contador de alocação inexistente em executável de host — ABERTO
 
 `_ntsc_memory_snapshot_allocations` só é definido nas imagens shared. Um executável de host
@@ -441,7 +422,7 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Workaround:
   - usar o subset aprovado e manter o restante fora do contrato até existir prova específica.
 - Fora do contrato:
-  - `instanceof`, identidade/mutação observável de `.prototype`, `#private`, static blocks e decorators fora de `native:jni`.
+  - `instanceof`, identidade/mutação observável de `.prototype` e decorators fora de `native:jni`.
 - Status:
   - Resolvido para o subset aprovado; o que está fora segue fora por contrato.
 
@@ -1147,7 +1128,7 @@ Defeitos achados no caminho, todos silenciosos e com fixture:
 assembly: `function main()` colide com o ponto de entrada (link falha) e
 `function close()`/`write()` sobrepõe o símbolo da libc que o próprio
 `native-http` chama por FFI. Também faltam `TypeError`/`RangeError`, a API do
-objeto `Promise`, `for await...of` (desde 2026-12-23 vale sobre `ReadableStream`) e await no topo do módulo. A mensagem de
+objeto `Promise`, `for await...of` (desde 2026-12-23 vale sobre `ReadableStream`) e await no topo do módulo (desde 2026-12-26, §463). A mensagem de
 rejeição não tratada sai no stdout como `[runtime] uncaught exception` (o Node
 escreve o erro no stderr); o código de saída 1 é o mesmo.
 
@@ -1242,9 +1223,8 @@ quando o elemento é `undefined`, rest de array é `slice`, e os nomes
 desmontados são capturáveis por closure como qualquer binding. Fixture
 `language_destructuring` (+`_o2`).
 
-**Limitações.** Rest de objeto (`{ a, ...rest }`) usa as propriedades do TIPO
-estático do rest (uma propriedade extra de um subtipo em tempo de execução não
-é copiada; tipo aberto é erro de compilação); desestruturação de array lê por
+**Limitações.** Rest de objeto (`{ a, ...rest }`) usava as propriedades do TIPO
+estático do rest: corrigido no §451; desestruturação de array lê por
 índice (não pelo protocolo de iteração: `Set`/`Map` não desmontam); desmontar
 no `catch (...)` não é suportado.
 
@@ -3953,7 +3933,13 @@ Fixture: `fixtures/checks/language/primitive_union_tostring.ts`
 (`language_primitive_union_tostring`): `undefined` com aviso em todas as linhas
 sem a correção, igual ao Node com ela.
 
-## 204) `.name` de função, classe e construtor nativo (2026-10-04, ABERTO)
+## 204) `.name` de função, classe e construtor nativo (2026-10-04, ABERTO só para o valor solto)
+
+**Atualização (2026-12-26).** `f.name` e `f.length` valem quando a função é conhecida pelo nome: `function f`, `const f = () => …` ou uma delas importada. São constantes de
+compilação (`parser/function-properties.ts`), sem custo ao rodar nem no binário; fixture `language_function_name`. De um valor solto (`callback.name`, `let`, método, `const g = f`)
+continua sem compilar, com o que escrever. Pediria uma tabela de nomes por endereço de código que cubra toda forma de função (fecho, versão numérica, cópia das threads, função
+do runtime, recarga ao vivo), e responder `""` onde ela falhasse seria mentir. `Classe.name` já funcionava (§214).
+
 
 `Foo.name`, `f.name`, `(() => {}).name` e `TypeError.name` dão `undefined` (o
 Node dá o nome). Afeta `assert.throws(fn, { name: type.name })` com o
@@ -5010,9 +4996,7 @@ Diagnosticadas, NÃO corrigidas (fora de `features/net`):
   `strings.raw.length` `3` (Node `2`): o literal ainda é um objeto com a chave `length`, não um array com `raw`. Índice DINÂMICO
   (`strings[i]`) é rejeitado no strict (`acesso dinâmico por chave só é permitido com chave literal`) e, fora dele, segue por `getIndex`
   (só `Array`). Tagged template com paridade total pede um objeto-array com propriedade nomeada (decisão de ABI), ver §8.
-- **`using_declaration`** e **`typed_invalid_optional_return`** não são bug: a primeira usa `dispose()` (desvio consciente do TC39) e o
-  TypeScript 5.x a rejeita sob strict com TS2850 (`Symbol.dispose` ausente); o Node também aborta (`Symbol(Symbol.dispose) is not a function`),
-  então não há saída comparável (a matriz já a marca `partial`). A segunda é fixture de erro esperado (`compileFails`, TS2322) e nunca gera binário.
+- **`typed_invalid_optional_return`** não é bug: é fixture de erro esperado (`compileFails`, TS2322) e nunca gera binário.
 - **Heurística de nome trocada por consulta ao plano** (`runtime/module-p1.ts`, `buildImportBindingPrelude`): o `import { f }` sem `as`
   cujo alvo foi renomeado pela colisão cross-módulo pulava `const f = f__m` reconhecendo o rename pelo prefixo `f__`. Agora
   `isDeclarationRenamedByPlan` resolve o símbolo (alias incluído) e exige que o nó de nome da declaração seja `f` e que o próprio
@@ -5399,9 +5383,9 @@ O motor em tabelas (`packages/ts-native-ui-engine/src/box-tree/`) é o único. A
 **CSS**
 - `display: grid` (2026-12-23) cobre o Grid nível 1. Fora: `subgrid`; área de grade como referência de um filho absoluto; lista com janela dentro de uma grade (as linhas são todas criadas).
 - Aninhamento, `@layer`, propriedades lógicas, `unset`/`initial`/`revert`/`all`, `ch`/`lh`/`dvh`/`svh`/`lvh`, cores em qualquer espaço, `color-mix()`, cor relativa e `translate`/`rotate`/`scale` (2026-12-23).
-  Fora: `@container`, `@scope`, `@property`, `:nth-child(... of S)`, `rlh`, `cq*`; lado lógico em texto da direita para a esquerda; `inherit` em propriedade que não herda; `currentColor` dentro de
+  Fora: `@container`, `@scope`, `@property`, `rlh`, `cq*`; lado lógico em texto da direita para a esquerda; `currentColor` dentro de
   `color-mix()` ou de cor relativa; cor fora do sRGB é cortada canal a canal; `rotate` em eixo que não seja `z`; `revert` vale como `unset`.
-- `url()` em `filter` e `backdrop-filter` (o resto dos dois existe desde 2026-12-24, `UI_FILTERS_DECISION.md`); `clip-path`, `mask`, `mix-blend-mode`, `float`, `columns`, tabelas, `text-wrap: balance`, `hyphens`, `round()`; itálico sintético;
+- `url()` em `filter` e `backdrop-filter` (o resto dos dois existe desde 2026-12-24, `UI_FILTERS_DECISION.md`); `clip-path` com `polygon()` e `ellipse()` (§488), `mask`, `mix-blend-mode`, `float`, `columns`, tabelas, `text-wrap: balance`, `hyphens`; itálico sintético;
   raios elípticos.
 - `background-clip: text` e `background-attachment: fixed` não têm efeito; borda `double`, `groove`, `ridge`, `inset` e `outset` sai sólida; a transição de
   `text-shadow` não tem quadros intermediários.
@@ -6042,7 +6026,7 @@ Três casos em que o compilador, sem reconhecer o tipo, seguia com lixo. Achados
 - `[...set]`, `[a] = map.values()`, `Array.from(set)`, `f(...set)` liam o Map, o Set ou o iterador deles como se fosse array. Agora viram a lista dos valores
   (`__ntsc_map_to_array`, `__ntsc_set_to_array`). `[...map]` dá `{ key, value }`, o que `for...of` já dava. Limite: um padrão de array sobre um iterador o esgota; no
   JavaScript, ele para no último nome pedido. Fixture `collections_as_lists` (+`_o2`).
-- `await` (e `for await`) fora de função sumia, com a expressão junto. Agora não compila, e o erro diz o que escrever. Fixture `top_level_await_errors`.
+- `await` (e `for await`) fora de função sumia, com a expressão junto. Passou a não compilar, e desde 2026-12-26 funciona (§463).
 - `(a ? m : n).get(k)` e `(m ?? n).has(k)`, com Map ou Set, lançavam `is not a function`. A mesma fixture `collections_as_lists`. O mesmo com o receptor que é
   atribuição (`(this.kept ??= new Map()).set(k, v)`) ou `await` (`(await load()).has(k)`).
 - `for...of` sobre Map, Set ou iterador deles, fora da forma `for (x of map)` e `for (x of map.keys())` escrita no laço, contava por `length`, que eles não têm:
@@ -6050,7 +6034,7 @@ Três casos em que o compilador, sem reconhecer o tipo, seguia com lixo. Achados
   - com o iterador numa variável, num parâmetro ou numa escolha, ou num `Set<T> | T[]`, não dava volta nenhuma.
 
   Agora quem decide é o tipo (`lowerCollectionLoop`): coleção é percorrida pelo iterador; iterador guardado anda nele mesmo (`__ntsc_*_iter_more`/`iter_take`), e
-  o que sobra depois de um `break` continua lá; um de dois tipos vira lista ao começar o laço (o que entrar durante o laço não é visto).
+  o que sobra depois de um `break` continua lá; um de dois tipos virava lista ao começar o laço (corrigido no §454).
 - `for (last of xs)`, `for (box.value of xs)`, `for ([a, b] of pairs)`: a variável de fora do laço não recebia o valor. Agora recebe.
 - `new Set(map.keys())` dava um conjunto vazio, e `new Set`/`new Map` de um iterador já andado recomeçavam do primeiro. Fixture `collection_loops` (+`_o2`).
 - **Não compila mais** (fixture `native_set_iterable_errors`): `Map`, `Set`, iterador, array tipado ou string onde se espera `Iterable<T>` (é percorrido por índice:
@@ -6105,16 +6089,15 @@ Não é simples nos dois casos: A mexe na API, B pede um gancho novo. A decisão
 
 Achados ao procurar irmãos dos §§ 410 a 414. Do mais arriscado ao menos. O que foi só lido no código, e não rodado, está dito.
 
-1. `ptr` de 64 bits num argumento de tipo numérico de 32 bits é cortado em silêncio (`emitForeignPointerToRaw`). Lido no código.
-2. `const { a, ...resto } = valor`: um campo que o objeto tem e o tipo não declara fica fora de `resto` (§77).
-3. `utf8` devolvido por C pode ser `null` com o tipo dizendo `string`. Lido no código.
-4. `process.on("nome-errado", f)` é aceito e nunca chama.
-5. `for...of` sobre `Set<T> | T[]` percorre uma cópia do momento em que o laço começa (§414).
+1. Corrigido no §453: `ptr` de 64 bits num argumento de tipo numérico de 32 bits era cortado em silêncio.
+2. Corrigido no §451: `const { a, ...resto } = valor` deixava fora de `resto` um campo que o objeto tem e o tipo não declara.
+3. Corrigido no §453: `utf8` devolvido por C podia ser `null` com o tipo dizendo `string`.
+4. Corrigido no §452: `process.on("nome-errado", f)` era aceito e nunca chamava.
+5. Corrigido no §454: `for...of` sobre `Set<T> | T[]` percorria uma cópia do momento em que o laço começa (§414).
 6. `new Array<number>(3)` e `x instanceof Map` não compilam, mas a mensagem é a interna (`Unresolved identifier`), não uma que ensine.
 7. Exceção dentro de um callback de timer num app de UI, e o destino de `console.error` no app Windows: não conferidos.
 
-Corrigido depois da lista: `using r = null` compilava e chamava `r.dispose` ao sair do bloco. Nenhum recurso passa nos tipos (`[Symbol.dispose]` não existe no Strong), então
-`using` e `await using` não compilam, e a mensagem indica `try`/`finally`. Fixture `using_refused` (+`_o2`).
+Corrigido depois da lista: `using r = null` compilava e chamava `r.dispose` ao sair do bloco. Passou a não compilar, e desde 2026-12-26 `using` funciona (§472).
 
 Conferido e certo em O0 e O2: chave variável de união literal, campo lido por interface com literais em ordens diferentes, campo opcional ausente.
 
@@ -6225,12 +6208,11 @@ fora: escreva o objeto.
 - O esquema do parse tipado ganhou o registro de chaves livres e a referência ao tipo que está em volta. Um `Record` lido é dado para percorrer (`Object.entries`, `keys`,
   `values`); `registro[chave]` com chave que muda continua recusado. Fixture `native_json_parse_record_recursive`.
 
-## 447) Recusado com aviso: função geradora, `[Symbol.iterator]` próprio, get/set em object literal · 2026-12-25 (ABERTO)
+## 447) Recusado com aviso: função geradora e `[Symbol.iterator]` próprio · 2026-12-25 (ABERTO)
 
 - **Geradora (`function*`, `yield`) e iterador próprio.** Não existem no compilador: uma função que para no meio e volta precisa de um lugar próprio para guardar o que
   estava fazendo. É peça de projeto, não ajuste. Até lá, devolva uma lista.
-- **get/set em object literal.** Em JavaScript esse getter aparece em `Object.keys`, no spread e no `JSON.stringify`; como método escondido (o que a classe usa) ele
-  sumiria dali sem erro. Use uma classe ou um método.
+- **get/set em object literal** funcionam desde §462.
 
 ## 448) O que o mapa de suporte achou (`documentation/guide/support.md`) · 2026-12-25
 
@@ -6244,15 +6226,15 @@ fora: escreva o objeto.
   eles; o conteúdo não tem tamanho negativo (`overEnds`, `layout.ts`). Caso `box-sizing-border-box-less-than-edges` na régua de CSS.
 - **ABERTO: caixa absoluta sem `top`/`left` depois de conteúdo em linha.** No Chrome um `div` absoluto depois de um texto ou `inline-block` nasce na linha de baixo; no
   motor nasce ao lado. Escrever `top` resolve.
-- **ABERTO: valor de CSS que o motor não entende vale como `auto`.** `width: 4ex`, `width: round(47px, 10px)` e `color: Highlight` apagam a declaração anterior; no
+- **ABERTO: valor de CSS que o motor não entende vale como `auto`.** `width: 4ex` e `color: Highlight` apagam a declaração anterior; no
   CSS, uma declaração inválida não diz nada e a anterior fica. Falta uma lista das palavras de cada propriedade em `pushEntry` (`cascade.ts`).
 - **ABERTO: `@supports` diz sim sem ter.** `selector(:has(a))` vale porque o leitor aceita o seletor, e o motor não o casa; `(display: nada)` vale porque o valor não
   é conferido. É a mesma falta da lista de palavras acima.
-- **ABERTO: `::before`, `::after` e `inherit` numa propriedade curta** (`border: inherit`) não têm efeito.
+- `inherit`, longa ou atalho (§480), e `::before`/`::after` (§486): feitos em 2026-12-26.
 
 ## 434) Linhas finas na borda das letras depois de muito uso · 2026-12-25 (CORRIGIDO)
 
-A folha dos glifos, ao encher com a altura máxima (4096), recomeça do alto. A textura era a mesma, sem limpar: a tinta das letras de antes ficava no vão de
+A folha dos glifos, ao encher, recomeça do alto. A textura era a mesma, sem limpar: a tinta das letras de antes ficava no vão de
 1 texel entre as novas, e uma letra em posição fracionária (aviso que desliza, rolagem) mostrava essa tinta como linhas na borda. O mesmo quando só a folha de
 emojis enchia, porque a altura da outra não mudava. Agora cada recomeço tem texturas novas e vazias, na GPU (`quad-renderer.ts`) e no desenho de teste
 (`raster.ts`). Provas: `paint.test.ts` ("a sheet that starts again...") e a cena `turned` de `quad-emoji.native.test.ts`, que sem a correção dá 88 pontos errados.
@@ -6270,7 +6252,8 @@ O que nenhuma fonte do app tem é medido e desenhado pelo sistema (`box-tree/sys
 - Os desenhos em cor também ficam até o fim do programa, com 4 bytes por texel: até 64 MB de páginas, se todas forem tocadas.
 - O quadro do desenho tem 120 px à direita da pena, a 36 px por letra: uma sequência que o sistema desenha em várias figuras, por não ter a figura
   única, pode sair cortada, com a medida maior que o desenho.
-- Emoji é desenhado a 36 px e ampliado: num texto bem maior que isso, em pixels da tela, fica menos nítido.
+- **Emoji e as outras letras do sistema são desenhados a 36 px e esticados**: num texto maior que isso, em pixels da tela (18 px numa tela de densidade 2), ficam menos nítidos que as
+  letras das fontes do app, que são desenhadas no tamanho exato (§492). Saída: `draw` receber o tamanho, no CoreText e no `Paint`, e a letra ter um desenho por tamanho.
 - Sem kerning entre essas letras e sem itálico; `line-height: normal` não abre espaço para a fonte do sistema.
 - A fonte é a do aparelho: a mesma tela pode ter larguras diferentes em outro sistema.
 
@@ -6287,9 +6270,335 @@ O que nenhuma fonte do app tem é medido e desenhado pelo sistema (`box-tree/sys
 - Ler posições em ordem ao acaso num texto grande fora do ASCII custa a distância entre elas, e intercalar dois textos assim recomeça a conta a cada troca:
   prefira `for...of`.
 
-## 449) Pasta `app` tomada pelas rotas, e `http2` com `allowHTTP1` · 2026-12-25 (ABERTO)
+## 449) Pasta `app` tomada pelas rotas, e `http2` com `allowHTTP1` · 2026-12-25 (CORRIGIDO no §450 e no §455)
 
-- **Uma pasta `app/` ao lado da entrada vira a pasta das rotas**, mesmo num programa que não importa `native:router`: `main.ts` com `import { two } from "./app/other.ts"`
-  não compila (`[native:router] rota raiz ausente: app/index.tsx é obrigatória`). Saída: outro nome para a pasta. O conserto é a descoberta (`features/router/routeDiscovery.ts`)
-  só começar quando o programa usa o roteador.
-- **`http2.createSecureServer({ allowHTTP1: true })` pode terminar em SIGSEGV** ao atender um cliente HTTP/1.1. Saída: `native:https` para HTTP/1.1, ou `http2` sem a opção.
+- **CORRIGIDO no §455: uma pasta `app/` ao lado da entrada virava a pasta das rotas**, mesmo num programa que não importa `native:router`: `main.ts` com `import { two } from "./app/other.ts"`
+  não compilava (`[native:router] rota raiz ausente: app/index.tsx é obrigatória`).
+- **CORRIGIDO no §450: `http2.createSecureServer({ allowHTTP1: true })`** terminava em SIGSEGV ao atender um cliente HTTP/1.1.
+
+## 450) `http2` com `allowHTTP1` caía com um cliente HTTP/1 · 2026-12-26 (CORRIGIDO)
+
+O código de HTTP/1 do `native:http` lê o servidor pela posição dos campos, e recebia o servidor http2, que não os tem: SIGSEGV no primeiro pedido. No Node os dois são o
+mesmo código. Agora um servidor com `allowHTTP1: true` tem dentro um `Server` do `native:http` que não escuta: atende as conexões e devolve os eventos ao servidor http2
+(`features/http2/runtime/http1.ts`). O ouvinte de `'request'` é um para os dois protocolos, e o que o pedido http2 calcula num getter o do HTTP/1 guarda num campo; o pedido e a
+resposta daqui respondem dos dois jeitos. `close()` fecha também as conexões HTTP/1 paradas, como no Node. Um servidor sem a opção não cria nada disso.
+Fixture `native_http2_allow_http1` (+`_o2`): GET, POST na mesma conexão, cliente h2, `upgrade`, `Expect`, pedido malformado e `close()`, com a saída do Node.
+
+## 451) O resto de um objeto levava os campos do tipo, não os do objeto · 2026-12-26 (CORRIGIDO)
+
+`const { a, ...resto } = valor` copiava os campos que o tipo de `resto` declara. Três respostas erradas e sem aviso: um campo que o objeto tem e o tipo não declara
+sumia; um opcional ausente virava uma chave com `undefined`; e, por isso, `{ ...padrao, ...resto }` perdia o padrão. Agora `resto` leva o que o objeto tem ao rodar, menos
+as chaves que o padrão tomou, pelo mesmo caminho do spread (§435): a primeira vez de cada forma acha os pares, as outras copiam por posição. `Record<string, X>`, que era recusado com
+uma mensagem interna, também funciona. Fixture `language_object_rest_runtime_keys` (+`_o2`).
+
+- **Custo.** Um resto de três campos passou de 730 para 2.100 instruções, o mesmo que um spread, e o programa que usa resto leva o runtime de cópia que o spread já levava
+  (de 83 para 203 KB no menor caso). O spread ficou 1,2% mais caro. Programa sem um nem outro não muda.
+- **Ordem.** Os campos declarados vêm na ordem do tipo e os outros depois, como em todo objeto com layout tipado. O Node dá a ordem em que o objeto foi escrito.
+
+## 452) `process.on` com um nome que nada emite · 2026-12-26 (CORRIGIDO)
+
+`process.on("exti", f)` compilava e `f` nunca era chamada. Agora não compila, e a mensagem diz os eventos de `process`. O mesmo para `once`, `off`, `addListener`,
+`prependListener` e `removeListener`, e para os sinais (`SIGINT`…), que ainda não chegam ao programa: antes o ouvinte era aceito e o sinal tinha o efeito padrão. Continua aceito o
+nome que o próprio programa emite com `process.emit`, e o que só se conhece ao rodar (tipo `string`). Fixtures `native_process_unknown_event` e `native_process_own_event` (+`_o2`).
+
+## 453) Endereço cortado e texto nulo na fronteira com C · 2026-12-26 (CORRIGIDO)
+
+Os dois casos que o §418 tinha só lido no código, provados com um programa:
+
+- **`ptr` num parâmetro inteiro de 32 bits ou menos** (`i32`, `u32`, `number`…) chegava a C sem a metade alta. Agora não compila. A conferência vê o valor que o programa declarou
+  como `ptr`; uma conta com o endereço (`p + 8`) é um `number` e passa. Fixture `native_ffi_pointer_cut` (+`_o2`).
+- **Função declarada `=> utf8` que devolve NULL** punha `null` num `string`, e o primeiro uso terminava em SIGSEGV. A chamada que não pergunta por `null` agora lança um `TypeError`
+  ali mesmo, com o nome da função e o que declarar (`utf8 | null`). Quem compara com `null`, usa `??` ou `?.`, ou guarda num tipo com `null` recebe o `null` como antes.
+  Custa uma comparação por chamada. Fixture `native_ffi_text_absent` (+`_o2`).
+
+## 454) Percorrer um valor de mais de um tipo · 2026-12-26 (CORRIGIDO)
+
+- `for...of` sobre `Set<T> | T[]`, e sobre um array tipado, percorria uma cópia: o que o laço punha, tirava ou escrevia à frente não era visto. Agora o laço pergunta ao valor a
+  cada volta (`parser/live-loop.ts`).
+- Achado junto: com `string | string[]`, o texto dava `undefined` a cada volta do `for...of`, no spread (`[...v]`) e no padrão (`const [a, b] = v`). E `[a, b] = texto`, por
+  atribuição, também com o tipo só `string`. Agora o texto anda por code point nos quatro.
+
+Laço de 1.000 bytes repetido 3.000 vezes, `-O2`: de 1.581 para 1.156 milhões de instruções, e o pico de memória de 20,7 para 1,7 MB, porque a cópia sumiu. Em `Set<T> | T[]`,
+1,9% a mais de instruções e o pico de 20,4 para 1,8 MB. Fixture `language_mixed_loop_live` (+`_o2`).
+
+## 455) Uma pasta `app` ou `routes` não é das rotas num programa sem roteador · 2026-12-26 (CORRIGIDO)
+
+O compilador procurava as rotas em todo programa, e recusava a pasta que não tinha a página raiz. Agora só procura com `native:router` importado. Num app da UI quem lê as rotas
+é o `ts-native-ui-app`, e é ele que recusa a estrutura errada, com as mesmas mensagens. Fixture `language_app_folder` (+`_o2`) e um teste em `ts-native-ui-app/src/program.test.ts`.
+
+## 456) Sintaxe que o ts-native não tem, com mensagem própria · 2026-12-26 (CORRIGIDO)
+
+- **`new Array<T>(...)`.** Com os elementos (`new Array<number>(1, 2)`, `new Array<string>()`) é o literal, e `new Array<T>(n).fill(v)` é uma lista já cheia, com o `RangeError` da
+  linguagem para um tamanho inválido (`parser/array-constructor.ts`). `new Array<T>(n)` sozinho não compila: seriam posições `undefined` com o tipo dizendo `T`.
+- **`namespace` só com tipos** funciona: não existe quando o programa roda. Com valores não compila, e a mensagem dá a forma com `import * as`.
+- **`arguments`, `import()`, `debugger` e classe que estende `Array`, `Map`, `Set`, `Date`, `RegExp`, `Promise`…** não compilam, cada um com o que escrever no lugar
+  (`strict/unsupported-syntax.ts`). Antes a mensagem era a interna (`Unresolved identifier`, `Unsupported statement`).
+- **`x instanceof Map`** (`Set`, `Date`) sem o import diz qual import falta. Com o import já funcionava.
+
+Mil listas de mil números, três vezes, `-O2`: `fill` gasta 183 milhões de instruções, contra 225 do laço com `push`. Fixtures `language_array_constructor`,
+`language_namespace_types`, `language_unsupported_syntax` e `language_instanceof_not_imported` (+`_o2`).
+
+## 457) Elemento de array tipado lido por `this`, por `T` ou por uma interseção · 2026-12-26 (CORRIGIDO)
+
+Numa classe que estende `Uint8Array`, `this[0]` dava `undefined`, e `this[i] = v` não escrevia nos bytes. O mesmo com `lista: T` (`T extends Uint8Array`) e com `Uint8Array & { ... }`:
+quem pergunta "é um array tipado" (`parser/typed-array-type.ts`) não abria esses três tipos. `bytes[i]! += 1` também compila. Fixture `language_typed_array_subclass` (+`_o2`).
+
+Falta: `lista[i]! += 1`, `lista[i]!++` e `campo! += 1` fora de um array tipado não compilam (mensagem interna); sem o `!`, ou com `lista[i] = lista[i]! + 1`, funcionam.
+
+## 458) Métodos de um valor dito por `T extends X`, por interseção ou por união de textos · 2026-12-26 (CORRIGIDO)
+
+Compilava e parava ao rodar com `TypeError: … is not a function`: `m.get(k)` com `m: T` (`T extends Map<K, V>`), e o mesmo com `Set`, `Date`, `RegExp`, `string`, `number`, array, e
+com `Map<K, V> & { ... }`; `k.match(/x/)` e `k.search(/x/)` com `k: "ab" | "cb"`; e `linha.quando?.getTime()` com `quando?: Date`. Cada parte do compilador perguntava pelo tipo do seu
+jeito, e nenhuma abria essas formas. Agora a pergunta é uma só (`parser/type-is.ts`): `T` vale o limite dele, a interseção vale qualquer parte, a união precisa de todas.
+
+Muda o que compila, em dois casos que antes passavam:
+
+- **`v[0]` de um valor que pode ser texto, lista ou array tipado** (`string | string[]`, `number[] | Uint8Array`) dava `undefined` e não escrevia quando o valor não era a lista. Não
+  compila mais, como `v[i]` já não compilava, e a mensagem diz como separar. O programa que só passava a lista funcionava e também precisa separar.
+- **`T extends string` e `string & { ... }` seguem as regras de `string`:** pedem `import "native:string"`, e `s[0]` ou um método que falta (`normalize`) não compilam. Antes só `s.length`
+  sem o import funcionava; o resto falhava ao rodar.
+
+Dos 1.759 programas do repositório (fixtures, testes portados do Node e medições), nenhum que compilava deixou de compilar. Fixtures `language_value_by_limit` e
+`language_mixed_index` (+`_o2`).
+
+## 460) `#privados` eram recusados · 2026-12-26 (CORRIGIDO)
+
+Campo, método, `get`/`set`, estático e `#x in objeto` funcionam com o custo de um membro `private`. Cada classe tem o seu `#x`, mesmo quando a classe
+de cima tem outro com o mesmo nome, e nenhuma lista de chaves o mostra (`Object.keys`, spread, `for...in`). Fixture `private_names.ts`.
+- Um `#x` **estático** lido por `this` (ou por `#x in`) numa classe que outra estende é recusado, com o que escrever: a classe filha tem os estáticos em
+  lugares dela, e leria um valor onde o JavaScript lança TypeError. Pelo nome da classe (`A.#x`) funciona sempre (`strict/static-private.ts`).
+- `valor!.#x` com `valor` nulo dá `undefined`, como em qualquer campo depois de um `!` que mente.
+
+## 461) `static { }` era recusado, e a classe não tinha o próprio nome nos campos estáticos · 2026-12-26 (CORRIGIDO)
+
+- **`static { }`** roda na ordem em que está escrito entre os campos estáticos, com a classe em `this`, `super` e variáveis próprias. Fixture `static_blocks.ts`.
+- **`static readonly RED = new Color("red")` compilava e quebrava** ("value is not a function"): a variável da classe só recebia o valor com a classe
+  inteira pronta, e os campos estáticos rodam antes disso. Agora recebe antes do primeiro deles, só na classe que usa o próprio nome.
+- **Campo de uma classe local que lê uma variável da função em volta** não compilava ("Unresolved identifier"): o valor de um campo e o bloco rodam em
+  funções da classe, e a captura não os contava (`pipeline/lowering.ts`).
+- Uma função **de fora** da classe, chamada por um campo estático, já vê a classe; no JavaScript esse acesso lança ReferenceError.
+
+## 462) `get`/`set` em object literal eram recusados · 2026-12-26 (CORRIGIDO)
+
+Leem e gravam como um campo, também por um tipo que declara o campo (`const p: Point = { get x() { … }, y: 1 }`), por chave (`o[k]`), por `in`, por
+desestruturação e por `Object.assign`; aparecem em `Object.keys`, `for...in` e `JSON.stringify`, e uma cópia (`{ ...o }`) guarda o valor daquele momento. Fixture
+`object_accessors.ts`. Onde o objeto é com certeza aquele literal (`const o = { get b() { … } }`), é a chamada direta de um método; por um tipo, é uma busca por nome.
+- **Recusado, com o que escrever:** `get`/`set` e `...` no mesmo literal; chave calculada que não é constante.
+- O valor da expressão `o.b = v` é o que o getter devolve, e não `v`, como já era nas classes.
+
+## 463) `await` no topo do módulo era recusado · 2026-12-26 (CORRIGIDO)
+
+Vale o que vale no Node: o módulo roda até o primeiro `await`, os que não dependem dele rodam enquanto ele espera, e quem o importa, direto ou não, roda depois. Uma
+rejeição que ninguém trata sai com 1, e um `await` que nunca termina com 13. Fixture `modules/top_level_await/`.
+- **Custo só de quem espera:** o módulo com `await` e os que o importam viram funções; os outros continuam na lista plana, com o mesmo assembly. Um laço num
+  módulo desses custa o de uma `async function main()`.
+- Um nome exportado que ainda não foi calculado se lê `undefined` numa função chamada antes da hora; no JavaScript esse acesso lança ReferenceError. Já era assim nos
+  outros módulos.
+- Com `native:process`, a saída com 13 não chama os ouvintes de `exit`.
+
+## 464) Iterador próprio (`[Symbol.iterator]`) era recusado · 2026-12-26 (CORRIGIDO)
+
+Classe, subclasse, object literal e interface com `[Symbol.iterator]()` entram em `for...of`, `[...x]`, `f(...x)`, desestruturação, `Array.from`, `Object.fromEntries` e
+`Promise.all`, e o `return()` é chamado quando o percurso para antes do fim. Fixtures `own_iterator*.ts`; quem decide é o tipo
+(`parser/own-iterator.ts`).
+- **Custo só de quem escreve um iterador:** nos outros programas, `for...of` e espalhamento têm o mesmo assembly. Onde um há, `Iterable<T>` pode ser lista ou iterador, e o laço
+  pergunta uma vez por percurso; a lista continua andada por índice. 20 milhões de voltas em -O2: 11,07 G de instruções, contra 10,55 G do mesmo `next()` escrito à mão.
+- `new Set<T>(x)` e `new Map<K, V>(x)` de um iterador próprio não passam nos tipos: escreva `new Set<T>([...x])`.
+- `Map`, `Set` e string continuam fora de `Iterable<T>` (§414), e `string | Classe` num `for...of` pede um `typeof` antes. `Symbol.iterator` só vale na declaração e em
+  `valor[Symbol.iterator]()`; `lista[Symbol.iterator]()` e a leitura sem chamar são recusados.
+- Se o corpo do laço lança e o `return()` também, sai o erro do `return()`; no JavaScript, sai o do corpo.
+
+## 465) A função herdava a forma do object literal de uma das chamadas · 2026-12-26 (CORRIGIDO)
+
+Quando uma chamada passava um object literal e outra um valor sem forma conhecida (uma instância, um parâmetro), o emitter guardava só a primeira e lia os campos do parâmetro
+no lugar em que o literal os tem: `TypeError: x is not a function`, ou lixo. Atingia as funções do runtime em TypeScript, que não têm layout tipado; no código do usuário o
+layout tipado resolve antes. A forma agora só vale quando todas as chamadas da função já foram emitidas e a mostraram (`llvm/emitter/param-callers.ts`).
+
+## 466) Dois nomes curtos do mesmo objeto se expulsavam do cache de propriedades · 2026-12-26 (CORRIGIDO)
+
+A tabela que lembra onde cada forma guarda cada nome achava a posição por `(forma ^ nome) >> 4`. Nomes curtos ficam lado a lado no binário (`done`, `value`), caíam na mesma
+posição, e cada leitura apagava a outra e voltava a andar pela forma com `strcmp`. A posição agora usa todos os bits do endereço do nome (`emitPropertyEntryAddress`, um cálculo
+só para a sonda e para o preenchimento). Um laço que lê `done` e `value` de objetos de duas formas foi de 17,29 G para 11,07 G de instruções. Nenhum resultado mudava, só o custo.
+
+## 467) Cada salto de uma função `async` entrava de novo num `try` · 2026-12-26 (CORRIGIDO)
+
+O corpo de uma função `async` é um laço de estados, e o laço ficava fora do `try`: cada salto (duas ou três vezes por volta de um laço com `await`) salvava os registradores
+com `setjmp`. O laço agora mora dentro do `try`, que só se refaz depois de uma exceção. 3 milhões de `await` num laço em -O2: de 3,66 G para 3,33 G de instruções, com o
+binário do mesmo tamanho.
+
+## 468) Função geradora (`function*`) era recusada · 2026-12-26 (CORRIGIDO)
+
+`function*`, método `*nome()` (também estático, privado e em object literal), `yield`, `yield*`, `next(v)`, `return(v)` e `throw(e)` funcionam como no JavaScript, na mesma
+máquina de estados do `async` (`IR_SPEC.md`, "Geradores"). Fixtures `generator*.ts`; recusas em `strict/generator.test.ts`.
+- **Custo só de quem escreve um:** o runtime é tecido só onde há `function*`, sem a fila de promessas, e o assembly dos programas com `async` não muda. 20 milhões de voltas
+  em -O2: 11,19 G de instruções e 1,5 MB de memória com `for...of`, que não faz `{ value, done }`; 18,25 G chamando `next()` à mão. O iterador próprio faz as mesmas voltas
+  com 11,06 G.
+- Recusados, com o que escrever: `async function*` (vale desde a §470), `yield` dentro de `for...in` e `yield*` de uma string (`yield* [...texto]`).
+- `map`, `filter`, `toArray` e os outros métodos de iterador são da ES2025; a lib do compilador é a ES2023, e a checagem de tipos os recusa.
+- `console.log(gerador)` escreve `[object Object]`, como para qualquer instância; o Node escreve `Object [Generator] {}`.
+
+## 469) Um laço de `await` guardava tudo o que já tinha rodado · 2026-12-26 (CORRIGIDO)
+
+A fila de promessas só voltava ao começo quando esvaziava, e um laço de `await` que não espera nada de fora nunca a esvazia: 3 milhões de voltas
+usavam 271 MB. O que já rodou agora sai em blocos (`__ntsc_async_drop_ran`), quando é 7/8 da fila, e a fila é um array só em vez de quatro.
+
+- **Medido** (-O2): 3 milhões de voltas, 271 MB -> 1,7 MB e 3,33 -> 2,95 G de instruções; 3.000 funções ao mesmo tempo com 500 voltas cada, 142 MB ->
+  8 MB e 1,63 -> 1,58 G. O binário não cresceu.
+- **Fica**: uma função `async` que falha, com o erro tratado por quem a chamou, ainda é lembrada até a fila esvaziar, porque só ali se sabe quem ficou
+  sem tratar.
+- Fixture `async_long_chain`, -O0 e -O2, na matriz.
+
+## 470) Gerador assíncrono e `for await` sobre outro iterável eram recusados · 2026-12-26 (CORRIGIDO)
+
+`async function*`, método `async *nome()`, `[Symbol.asyncIterator]` próprio e `for await` sobre eles, sobre lista, `Map`, `Set` e iterador simples funcionam como no Node,
+com a mesma ordem de microtarefas, na máquina de estados do `async` (`IR_SPEC.md`, "Geradores"). Fixture `language_async_generator`.
+- **Custo só de quem escreve um:** o assembly dos outros programas com `async` não muda. 2 milhões de voltas em -O2: 6,98 G de instruções (o corpo espera o valor de cada `yield`,
+  como manda a linguagem); 4,08 G com um iterador próprio cujo `next` é `async`, igual ao laço escrito à mão (4,42 G). Memória constante, 19 MB.
+- Recusados, com o que escrever: `for await` e `yield*` de uma string, e um `ReadableStream` onde se pede `AsyncIterable` ou num `yield*` (percorra-o direto).
+- Se uma promessa de uma **lista** ou de um gerador simples falha no `for await`, o iterador de dentro não é fechado, como no Node 22. A especificação de 2025 passou a fechá-lo.
+
+## 471) Tarefa de `native:threads` caía num módulo com `await` fora de função · 2026-12-26 (CORRIGIDO)
+
+A thread de uma tarefa refaz as constantes e classes do módulo que a tarefa usa, mas não roda o corpo de um módulo que espera (§463), e era nele que a classe ganhava valor: a
+tarefa lia `undefined` e o processo caía com SIGSEGV. Agora nasce antes do corpo tudo o que ninguém percebe nascer antes: constante, e lista, objeto ou classe feitos só de
+constantes (`isReadyBefore`, `pipeline/module-await.ts`).
+- **Não compila:** a tarefa que usa o que o módulo calcula (`const N = ler()`, classe com `static readonly x = ler()`). A mensagem manda pôr o `await` numa `async function main()`.
+- Do mesmo jeito, uma declaração que o compilador lê no topo do módulo (`const abrir = foreign.lib("c")…`) ia para o corpo e o programa não compilava (`Unresolved identifier:
+  foreign`). A feature diz os nomes delas (`FeatureModule.compiledNames`), e elas ficam no topo. Fixture `native_ffi_top_level_await`.
+- Na recarga ao vivo, mudar um `const x = await …` do topo deixava `undefined` em `x`. Agora pede reinício (`live/top-level-await.test.ts`).
+- Fixture `native_threads_top_level_await`, -O0 e -O2.
+
+## 472) `using` e `await using` eram recusados · 2026-12-26 (CORRIGIDO)
+
+`using x = …` chama `x[Symbol.dispose]()` em toda saída do bloco (fim, `return`, `break`, exceção), na ordem inversa; `await using` espera `[Symbol.asyncDispose]()`, ou
+`[Symbol.dispose]()` se só houver esse. `null` não é liberado. Se liberar também falha, o erro é um `SuppressedError` com os dois. Vale em bloco, função, `for...of`,
+`for await`, gerador e `async` (`parser/using.ts`, `IR_SPEC.md`). Fixtures `language_using` e `using_declaration`, iguais ao Node 24 (o 22 não lê a sintaxe).
+- **Custo só de quem escreve um:** o assembly dos outros programas não muda. 20 milhões de voltas: 12,74 G de instruções em -O2 e 23,69 G em -O0, contra 12,34 e 23,28 G do
+  `try/finally` à mão; memória igual (19 MB). O binário ganha 18 KB com a classe do `SuppressedError`, como em qualquer `class X extends Error`.
+- **Não compila, com o que escrever** (fixture `using_refused`, `strict/using.test.ts`): `using` no topo do módulo, numa cláusula de `switch` e no cabeçalho de `for (;;)` (ponha
+  num bloco); de um gerador ou outro iterador da linguagem (chame `return()`); `DisposableStack`; `Symbol.dispose` como valor; e a cópia (`{ ...x }`, `Object.assign`,
+  `...resto`) de um objeto que escreve `[Symbol.dispose]` ou `[Symbol.iterator]`, que perdia o método.
+- `Object.keys` de um `SuppressedError` mostra os campos dele, como já mostrava numa `class X extends Error`; no Node não mostra.
+
+## 480) `inherit` de propriedade que não se herda: limites · 2026-12-26
+
+`border: inherit`, `background: inherit`, `box-sizing: inherit` e as demais tomam o valor do pai como no Chrome (casos `inherit-*` da régua,
+`fixtures/screens/css-paint`), e acompanham o pai quando ele muda. Só o estilo que usa a palavra relê as regras do pai (`StyleBook.take`, `styles.ts`).
+- **`em` dentro de texto** (`box-shadow: 0 0 1em`, `transform: translate(1em)`, `background-size: 2em`) é medido na fonte de quem herda, e não na do pai. Nas medidas
+  comuns (`padding`, `border-width`, `width`, `calc()`) vale a do pai. Saída: `px` ou `rem` nesses valores.
+- **Pai em animação**: o filho herda o valor parado do pai, e não o do instante.
+
+## 481) Bordas em relevo: limites · 2026-12-26
+
+`border-style` `double`, `groove`, `ridge`, `inset` e `outset` saem como no Chrome, com cantos redondos e lados diferentes (`fixtures/screens/css-paint`, tela `edges`).
+- **`outline-style`** com essas palavras ainda sai como linha cheia. Saída: `solid`, `dashed` ou `dotted`, ou uma borda.
+- **Dois estilos que se encontram num canto** (`double` ao lado de `solid`) dividem o canto na diagonal; no Chrome a linha de fora do `double` vai até a ponta.
+
+## 482) Linhas do texto: limites · 2026-12-26
+
+`text-decoration` `double`, `dotted`, `dashed` e `wavy`, `text-decoration-thickness` e `text-underline-offset` saem como no Chrome (`fixtures/screens/css-paint`, tela `lines`).
+- **A linha não se abre nas letras** que descem até ela: é o `text-decoration-skip-ink: none`. No Chrome o normal é `auto`.
+- **`text-shadow` com desfoque** faz de uma linha pontilhada, tracejada ou ondulada uma linha cheia fora de foco. Sem desfoque a sombra tem a mesma forma.
+- **Uma linha dentro de outra** (`<u>` com um `<s>` dentro) usa o estilo, a cor e a espessura da de dentro para as duas.
+- **`from-font`** é a espessura de `auto`.
+- **Borda pontilhada de até 3 px** (de antes): quando um ponto começa exatamente no meio de um pixel, a conta de 32 bits da GPU e a de 64 bits do modelo
+  (`raster.ts`) podem arredondar para lados diferentes, e o ponto fica a 1 px. No texto não acontece: lá os pontos não se esticam.
+
+## 483) `conic-gradient` e gradientes que se repetem: limites · 2026-12-26
+
+`conic-gradient`, `repeating-linear-gradient`, `repeating-radial-gradient` e `repeating-conic-gradient` saem como no Chrome (`fixtures/screens/css-paint`, tela `gradients`), no software e no Metal. A forma nova está no mesmo registro da GPU; Vulkan e Direct3D 12 usam o mesmo shader e não foram conferidos num aparelho nesta entrada.
+- **Um gradiente tem oito paradas**, como antes: uma cor com duas posições conta por duas, e as que passam de oito não saem. Uma pizza de mais de quatro fatias se faz com dois gradientes.
+- **Dica de cor** (`red, 30%, blue`) e **espaço de cor** (`in oklch`) não são lidos: o gradiente inteiro não sai.
+- **Repetido sem comprimento** (todas as paradas no mesmo lugar) sai como o que não se repete.
+
+## 484) `border-radius` com `/` · 2026-12-26 (ABERTO)
+
+`border-radius: 30px / 10px` sai com os raios da primeira metade (30 px nos dois sentidos). O retângulo da GPU, o corte de `overflow` e o registro de cada caixa guardam
+quatro raios; o canto oval com medidas próprias pede oito, mais bytes em todos os retângulos de todos os apps, por um valor raro. Saída: porcentagem, que já dá
+o canto oval na proporção da caixa (`border-radius: 50%`).
+
+## 485) Seletores que contam os parecidos: limites · 2026-12-26
+
+`:first-of-type`, `:nth-of-type(An+B)` e `:nth-child(An+B of S)` casam como no Chrome (casos `selector-*` da régua). A conta anda para trás pelos irmãos só dos elementos que
+a regra pode pegar, pela tag, id ou classe do fim do seletor.
+- **`:last-of-type`, `:only-of-type`, `:nth-last-of-type()` e `:nth-last-child(… of S)`** continuam sem casar: dependem dos irmãos que ainda vêm.
+- **Lista virtual**: as linhas que não existem na tela contam como parecidas. Numa lista com linhas de tags ou classes misturadas a posição pode não ser a do Chrome.
+
+## 486) `::before` e `::after`: limites · 2026-12-26
+
+As caixas de `content` existem como no Chrome (casos `made-*` da régua, tela `css-paint/made`): texto, `attr()` (os atributos que o motor guarda: `id`, `class`, `type`,
+`placeholder`, `value`, `name`, `for`), estados, transição e animação próprias. Só existe nó onde uma regra com `content` pode pegar o elemento.
+- **`content` com `counter()`, `url()`, `open-quote` ou gradiente** não faz caixa. Saída para imagem: `content: ""` com `background-image`.
+- **`.a::before:hover`** não casa; `.a:hover::before` casa.
+- **`::marker`, `::first-line`, `::first-letter` e `::selection`** continuam sem efeito.
+- Campo de texto, `textarea`, `select`, imagem, `svg` e `iframe` não fazem as caixas, como no Chrome; `checkbox` e `radio` fazem.
+- **Custo de uma regra larga** (`*::before { content: "" }`): dois nós por elemento, como no navegador. O preâmbulo comum `*, ::before, ::after` sem `content` não cria nada.
+
+## 487) `env()`: o que cada nome vale · 2026-12-26
+
+`env(safe-area-inset-*)`, `env(safe-area-max-inset-*)` e `env(keyboard-inset-*)` valem `0px`, com ou sem valor de reserva: a página já nasce dentro do que
+as barras, o recorte da tela e o teclado deixam livre (`QuadWindow.resize`), como numa página do Chrome sem `viewport-fit=cover`. Outro nome (`titlebar-area-*`) usa a
+reserva; sem reserva, a declaração não vale.
+
+## 488) `clip-path`: limites · 2026-12-26
+
+`inset()` (com `round`) e `circle()` recortam a caixa, a sombra e tudo o que está dentro, como no Chrome (tela `css-paint/shapes`). Usam o recorte de cantos redondos que a
+GPU já fazia: nenhum sombreador novo, e nada a mais em quem não usa.
+- **ABERTO: `polygon()`, `ellipse()`, `path()`, `url()`, raio em `%` ou com `/` em `round`, e caixa de referência diferente de `border-box`.** A declaração não vale e a anterior
+  fica; `@supports` ainda diz sim. Um polígono pede uma máscara por elemento, isto é, mais uma textura por quadro ou um sombreador maior para todos.
+- **O toque não conta os cantos.** Fora do retângulo do recorte passa para quem está atrás; no canto de um círculo, ainda pega o elemento (já era assim em `border-radius`).
+- **Dois recortes redondos, um dentro do outro**: só o de dentro arredonda; o de fora corta pelo retângulo (já era assim em `overflow`).
+- A transição de `clip-path` troca de uma vez, sem quadros intermediários.
+
+## 489) `display: contents`, `@container` e `:has()` ficam de fora · 2026-12-26 (ABERTO)
+
+- **`display: contents`.** O elemento some e os filhos passam a ser do avô. Cada laço de layout, pintura, rolagem e toque anda pelos filhos diretos na tabela, e uma mudança
+  parcial sobe pelo pai (`N_UP`): seria mais um teste em todos eles, em todos os apps. Saída: `<>…</>` no lugar do elemento, que não cria caixa.
+- **`@container`.** O estilo dependeria do layout: calcular o estilo, dispor, calcular de novo o que está dentro e dispor outra vez. Hoje o layout nunca chama a cascata. O bloco é
+  pulado, como manda o CSS para uma regra desconhecida. Saída: `@media` pela largura da janela, ou uma classe a partir de `onLayout`.
+- **`:has()`.** Vale e nunca casa. Uma mudança num filho teria de reavaliar os de cima, e `body:has(.x)` é uma busca na página inteira a cada mudança. Saída: uma classe no
+  elemento de cima, que o app já sabe dar.
+
+## 490) Elementos de HTML: limites · 2026-12-26
+
+- **`<dialog>`** aparece com `open`, como no HTML: fora do fluxo, no meio da largura. `showModal()` (camada por cima de tudo, `::backdrop`, `Esc`, foco preso) não existe. Saída: um
+  `div` com `position: fixed; inset: 0` em volta faz o fundo e segura o toque.
+- **`hidden`** é uma regra da folha do navegador: um `display` do app a vence, como no Chrome.
+- **`<a href>`** vai para o endereço no clique e no Enter com o foco, depois do `onClick` do app: um caminho é uma página do app (`push`), o resto abre pelo sistema com
+  `openLink` (`native-app`), que só aceita `http`, `https`, `mailto`, `tel` e `sms`. Quem abre links só entra no programa quando um arquivo da pasta do app escreve `<a`; um `<a>` que
+  venha só de um pacote de fora diz no log que nada abre o endereço. Não há `target`, `rel`, `download` (o tipo os recusa), nem `:visited`, e um clique não dá o foco ao link.
+- O `Link` do roteador continua sendo um `div`, como nos apps que já existem; com endereço externo ele só chama o `onClick`. Para abrir fora, `<a>`.
+- **`<progress>` e `<meter>`** têm a barra do Chrome, com `accent-color`, e a barra lisa que ele usa quando a página diz fundo, borda, cantos ou `appearance: none`. O `value` é obrigatório
+  no tipo: `<progress>` sem ele é uma barra que anda sem parar, e pediria um quadro novo a cada instante. Só o `value` pode ser um sinal. Não há `::-webkit-progress-*` nem `::-webkit-meter-*`
+  (quem quer outra barra a faz com duas caixas), e o `padding` de um `<progress>` encolhe a barra, que no Chrome vai por cima dele.
+- **`<details>` e `<summary>`** abrem e fecham no clique, no Enter e no espaço, com o triângulo do Chrome; `onToggle` conta. O que a pessoa fez fica enquanto o app diz o mesmo `open`.
+  O `<summary>` tem de ser filho direto do `<details>`: sem ele não há o rótulo que o navegador inventa ("Detalhes"), e o conteúdo só aparece com `open`. `list-style: none` e
+  `display: flex` no `<summary>` tiram o triângulo; outra forma (`list-style-type: square`), `summary::marker` e `::details-content` não valem nada. Fora: `name` (abrir um fecha os outros).
+  `[open]` e `:open` são o mesmo estado, que só `<details>` e `<dialog>` têm.
+- **ABERTO, de antes: `accent-color` não passa de pai para filho.** No CSS ela é herdada; aqui só vale dita no próprio `<input>`, `<progress>` ou `<meter>`. Saída: uma
+  regra pela tag (`input { accent-color: … }`).
+- **ABERTO, de antes: letras vizinhas de elementos diferentes não se aproximam.** Em `<span>browser</span>,` o Chrome junta `r` e `,` (kerning) mesmo entre elementos da mesma
+  fonte, e o `span` sai 1,3 px mais estreito. O motor mede cada trecho sozinho.
+
+## 491) Atributos de HTML que ficam de fora · 2026-12-26 (ABERTO)
+
+O tipo os recusa: aceitar e não fazer nada enganaria quem escreve.
+- **`title` e `role`** (e `aria-*`): não há dica ao parar o mouse nem árvore de acessibilidade nos hosts. O `title` pediria uma janela do sistema; o `role`, a ponte com VoiceOver, TalkBack
+  e Narrator, que é uma frente própria.
+- **`inputmode` e `enterkeyhint`**: o teclado do Android abre sempre o de texto (`TYPE_CLASS_TEXT` em `MainActivity.kt`). O host teria de receber o tipo do campo; só se prova num celular.
+- **`min`, `max`, `step`, `pattern`, `required` em `<input>`**: servem à validação e às setas do navegador, que não existem. Saída: conferir em `onInput`, que pode recusar o valor.
+- **`<textarea>` e `<select>` são caixas com texto, e não campos**: por isso não têm `rows`, `placeholder`, `maxlength`, `disabled` nem `multiple`. Um campo de várias linhas pede quebra,
+  cursor por linha e rolagem no editor; o `<select>`, uma lista do sistema.
+- **`<button>` não entra no Tab sem `tabIndex`**, e o clique não lhe dá o foco: era assim, e mudar daria a linha do foco a todos os botões dos apps que já existem.
+
+## 492) Texto borrado nos tamanhos grandes · 2026-12-26 (CORRIGIDO)
+
+Um número de 64 px numa tela de densidade 2 saía fora de foco. Cada letra ia no programa como imagem, feita uma vez a 36 px (48 px nas fontes do app), e a GPU a esticava até o tamanho
+do texto. Distância para a letra certa, em parte da tinta: 14% a 14 px, 17% a 64 px e 21% a 128 px. Agora vai o contorno, e a letra é desenhada no tamanho exato: 6%, 3% e 3%, que é só o encaixe
+da posição em partes de px. As imagens somavam 1,2 MB no pacote; os contornos, 40 KB ([TS_NATIVE_UI_TEXT_FLOW.md](TS_NATIVE_UI_TEXT_FLOW.md) §2). Prova: `fonts.test.ts` ("a letter of any size is in focus").
+
+O que fica:
+- **Letras acima de 512 px da tela** são desenhadas a uma parte do tamanho e esticadas.
+- Durante uma animação de escala a letra é esticada em até 9%, até o próximo desenho; parada, num tamanho que não é o do texto, também.
+- Sem hinting nem subpixel de LCD, como o Chrome no macOS e no Android. No Windows o Chrome usa os dois, e o texto pequeno de lá pode parecer mais pesado.
+- Onde dois contornos da fonte se cruzam dentro de um pixel (a cedilha do Roboto), a área dos dois é somada e o pixel sai um pouco mais escuro.

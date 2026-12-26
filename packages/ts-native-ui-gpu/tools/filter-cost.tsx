@@ -9,8 +9,7 @@ import { GPUBufferUsage, GPUMapMode, GPUTextureUsage, requestAdapter } from "@me
 import { signal, type UINode } from "@meedwire/ts-native-ui";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
 import { parse } from "@meedwire/ts-native-ui-css";
-import { FONT_ATLAS_SANS_SERIF } from "@meedwire/ts-native-ui-engine/text/generated/font-atlas-sans-serif";
-import { SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, setAtlas, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
+import { SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { gradientCount, gradientTable, gradientTurn } from "@meedwire/ts-native-ui-engine/box-tree/looks";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { QUAD, cutCount, cutTable, groupCount, groupTable, layerCount, matrixCount, matrixTable, patchCount, patchTable, spaceCount, spaceTable } from "@meedwire/ts-native-ui-engine/box-tree/paint";
@@ -55,10 +54,8 @@ async function main(): Promise<void> {
   const adapter = await requestAdapter();
   if (adapter === null) { console.log("NO_ADAPTER"); return; }
   const device = await adapter.requestDevice();
-  setAtlas(0, FONT_ATLAS_SANS_SERIF);
-  // The letters are whatever is there: their cost is the same.
-  const letters = reserveRegion(FONT_ATLAS_SANS_SERIF.atlasWidth * FONT_ATLAS_SANS_SERIF.atlasHeight), quads = reserveRegion(ROOM * QUAD);
-  const renderer = new QuadRenderer(device, "rgba8unorm", (_face) => ({ address: letters, width: FONT_ATLAS_SANS_SERIF.atlasWidth, height: FONT_ATLAS_SANS_SERIF.atlasHeight }));
+  const quads = reserveRegion(ROOM * QUAD);
+  const renderer = new QuadRenderer(device, "rgba8unorm");
   const target = device.createTexture({ size: { width: WIDTH, height: HEIGHT }, format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }), view = target.createView();
   const back = device.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), page = { r: 1, g: 1, b: 1, a: 1 };
   const screen = new Screen(<App />, parse(CSS), WIDTH / SCALE, HEIGHT / SCALE, SCALE);

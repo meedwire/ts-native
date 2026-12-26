@@ -153,6 +153,8 @@ export interface FeatureModule<TBindings, TCapabilities> {
   transformStatements(
     params: FeatureTransformStatementsParams<TBindings>,
   ): TopLevelStmt[];
+  /** The module variables that are declarations for the compiler and no value of the program (`const open = foreign.lib("c")…`), by the name they have in the IR. */
+  compiledNames?(bindings: TBindings, renames: ReadonlyMap<string, string>): ReadonlySet<string>;
   extendSkipNames(namesToSkip: Set<string>, bindings: TBindings): void;
 }
 

@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { isLiteralAccessor } from "./literal-accessor.ts";
 import type {} from "../typescript-internals.ts";
 
 /**
@@ -14,8 +15,9 @@ export interface AccessorFieldDivergence {
   message: string;
 }
 
+/** One of an object literal is found by its name, whatever the type says (`literal-accessor.ts`). */
 function isGetter(declaration: ts.Declaration): boolean {
-  return ts.isGetAccessorDeclaration(declaration) && !declaration.getSourceFile().hasNoDefaultLib;
+  return ts.isGetAccessorDeclaration(declaration) && !isLiteralAccessor(declaration) && !declaration.getSourceFile().hasNoDefaultLib;
 }
 
 /** Plain property declarations: an interface/type-literal member or a class field. */
@@ -128,7 +130,7 @@ function gettersOf(source: ts.SourceFile): "type" | "class" | "none" {
   let found: "type" | "class" | "none" = "none";
   const visit = (node: ts.Node): void => {
     if (found === "type") return;
-    if (ts.isGetAccessorDeclaration(node)) found = node.body === undefined ? "type" : "class";
+    if (ts.isGetAccessorDeclaration(node) && !isLiteralAccessor(node)) found = node.body === undefined ? "type" : "class";
     ts.forEachChild(node, visit);
   };
   visit(source);

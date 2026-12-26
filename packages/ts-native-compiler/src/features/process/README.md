@@ -8,6 +8,8 @@ Responsabilidade:
   `env`, `exitCode`, `stdout`/`stderr` (`write`), `on`/`once`/`off`/
   `addListener`/`prependListener`/`removeListener`/`removeAllListeners`/`emit`/
   `listenerCount`, `nextTick`, `send`/`disconnect`/`connected`/`channel` (só num filho de `fork`, ligados pelo `native:child_process` no gancho `__ntsc_process_hook_ready`, que roda logo depois de criar o objeto; KNOWN_ISSUES §156), `cwd`, `chdir` (erro do Node: `chdir 'cwd' -> 'dir'`, KNOWN_ISSUES §141), `uptime`, `exit`, `getuid`/`getgid` (libc; macOS e Linux), `hrtime([anterior])` (tupla `[segundos, nanossegundos]` de `clock_gettime`; sem `hrtime.bigint()`, o ts-native não tem bigint) e `memoryUsage()` (só `rss`, em bytes, lido do kernel; sem `heapUsed`/`heapTotal`/`external`/`arrayBuffers`: o alocador não tem contador vivo; KNOWN_ISSUES §241);
+- eventos: `exit`, `beforeExit`, `uncaughtException`, `unhandledRejection`, `warning`, e num filho de `fork` `message` e `disconnect`. Ouvir outro nome, ou um sinal, não
+  compila, a menos que o próprio programa o emita com `process.emit` (`strict/process-events.ts`; KNOWN_ISSUES §452);
 - laço de eventos com a ordem do Node: depois do código de topo e de cada
   callback, os jobs de `nextTick` e depois as continuações de promise; timers;
   e os observadores de I/O que outros runtimes registram

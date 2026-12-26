@@ -4,7 +4,7 @@ import { lower, startsWithIgnoreCase, trim } from "../utils/string";
 import { len, num } from "./factories";
 import { viewportUnit } from "./viewport-unit";
 
-// Funcoes matematicas de CSS Values 4 (`calc()`, `min()`, `max()`, `clamp()`).
+// Funcoes matematicas de CSS Values 4 (`calc()`, `min()`, `max()`, `clamp()`, `round()`, `abs()`).
 //
 // O texto e compilado UMA vez, no parse da folha, para um programa pos-fixo em um array
 // plano de numeros (sem array de objetos-no: a forma fixa que o compilador nativo exige).
@@ -34,6 +34,9 @@ const MATH_MAX = 15;
 const MATH_CLAMP = 16;
 const MATH_PUSH_CH = 17;
 const MATH_PUSH_LH = 18;
+// arg: 0 para o mais perto (no meio, para cima), 1 para cima, 2 para baixo, 3 para o zero.
+export const MATH_ROUND = 19;
+export const MATH_ABS = 20;
 const MATH_HEADER = 3;
 const MATH_MAX_DEPTH = 32;
 
@@ -64,33 +67,52 @@ function mathEmit(state: MathState, op: number, arg: number): void {
   state.code.push(arg);
 }
 
-// Comeca por `calc(`, `min(`, `max(` ou `clamp(` (sem diferenciar caixa)?
+// Comeca pelo nome de uma funcao matematica (sem diferenciar caixa)?
 export function isMathFunctionText(raw: string): boolean {
   const text = trim(raw);
   if (text.length < 5 || text.charCodeAt(text.length - 1) !== 41) return false;
-  return mathFunctionNameLength(text, 0) > 0;
+  return mathFunctionAt(text, 0) >= 0;
 }
 
 // O texto (ja em minusculas ou nao) COMECA por uma funcao matematica? Serve para reconhecer
 // o valor que nao fechou e caiu em palavra-chave.
 export function startsWithMathFunction(text: string): boolean {
-  return mathFunctionNameLength(text, 0) > 0;
+  return mathFunctionAt(text, 0) >= 0;
 }
 
-function mathFunctionNameLength(text: string, at: number): number {
-  if (startsWithIgnoreCase(text, at, "calc(")) return 4;
-  if (startsWithIgnoreCase(text, at, "min(")) return 3;
-  if (startsWithIgnoreCase(text, at, "max(")) return 3;
-  if (startsWithIgnoreCase(text, at, "clamp(")) return 5;
-  return 0;
+// A funcao que comeca em `at`: o lugar dela na lista, ou -1.
+const mathFunctions: string[] = ["calc(", "min(", "max(", "clamp(", "round(", "abs("];
+const FN_CALC = 0, FN_CLAMP = 3, FN_ROUND = 4, FN_ABS = 5;
+const mathFunctionCodes: number[] = [0, MATH_MIN, MATH_MAX, MATH_CLAMP, MATH_ROUND, MATH_ABS];
+function mathFunctionAt(text: string, at: number): number {
+  for (let i = 0; i < mathFunctions.length; i++) if (startsWithIgnoreCase(text, at, mathFunctions[i]!)) return i;
+  return -1;
 }
 
-function mathFunctionKind(text: string, at: number): number {
-  if (startsWithIgnoreCase(text, at, "calc(")) return 0;
-  if (startsWithIgnoreCase(text, at, "min(")) return 1;
-  if (startsWithIgnoreCase(text, at, "max(")) return 2;
-  return 3;
+// O modo de `round()`, quando a funcao comeca por ele.
+const roundingModes: string[] = ["nearest", "up", "down", "to-zero"];
+function mathRounding(state: MathState): number {
+  const comma = state.text.indexOf(",", state.pos), mode = comma < 0 ? -1 : roundingModes.indexOf(lower(trim(state.text.slice(state.pos, comma))));
+  if (mode < 0) return 0;
+  state.pos = comma + 1;
+  return mode;
 }
+
+// O multiplo de `step` que o modo escolhe.
+export function roundTo(value: number, step: number, mode: number): number {
+  const size = step < 0 ? -step : step;
+  if (size === 0) return 0;
+  const low = Math.floor(value / size) * size;
+  if (low === value) return value;
+  const high = low + size;
+  if (mode === 1 || (mode === 3 && value < 0) || (mode === 0 && high - value <= value - low)) return high;
+  return low;
+}
+
+// As unidades: das absolutas, por quanto se multiplica e divide para dar px; das outras, a operacao que empilha.
+const mathUnits: string[] = ["px", "pt", "in", "cm", "mm", "q", "pc", "%", "em", "rem", "vw", "vh", "vmin", "vmax", "ch", "lh"];
+const mathUnitTimes: number[] = [1, 4, 96, 96, 96, 96, 16], mathUnitOver: number[] = [1, 3, 1, 2.54, 25.4, 101.6, 1];
+const mathUnitCodes: number[] = [MATH_PUSH_PERCENT, MATH_PUSH_EM, MATH_PUSH_REM, MATH_PUSH_VW, MATH_PUSH_VH, MATH_PUSH_VMIN, MATH_PUSH_VMAX, MATH_PUSH_CH, MATH_PUSH_LH];
 
 // Valor numerico com unidade opcional. Devolve o tipo (0 numero, 1 dimensao) e empilha.
 function mathParseLeaf(state: MathState): number {
@@ -121,42 +143,16 @@ function mathParseLeaf(state: MathState): number {
     mathEmit(state, MATH_PUSH_NUMBER, value);
     return 0;
   }
-  if (unit === "px") mathEmit(state, MATH_PUSH_PX, value);
-  else if (unit === "pt") mathEmit(state, MATH_PUSH_PX, (value * 4) / 3);
-  else if (unit === "in") mathEmit(state, MATH_PUSH_PX, value * 96);
-  else if (unit === "cm") mathEmit(state, MATH_PUSH_PX, (value * 96) / 2.54);
-  else if (unit === "mm") mathEmit(state, MATH_PUSH_PX, (value * 96) / 25.4);
-  else if (unit === "q") mathEmit(state, MATH_PUSH_PX, (value * 96) / 101.6);
-  else if (unit === "pc") mathEmit(state, MATH_PUSH_PX, value * 16);
-  else if (unit === "%") {
-    state.percent = true;
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_PERCENT, value);
-  } else if (unit === "em") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_EM, value);
-  } else if (unit === "rem") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_REM, value);
-  } else if (unit === "vw") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_VW, value);
-  } else if (unit === "vh") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_VH, value);
-  } else if (unit === "vmin") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_VMIN, value);
-  } else if (unit === "vmax") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_VMAX, value);
-  } else if (unit === "ch") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_CH, value);
-  } else if (unit === "lh") {
-    state.relative = true;
-    mathEmit(state, MATH_PUSH_LH, value);
-  } else return mathFail(state);
+  const kind = mathUnits.indexOf(unit);
+  if (kind < 0) return mathFail(state);
+  if (kind < mathUnitTimes.length) {
+    mathEmit(state, MATH_PUSH_PX, value * mathUnitTimes[kind]! / mathUnitOver[kind]!);
+    return 1;
+  }
+  const op = mathUnitCodes[kind - mathUnitTimes.length]!;
+  if (op === MATH_PUSH_PERCENT) state.percent = true;
+  state.relative = true;
+  mathEmit(state, op, value);
   return 1;
 }
 
@@ -184,7 +180,7 @@ function mathReadNumber(text: string): number {
   return sign * whole;
 }
 
-// <fator> := numero[unidade] | ( <soma> ) | calc( <soma> ) | min( ... ) | max( ... ) | clamp( ... )
+// <fator> := numero[unidade] | ( <soma> ) | calc( <soma> ) | min( ... ) | max( ... ) | clamp( ... ) | round( ... ) | abs( ... )
 function mathParseFactor(state: MathState, depth: number): number {
   if (depth > MATH_MAX_DEPTH) return mathFail(state);
   mathSkipWs(state);
@@ -199,18 +195,10 @@ function mathParseFactor(state: MathState, depth: number): number {
     state.pos += 1;
     return inner;
   }
-  const nameLength = mathFunctionNameLength(state.text, state.pos);
-  if (nameLength > 0) {
-    const kind = mathFunctionKind(state.text, state.pos);
-    state.pos += nameLength + 1;
-    if (kind === 0) {
-      const inner = mathParseSum(state, depth + 1);
-      if (inner < 0) return inner;
-      mathSkipWs(state);
-      if (state.pos >= state.text.length || state.text.charCodeAt(state.pos) !== 41) return mathFail(state);
-      state.pos += 1;
-      return inner;
-    }
+  const kind = mathFunctionAt(state.text, state.pos);
+  if (kind >= 0) {
+    state.pos += mathFunctions[kind]!.length;
+    const rounding = kind === FN_ROUND ? mathRounding(state) : 0;
     let argCount = 0;
     let argType = -1;
     while (true) {
@@ -220,18 +208,19 @@ function mathParseFactor(state: MathState, depth: number): number {
       argType = argument;
       argCount += 1;
       mathSkipWs(state);
-      if (state.pos >= state.text.length) return mathFail(state);
-      const next = state.text.charCodeAt(state.pos);
+      const next = state.pos < state.text.length ? state.text.charCodeAt(state.pos) : 0;
       state.pos += 1;
-      if (next === 44) continue;
       if (next === 41) break;
-      return mathFail(state);
+      if (next !== 44) return mathFail(state);
     }
-    if (kind === 3 && argCount !== 3) return mathFail(state);
-    if (kind !== 3 && argCount < 1) return mathFail(state);
-    if (kind === 1) mathEmit(state, MATH_MIN, argCount);
-    else if (kind === 2) mathEmit(state, MATH_MAX, argCount);
-    else mathEmit(state, MATH_CLAMP, 3);
+    // Sem passo, `round()` e de um numero ao inteiro.
+    if (kind === FN_ROUND && argCount === 1 && argType === 0) {
+      mathEmit(state, MATH_PUSH_NUMBER, 1);
+      argCount = 2;
+    }
+    const wanted = kind === FN_CLAMP ? 3 : kind === FN_ROUND ? 2 : kind === FN_CALC || kind === FN_ABS ? 1 : argCount;
+    if (argCount !== wanted) return mathFail(state);
+    if (kind !== FN_CALC) mathEmit(state, mathFunctionCodes[kind]!, kind === FN_ROUND ? rounding : kind === FN_ABS ? 0 : argCount);
     return argType;
   }
   return mathParseLeaf(state);
@@ -352,7 +341,10 @@ function runMathProgram(program: number[], ctx: MathContext): number {
       // clamp(MIN, VAL, MAX) = max(MIN, min(VAL, MAX))
       const capped = value < high ? value : high;
       stack.push(low > capped ? low : capped);
-    }
+    } else if (op === MATH_ROUND) {
+      const step = stack.pop() ?? 0;
+      stack.push(roundTo(stack.pop() ?? 0, step, arg));
+    } else if (op === MATH_ABS) stack.push(Math.abs(stack.pop() ?? 0));
   }
   return stack.pop() ?? 0;
 }

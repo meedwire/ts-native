@@ -12,8 +12,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
-import { FONT_ATLAS_SANS_SERIF } from "@meedwire/ts-native-ui-engine/text/generated/font-atlas-sans-serif";
-import { SHEET_WIDTH, setAtlas, sheetHeight } from "@meedwire/ts-native-ui-engine/box-tree/ink";
+import { SHEET_WIDTH, sheetHeight } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { GRADIENT, gradientCount, gradientTable } from "@meedwire/ts-native-ui-engine/box-tree/looks";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { CUT, GROUP, MATRIX, PATCH, QUAD, SPACE, cutCount, cutTable, groupCount, groupTable, layerCount, matrixCount, matrixTable, patchCount, patchTable, spaceCount, spaceTable } from "@meedwire/ts-native-ui-engine/box-tree/paint";
@@ -35,7 +34,6 @@ const CSS = `
 .name { font-size: 16px; color: #0f172a; } .more { font-size: 13px; color: #64748b; }
 .over { position: fixed; left: 0; right: 0; border-radius: 24px 24px 0 0; background: rgba(255, 255, 255, 0.5); }
 `;
-setAtlas(0, FONT_ATLAS_SANS_SERIF);
 const quads = reserveRegion(ROOM * QUAD), table = (address: number, bytes: number): Buffer => Buffer.from(Array.from({ length: bytes }, (_, i) => mem.readU8(address, i)));
 function frameOf(css: string): Buffer {
   const cards = Array.from({ length: 12 }, (_, i) => jsx("div", { className: "card", children: [jsx("div", { className: "name", children: `Order number ${i}` }), jsx("div", { className: "more", children: "Two items, paid at the counter" })] }));
