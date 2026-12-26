@@ -1,0 +1,79 @@
+{
+  "id": "native:net",
+  "slug": "net",
+  "registrySymbol": "nativeNetFeature",
+  "requiresFeatures": [
+    "native:buffer",
+    "native:dns",
+    "native:errors",
+    "native:process",
+    "native:stream",
+    "native:timers",
+    "native:ts"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeNet"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/net/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-net/net_addresses.ts",
+    "fixtures/checks/native-net/net_echo.ts",
+    "fixtures/checks/native-net/net_buffer_chunks.ts",
+    "fixtures/checks/native-net/net_socket_stream.ts",
+    "fixtures/checks/language/language_module_default_classes.ts",
+    "fixtures/checks/native-net/net_local_address.ts",
+    "fixtures/checks/native-net/net_socket_stream_options.ts",
+    "fixtures/checks/native-net/net_ipv6_dual_stack.ts",
+    "fixtures/checks/native-net/net_auto_select_family_defaults.ts",
+    "fixtures/checks/native-net/net_stream_alias_new.ts",
+    "fixtures/checks/native-net/net_reset_and_destroy.ts",
+    "fixtures/checks/native-net/net_isip_forms.ts",
+    "fixtures/checks/native-net/net_server_listen_close_rules.ts",
+    "fixtures/checks/native-net/net_socket_reconnect_after_close.ts",
+    "fixtures/checks/native-net/net_connect_lookup.ts",
+    "fixtures/checks/native-net/net_connect_autoselect_family.ts",
+    "fixtures/checks/native-net/net_socket_set_timeout_validation.ts"
+  ],
+  "matrixIds": [
+    "native_net_addresses",
+    "native_net_echo",
+    "native_net_buffer_chunks",
+    "native_net_buffer_chunks_o2",
+    "native_net_socket_stream",
+    "native_net_socket_stream_o2",
+    "language_module_default_classes",
+    "language_module_default_classes_o2",
+    "native_net_local_address",
+    "native_net_local_address_o2",
+    "native_net_socket_stream_options",
+    "native_net_ipv6_dual_stack",
+    "native_net_ipv6_dual_stack_o2",
+    "native_net_auto_select_family_defaults",
+    "native_net_auto_select_family_defaults_o2",
+    "native_net_stream_alias_new",
+    "native_net_stream_alias_new_o2",
+    "native_net_reset_and_destroy",
+    "native_net_reset_and_destroy_o2",
+    "native_net_isip_forms",
+    "native_net_isip_forms_o2",
+    "native_net_server_listen_close_rules",
+    "native_net_server_listen_close_rules_o2",
+    "native_net_socket_reconnect_after_close",
+    "native_net_socket_reconnect_after_close_o2",
+    "native_net_connect_lookup",
+    "native_net_connect_lookup_o2",
+    "native_net_connect_autoselect_family",
+    "native_net_connect_autoselect_family_o2",
+    "native_net_socket_set_timeout_validation",
+    "native_net_socket_set_timeout_validation_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/net/net.test.ts"
+  ]
+}

@@ -1,0 +1,36 @@
+.lab-project { height: 96px; padding-bottom: 8px; }
+.lab-project-card {
+    height: 88px;
+    padding: 12px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    background-color: #111827;
+    justify-content: space-between;
+}
+.lab-project-head, .lab-project-foot { flex-direction: row; align-items: center; gap: 10px; }
+.lab-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    justify-content: center;
+    align-items: center;
+}
+.lab-initials, .lab-client { color: #f8fafc; font-size: 14px; font-weight: 700; }
+.lab-project-name { flex-grow: 1; gap: 2px; }
+.lab-number { color: #94a3b8; font-size: 12px; }
+.lab-badge { padding: 4px 8px; border-radius: 12px; }
+.lab-status { font-size: 11px; font-weight: 700; }
+.lab-track { flex-grow: 1; height: 6px; background-color: #334155; border-radius: 3px; }
+.lab-fill { height: 6px; border-radius: 3px; }
+.lab-percent { width: 36px; text-align: right; color: #cbd5e1; font-size: 12px; }
+.lab-progress .lab-avatar, .lab-progress .lab-badge { background-color: #153655; }
+.lab-progress .lab-initials, .lab-progress .lab-status { color: #93c5fd; }
+.lab-progress .lab-fill { width: 65%; background-color: #60a5fa; }
+.lab-done .lab-avatar, .lab-done .lab-badge { background-color: #113d38; }
+.lab-done .lab-initials, .lab-done .lab-status { color: #5eead4; }
+.lab-done .lab-fill { width: 100%; background-color: #2dd4bf; }
+.lab-review .lab-avatar, .lab-review .lab-badge { background-color: #473119; }
+.lab-review .lab-initials, .lab-review .lab-status { color: #fcd681; }
+.lab-review .lab-fill { width: 85%; background-color: #fbbf24; }
+.lab-project:hover .lab-project-card { border-color: #64748b; }
+.lab-project:active .lab-project-card { background-color: #23334b; }

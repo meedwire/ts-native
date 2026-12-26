@@ -1,0 +1,89 @@
+/* ui-reference: CSS que um dev web escreveria. Nada aqui contorna o motor; o que o motor nao entende e ACHADO (ver .cache/coord/ui-reference-achados.md). */
+* { box-sizing: border-box; }
+.app { display: flex; flex-direction: column; width: 100%; height: 100vh; margin: 0; font-family: Roboto, sans-serif; font-size: 14px; line-height: 20px; background-color: #f5f6f8; color: #1b1f24; }
+.app.dark { background-color: #14171c; color: #e7eaee; }
+.nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 8px; background-color: #1f2933; }
+.nav-item { padding: 6px 10px; border-radius: 6px; color: #cbd2d9; background-color: #323f4b; font-size: 13px; line-height: 18px; }
+.screen { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 12px; gap: 10px; position: relative; }
+.title { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; }
+
+/* 1. formulario */
+.field { display: flex; flex-direction: column; gap: 4px; }
+.label { font-size: 12px; line-height: 16px; font-weight: 700; color: #52606d; }
+.input { height: 36px; padding: 0 10px; border: 1px solid #9aa5b1; border-radius: 6px; background-color: #ffffff; color: #1b1f24; font-size: 14px; }
+.input.invalid { border-color: #d64545; }
+.error { color: #d64545; font-size: 12px; line-height: 16px; }
+.row { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.check { width: 18px; height: 18px; }
+.btn { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background-color: #2563eb; color: #ffffff; font-size: 14px; font-weight: 700; }
+.btn:disabled { background-color: #9aa5b1; }
+.btn.off { background-color: #9aa5b1; }
+.done { padding: 16px; border-radius: 10px; background-color: #d1fae5; color: #065f46; }
+
+/* 2. lista longa */
+.contacts-heading { display: flex; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.contacts-variants { padding: 4px 10px; border-radius: 6px; background-color: #135d61; color: #ffffff; font-size: 13px; line-height: 18px; font-weight: 700; }
+.list { flex: 1; min-height: 0; overflow-y: auto; background-color: #ffffff; border-radius: 8px; }
+.item { display: flex; flex-direction: row; align-items: center; gap: 12px; height: 64px; padding: 0 12px; border-bottom: 1px solid #e4e7eb; }
+.avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 20px; background-color: #7c3aed; color: #ffffff; font-size: 14px; font-weight: 700; }
+.item-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.item-title { font-size: 15px; line-height: 20px; font-weight: 700; }
+.item-sub { font-size: 12px; line-height: 16px; color: #7b8794; }
+.badge { flex: none; padding: 2px 8px; border-radius: 10px; background-color: #f59e0b; color: #1b1f24; font-size: 11px; line-height: 16px; }
+.detail { position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 12px; background-color: #f5f6f8; display: flex; flex-direction: column; gap: 10px; }
+.detail-card { padding: 16px; border-radius: 10px; background-color: #ffffff; }
+
+/* 3. modal e abas */
+.tabs { display: flex; flex-direction: row; gap: 0; border-bottom: 2px solid #cbd2d9; }
+.tab { padding: 8px 14px; color: #52606d; }
+.tab.active { color: #2563eb; border-bottom: 2px solid #2563eb; }
+.tab-panel { padding: 12px; border-radius: 8px; background-color: #ffffff; }
+.overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background-color: rgba(0, 0, 0, 0.5); z-index: 10; }
+.dialog { display: flex; flex-direction: column; gap: 10px; width: 280px; padding: 16px; border-radius: 12px; background-color: #ffffff; color: #1b1f24; }
+
+/* 4. texto */
+.para { margin: 0; font-size: 14px; line-height: 20px; }
+.clip { width: 200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background-color: #ffffff; }
+.align-left { text-align: left; } .align-center { text-align: center; } .align-right { text-align: right; }
+.align-box { width: 240px; background-color: #ffffff; }
+.h1 { font-size: 32px; line-height: 38px; margin: 0; }
+.h2 { font-size: 24px; line-height: 30px; margin: 0; }
+.h3 { font-size: 18.72px; line-height: 24px; margin: 0; }
+
+/* 5. layout responsivo */
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; }
+.card { flex: 1 1 160px; min-width: 160px; max-width: 360px; height: 80px; padding: 12px; border-radius: 8px; background-color: #ffffff; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.cell { height: 48px; border-radius: 6px; background-color: #3b82f6; }
+.wide-only { display: none; }
+
+/* 6. tema e estado */
+.counter-row { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.counter { min-width: 40px; text-align: center; font-size: 24px; line-height: 30px; font-weight: 700; }
+.panel { padding: 12px; border-radius: 8px; background-color: #ffffff; color: #1b1f24; }
+.app.dark .panel { background-color: #1f2933; color: #e7eaee; }
+.static-note { padding: 12px; border-radius: 8px; background-color: #e0e7ff; color: #1e1b4b; }
+
+/* 7. efeitos */
+.fx { display: flex; flex-direction: row; flex-wrap: wrap; gap: 14px; }
+.fx-grad { width: 120px; height: 60px; background-image: linear-gradient(90deg, #ff0000, #0000ff); }
+.fx-shadow { width: 120px; height: 60px; background-color: #ffffff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.fx-clip { width: 120px; height: 60px; border-radius: 30px; overflow: hidden; background-color: #10b981; }
+.fx-clip-child { width: 160px; height: 30px; background-color: #ef4444; }
+.fx-opacity { width: 120px; height: 60px; background-color: #000000; opacity: 0.5; }
+.fx-rotate { width: 80px; height: 40px; background-color: #f97316; transform: rotate(45deg); }
+.fx-stack { position: relative; width: 120px; height: 60px; }
+.fx-stack-a { position: absolute; left: 0; top: 0; width: 80px; height: 40px; background-color: #ff0000; z-index: 1; }
+.fx-stack-b { position: absolute; left: 30px; top: 20px; width: 80px; height: 40px; background-color: #0000ff; z-index: 2; }
+.mark { color: #b91c1c; }
+@media (min-width: 768px) {
+  .nav { gap: 8px; padding: 12px; }
+  .grid { grid-template-columns: repeat(4, 1fr); }
+  .wide-only { display: block; }
+}
+
+.projects-count { padding: 4px 8px; }
+.projects-head { display: flex; flex-wrap: wrap; flex-direction: row; align-items: center; justify-content: space-between; }
+.projects-selection { color: #0f766e; font-size: 13px; font-weight: 700; }
+.dark .projects-selection { color: #5eead4; }
+.projects-list { flex: 1; min-height: 0; width: 100%; }

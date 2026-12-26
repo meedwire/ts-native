@@ -1,0 +1,53 @@
+{
+  "name": "@meedwire/ts-native-ui-app",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-app"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "An app of ts-native-ui put together: the program the compiler builds of its pages, CSS and fonts, and the window of each system.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./hosts": "./src/hosts.ts",
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "nativeCompiler": {
+    "virtualModuleProvider": "./src/index.ts",
+    "virtualModuleAbiVersion": 1,
+    "runtimeEntries": [
+      "src/live/client.ts",
+      "src/live/wire.ts",
+      "src/live/wire.android.ts"
+    ]
+  },
+  "dependencies": {
+    "@meedwire/ts-native-compiler": "workspace:*",
+    "@meedwire/ts-native-module-kit": "workspace:*",
+    "@meedwire/ts-native-ui": "workspace:*",
+    "@meedwire/ts-native-ui-android": "workspace:*",
+    "@meedwire/ts-native-ui-css": "workspace:*",
+    "@meedwire/ts-native-ui-engine": "workspace:*",
+    "@meedwire/ts-native-ui-gpu": "workspace:*",
+    "@meedwire/ts-native-ui-macos": "workspace:*",
+    "@meedwire/ts-native-ui-windows": "workspace:*",
+    "typescript": "^5.9.3"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx",
+    "fonts"
+  ]
+}

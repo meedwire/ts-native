@@ -1,0 +1,208 @@
+# TS Native UI: mapa dos módulos
+
+O que cada arquivo faz, na ordem em que ele entra na cadeia de [TS_NATIVE_UI_API_FLOW.md](TS_NATIVE_UI_API_FLOW.md). O teste
+`packages/ts-native-ui-engine/src/module-map.test.ts` falha se um arquivo não estiver aqui, se este documento citar um que não existe ou se
+um arquivo não for importado por ninguém.
+
+Quem depende de quem (nunca o contrário):
+
+```text
+app ──► ts-native-ui ◄── ts-native-ui-engine ──► ts-native-ui-css
+                             ▲
+        ts-native-ui-gpu ────┘ ──► native-webgpu (não conhece a UI)
+             ▲
+        hosts: android (Kotlin) · macos (Swift) · windows (TS)
+```
+
+## `ts-native-ui`: o que o app importa
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.ts` | Nomes públicos |
+| `signals.ts` | Sinais, calculados, efeitos, transação, e a fila de quem precisa ser refeito no próximo quadro |
+| `visibility.ts` | `isAppVisible()`: se a pessoa vê o app agora. Um relógio que ninguém vê não precisa andar |
+| `nodes.ts` | O que o JSX vira: elemento, fragmento, componente, sinal, lista. Leitura dos atributos |
+| `jsx.ts`, `jsx-runtime.ts` | As funções que o compilador chama para cada JSX |
+| `jsx-types.ts` | Atributos aceitos por elemento, para quem escreve o app |
+| `events.ts` | O que cada handler recebe |
+| `inline-style.ts` | `style={{...}}` virado em texto CSS |
+| `router.ts` | Endereço atual, histórico, `Link`, parâmetros |
+| `native-host.ts` | JNIEnv e Activity para módulos nativos do app |
+| `activity.ts` | entrega a Activity a `android:app`; fora do Android não faz nada |
+| `activity.android.ts` | o mesmo, no Android: `provideActivity` de `android:host` |
+| `native.ts` | `nativeView`: um componente do sistema como elemento da página |
+
+## `ts-native-ui-react-native`: para trazer um app que já existe em React Native
+
+A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à parte: o motor não o conhece, e quem começa do zero não precisa dele.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.tsx` | `View`, `Text`, `Pressable`, `ScrollView`, `FlatList`, `Image`, `TextInput` |
+| `style.css` | O ponto de partida deles (`View` é coluna flex, como no React Native) |
+
+## `ts-native-ui-css`: texto CSS para valores
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.ts`, `types.ts` | Nomes públicos e tipos |
+| `stylesheet/parse-stylesheet.ts` | `parse(css)`: anda pela folha e pelas regras com `@` |
+| `stylesheet/source.ts` | Comentários, espaços, começo e fim de bloco |
+| `stylesheet/logical-sides.ts` | `margin-inline`, `border-block`... em duas declarações |
+| `stylesheet/rules.ts` | Seletores e bloco de uma regra, `@font-face` |
+| `stylesheet/declarations.ts` | Uma declaração; atalhos divididos nas propriedades longas |
+| `stylesheet/keyframes.ts` | `@keyframes` |
+| `stylesheet/media.ts` | `@media`: leitura, e avaliação para um tamanho de janela |
+| `stylesheet/supports.ts` | `@supports`, avaliado na leitura |
+| `selectors/parse-selector.ts`, `selectors/parse-components.ts`, `selectors/runtime.ts` | Texto de seletor para partes |
+| `selectors/matcher.ts` | O único lugar que decide se um seletor casa |
+| `selectors/nested.ts` | Seletor de uma regra dentro de outra (`&`) escrito como se estivesse fora |
+| `selectors/state-bits.ts` | Bits de `:hover`, `:active`, `:focus`, `:checked`... |
+| `defaults/tag-defaults.ts`, `defaults/get-defaults-values.ts` | Estilo do navegador por tag, medido no Chrome |
+| `values/parse-value.ts` | Escolhe a leitura pela propriedade |
+| `values/properties.ts`, `values/factories.ts` | Classes de propriedade; criação dos valores |
+| `values/logical.ts` | Nomes lógicos (`inline-size`, `margin-block-start`) para os físicos |
+| `values/viewport-unit.ts` | `dvh`, `svw`, `vi`... como `vh`/`vw` |
+| `values/color-spaces.ts` | Contas entre sRGB, HSL, HWB, Lab, LCH, OKLab, OKLCH, P3, XYZ... |
+| `values/parse-length.ts`, `values/parse-number.ts`, `values/parse-math.ts` | Medidas, números, `calc()`/`min()`/`max()`/`clamp()` |
+| `values/parse-color.ts`, `values/color-keywords.ts` | Cores |
+| `values/parse-grid.ts` | Trilhas, áreas, linhas e atalhos de `display: grid` |
+| `values/parse-border.ts`, `values/parse-outline.ts`, `values/parse-background.ts`, `values/parse-flex.ts`, `values/parse-list.ts`, `values/parse-text.ts`, `values/parse-animation.ts` | Os atalhos de cada família |
+| `values/custom-properties.ts` | `--nome`, `var()`, `env()` |
+| `utils/char.ts`, `utils/split.ts`, `utils/string.ts` | Caracteres, divisão no nível de cima, texto |
+
+## `ts-native-ui-engine`: o motor
+
+### Tela em tabelas (`box-tree/`)
+
+| Arquivo | O que faz | É chamado por |
+| --- | --- | --- |
+| `box-tree/memory.ts`, `box-tree/memory.macos.ts`, `box-tree/memory.windows.ts` | Reserva faixas de memória zerada que só ocupam o que é escrito | todas as tabelas |
+| `box-tree/memory-fault.windows.ts` | No Windows, traz a página de memória na primeira escrita | sistema |
+| `box-tree/tables.ts` | Forma dos registros de nó e de estilo; mover e soltar faixas | motor inteiro |
+| `box-tree/cascade.ts` | Regras da folha em lista de propriedades longas, e quais alcançam um elemento | `styles` |
+| `box-tree/ready-sheet.ts` | Relê a folha que o compilador já leu; as declarações, regra por regra | programa, `cascade` |
+| `box-tree/styles.ts` | Da cascata ao registro de estilo; tipos de elemento (`StyleKind`), `StyleBook` | `compose`, `restyle` |
+| `box-tree/looks.ts` | Cores, sombras e gradientes de um estilo | `styles`, `paint` |
+| `box-tree/filters.ts` | Os passos de `filter` e `backdrop-filter` de um estilo: as funções de cor seguidas numa matriz só, desfoque e sombra | `styles`, `paint`, `raster` |
+| `box-tree/backgrounds.ts` | Camadas de fundo: a lista de um estilo, e o tamanho e o lugar dos ladrilhos de uma camada | `styles`, `paint`, `tree` |
+| `box-tree/compose.ts` | JSX para nós, em ordem de documento | `tree` |
+| `box-tree/text.ts` | Mede um texto uma vez e o divide onde a linha pode quebrar | `compose`, `layout` |
+| `box-tree/ink.ts` | Quads dos glifos de cada fonte, e a folha com os que estão em uso; os da sombra do texto, fora de foco | `paint` |
+| `box-tree/system-letters.ts` | A letra que nenhuma fonte do app tem: pergunta a medida e o desenho ao sistema uma vez, por quem se registrou | `text`, `ink`, `paint` |
+| `box-tree/soften.ts` | Desfoca um glifo ao levá-lo para a folha (`text-shadow`) | `raster`, `quad-renderer` do `ts-native-ui-gpu` |
+| `box-tree/pictures.ts` | Imagens e SVG da página, por número: tamanho, leitura, o que está na GPU | `compose`, `paint`, `screen` |
+| `box-tree/natives.ts` | Componentes do sistema: cria, atualiza, põe no lugar e tira, depois de cada pintura | `pictures`, `tree`, `quad-window` |
+| `box-tree/layout.ts` | Tamanho e posição de toda caixa: blocos, linhas, flex, grid | `tree`, `update` |
+| `box-tree/fragments.ts` | Caixas de cada linha e pilha dos layouts em andamento | `layout`, `paint` |
+| `box-tree/grid-tracks.ts` | Contas de uma grade: que células cada item ocupa e a largura das trilhas | `layout` |
+| `box-tree/out-of-flow.ts` | Absolutos e fixos, depois do resto; posição final na página | `layout`, `update` |
+| `box-tree/tree.ts` | A tela viva: lugares, troca de conteúdo, estados, o que manter | `screen` |
+| `box-tree/update.ts` | Refaz o layout só até onde a mudança chega | `tree` |
+| `box-tree/restyle.ts` | Dá a um elemento e ao seu conteúdo o estilo de outro estado | `tree`, `keyframes` |
+| `box-tree/transitions.ts` | `transition` | `tree` |
+| `box-tree/keyframes.ts` | `animation` | `tree` |
+| `box-tree/leaving.ts` | Quem saiu da tela e ainda anima (`leaveClassName`): quem pode ficar e em que caixa | `tree` |
+| `box-tree/lists.ts`, `box-tree/list-heights.ts` | Linhas existentes de uma lista longa; soma das alturas | `tree` |
+| `box-tree/scroll.ts` | Até onde uma caixa rola; pontos de encaixe | `tree`, `screen`, `paint` |
+| `box-tree/momentum.ts` | Curva do arremesso e velocidade do dedo | `screen` |
+| `box-tree/paint.ts` | Tabelas para quads; e a mesma caminhada para achar quem está num ponto | `screen` |
+| `box-tree/screen.ts` | Janela com uma página: entrada, foco, relógio, handlers | `QuadWindow`, testes |
+| `box-tree/page-scroll.ts` | Página que abre começa no início; a que volta, onde estava | `screen`, `routes` |
+| `box-tree/routes.tsx` | Página de cada endereço, mantendo o layout comum | programa gerado |
+| `box-tree/as-new.ts` | Para testes: a tela alterada é igual à feita do zero? | testes |
+| `box-tree/raster.ts` | Para testes: o que a GPU deve mostrar com estes quads | testes |
+
+### Contas puras e texto
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.ts` | O que um app pode pedir ao motor: o texto de um campo pelo id |
+| `motion-timing.ts`, `motion-values.ts` | Curvas de easing, tempo de animação, mistura de valores |
+| `transform-spec.ts`, `decoration-spec.ts` | Leitura de `transform`, gradientes e sombras |
+| `filter-spec.ts` | Leitura de uma lista de filtros, e a mistura de duas |
+| `image-source.ts`, `image-policy.ts` | Arquivo de um `srcset`; de onde uma imagem pode vir |
+| `input/text-editing.ts` | Edição de texto: cursor, seleção, composição, desfazer |
+| `text/faces.ts`, `text/generated/bundled-font-metrics.ts` | Fontes embutidas e suas medidas; escolha por família e peso; quem empresta a letra que falta |
+| `text/app-fonts.ts`, `text/app-font-types.ts` | Fontes do app (`@font-face`) |
+| `text/app-font-atlas-device.ts`, `text/app-font-atlas-raw.ts` | Atlas de uma fonte do app, do binário para a memória |
+| `text/translit.ts` | Que glifo representa um caractere que a fonte não tem |
+| `text/letters.ts` | O que é uma letra para quem lê (grafema) e onde a linha pode acabar entre ideogramas e emoji; o campo e a medida usam a mesma regra |
+| `text/chunks.ts` | Junta pedaços de texto sem copiar cada byte muitas vezes |
+| `svg/svg-document.ts`, `svg/svg-style.ts`, `svg/svg-path.ts` | Texto SVG para formas |
+| `svg/svg-table.ts`, `svg/svg-raster.ts` | Contornos em memória, o contorno de um traço e o preenchimento deles |
+| `svg/svg-marks.ts` | O desenho como marcas: retângulos cheios e máscaras só das bordas; e as marcas juntas numa textura |
+| `svg/svg-registry.ts` | Cada desenho uma vez |
+| `svg/svg-coverage.ts` | Para testes: quanto de cada pixel um contorno cobre |
+
+`text/generated/font-atlas-*` são os atlas das fontes embutidas (`scripts/generate/gen-font-metrics.ts`); vão para o app como dado, sem import.
+
+## `ts-native-ui-gpu`: quads para a GPU
+
+| Arquivo | O que faz |
+| --- | --- |
+| `quad-window.ts` | Tudo o que um host chama; um quadro do começo ao fim |
+| `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema, arquivos do app e decodificação de imagem |
+| `quad-picture-thread.windows.ts` | Decodificação de imagem fora da thread da interface |
+| `quad-renderer.ts` | Envia as tabelas do quadro, faz os desenhos e cria cada programa quando é preciso |
+| `quad-frame.ts` | O que o quadro leva do motor para a GPU, e o tamanho de cada registro |
+| `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
+| `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts` | Os programas da GPU, os dos filtros num módulo à parte; o SPIR-V deles pronto (`scripts/generate/gen-quad-spirv.ts`) |
+| `quad-gc.ts` | Quando coletar o lixo |
+| `arena.ts`, `arena.macos.ts`, `arena.windows.ts` | Memória bruta para envio |
+| `android-atlas.ts` | Endereço dos atlas embutidos no Android |
+
+`packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android).
+
+## `ts-native-ui-app`: do app ao programa e ao pacote de cada sistema
+
+Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o compilador, o motor e os hosts; nenhum deles o conhece.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.ts` | Porta de entrada chamada pelo compilador |
+| `entry.ts` | Lê do app o componente, as folhas e as fontes |
+| `program.ts` | Escreve o programa: páginas, CSS e as funções que o host chama |
+| `write-sheet.ts` | Escreve a folha lida (seletores, mídia, declarações) no formato que o motor lê (`ready-sheet`) |
+| `engine-in-bun.ts` | Dá ao Bun do compilador os módulos `native:` que o motor pede, para rodar `write-sheet` |
+| `app-font-module.ts` | Fontes de `@font-face` como dado |
+| `font-bake/bake.ts`, `font-bake/raster.ts`, `font-bake/ttf-reader.ts` | TTF para medidas, glifos e atlas |
+| `svg-asset-module.ts` | Arquivos SVG citados no app |
+| `packages.ts` | Onde está um arquivo de outro pacote, seja qual for a instalação |
+| `hosts.ts` | Monta, abre e fotografa o app em cada sistema |
+| `icon.ts` | O ícone do app nos tamanhos de cada sistema |
+| `android-permissions.ts` | Os nomes de permissão que o Android conhece, para recusar um escrito errado em `ts-native.json` |
+| `live/server.ts` | No computador, com `ts-native dev`: olha a pasta e leva o que mudou ao app aberto (`HOT_RELOAD.md`) |
+| `live/client.ts` | No app de desenvolvimento: recebe código e folha de estilo e refaz a página. O build comum não o tem |
+| `live/wire.ts`, `live/wire.android.ts` | A conexão e o carregar de biblioteca, pedidos ao sistema |
+
+## Hosts
+
+| Arquivo | O que faz |
+| --- | --- |
+| `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/MainActivity.kt` | Activity, toque, teclado, vsync |
+| `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/App.kt` | Processo: carrega a biblioteca (os módulos) numa thread própria enquanto a Activity nasce |
+| `packages/ts-native-ui-android/host/app/src/main/cpp/font_atlas_a8.S` | Atlas das fontes dentro da biblioteca |
+| `packages/ts-native-ui-macos/host/main.swift` | Janela, entrada, relógio e modo de captura (`--shot`); chama o app pelo módulo `NativeApp`, que o compilador escreve |
+| `packages/ts-native-ui-windows/src/window.ts` | Janela, entrada e relógio no Windows |
+| `packages/ts-native-ui-windows/src/window-proc.ts` | Mensagens do sistema para inteiros de 32 bits |
+| `packages/ts-native-ui-windows/src/child-proc.ts` | Mensagens de um componente do sistema: mouse sob a página e roda vão para a janela |
+| `packages/ts-native-ui-{android,macos,windows}/src/native-layer.ts` | Põe, move e tira os componentes do sistema (`NativeLayer`) |
+| `packages/ts-native-ui-{android,macos}/src/system-letters.ts` | Mede e desenha com a fonte do sistema a letra que nenhuma fonte do app tem (`SystemLetters`) |
+| `packages/ts-native-ui-windows/src/timer-thread.ts` | Acorda a janela quando um timer vence |
+
+## Testes e ferramentas
+
+| Arquivo | O que faz |
+| --- | --- |
+| `packages/ts-native-ui-test/src/scene.ts` | `describeScene`: monta, age, pergunta |
+| `packages/ts-native-ui-test/src/scene-types.ts` | O que uma cena pode dizer e perguntar |
+| `packages/ts-native-ui-test/src/scene-page.ts` | A página de um teste sobre o motor de verdade |
+| `packages/ts-native-ui-test/src/scene-html.ts` | `scene.html` para elementos |
+| `packages/ts-native-ui-test/src/scene-pixels.ts` | Perguntas sobre pixels |
+| `scripts/dev/bun-engine-preload.ts`, `scripts/dev/bun-jsx-reactive.ts` | Rodam o motor no Bun sem compilar |
+| `scripts/dev/bun-ui-harness.ts` | `test:ui` |
+| `scripts/check-ui.ts` | `check:ui`: Chrome e fixtures compiladas |
+| `scripts/filter-cost.ts` | Quanto custa um filtro na GPU deste Mac ou de um aparelho no `adb`, sem instalar nada |
+| `scripts/ui-chrome.ts`, `scripts/lib/chrome.ts`, `scripts/lib/example-page.ts`, `scripts/lib/example-routes.ts` | Exemplos contra o Chrome |
+| `scripts/run-example.ts` | Abre um exemplo num sistema |

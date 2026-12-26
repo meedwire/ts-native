@@ -1,0 +1,26 @@
+{
+  "id": "native:regexp",
+  "slug": "regexp",
+  "registrySymbol": "nativeRegExpFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeRegExp"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/regexp/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/language/language_regexp.ts"
+  ],
+  "matrixIds": [
+    "language_regexp",
+    "language_regexp_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

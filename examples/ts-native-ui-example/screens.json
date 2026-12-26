@@ -1,0 +1,4 @@
+{
+  "entry": "ui.tsx",
+  "viewport": { "width": 400, "height": 800 }
+}

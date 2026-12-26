@@ -1,0 +1,7 @@
+{
+  "entry": "ui.tsx",
+  "viewport": {"width":1024,"height":720},
+  "screens": [
+    {"name":"01-sonda","steps":[]}
+  ]
+}

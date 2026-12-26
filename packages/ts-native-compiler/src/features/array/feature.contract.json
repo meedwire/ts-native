@@ -1,0 +1,31 @@
+{
+  "id": "native:array",
+  "slug": "array",
+  "registrySymbol": "nativeArrayFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeArray"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/array/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-array/native_array_push_pop.ts",
+    "fixtures/checks/native-array/native_array_length_reset.ts",
+    "fixtures/checks/language/function_rest_spread.ts",
+    "fixtures/checks/language/language_array_sort.ts"
+  ],
+  "matrixIds": [
+    "native_array_push_pop",
+    "native_array_length_reset",
+    "language_function_rest_spread",
+    "language_array_sort"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

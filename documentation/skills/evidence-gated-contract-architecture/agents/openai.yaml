@@ -1,0 +1,4 @@
+interface:
+  display_name: "Evidence-Gated Contracts"
+  short_description: "Contratos, evidencia e gates de regressao"
+  default_prompt: "Use $evidence-gated-contract-architecture para resolver um bug complexo com evidencia, contrato e canarios."

@@ -1,0 +1,299 @@
+import 'native:string';
+import { abi, foreign, type ptr, type usize, type i32, type utf8 } from 'native:ffi';
+import { mem } from 'native:mem';
+import { dispatch } from '__DISPATCH_IMPORT__';
+
+import { library } from 'native:link';
+
+/**
+ * WindowsCreateString/DeleteString/GetStringRawBuffer sao HSTRING do WinRT;
+ * CoTaskMemAlloc e do COM.
+ */
+library('api-ms-win-core-winrt-string-l1-1-0');
+library('ole32');
+
+const system = foreign.lib('c');
+const windowsAllocate = system.fn<(size: usize) => ptr>('malloc');
+const windowsRelease = system.fn<(value: ptr) => void>('free');
+const windowsInitializeLock = system.fn<(lock: ptr) => void>('InitializeCriticalSection');
+const windowsEnterLock = system.fn<(lock: ptr) => void>('EnterCriticalSection');
+const windowsLeaveLock = system.fn<(lock: ptr) => void>('LeaveCriticalSection');
+const windowsWideText = system.fn<(page: i32, flags: i32, source: utf8, length: i32, target: ptr, capacity: i32) => i32>('MultiByteToWideChar');
+const windowsCreateString = system.fn<(text: ptr, length: i32, result: ptr) => i32>('WindowsCreateString');
+const windowsDeleteString = system.fn<(value: ptr) => i32>('WindowsDeleteString');
+const windowsStringBuffer = system.fn<(value: ptr, length: ptr) => ptr>('WindowsGetStringRawBuffer');
+const windowsTaskAllocate = system.fn<(size: usize) => ptr>('CoTaskMemAlloc');
+const windowsCall1 = foreign.indirect<(self: ptr) => i32>();
+const windowsCall2 = foreign.indirect<(self: ptr, value: ptr) => i32>();
+const windowsCall3 = foreign.indirect<(self: ptr, first: ptr, second: ptr) => i32>();
+const windowsAddMethod = foreign.indirect<(self: ptr, name: ptr, kind: i32, method: ptr) => i32>();
+const CLASS_NAME = '__MODULE_NAME__.ReactPackageProvider';
+const E_NOINTERFACE = -2147467262;
+const E_POINTER = -2147467261;
+const E_FAIL = -2147467259;
+const CLASS_E_CLASSNOTAVAILABLE = -2147221231;
+const runtimeLock = windowsAllocate(40);
+windowsInitializeLock(runtimeLock);
+/** GUID memory uses the exact little-endian bytes emitted by the official WinMD. */
+function guid(first: number, second: number, third: number, fourth: number): ptr {
+  const result = windowsAllocate(16);
+  mem.writeU32(result, 0, first);
+  mem.writeU32(result, 4, second);
+  mem.writeU32(result, 8, third);
+  mem.writeU32(result, 12, fourth);
+  return result;
+}
+/** IUnknown / IInspectable / IAgileObject / IActivationFactory from Windows SDK objidlbase/activation. */
+const unknownId = guid(0, 0, 192, 1174405120);
+const inspectableId = guid(-1350114592, 1282060589, -1428727140, -1877077915);
+const agileId = guid(-1796592748, 1239476684, 1693384640, -1873047606);
+const factoryId = guid(53, 0, 192, 1174405120);
+/**
+ * RNW 0.81 ABI: Microsoft.ReactNative 0.81.30 official NuGet WinMD SHA-256
+ * 36b2a601df3c1bc66fafe51949b91fe85fd8d8d044f294e7dd97f278ec54497d.
+ * The interface IDLs match react-native-windows 0.81.32. Keep these IIDs and
+ * slots together when extending the supported RNW range; do not guess slots.
+ */
+const providerId = guid(-483838679, 1361158658, -2036952923, -565523160);
+const moduleId = guid(-1037740455, 1582655088, 398707878, -1859362876);
+const methodId = guid(263539506, 1471474922, -1987361404, 38284346);
+
+/** Compare borrowed GUIDs without allocating managed objects on COM lifecycle calls. */
+function sameGuid(left: ptr, right: ptr): boolean {
+  let index = 0;
+  while (index < 16) {
+    if (mem.readU8(left, index) !== mem.readU8(right, index)) return false;
+    index += 1;
+  }
+  return true;
+}
+
+/** Each fixed object stores its vtable, interface GUID and method discriminator. */
+function object(iid: ptr, invoke: ptr, inspectable: boolean, kind: number): ptr {
+  const result = windowsAllocate(32);
+  const table = windowsAllocate(56);
+  mem.writeUsize(table, 0, mem.addr(foreign.addressOf(queryInterface)));
+  mem.writeUsize(table, 8, mem.addr(foreign.addressOf(addRef)));
+  mem.writeUsize(table, 16, mem.addr(foreign.addressOf(releaseRef)));
+  if (inspectable) {
+    mem.writeUsize(table, 24, mem.addr(foreign.addressOf(getIids)));
+    mem.writeUsize(table, 32, mem.addr(foreign.addressOf(getClassName)));
+    mem.writeUsize(table, 40, mem.addr(foreign.addressOf(getTrust)));
+  }
+  mem.writeUsize(table, inspectable ? 48 : 24, mem.addr(invoke));
+  mem.writeUsize(result, 0, mem.addr(table));
+  mem.writeUsize(result, 8, mem.addr(iid));
+  mem.writeU32(result, 16, inspectable ? 1 : 0);
+  mem.writeU32(result, 20, kind);
+  return result;
+}
+
+/** These immutable COM objects intentionally live until process exit; unloading is denied. */
+function addRef(self: ptr): i32 { return 2; }
+abi.c(addRef);
+function releaseRef(self: ptr): i32 { return 1; }
+abi.c(releaseRef);
+
+function queryInterface(self: ptr, iid: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  mem.writeUsize(result, 0, 0);
+  if (mem.addr(iid) === 0) return E_POINTER;
+  if (sameGuid(iid, unknownId) || sameGuid(iid, agileId) || sameGuid(iid, mem.readUsize(self, 8)) ||
+      (mem.readU32(self, 16) === 1 && sameGuid(iid, inspectableId))) {
+    mem.writeUsize(result, 0, mem.addr(self));
+    return 0;
+  }
+  return E_NOINTERFACE;
+}
+abi.c(queryInterface);
+
+/** GetIids transfers a CoTaskMem allocation to the caller, as required by IInspectable. */
+function getIids(self: ptr, count: ptr, result: ptr): i32 {
+  if (mem.addr(count) === 0 || mem.addr(result) === 0) return E_POINTER;
+  mem.writeU32(count, 0, 0);
+  mem.writeUsize(result, 0, 0);
+  windowsEnterLock(runtimeLock);
+  try {
+    const copy = windowsTaskAllocate(16);
+    if (mem.addr(copy) === 0) return E_FAIL;
+    let index = 0;
+    while (index < 16) {
+      mem.writeU8(copy, index, mem.readU8(mem.readUsize(self, 8), index));
+      index += 1;
+    }
+    mem.writeUsize(result, 0, mem.addr(copy));
+    mem.writeU32(count, 0, 1);
+    return 0;
+  } finally { windowsLeaveLock(runtimeLock); }
+}
+abi.c(getIids);
+
+/** Returned HSTRINGs are owned by the caller; temporary UTF-16 buffers are released locally. */
+function hstring(value: string): ptr {
+  const units = windowsWideText(65001, 8, value, -1, 0, 0);
+  if (units < 1) throw new Error('Invalid native UTF-8');
+  const buffer = windowsAllocate(units * 2 + 8);
+  if (mem.addr(buffer) === 0) throw new Error('Native string allocation failed');
+  try {
+    const wide = mem.addr(buffer) + 8;
+    if (windowsWideText(65001, 8, value, -1, wide, units) !== units)
+      throw new Error('Native UTF-16 conversion failed');
+    if (windowsCreateString(wide, units - 1, buffer) !== 0)
+      throw new Error('HSTRING allocation failed');
+    return mem.readUsize(buffer, 0);
+  } finally { windowsRelease(buffer); }
+}
+
+/** Bound leaf copies so large transport envelopes do not cause quadratic string growth. */
+function windowsAsciiRange(buffer: ptr, start: number, end: number): string {
+  if (end - start > 256) {
+    const middle = start + ((end - start) >> 1);
+    return windowsAsciiRange(buffer, start, middle) + windowsAsciiRange(buffer, middle, end);
+  }
+  const printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+  let result = '';
+  let index = start;
+  while (index < end) {
+    const code = mem.readU16(buffer, index * 2);
+    if (code < 32 || code > 126) throw new Error('Expected an ASCII transport envelope');
+    result += printable.charAt(code - 32);
+    index += 1;
+  }
+  return result;
+}
+
+/** Read synchronously: JSI-backed readers must not escape the JS invocation thread. */
+function text(value: ptr): string {
+  const length = windowsAllocate(8);
+  if (mem.addr(length) === 0) throw new Error('Native string allocation failed');
+  try {
+    const buffer = windowsStringBuffer(value, length);
+    const size = mem.readU32(length, 0);
+    if (size > 2097152) throw new Error('Native argument exceeds 2 MiB');
+    return windowsAsciiRange(buffer, 0, size);
+  } finally { windowsRelease(length); }
+}
+
+function getClassName(self: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  windowsEnterLock(runtimeLock);
+  try { mem.writeUsize(result, 0, mem.addr(hstring(CLASS_NAME))); return 0; }
+  catch { mem.writeUsize(result, 0, 0); return E_FAIL; }
+  finally { windowsLeaveLock(runtimeLock); }
+}
+abi.c(getClassName);
+function getTrust(self: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  mem.writeU32(result, 0, 0);
+  return 0;
+}
+abi.c(getTrust);
+
+/** The only activation target is this package's provider; no generic COM registry is maintained. */
+export function DllGetActivationFactory(name: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  mem.writeUsize(result, 0, 0);
+  windowsEnterLock(runtimeLock);
+  try {
+    if (text(name) !== CLASS_NAME) return CLASS_E_CLASSNOTAVAILABLE;
+    mem.writeUsize(result, 0, mem.addr(factory));
+    return 0;
+  } catch { return E_FAIL; }
+  finally { windowsLeaveLock(runtimeLock); }
+}
+abi.c(DllGetActivationFactory);
+export function DllCanUnloadNow(): i32 { return 1; }
+abi.c(DllCanUnloadNow);
+function activate(self: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  mem.writeUsize(result, 0, mem.addr(provider));
+  return 0;
+}
+abi.c(activate);
+
+/** WinMD slots: IReactPackageBuilder.AddTurboModule=7; IReactModuleBuilder.AddMethod=9. */
+function createPackage(self: ptr, builder: ptr): i32 {
+  windowsEnterLock(runtimeLock);
+  try {
+    const name = hstring('__MODULE_NAME__');
+    try { return windowsCall3(slot(builder, 7), builder, name, moduleProvider); }
+    finally { windowsDeleteString(name); }
+  } catch { return E_FAIL; }
+  finally { windowsLeaveLock(runtimeLock); }
+}
+abi.c(createPackage);
+function createModule(self: ptr, builder: ptr, result: ptr): i32 {
+  if (mem.addr(result) === 0) return E_POINTER;
+  mem.writeUsize(result, 0, 0);
+  windowsEnterLock(runtimeLock);
+  try {
+    registerMethod(builder, 'invoke', invokeMethod);
+    mem.writeUsize(result, 0, mem.addr(provider));
+    return 0;
+  } catch { return E_FAIL; }
+  finally { windowsLeaveLock(runtimeLock); }
+}
+abi.c(createModule);
+/** Interfaces have six base slots; delegates have three, as defined by WinRT ABI. */
+function slot(value: ptr, index: number): ptr { return mem.readUsize(mem.readUsize(value, 0), index * 8); }
+/** HRESULT failure is translated at the exported boundary and never escapes into COM. */
+function check(status: number): void { if (status < 0) throw new Error('WinRT call failed'); }
+/** RN retains the immutable delegate; the temporary method-name HSTRING is caller-owned. */
+function registerMethod(builder: ptr, name: string, method: ptr): void {
+  const value = hstring(name);
+  try { check(windowsAddMethod(slot(builder, 9), builder, value, 3, method)); }
+  finally { windowsDeleteString(value); }
+}
+
+/** Reader slots follow IJSValueReader; each primitive consumes one positional JS argument. */
+function next(reader: ptr, scratch: ptr): void {
+  check(windowsCall2(slot(reader, 8), reader, scratch));
+  if (mem.readU8(scratch, 0) === 0) throw new Error('Missing native argument');
+}
+function readText(reader: ptr, scratch: ptr): string {
+  next(reader, scratch);
+  check(windowsCall2(slot(reader, 6), reader, scratch));
+  if (mem.readU32(scratch, 0) !== 3) throw new Error('Invalid native string argument');
+  check(windowsCall2(slot(reader, 9), reader, scratch));
+  const value = mem.readUsize(scratch, 0);
+  try { return text(value); }
+  finally { windowsDeleteString(value); }
+}
+/** Writers copy the HSTRING contents before its temporary reference is released. */
+function writeText(writer: ptr, value: string, property: boolean): void {
+  const result = hstring(value);
+  try { check(windowsCall2(slot(writer, property ? 12 : 10), writer, result)); }
+  finally { windowsDeleteString(result); }
+}
+
+/** Calls stay synchronous under a recursive native lock; no borrowed reader/callback escapes. */
+function invoke(self: ptr, reader: ptr, writer: ptr, resolve: ptr, reject: ptr): i32 {
+  windowsEnterLock(runtimeLock);
+  const scratch = windowsAllocate(8);
+  try {
+    if (mem.addr(scratch) === 0) return E_FAIL;
+    const response = dispatch(readText(reader, scratch));
+    check(windowsCall1(slot(writer, 14), writer));
+    writeText(writer, response, false);
+    check(windowsCall1(slot(writer, 15), writer));
+    return windowsCall2(slot(resolve, 3), resolve, writer);
+  } catch (error) {
+    try {
+      check(windowsCall1(slot(writer, 14), writer));
+      check(windowsCall1(slot(writer, 11), writer));
+      writeText(writer, 'code', true);
+      writeText(writer, 'TS_NATIVE_INVOKE', false);
+      writeText(writer, 'message', true);
+      writeText(writer, error instanceof Error ? error.message : 'Native module request failed', false);
+      check(windowsCall1(slot(writer, 13), writer));
+      check(windowsCall1(slot(writer, 15), writer));
+      return windowsCall2(slot(reject, 3), reject, writer);
+    } catch { return E_FAIL; }
+  } finally { windowsRelease(scratch); windowsLeaveLock(runtimeLock); }
+}
+abi.c(invoke);
+
+const factory = object(factoryId, foreign.addressOf(activate), true, 0);
+const provider = object(providerId, foreign.addressOf(createPackage), true, 0);
+const moduleProvider = object(moduleId, foreign.addressOf(createModule), false, 0);
+const invokeMethod = object(methodId, foreign.addressOf(invoke), false, 0);

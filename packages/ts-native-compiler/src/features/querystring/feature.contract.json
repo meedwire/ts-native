@@ -1,0 +1,31 @@
+{
+  "id": "native:querystring",
+  "slug": "querystring",
+  "registrySymbol": "nativeQuerystringFeature",
+  "requiresFeatures": [
+    "native:buffer",
+    "native:globals",
+    "native:string"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/core.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeQuerystring"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/querystring/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-querystring/querystring_parse_stringify.ts"
+  ],
+  "matrixIds": [
+    "native_querystring_parse_stringify",
+    "native_querystring_parse_stringify_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "native:assert",
+  "slug": "assert",
+  "registrySymbol": "nativeAssertFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeAssert"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/assert/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-assert/assert_basics.ts",
+    "fixtures/checks/native-assert/native_assert_error_is_error.ts",
+    "fixtures/checks/native-assert/native_assert_match.ts",
+    "fixtures/checks/native-assert/native_assert_deep_bytes.ts",
+    "fixtures/checks/native-assert/native_assert_throws_class.ts"
+  ],
+  "matrixIds": [
+    "native_assert_basics",
+    "native_assert_error_is_error",
+    "native_assert_error_is_error_o2",
+    "native_assert_match",
+    "native_assert_match_o2",
+    "native_assert_deep_bytes",
+    "native_assert_deep_bytes_o2",
+    "native_assert_throws_class"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

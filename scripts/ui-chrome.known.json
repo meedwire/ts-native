@@ -1,0 +1,14 @@
+{
+ "image-probe/start 0 start": {
+  "boxes": 0,
+  "tiles": 1106
+ },
+ "svg-probe/start 0 start": {
+  "boxes": 0,
+  "tiles": 1182
+ },
+ "ui-reference/texto 1 {\"tap\":\"#nav-texto\"}": {
+  "boxes": 0,
+  "tiles": 7
+ }
+}

@@ -1,0 +1,46 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { appBuildOf } from "./build-app.ts";
+import type { AppBuild } from "@meedwire/ts-native-ui-app/hosts";
+import { readManifest } from "./project.ts";
+
+const root = mkdtempSync(join(tmpdir(), "ts-native-manifest-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("the manifest says how a system presents the app", async () => {
+  const about = { name: "demo", template: "app", entry: "ui.tsx", platforms: ["macos"], title: "My demo", id: "com.example.demo", version: "2.1.0", icon: "icon.png" };
+  const write = (changes: object): Promise<number> => Bun.write(join(root, "ts-native.json"), JSON.stringify({ ...about, ...changes }));
+  await Promise.all([Bun.write(join(root, "ui.tsx"), ""), Bun.write(join(root, "icon.png"), ""), write({})]);
+  const app = (): object => appBuildOf({ root, manifest: readManifest(root) }, "macos", { optLevel: "O0" });
+  expect(app()).toMatchObject({ name: "My demo", id: "com.example.demo", version: "2.1.0", icon: resolve(root, "icon.png") });
+  for (const wrong of [{ id: "demo" }, { id: "com.my-app" }, { version: "one" }, { icon: "none.png" }]) {
+    await write(wrong);
+    expect(app).toThrow(/ts-native\.json/);
+  }
+});
+
+test("the permissions of an Android app are of its manifest, and a wrong one is refused by name", async () => {
+  const project = { name: "demo", template: "app", entry: "ui.tsx", platforms: ["android"] };
+  const write = (changes: object): Promise<number> => Bun.write(join(root, "ts-native.json"), JSON.stringify({ ...project, ...changes }));
+  const app = (): AppBuild => appBuildOf({ root, manifest: readManifest(root) }, "android", { optLevel: "O0" });
+  await Promise.all([Bun.write(join(root, "ui.tsx"), ""), write({})]);
+  expect(app().android).toBeUndefined();
+  await write({ android: { permissions: ["android.permission.CAMERA", "android.permission.INTERNET"] } });
+  expect(app().android).toEqual({ permissions: ["android.permission.CAMERA", "android.permission.INTERNET"] });
+  for (const [wrong, said] of [
+    [{ android: { permissions: ["android.permission.CAMRA"] } }, /ts-native\.json: "android\.permissions".*"android\.permission\.CAMRA"/],
+    [{ android: { permissions: ["camera"] } }, /"camera".*"android\.permission\.CAMERA"/],
+    [{ android: { permissions: "android.permission.CAMERA" } }, /"android\.permissions" deve ser uma lista/],
+    [{ android: { permissions: [1] } }, /"android\.permissions"/],
+    [{ android: { permission: [] } }, /"android\.permission".*"permissions"/],
+    [{ android: [] }, /"android" deve ser um objeto/],
+    [{ android: null }, /"android" deve ser um objeto/],
+    [{ andriod: { permissions: [] } }, /"andriod"/],
+    [{ template: "lib", entry: "main.ts", android: { permissions: [] } }, /"android".*app/],
+  ] as const) {
+    await write(wrong);
+    expect(app, JSON.stringify(wrong)).toThrow(said);
+  }
+});

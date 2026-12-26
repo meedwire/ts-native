@@ -1,0 +1,70 @@
+{
+  "name": "ts-native-repository",
+  "bin": {
+    "ntsc": "./cli.ts",
+    "ts-native": "./packages/ts-native/src/index.ts"
+  },
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "compile": "bun run cli.ts compile",
+    "feature:new": "bun run scripts/feature-new.ts",
+    "cache": "bun run scripts/cache.ts",
+    "build": "bun run packages/ts-native-compiler/src/index.ts",
+    "check:install": "bun run scripts/check-install.ts",
+    "test": "bun run scripts/test.ts",
+    "support-map": "bun run scripts/support-map.ts",
+    "check:structure": "bun run scripts/check-structure.ts",
+    "check:architecture": "bun run scripts/check-architecture.ts",
+    "test:ui": "bun run scripts/test-ui.ts",
+    "test:ui-native": "bun run scripts/check-ui.ts ts_native_ui_compiled_like_bun",
+    "test:ui-chrome": "bun run scripts/ui-chrome.ts",
+    "check:ui": "bun run scripts/check-ui.ts",
+    "check:budget": "bun run scripts/dev/budget.ts",
+    "check:fuzz": "bun run scripts/fuzz/run.ts 1 16 --corpus && bun run scripts/fuzz/run.ts 1 8 --threads",
+    "check:fuzz:long": "bun run scripts/fuzz/run.ts today 1000 --corpus && bun run scripts/fuzz/run.ts today 200 --threads",
+    "check:guardrails": "bun run scripts/check-guardrails.ts",
+    "check:ai": "bun run scripts/check-ai.ts --mode=strict",
+    "check:ai:warning": "bun run scripts/check-ai.ts --mode=warning",
+    "check:ai:strict": "bun run scripts/check-ai.ts --mode=strict",
+    "check:performance:precision": "bun run scripts/compiler/check-performance-precision.ts",
+    "benchmark:tsgo": "bun run scripts/compiler/benchmark-tsgo-preview.ts",
+    "check:optimizer:perf": "bun run scripts/compiler/check-optimizer-perf.ts",
+    "check:optimizer:baseline": "bun run scripts/compiler/check-optimizer-baseline.ts",
+    "check:date:parity": "bun run scripts/compiler/check-date-parity.ts",
+    "android": "bun run scripts/run-example.ts --example=ts-native-ui-example --platform=android",
+    "macos": "bun run scripts/run-example.ts --example=ts-native-ui-example --platform=macos",
+    "run:example": "bun run scripts/run-example.ts",
+    "baseline:optimizer:update": "bun run scripts/compiler/baseline-optimizer-update.ts",
+    "check:compiler": "bun run scripts/check-compiler.ts --mode=full",
+    "check:compiler:quick": "bun run scripts/check-compiler.ts --mode=quick --domain=auto",
+    "check:compiler:quick:all": "bun run scripts/check-compiler.ts --mode=quick --domain=all",
+    "check:compiler:quick:coverage": "bun run scripts/check-compiler.ts --mode=quick --domain=auto --quick-policy=coverage",
+    "check:compiler:profile-case": "bun run scripts/check-compiler.ts --mode=quick --domain=auto --only=matrix --profile --features=native_ffi_malloc_free,native_ffi_jni_core_contract,native_jni_import_core,native_jni_decorator_basic",
+    "check:compiler:quick:verify-cache": "NTSC_CHECK_COMPILER_VERIFY_CACHE=1 bun run scripts/check-compiler.ts --mode=quick --domain=auto --profile",
+    "check:compiler:affected": "bun run scripts/check-compiler.ts --mode=quick --domain=auto",
+    "check:compiler:ts-native": "bun run scripts/check-compiler.ts --mode=quick --domain=ts-native",
+    "check:compiler:ts-native-ui": "bun run scripts/check-compiler.ts --mode=quick --domain=ts-native-ui"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@meedwire/native-app": "workspace:*",
+    "@meedwire/native-clipboard": "workspace:*",
+    "@meedwire/native-secrets": "workspace:*",
+    "@meedwire/otpauth": "workspace:*",
+    "@meedwire/ts-native-ui": "workspace:*",
+    "@meedwire/ts-native-ui-app": "workspace:*",
+    "@meedwire/ts-native-ui-css": "workspace:*",
+    "@meedwire/ts-native-ui-engine": "workspace:*",
+    "@meedwire/ts-native-ui-gpu": "workspace:*",
+    "@meedwire/ts-native-ui-react-native": "workspace:*",
+    "@meedwire/ts-native-ui-test": "workspace:*"
+  },
+  "dependencies": {
+    "typescript": "^6"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,52 @@
+{
+  "id": "native:timers",
+  "slug": "timers",
+  "registrySymbol": "nativeTimersFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/kernel.ts",
+    "runtime/immediate.ts",
+    "runtime/signal.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTimers"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/timers/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-timers/native_timers_timeout_order_min_heap.ts",
+    "fixtures/checks/native-timers/native_timers_clear_timeout_handle_object.ts",
+    "fixtures/checks/native-timers/native_timers_interval_clear.ts",
+    "fixtures/checks/native-timers/native_timers_set_immediate_order.ts",
+    "fixtures/checks/native-timers/native_timers_import_alias.ts",
+    "fixtures/checks/native-timers/native_timers_no_globals_compile.ts",
+    "fixtures/checks/native-timers/native_timers_timer_thread_compile.ts",
+    "fixtures/checks/ts-native-ui/ts_native_ui_timer_signal_transaction.ts",
+    "fixtures/checks/native-timers/native_timers_unref_liveness.ts",
+    "fixtures/checks/native-timers/native_timers_fired_keeps_loop_alive.ts",
+    "fixtures/checks/native-timers/native_timers_ready_ring_compaction.ts"
+  ],
+  "matrixIds": [
+    "native_timers_timeout_order_min_heap",
+    "native_timers_clear_timeout_handle_object",
+    "native_timers_interval_clear",
+    "native_timers_set_immediate_order",
+    "native_timers_set_immediate_order_o2",
+    "native_timers_import_alias",
+    "native_timers_no_globals_compile",
+    "native_timers_timer_thread_compile",
+    "ts_native_ui_timer_signal_transaction",
+    "native_timers_unref_liveness",
+    "native_timers_unref_liveness_o2",
+    "native_timers_fired_keeps_loop_alive",
+    "native_timers_fired_keeps_loop_alive_o2",
+    "native_timers_ready_ring_compaction",
+    "native_timers_ready_ring_compaction_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/timers/timers.test.ts"
+  ]
+}

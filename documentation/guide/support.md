@@ -1,0 +1,359 @@
+# O que é suportado
+
+Esta página é gerada por `bun run support-map`. Nada aqui é escrito à mão:
+
+- **JavaScript e TypeScript:** cada peça é compilada e executada, e a saída é comparada com a do Bun.
+- **CSS e HTML:** cada peça é desenhada pelo motor e pelo Chrome. Conta como igual quando
+  cada caixa está no lugar a menos de 0,25 px, a peça mudou o desenho nos dois, e nenhum quadrado de 8×8 pontos tem uma cor média distante mais
+  de 24 níveis em 255 (40 onde há letras, que cada um suaviza do seu jeito).
+- **Módulos, elementos, atributos e eventos:** os nomes vêm dos tipos do ts-native, do Node e do navegador.
+
+`bun run support-map --check` falha se a página disser algo diferente do que acontece.
+
+O que "ainda não" quer dizer:
+
+- **Em JavaScript, o compilador recusa** e diz a linha, em vez de gerar um programa que faz outra coisa. Onde ele compila e responde diferente, a tabela diz isso.
+- **Em CSS, a declaração não tem efeito**, ou o resultado sai diferente do Chrome. O compilador não avisa.
+
+## A linguagem
+
+<!-- map:language -->
+
+### Valores e operadores
+
+**Funciona:** `let`, `const`, `var` usado no próprio bloco, números, `NaN`, `Infinity`, `-0`, `**`, `%`, `<<`, `>>>`, `&`, `\|`, `^`, `~`, `??`, `?.`, `??=`, `\|\|=`, `&&=`, `typeof`, `in`, `instanceof`, `void`, template de texto, template com função (`tag`), desestruturar objeto e lista, com valor padrão e resto, espalhar objeto, lista e argumentos, chave calculada em literal, com constante, `Symbol()` como valor, vírgula (`a, b`).
+
+| Ainda não | O que acontece |
+|---|---|
+| `var` visto de fora do bloco | `var a` é usada fora do bloco que a declara; declare com `let` antes do bloco |
+| `bigint` | o compilador recusa, ainda sem uma mensagem própria |
+| chave calculada em literal, com valor que muda | chave calculada em object literal só com uma constante no modo TS Native Strong; para chave que muda, use Map |
+| `delete` de chave aberta | delete em propriedade não declarada "a" é proibido |
+| getter e setter em literal | get/set em object literal ainda não são suportados no modo TS Native Strong; use uma classe ou um método |
+
+### Fluxo
+
+**Funciona:** `if`, `switch`, `? :`, `for`, `while`, `do`, `break`, `continue`, rótulos, `for...of` em lista, texto, `Map` e `Set`, `for...in`, `try`, `catch`, `finally`, `throw`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `using`, `await using` | `using` ainda não é suportado no modo TS Native Strong; libere o recurso com `try { … } finally { … }` |
+| `debugger` | o compilador recusa, ainda sem uma mensagem própria |
+
+### Funções
+
+**Funciona:** função, seta, valor padrão, resto, closure que guarda e muda variável, recursão e função usada antes de escrita, `async`, `await`, `call`, `apply`, `bind`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `for await` | for await...of só percorre um ReadableStream por enquanto |
+| função geradora (`function*`, `yield`), geradora assíncrona | função geradora (`function*`, `yield`) ainda não é suportada no modo TS Native Strong; devolva uma lista, ou receba uma função que é chamada a cada valor |
+| `arguments` | o compilador recusa, ainda sem uma mensagem própria |
+| `fn.name`, `fn.length` | Function.name ainda não é suportado no modo TS Native Strong |
+| `eval`, `new Function` | `eval` é proibido no modo TS Native Strong |
+
+### Classes
+
+**Funciona:** campos, construtor, métodos, `static`, herança, `super`, `abstract`, sobrescrita, `get` e `set`, `private`, `protected`, `readonly`, estender `Error`, classe genérica, classe como expressão.
+
+| Ainda não | O que acontece |
+|---|---|
+| campos `#privados` | #private fields ainda não são suportados no modo TS Native Strong |
+| bloco `static { }` | static blocks ainda não são suportados no modo TS Native Strong |
+| estender `Map` ou `Set`, estender `Array` | o compilador recusa, ainda sem uma mensagem própria |
+| iterador próprio (`[Symbol.iterator]`) | iterador próprio (`[Symbol.iterator]`) ainda não é suportado no modo TS Native Strong; dê à classe um método que devolve uma lista |
+| `decorators` | decorators fora de native:jni ainda não são suportados no modo TS Native Strong |
+
+### Tipos do TypeScript
+
+**Funciona:** `interface`, `type`, união discriminada, genéricos com limite e inferência, `Partial`, `Pick`, `Omit`, `Record`, tipos mapeados e condicionais, `as const`, `satisfies`, `keyof`, funções de checagem (`x is T`), `x!`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `any` | uso de `any` é proibido no modo TS Native Strong |
+| conversão sem prova (`as T`) | type assertion para/desde `unknown` é proibido no modo TS Native Strong |
+
+### Módulos
+
+**Funciona:** `import`, `export`, `export default`, `import type`, `import * as`, `enum`, `const enum`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `namespace`, `import()` | o compilador recusa, ainda sem uma mensagem própria |
+| `await` no topo do módulo | `await` no topo do módulo ainda não é suportado no modo TS Native Strong; ponha o código numa `async function main()` e chame `void main()` |
+| `require`, `module.exports`, `import.meta.url` | não existe nos tipos |
+
+<!-- /map:language -->
+
+## A biblioteca do JavaScript
+
+<!-- map:library -->
+
+### Array
+
+**Funciona:** `at`, `concat`, `copyWithin`, `entries`, `every`, `fill`, `filter`, `find`, `findIndex`, `findLast`, `findLastIndex`, `flat`, `flatMap`, `forEach`, `includes`, `indexOf`, `join`, `keys`, `lastIndexOf`, `length`, `map`, `pop`, `push`, `reduce`, `reduceRight`, `reverse`, `shift`, `slice`, `some`, `sort`, `splice`, `toReversed`, `toSorted`, `toSpliced`, `toString`, `unshift`, `values`, `with`, `Array.from`, `Array.isArray`, `Array.of`.
+
+| Ainda não | O que acontece |
+|---|---|
+| new Array(n) | o compilador recusa, ainda sem uma mensagem própria |
+
+### String
+
+**Funciona:** `at`, `charAt`, `charCodeAt`, `endsWith`, `includes`, `indexOf`, `lastIndexOf`, length (texto ASCII), length (acento e emoji, em UTF-16), `match`, `matchAll`, `padEnd`, `padStart`, `repeat`, replace (texto e regex), `replaceAll`, `search`, `slice`, split (texto e regex), `startsWith`, `substring`, `toLowerCase`, `toUpperCase`, maiúscula e minúscula de letra acentuada, `trim`, `String.fromCharCode`, `String.fromCodePoint`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `codePointAt` | native:string ainda não suporta string.codePointAt() no modo TS Native Strong |
+| `concat` | native:string ainda não suporta string.concat() no modo TS Native Strong |
+| `isWellFormed` | native:string ainda não suporta string.isWellFormed() no modo TS Native Strong |
+| `localeCompare` | native:string ainda não suporta string.localeCompare() no modo TS Native Strong |
+| `normalize` | native:string ainda não suporta string.normalize() no modo TS Native Strong |
+| `String.raw` | o compilador recusa, ainda sem uma mensagem própria |
+
+### Number, Math e BigInt
+
+**Funciona:** toFixed, toString(base), toExponential, toPrecision, Number(), parseInt, parseFloat, isNaN, isFinite, Number.isInteger, isSafeInteger, isNaN, isFinite, EPSILON, MAX_SAFE_INTEGER, Math: abs, ceil, floor, round, trunc, sign, min, max, sqrt, cbrt, hypot, pow, Math: sin, cos, tan, asin, acos, atan, atan2, exp, log, log2, log10, `Math.random`, `Math.imul`, `Math.clz32`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `toLocaleString` | Number.toLocaleString ainda não é suportado no modo TS Native Strong |
+| `Math.sinh`, `Math.cosh`, `Math.tanh`, `Math.asinh`, `Math.acosh`, `Math.atanh`, `Math.expm1`, `Math.log1p`, `Math.fround`, `BigInt()` | o compilador recusa, ainda sem uma mensagem própria |
+
+### Object e JSON
+
+**Funciona:** Object.keys, values, entries, `Object.assign`, `Object.fromEntries`, `Object.hasOwn`, JSON.stringify (com `replacer` e espaços), JSON.parse com a forma conferida (`parse<T>`), JSON.parse com `reviver`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `Object.freeze` | Object.freeze ainda não é suportado no modo TS Native Strong |
+| `Object.is` | Object.is ainda não é suportado no modo TS Native Strong |
+| `Object.create` | Object.create ainda não é suportado no modo TS Native Strong |
+| `Object.setPrototypeOf` | Object.setPrototypeOf é proibido no modo TS Native Strong |
+| `Object.getPrototypeOf` | Object.getPrototypeOf ainda não é suportado no modo TS Native Strong |
+| `Object.defineProperty` | Object.defineProperty ainda não é suportado no modo TS Native Strong |
+| `Object.groupBy`, `structuredClone` | não existe nos tipos |
+| `hasOwnProperty` | Object.hasOwnProperty ainda não é suportado no modo TS Native Strong; use Object.hasOwn(objeto, chave) |
+
+### Map, Set e referências fracas
+
+**Funciona:** Map: get, set, has, delete, size, clear, forEach, keys, values, entries, Set: add, has, delete, size, clear, forEach, values, Set: union, intersection, difference, isSubsetOf.
+
+| Ainda não | O que acontece |
+|---|---|
+| `Map.groupBy` | não existe nos tipos |
+| WeakMap, WeakSet | `WeakMap` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
+| WeakRef, FinalizationRegistry | `WeakRef` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
+| Proxy, Reflect | `Proxy` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
+
+### Promise e tempo
+
+**Funciona:** new Promise, then, catch, finally, `Promise.all`, `Promise.allSettled`, `Promise.race`, `queueMicrotask`, setTimeout, setInterval, clearInterval, setImmediate, Date: ler, escrever em UTC, `toISOString`, `Date.UTC`, `Date.parse`, Date: hora local, `setDate`, `setHours`.
+
+| Ainda não | O que acontece |
+|---|---|
+| `Promise.any`, `Intl` | o compilador recusa, ainda sem uma mensagem própria |
+| `Promise.withResolvers`, Date: toLocaleDateString com idioma, `Temporal` | não existe nos tipos |
+
+### RegExp
+
+**Funciona:** test, exec, grupos, flags `g`, `i`, `m`, `s`, preguiçoso, `(?:)`, `(?=)`, `(?!)`, `\b`, `\1`, olhar para trás (`(?<=)`, `(?<!)`), flag `y`, `new RegExp(texto)`.
+
+| Ainda não | O que acontece |
+|---|---|
+| grupo com nome (`(?<nome>)`) | RegExpExecArray.groups ainda não é suportado no modo TS Native Strong |
+| `match.index` | RegExpExecArray.index ainda não é suportado no modo TS Native Strong; use regexp.lastIndex com a flag g |
+| flag `u` e `\p{…}` | `\p{…}` em expressão regular ainda não é suportado; escreva as faixas de letras (`[a-zà-ú]`) |
+
+### Bytes, texto e rede
+
+**Funciona:** Uint8Array: criar, ler, escrever, `set`, `subarray`, `slice`, Int8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32Array, Float64Array, `ArrayBuffer`, `DataView`, TextEncoder, TextDecoder, encodeURIComponent, decodeURIComponent, encodeURI, URL, URLSearchParams, AbortController, AbortSignal, Event, EventTarget, CustomEvent, fetch, Headers, Request, Response, FormData, Blob, ReadableStream, WritableStream, TransformStream, `WebSocket`, `EventSource`.
+
+| Ainda não | O que acontece |
+|---|---|
+| BigInt64Array, BigUint64Array, `SharedArrayBuffer`, `Atomics` | o compilador recusa, ainda sem uma mensagem própria |
+| atob, btoa, `crypto` global: getRandomValues, randomUUID (em `native:crypto` há `randomUUID`), `crypto.subtle`, `WebAssembly`, `localStorage` | não existe nos tipos |
+
+<!-- /map:library -->
+
+## Módulos do Node
+
+<!-- map:modules -->
+
+Um módulo do Node se importa com `native:` no lugar de `node:`. Os nomes são os do Node v22.22.2; os que o ts-native tem passam todos pelo compilador. Ter o nome não quer dizer ter todas as opções dele: o quanto os testes do próprio Node passam está em [NODE_COMPAT](../reference/NODE_COMPAT.md).
+
+| Módulo | Nomes | Tem | Ainda não |
+|---|---|---|---|
+| `native:assert` | 19 de 22 | `AssertionError`, `deepEqual`, `deepStrictEqual`, `doesNotMatch`, `doesNotReject`, `doesNotThrow`, `equal`, `fail`, `ifError`, `match`, `notDeepEqual`, `notDeepStrictEqual`, `notEqual`, `notStrictEqual`, `ok`, `rejects`, `strict`, `strictEqual`, `throws` | `Assert`, `CallTracker`, `partialDeepStrictEqual` |
+| `native:buffer` | 1 de 14 | `Buffer` | `Blob`, `File`, `INSPECT_MAX_BYTES`, `SlowBuffer`, `atob`, `btoa`, `constants`, `isAscii`, `isUtf8`, `kMaxLength`, `kStringMaxLength`, `resolveObjectURL`, `transcode` |
+| `native:child_process` | 8 de 8 | `ChildProcess`, `exec`, `execFile`, `execFileSync`, `execSync`, `fork`, `spawn`, `spawnSync` | nada |
+| `native:console` | 22 de 25 | `assert`, `clear`, `count`, `countReset`, `debug`, `dir`, `dirxml`, `error`, `group`, `groupCollapsed`, `groupEnd`, `info`, `log`, `profile`, `profileEnd`, `table`, `time`, `timeEnd`, `timeLog`, `timeStamp`, `trace`, `warn` | `Console`, `context`, `createTask` |
+| `native:crypto` | 18 de 67 | `Cipheriv`, `Hash`, `Hmac`, `KeyObject`, `X509Certificate`, `constants`, `createCipheriv`, `createDecipheriv`, `createHash`, `createHmac`, `getCiphers`, `getFips`, `getHashes`, `publicEncrypt`, `randomBytes`, `randomInt`, `randomUUID`, `timingSafeEqual` | `Certificate`, `Cipher`, `Decipher`, `Decipheriv`, `DiffieHellman`, `DiffieHellmanGroup`, `ECDH`, `Sign`, `Verify`, `checkPrime`, `checkPrimeSync`, `createDiffieHellman`, `createDiffieHellmanGroup`, `createECDH`, `createPrivateKey`, `createPublicKey`, `createSecretKey`, `createSign`, `createVerify`, `diffieHellman`, `generateKey`, `generateKeyPair`, `generateKeyPairSync`, `generateKeySync`, `generatePrime`, `generatePrimeSync`, `getCipherInfo`, `getCurves`, `getDiffieHellman`, `getRandomValues`, `hash`, `hkdf`, `hkdfSync`, `pbkdf2`, `pbkdf2Sync`, `privateDecrypt`, `privateEncrypt`, `publicDecrypt`, `randomFill`, `randomFillSync` e mais 9 |
+| `native:dgram` | 2 de 2 | `Socket`, `createSocket` | nada |
+| `native:dns` | 29 de 50 | `ADDRCONFIG`, `ALL`, `BADFAMILY`, `BADFLAGS`, `BADHINTS`, `BADNAME`, `BADQUERY`, `BADRESP`, `BADSTR`, `CANCELLED`, `CONNREFUSED`, `DESTRUCTION`, `EOF`, `FILE`, `FORMERR`, `NODATA`, `NOMEM`, `NONAME`, `NOTFOUND`, `NOTIMP`, `NOTINITIALIZED`, `REFUSED`, `SERVFAIL`, `TIMEOUT`, `V4MAPPED`, `getDefaultResultOrder`, `lookup`, `promises`, `setDefaultResultOrder` | `ADDRGETNETWORKPARAMS`, `LOADIPHLPAPI`, `Resolver`, `getServers`, `lookupService`, `resolve`, `resolve4`, `resolve6`, `resolveAny`, `resolveCaa`, `resolveCname`, `resolveMx`, `resolveNaptr`, `resolveNs`, `resolvePtr`, `resolveSoa`, `resolveSrv`, `resolveTlsa`, `resolveTxt`, `reverse`, `setServers` |
+| `native:events` | 5 de 15 | `EventEmitter`, `getEventListeners`, `listenerCount`, `on`, `once` | `EventEmitterAsyncResource`, `addAbortListener`, `captureRejectionSymbol`, `captureRejections`, `defaultMaxListeners`, `errorMonitor`, `getMaxListeners`, `init`, `setMaxListeners`, `usingDomains` |
+| `native:fs` | 43 de 105 | `Dirent`, `ReadStream`, `Stats`, `WriteStream`, `appendFile`, `appendFileSync`, `chmod`, `chmodSync`, `close`, `closeSync`, `constants`, `createReadStream`, `createWriteStream`, `existsSync`, `fstat`, `fstatSync`, `fsyncSync`, `ftruncateSync`, `lstat`, `lstatSync`, `mkdir`, `mkdirSync`, `open`, `openSync`, `readFile`, `readFileSync`, `readSync`, `readdir`, `readdirSync`, `rename`, `renameSync`, `rm`, `rmSync`, `rmdir`, `rmdirSync`, `stat`, `statSync`, `truncateSync`, `unlink`, `unlinkSync`, `writeFile`, `writeFileSync`, `writeSync` | `Dir`, `F_OK`, `FileReadStream`, `FileWriteStream`, `R_OK`, `W_OK`, `X_OK`, `access`, `accessSync`, `chown`, `chownSync`, `copyFile`, `copyFileSync`, `cp`, `cpSync`, `exists`, `fchmod`, `fchmodSync`, `fchown`, `fchownSync`, `fdatasync`, `fdatasyncSync`, `fsync`, `ftruncate`, `futimes`, `futimesSync`, `glob`, `globSync`, `lchmod`, `lchmodSync`, `lchown`, `lchownSync`, `link`, `linkSync`, `lutimes`, `lutimesSync`, `mkdtemp`, `mkdtempSync`, `openAsBlob`, `opendir` e mais 22 |
+| `native:http` | 16 de 19 | `Agent`, `ClientRequest`, `IncomingMessage`, `METHODS`, `OutgoingMessage`, `STATUS_CODES`, `Server`, `ServerResponse`, `createServer`, `get`, `globalAgent`, `maxHeaderSize`, `request`, `setMaxIdleHTTPParsers`, `validateHeaderName`, `validateHeaderValue` | `CloseEvent`, `MessageEvent`, `WebSocket` |
+| `native:http2` | 11 de 11 | `Http2ServerRequest`, `Http2ServerResponse`, `connect`, `constants`, `createSecureServer`, `createServer`, `getDefaultSettings`, `getPackedSettings`, `getUnpackedSettings`, `performServerHandshake`, `sensitiveHeaders` | nada |
+| `native:https` | 6 de 6 | `Agent`, `Server`, `createServer`, `get`, `globalAgent`, `request` | nada |
+| `native:net` | 14 de 15 | `BlockList`, `Server`, `Socket`, `SocketAddress`, `connect`, `createConnection`, `createServer`, `getDefaultAutoSelectFamily`, `getDefaultAutoSelectFamilyAttemptTimeout`, `isIP`, `isIPv4`, `isIPv6`, `setDefaultAutoSelectFamily`, `setDefaultAutoSelectFamilyAttemptTimeout` | `Stream` |
+| `native:os` | 10 de 23 | `EOL`, `arch`, `devNull`, `endianness`, `homedir`, `hostname`, `platform`, `release`, `tmpdir`, `type` | `availableParallelism`, `constants`, `cpus`, `freemem`, `getPriority`, `loadavg`, `machine`, `networkInterfaces`, `setPriority`, `totalmem`, `uptime`, `userInfo`, `version` |
+| `native:path` | 14 de 16 | `basename`, `delimiter`, `dirname`, `extname`, `format`, `isAbsolute`, `join`, `normalize`, `parse`, `posix`, `relative`, `resolve`, `sep`, `toNamespacedPath` | `matchesGlob`, `win32` |
+| `native:performance` (no Node, `perf_hooks`) | 2 de 11 | `PerformanceObserver`, `performance` | `Performance`, `PerformanceEntry`, `PerformanceMark`, `PerformanceMeasure`, `PerformanceObserverEntryList`, `PerformanceResourceTiming`, `constants`, `createHistogram`, `monitorEventLoopDelay` |
+| `native:process` | 28 de 68 | `arch`, `argv`, `argv0`, `chdir`, `config`, `cwd`, `emitWarning`, `env`, `execArgv`, `execPath`, `exit`, `exitCode`, `features`, `getgid`, `getuid`, `hrtime`, `memoryUsage`, `nextTick`, `pid`, `platform`, `reallyExit`, `release`, `stderr`, `stdin`, `stdout`, `uptime`, `version`, `versions` | `abort`, `allowedNodeEnvironmentFlags`, `assert`, `availableMemory`, `binding`, `constrainedMemory`, `cpuUsage`, `debugPort`, `dlopen`, `domain`, `execve`, `finalization`, `getActiveResourcesInfo`, `getBuiltinModule`, `getegid`, `geteuid`, `getgroups`, `hasUncaughtExceptionCaptureCallback`, `initgroups`, `kill`, `loadEnvFile`, `moduleLoadList`, `noProcessWarnings`, `openStdin`, `ppid`, `ref`, `report`, `resourceUsage`, `setSourceMapsEnabled`, `setUncaughtExceptionCaptureCallback`, `setegid`, `seteuid`, `setgid`, `setgroups`, `setuid`, `sourceMapsEnabled`, `threadCpuUsage`, `title`, `umask`, `unref` |
+| `native:querystring` | 7 de 7 | `decode`, `encode`, `escape`, `parse`, `stringify`, `unescape`, `unescapeBuffer` | nada |
+| `native:stream` | 11 de 20 | `Duplex`, `PassThrough`, `Readable`, `Stream`, `Transform`, `Writable`, `duplexPair`, `finished`, `getDefaultHighWaterMark`, `pipeline`, `setDefaultHighWaterMark` | `addAbortSignal`, `compose`, `destroy`, `isDestroyed`, `isDisturbed`, `isErrored`, `isReadable`, `isWritable`, `promises` |
+| `native:buffer` (no Node, `string_decoder`) | 1 de 1 | `StringDecoder` | nada |
+| `native:timers` | 6 de 10 | `clearImmediate`, `clearInterval`, `clearTimeout`, `setImmediate`, `setInterval`, `setTimeout` | `active`, `enroll`, `promises`, `unenroll` |
+| `native:timers/promises` | 3 de 4 | `scheduler`, `setImmediate`, `setTimeout` | `setInterval` |
+| `native:tls` | 18 de 19 | `CLIENT_RENEG_LIMIT`, `CLIENT_RENEG_WINDOW`, `DEFAULT_CIPHERS`, `DEFAULT_ECDH_CURVE`, `DEFAULT_MAX_VERSION`, `DEFAULT_MIN_VERSION`, `Server`, `TLSSocket`, `checkServerIdentity`, `connect`, `convertALPNProtocols`, `createSecureContext`, `createSecurePair`, `createServer`, `getCACertificates`, `getCiphers`, `rootCertificates`, `setDefaultCACertificates` | `SecureContext` |
+| `native:url` | 9 de 13 | `URL`, `URLSearchParams`, `Url`, `fileURLToPath`, `format`, `parse`, `pathToFileURL`, `resolve`, `urlToHttpOptions` | `domainToASCII`, `domainToUnicode`, `fileURLToPathBuffer`, `resolveObject` |
+| `native:util` | 5 de 46 | `debug`, `debuglog`, `format`, `inspect`, `promisify` | `MIMEParams`, `MIMEType`, `TextDecoder`, `TextEncoder`, `aborted`, `callbackify`, `deprecate`, `diff`, `formatWithOptions`, `getCallSite`, `getCallSites`, `getSystemErrorMap`, `getSystemErrorMessage`, `getSystemErrorName`, `inherits`, `isArray`, `isBoolean`, `isBuffer`, `isDate`, `isDeepStrictEqual`, `isError`, `isFunction`, `isNull`, `isNullOrUndefined`, `isNumber`, `isObject`, `isPrimitive`, `isRegExp`, `isString`, `isSymbol`, `isUndefined`, `log`, `parseArgs`, `parseEnv`, `setTraceSigInt`, `stripVTControlCharacters`, `styleText`, `toUSVString`, `transferableAbortController`, `transferableAbortSignal` e mais 1 |
+| `native:threads` (no Node, `worker_threads`) | 0 de 20 | outra API: ver o guia | `BroadcastChannel`, `MessageChannel`, `MessagePort`, `SHARE_ENV`, `Worker`, `getEnvironmentData`, `isInternalThread`, `isMainThread`, `isMarkedAsUntransferable`, `markAsUncloneable`, `markAsUntransferable`, `moveMessagePortToContext`, `parentPort`, `postMessageToThread`, `receiveMessageOnPort`, `resourceLimits`, `setEnvironmentData`, `threadId`, `threadName`, `workerData` |
+
+**Módulos do Node que ainda não existem:** `async_hooks`, `cluster`, `diagnostics_channel`, `dns/promises`, `domain`, `fs/promises`, `inspector`, `inspector/promises`, `module`, `punycode`, `readline`, `readline/promises`, `repl`, `stream/consumers`, `stream/promises`, `stream/web`, `trace_events`, `tty`, `util/types`, `v8`, `vm`, `wasi`, `zlib`.
+
+**Módulos só do ts-native:** `native:date`, `native:ffi`, `native:jni`, `native:json`, `native:link`, `native:map`, `native:mem`, `native:objects`, `native:react`, `native:set`, `native:string`, `native:test`, `native:time`, `native:u32`, e as pontes `apple:` e `android:` para as classes do sistema.
+
+<!-- /map:modules -->
+
+## CSS
+
+<!-- map:css -->
+
+### Caixa e tamanho
+
+**Igual ao Chrome:** `width: 50%`, `height: 30px`, `min-width: 80px`, `max-width: 20px`, `min-height: 50px`, `max-height: 10px`, `margin: 4px 8px`, `margin: 0 auto`, `margin-left: -10px`, `margin-inline: 12px`, `margin-block-start: 9px`, `padding: 10px`, `padding-inline-start: 14px`, `box-sizing: border-box; padding: 20px`, `aspect-ratio: 3 / 1; height: auto`, `width: calc(100% - 30px)`, `width: min(70px, 90%)`, `width: max(20px, 60%)`, `width: clamp(10px, 70%, 60px)`, `width: 3rem`, `width: 2em`, `width: 10vw`, `height: 5vh`, `width: 6vmin`, `width: 6vmax`, `height: 4dvh`, `width: 4ch`, `width: 2cm`, `width: 1in`, `width: 40pt`, `inline-size: 70px`, `block-size: 12px`, `border: 3px solid #0a7`, `border-width: 1px 6px; border-style: solid`, `border-top: 5px solid #d20`, `border-inline-start: 5px solid #d20`, `border: 4px dashed #000`, `border: 4px dotted #000`, `border-radius: 12px`, `border-radius: 50%`, `border-radius: 20px 4px`, `border-start-start-radius: 14px`, `outline: 3px solid #d20`, `outline: 2px dashed #d20; outline-offset: 4px`, `visibility: hidden`, `opacity: 0.4`, `width: fit-content`, `width: min-content`, `width: max-content`.
+
+**Ainda não:** `width: 4ex` (sai diferente), `border: 6px double #000` (sai diferente), `border: 6px groove #888` (sai diferente), `border: 6px inset #888` (sai diferente), `border-radius: 30px / 10px` (sai diferente), `zoom: 1.5`.
+
+### Posição e camadas
+
+**Igual ao Chrome:** `position: relative; top: 6px; left: 9px`, `position: absolute; right: 4px; bottom: 6px`, `position: absolute; inset: 8px; width: auto; height: auto`, `position: absolute; inset-inline-start: 40px`, `position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%)`, `position: sticky`, `z-index`, `overflow: hidden; height: 20px`, `overflow: clip; height: 20px`.
+
+**Ainda não:** `float: right`, `clear: both`.
+
+### Display
+
+**Igual ao Chrome:** `display: none`, `display: flex`, `display: inline-flex`, `display: grid; grid-template-columns: 1fr 1fr`, `display: inline-block; width: auto`, `display: flow-root`, `display: inline-block (filhos)`.
+
+**Ainda não:** `display: inline-grid; grid-template-columns: 20px 20px` (sai diferente), `display: contents`, `display: table` (sai diferente), `display: table-cell (filhos)`, `display: list-item` (sai diferente), `columns: 2`.
+
+### Flexbox
+
+**Igual ao Chrome:** `flex-direction: row-reverse`, `flex-direction: column; align-items: flex-end`, `flex-direction: column-reverse`, `flex-wrap: wrap; width: 50px`, `flex-wrap: wrap-reverse; width: 50px`, `flex-flow: column wrap; height: 40px`, `justify-content: center`, `justify-content: flex-end`, `justify-content: space-between`, `justify-content: space-around`, `justify-content: space-evenly`, `align-items: center`, `align-items: flex-end`, `align-items: baseline`, `align-content: center; flex-wrap: wrap; width: 50px`, `gap: 8px`, `row-gap: 9px; flex-direction: column`, `place-content: center end`, `flex: 1`, `flex: 2 1 10px`, `flex-grow: 1`, `flex-shrink: 0; width: 90px`, `flex-basis: 40px`, `align-self: flex-end`, `order: 5`, `margin-left: auto`.
+
+### Grid
+
+**Igual ao Chrome:** `grid-template-columns: 30px 1fr`, `grid-template-columns: repeat(3, 1fr)`, `grid-template-columns: repeat(auto-fill, 30px)`, `grid-template-columns: repeat(auto-fit, minmax(20px, 1fr))`, `grid-template-columns: minmax(10px, 1fr) 2fr`, `grid-template-columns: fit-content(40px) 1fr`, `grid-template-rows: 10px 30px`, `grid-auto-rows: 9px`, `grid-auto-columns: 25px; grid-auto-flow: column`, `grid-template-columns: 1fr 1fr; gap: 6px`, `grid-template-columns: 1fr 1fr; justify-items: center`, `grid-template-columns: 1fr 1fr; align-items: end`, `grid-template-columns: 20px 20px; justify-content: center`, `grid-template: 20px 20px / 1fr 1fr`, `grid: auto-flow / 1fr 1fr`, `grid-auto-flow: dense`, `grid-column: 2`, `grid-column: 1 / span 2`, `grid-row: 2`, `grid-row: 1 / 3`, `grid-area: 2 / 1`, `justify-self: end`, `align-self: center`, `grid-column: 1 / -1`, `grid-template-areas`, `nome de linha: [meio]`, `grid-template-columns: subgrid`.
+
+### Texto
+
+**Igual ao Chrome:** `text-decoration: underline`, `text-decoration: line-through #d20`, `text-decoration: overline`, `color: #d20`, `font-size: 20px`, `font-size: larger`, `font-weight: 700`, `font: 700 18px/1.2 Roboto`, `line-height: 2`, `line-height: 24px`, `letter-spacing: 3px`, `text-align: center`, `text-align: right`, `text-align: end`, `text-indent: 14px`, `text-transform: uppercase`, `text-transform: capitalize`, `text-shadow: 2px 3px 0 #d20`, `white-space: nowrap`, `white-space: pre`, `white-space: pre-wrap; width: 90px`, `overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 60px`, `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden`, `word-break: break-all; width: 34px`, `overflow-wrap: anywhere; width: 30px`, `vertical-align: middle`, `vertical-align: super`.
+
+**Ainda não:** `font-style: italic, com fonte sem letra itálica`, `text-decoration: underline wavy` (sai diferente), `text-decoration: underline dotted` (sai diferente), `text-decoration-thickness: 10px; text-decoration-line: underline` (sai diferente), `text-underline-offset: 14px; text-decoration-line: underline` (sai diferente), `word-spacing: 9px`, `text-align: justify; width: 90px`, `text-align-last: right`, `text-wrap: nowrap`, `font-variant: small-caps`, `direction: rtl`, `writing-mode: vertical-rl`, `-webkit-text-stroke: 1px #d20`, `text-emphasis: dot`.
+
+### Fundo
+
+**Igual ao Chrome:** `background: #0a7`, `background-color: transparent`, `background: linear-gradient(#d20, #02d)`, `background: linear-gradient(45deg, #d20 20%, #02d 80%)`, `background: linear-gradient(to right, #d20, #fff, #02d)`, `background: radial-gradient(#d20, #02d)`, `background: radial-gradient(circle at top left, #d20, #02d)`, `background: linear-gradient(#d20, #d20) no-repeat 5px 5px / 12px 9px`, `background: linear-gradient(#d20, #d20) repeat-x 0 5px / 12px 9px`, `background: linear-gradient(90deg, #d20, #fff) 0 0 / 10px 10px space`, `background: linear-gradient(#d20, #d20) no-repeat 0 0 / 10px 50%, #02d`, `background: linear-gradient(#d20, #02d) content-box; padding: 8px`, `background-clip: content-box; padding: 8px`, `background: linear-gradient(#d20, #02d); background-origin: content-box; padding: 9px; background-repeat: no-repeat`.
+
+**Ainda não:** `background: repeating-linear-gradient(90deg, #d20 0 6px, #fff 6px 12px)` (sai diferente), `background: conic-gradient(#d20, #02d)` (sai diferente), `background: repeating-radial-gradient(#d20 0 5px, #fff 5px 10px)` (sai diferente), `background: linear-gradient(90deg, #d20, #fff); background-attachment: fixed` (sai diferente), `background: linear-gradient(#d20, #02d), #0a7; background-blend-mode: multiply` (sai diferente), `background: linear-gradient(90deg, #d20, #02d); background-clip: text; color: transparent` (sai diferente).
+
+### Efeitos
+
+**Igual ao Chrome:** `box-shadow: 4px 6px 0 #d20`, `box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6)`, `box-shadow: 0 0 0 5px #0a7`, `box-shadow: inset 0 0 8px #000`, `box-shadow: 3px 3px 0 #d20, -3px -3px 0 #02d`, `filter: blur(3px)`, `filter: brightness(0.5)`, `filter: contrast(0.4)`, `filter: grayscale(1)`, `filter: hue-rotate(120deg)`, `filter: invert(1)`, `filter: opacity(0.4)`, `filter: saturate(0.2)`, `filter: sepia(1)`, `filter: drop-shadow(4px 4px 0 #d20)`, `backdrop-filter: blur(4px)`.
+
+**Ainda não:** `clip-path: circle(12px)`, `clip-path: inset(6px 10px round 4px)`, `clip-path: polygon(50% 0, 100% 100%, 0 100%)`, `mask-image: linear-gradient(#000, transparent)`, `mix-blend-mode: multiply` (sai diferente).
+
+### Transformação
+
+**Igual ao Chrome:** `transform: translate(12px, 8px)`, `transform: translateX(50%)`, `transform: rotate(20deg)`, `transform: scale(1.4)`, `transform: scale(0.5, 1.2)`, `transform: skewX(20deg)`, `transform: skew(10deg, 8deg)`, `transform: matrix(1, 0.2, 0.1, 1, 5, 4)`, `transform: rotate(30deg); transform-origin: top left`, `translate: 10px 6px`, `rotate: 25deg`, `scale: 1.3`.
+
+**Ainda não:** `transform: perspective(90px) rotateY(50deg)`, `transform: rotateX(60deg)`, `transform: translate3d(9px, 9px, 0)`, `offset-path: path('M0 0 L40 20'); offset-distance: 50%`.
+
+### Cores
+
+**Igual ao Chrome:** `background: red`, `background: #0a7c`, `background: rgb(200 40 10)`, `background: rgba(200, 40, 10, 0.5)`, `background: hsl(140 80% 40%)`, `background: hwb(200 20% 10%)`, `background: lab(50% 60 30)`, `background: lch(50% 80 40)`, `background: oklab(60% 0.1 0.1)`, `background: oklch(60% 0.2 140)`, `background: color(display-p3 0.2 0.7 0.3)`, `background: color-mix(in srgb, #d20, #02d)`, `background: color-mix(in oklch, #d20 30%, #02d)`, `background: rgb(from #d20 r g 200)`, `color: #0a7; background: currentColor`, `background: light-dark(#d20, #02d)`.
+
+**Ainda não:** `background: Highlight` (sai diferente).
+
+### Valores
+
+**Igual ao Chrome:** `var(--cor)`, `var(--falta, #0a7)`, `initial`, `unset`, `revert`, `all: unset`, `!important`.
+
+**Ainda não:** `@property` (sai diferente), `env(safe-area-inset-top, 12px)`, `inherit` (sai diferente), `width: round(47px, 10px)` (sai diferente), `width: calc(10px * sin(90deg) + 50px)`, `width: calc(sqrt(16) * 5px)`, `width: abs(-70px)` (sai diferente), `width: if(media(width > 1px): 80px; else: 10px)` (sai diferente), `attr(id)`.
+
+### Seletores
+
+**Igual ao Chrome:** `> filho`, `descendente`, `+ vizinho`, `~ irmãos`, `*`, `:first-child`, `:last-child`, `:nth-child(2n+1)`, `:nth-last-child(1)`, `:only-child`, `:empty`, `:not(:first-child)`, `:is(.a, .b)`, `:where(.b)`, `:root`, `[class]`, `[class~="b"]`, `[class^="b"]`, `[class*="b"]`, `[class="B" i]`, `:lang(pt)`, `aninhado: & > div`, `aninhado sem &`.
+
+**Ainda não:** `:nth-child(2 of .b)`, `:nth-of-type(2)`, `:first-of-type`, `:has(.b)`, `:dir(ltr)`, `::before`, `::after`, `::first-line`, `::first-letter`, `::marker` (sai diferente).
+
+### Regras com @
+
+**Igual ao Chrome:** `@media (min-width: 100px)`, `@media (width >= 100px)`, `@media (max-width: 100000px) and (orientation: portrait)`, `@media not print`, `@media (prefers-reduced-motion: no-preference)`, `@supports (display: grid)`, `@supports selector(:is(a))`, `@layer base`, `ordem de @layer`, `@keyframes`, `animation-fill-mode: forwards`, `@starting-style`.
+
+**Ainda não:** `@supports not (display: nada)`, `@container (min-width: 50px)`, `@scope`.
+
+### Listas, tabelas e imagem
+
+**Ainda não:** `list-style: square` (sai diferente), `counter()` (sai diferente), `border-collapse: collapse` (sai diferente), `border-image: linear-gradient(#d20, #02d) 4; border-style: solid; border-width: 4px` (sai diferente), `resize: both; overflow: auto`, `content-visibility: hidden`.
+
+<!-- /map:css -->
+
+### Outras propriedades
+
+<!-- map:properties -->
+
+**O motor lê, mas o efeito não foi comparado aqui** (movimento, rolagem, e as que são parte de outra): `accent-color`, `animation-delay`, `animation-direction`, `animation-duration`, `animation-fill-mode`, `animation-iteration-count`, `animation-name`, `animation-play-state`, `animation-timing-function`, `appearance`, `background-image`, `background-position`, `background-size`, `border-block`, `border-block-color`, `border-block-end`, `border-block-end-color`, `border-block-end-style`, `border-block-end-width`, `border-block-start`, `border-block-start-color`, `border-block-start-style`, `border-block-start-width`, `border-block-style`, `border-block-width`, `border-bottom`, `border-bottom-color`, `border-bottom-left-radius`, `border-bottom-right-radius`, `border-bottom-style`, `border-bottom-width`, `border-color`, `border-end-end-radius`, `border-end-start-radius`, `border-inline`, `border-inline-color`, `border-inline-end`, `border-inline-end-color`, `border-inline-end-style`, `border-inline-end-width`, `border-inline-start-color`, `border-inline-start-style`, `border-inline-start-width`, `border-inline-style`, `border-inline-width`, `border-left`, `border-left-color`, `border-left-style`, `border-left-width`, `border-right`, `border-right-color`, `border-right-style`, `border-right-width`, `border-start-end-radius`, `border-top-color`, `border-top-left-radius`, `border-top-right-radius`, `border-top-style`, `border-top-width`, `caret-color`, `column-gap`, `font-family`, `font-variant-numeric`, `grid-column-end`, `grid-column-gap`, `grid-column-start`, `grid-gap`, `grid-row-end`, `grid-row-gap`, `grid-row-start`, `inset-block`, `inset-block-end`, `inset-block-start`, `inset-inline`, `inset-inline-end`, `margin-block`, `margin-block-end`, `margin-bottom`, `margin-inline-end`, `margin-inline-start`, `margin-right`, `max-block-size`, `max-inline-size`, `min-block-size`, `min-inline-size`, `object-fit`, `object-position`, `outline-color`, `outline-style`, `outline-width`, `overflow-x`, `overflow-y`, `padding-block`, `padding-block-end`, `padding-block-start`, `padding-bottom`, `padding-inline`, `padding-inline-end`, `padding-right`, `padding-top`, `place-items`, `place-self`, `pointer-events`, `scroll-margin`, `scroll-margin-block`, `scroll-margin-block-end`, `scroll-margin-block-start`, `scroll-margin-bottom`, `scroll-margin-inline`, `scroll-margin-inline-end`, `scroll-margin-inline-start`, `scroll-margin-left`, `scroll-margin-right`, `scroll-margin-top`, `scroll-padding`, `scroll-padding-block`, `scroll-padding-block-end`, `scroll-padding-block-start`, `scroll-padding-bottom`, `scroll-padding-inline`, `scroll-padding-inline-end`, `scroll-padding-inline-start`, `scroll-padding-left`, `scroll-padding-right`, `scroll-padding-top`, `scroll-snap-align`, `scroll-snap-type`, `scrollbar-color`, `scrollbar-width`, `text-decoration-color`, `text-wrap-mode`, `text-wrap-style`, `transition`, `transition-delay`, `transition-duration`, `transition-property`, `transition-timing-function`, `white-space-collapse`, `word-wrap`.
+
+<details><summary>As 325 propriedades do Chrome que o motor ainda não lê</summary>
+
+`alignment-baseline`, `anchor-name`, `anchor-scope`, `animation-composition`, `animation-range`, `animation-range-end`, `animation-range-start`, `animation-timeline`, `animation-trigger`, `app-region`, `backface-visibility`, `background-attachment`, `background-blend-mode`, `background-position-x`, `background-position-y`, `baseline-shift`, `baseline-source`, `border-collapse`, `border-image`, `border-image-outset`, `border-image-repeat`, `border-image-slice`, `border-image-source`, `border-image-width`, `border-shape`, `border-spacing`, `box-decoration-break`, `break-after`, `break-before`, `break-inside`, `buffered-rendering`, `caption-side`, `caret-animation`, `caret-shape`, `clear`, `clip`, `clip-path`, `clip-rule`, `color-interpolation`, `color-interpolation-filters`, `color-rendering`, `color-scheme`, `column-count`, `column-fill`, `column-height`, `column-rule`, `column-rule-break`, `column-rule-color`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-style`, `column-rule-visibility-items`, `column-rule-width`, `column-span`, `column-width`, `column-wrap`, `columns`, `contain`, `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`, `container`, `container-name`, `container-type`, `content`, `content-visibility`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `counter-increment`, `counter-reset`, `counter-set`, `cursor`, `cx`, `cy`, `d`, `direction`, `dominant-baseline`, `dynamic-range-limit`, `empty-cells`, `field-sizing`, `fill`, `fill-opacity`, `fill-rule`, `flex-line-count`, `float`, `flood-color`, `flood-opacity`, `font-feature-settings`, `font-kerning`, `font-language-override`, `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variant-alternates`, `font-variant-caps`, `font-variant-east-asian`, `font-variant-emoji`, `font-variant-ligatures`, `font-variant-position`, `font-variation-settings`, `forced-color-adjust`, `frame-sizing`, `hyphenate-character`, `hyphenate-limit-chars`, `hyphens`, `image-orientation`, `image-rendering`, `initial-letter`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `interpolate-size`, `isolation`, `lighting-color`, `line-break`, `list-style`, `list-style-image`, `list-style-position`, `list-style-type`, `margin-trim`, `marker`, `marker-end`, `marker-mid`, `marker-start`, `mask`, `mask-clip`, `mask-composite`, `mask-image`, `mask-mode`, `mask-origin`, `mask-position`, `mask-repeat`, `mask-size`, `mask-type`, `math-depth`, `math-shift`, `math-style`, `mix-blend-mode`, `object-view-box`, `offset`, `offset-anchor`, `offset-distance`, `offset-path`, `offset-position`, `offset-rotate`, `orphans`, `overflow-anchor`, `overflow-block`, `overflow-clip-margin`, `overflow-inline`, `overlay`, `overscroll-behavior`, `overscroll-behavior-block`, `overscroll-behavior-inline`, `overscroll-behavior-x`, `overscroll-behavior-y`, `page`, `page-break-after`, `page-break-before`, `page-break-inside`, `page-margin-safety`, `page-orientation`, `paint-order`, `perspective`, `perspective-origin`, `position-anchor`, `position-area`, `position-try`, `position-try-fallbacks`, `position-try-order`, `position-visibility`, `print-color-adjust`, `quotes`, `r`, `reading-flow`, `reading-order`, `resize`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `ruby-align`, `ruby-overhang`, `ruby-position`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`, `rx`, `ry`, `scroll-axis-lock`, `scroll-behavior`, `scroll-initial-target`, `scroll-marker-group`, `scroll-snap-stop`, `scroll-target-group`, `scroll-timeline`, `scroll-timeline-axis`, `scroll-timeline-name`, `scrollbar-gutter`, `shape-image-threshold`, `shape-margin`, `shape-outside`, `shape-rendering`, `size`, `speak`, `stop-color`, `stop-opacity`, `stroke`, `stroke-dasharray`, `stroke-dashoffset`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-opacity`, `stroke-width`, `tab-size`, `table-layout`, `text-align-last`, `text-anchor`, `text-autospace`, `text-box`, `text-box-edge`, `text-box-trim`, `text-combine-upright`, `text-decoration-inset`, `text-decoration-skip-ink`, `text-decoration-style`, `text-decoration-thickness`, `text-emphasis`, `text-emphasis-color`, `text-emphasis-position`, `text-emphasis-style`, `text-fit`, `text-justify`, `text-orientation`, `text-rendering`, `text-size-adjust`, `text-spacing-trim`, `text-underline-offset`, `text-underline-position`, `text-wrap`, `timeline-scope`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `touch-action`, `transform-box`, `transform-style`, `transition-behavior`, `trigger-scope`, `unicode-bidi`, `user-select`, `vector-effect`, `view-timeline`, `view-timeline-axis`, `view-timeline-inset`, `view-timeline-name`, `view-transition-class`, `view-transition-group`, `view-transition-name`, `view-transition-scope`, `widows`, `will-change`, `window-drag`, `word-spacing`, `writing-mode`, `x`, `y`, `zoom`.
+
+As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
+
+</details>
+
+<!-- /map:properties -->
+
+## HTML
+
+<!-- map:elements -->
+
+**Com o estilo de nascença igual ao do Chrome:** `address`, `article`, `aside`, `b`, `blockquote`, `br`, `cite`, `dd`, `del`, `dfn`, `div`, `dl`, `dt`, `em`, `figure`, `footer`, `form`, `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `header`, `hr`, `i`, `img`, `input`, `ins`, `label`, `li`, `main`, `mark`, `nav`, `p`, `picture`, `s`, `section`, `small`, `source`, `span`, `strong`, `sub`, `sup`, `u`, `var`.
+
+**Aceitos, com outro estilo de nascença** (o CSS da página vale do mesmo jeito): `button`, `code`, `fieldset`, `kbd`, `ol`, `pre`, `samp`, `select`, `textarea`, `ul`.
+
+<!-- /map:elements -->
+
+<!-- map:attributes -->
+
+**Elementos que ainda não existem:** `a`, `abbr`, `area`, `audio`, `base`, `bdi`, `bdo`, `body`, `canvas`, `caption`, `col`, `colgroup`, `data`, `datalist`, `details`, `dialog`, `embed`, `figcaption`, `head`, `hgroup`, `html`, `iframe`, `legend`, `link`, `map`, `menu`, `meta`, `meter`, `noscript`, `object`, `optgroup`, `option`, `output`, `progress`, `q`, `rp`, `rt`, `ruby`, `script`, `search`, `slot`, `style`, `summary`, `table`, `tbody`, `td`, `template`, `tfoot`, `th`, `thead`, `time`, `title`, `tr`, `track`, `video`, `wbr`. Um link é o componente `Link` de `ts-native-ui`.
+
+**Desenho (`<svg>`):** `circle`, `ellipse`, `g`, `line`, `path`, `polygon`, `polyline`, `rect`, `svg`. Ainda não: `animate`, `animateMotion`, `animateTransform`, `clipPath`, `defs`, `desc`, `feBlend`, `feColorMatrix`, `feComponentTransfer`, `feComposite`, `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`, `feDistantLight`, `feDropShadow`, `feFlood`, `feFuncA`, `feFuncB`, `feFuncG`, `feFuncR`, `feGaussianBlur`, `feImage`, `feMerge`, `feMergeNode`, `feMorphology`, `feOffset`, `fePointLight`, `feSpecularLighting`, `feSpotLight`, `feTile`, `feTurbulence`, `filter`, `foreignObject`, `image`, `linearGradient`, `marker`, `mask`, `metadata`, `mpath`, `pattern`, `radialGradient`, `set`, `stop`, `switch`, `symbol`, `text`, `textPath`, `tspan`, `use`, `view`.
+
+**Atributos de qualquer elemento:** `class`, `id`, `leaveClassName`, `style`, `value`. Ainda não: `accesskey`, `autocapitalize`, `autocorrect`, `autofocus`, `contenteditable`, `dir`, `draggable`, `enterkeyhint`, `hidden`, `inert`, `inputmode`, `lang`, `nonce`, `part`, `popover`, `role`, `spellcheck`, `tabindex`, `title`, `translate`, `writingsuggestions`, `data-*`, `aria-*`.
+
+**Eventos:** `onAnimationCancel`, `onAnimationEnd`, `onAnimationIteration`, `onAnimationStart`, `onBlur`, `onChange`, `onClick`, `onError`, `onFocus`, `onInput`, `onLayout`, `onLoad`, `onPress`, `onScroll`, `onSubmit`, `onTransitionCancel`, `onTransitionEnd`, `onTransitionRun`, `onTransitionStart`. Ainda não: `onabort`, `onauxclick`, `onbeforeinput`, `onbeforematch`, `onbeforetoggle`, `oncancel`, `oncanplay`, `oncanplaythrough`, `onclose`, `oncommand`, `oncontextlost`, `oncontextmenu`, `oncontextrestored`, `oncopy`, `oncuechange`, `oncut`, `ondrag`, `ondragend`, `ondragenter`, `ondragleave`, `ondragover`, `ondragstart`, `ondrop`, `ondurationchange`, `onemptied`, `onended`, `onformdata`, `ongotpointercapture`, `oninvalid`, `onkeydown`, `onkeypress`, `onkeyup`, `onloadeddata`, `onloadedmetadata`, `onloadstart`, `onlostpointercapture`, `onmousedown`, `onmouseenter`, `onmouseleave`, `onmousemove`, `onmouseout`, `onmouseover`, `onmouseup`, `onpaste`, `onpause`, `onplay`, `onplaying`, `onpointercancel`, `onpointerdown`, `onpointerenter`, `onpointerleave`, `onpointermove`, `onpointerout`, `onpointerover`, `onpointerrawupdate`, `onpointerup`, `onprogress`, `onratechange`, `onreset`, `onresize`, `onscrollend`, `onsecuritypolicyviolation`, `onseeked`, `onseeking`, `onselect`, `onselectionchange`, `onselectstart`, `onslotchange`, `onstalled`, `onsuspend`, `ontimeupdate`, `ontoggle`, `ontouchcancel`, `ontouchend`, `ontouchmove`, `ontouchstart`, `onvolumechange`, `onwaiting`, `onwheel`.
+
+| Elemento | Atributos próprios | Ainda não |
+|---|---|---|
+| `<blockquote>` | nenhum | `cite` |
+| `<button>` | `disabled`, `type` | `command`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `popovertargetaction` |
+| `<del>` | nenhum | `cite`, `datetime` |
+| `<fieldset>` | nenhum | `disabled` |
+| `<form>` | nenhum | `acceptcharset`, `action`, `autocomplete`, `encoding`, `enctype`, `method`, `novalidate`, `rel`, `rellist`, `target` |
+| `<hr>` | nenhum | `color`, `size`, `width` |
+| `<img>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | `ismap` |
+| `<input>` | `autofocus`, `checked`, `defaultchecked`, `disabled`, `maxlength`, `name`, `placeholder`, `readonly`, `tabindex`, `type` | `accept`, `alt`, `autocomplete`, `capture`, `dirname`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `height`, `max`, `min`, `minlength`, `multiple`, `pattern`, `popovertargetaction`, `required`, `size`, `src`, `step`, `webkitdirectory`, `width` |
+| `<ins>` | nenhum | `cite`, `datetime` |
+| `<label>` | `for` | nada |
+| `<li>` | nenhum | `type` |
+| `<ol>` | nenhum | `reversed`, `start`, `type` |
+| `<pre>` | nenhum | `width` |
+| `<select>` | nenhum | `autocomplete`, `disabled`, `multiple`, `required`, `size` |
+| `<source>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | nada |
+| `<textarea>` | nenhum | `autocomplete`, `cols`, `dirname`, `disabled`, `maxlength`, `minlength`, `placeholder`, `readonly`, `required`, `rows`, `wrap` |
+| `<ul>` | nenhum | `type` |
+
+<!-- /map:attributes -->

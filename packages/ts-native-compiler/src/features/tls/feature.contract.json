@@ -1,0 +1,74 @@
+{
+  "id": "native:tls",
+  "slug": "tls",
+  "registrySymbol": "nativeTlsFeature",
+  "requiresFeatures": [
+    "native:buffer",
+    "native:errors",
+    "native:fs",
+    "native:net",
+    "native:process"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTls"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/tls/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-tls/tls_echo.ts",
+    "fixtures/checks/native-tls/tls_constants.ts",
+    "fixtures/checks/native-tls/tls_burst_after_handshake.ts",
+    "fixtures/checks/native-tls/tls_key_update_before_limit.ts",
+    "fixtures/checks/native-tls/tls_ca_store.ts",
+    "fixtures/checks/native-tls/tls_server_garbage.ts",
+    "fixtures/checks/native-tls/tls_socket_apis.ts",
+    "fixtures/checks/native-tls/tls_sni_contexts.ts",
+    "fixtures/checks/native-tls/tls_server_half_close.ts",
+    "fixtures/checks/native-tls/tls_secure_context_checks.ts",
+    "fixtures/checks/native-tls/tls_record_layer_errors.ts",
+    "fixtures/checks/native-tls/tls_server_parent_options.ts",
+    "fixtures/checks/native-tls/tls_cipher_list_rules.ts",
+    "fixtures/checks/native-tls/tls_sni_callback.ts",
+    "fixtures/checks/native-tls/tls_create_secure_pair.ts"
+  ],
+  "matrixIds": [
+    "native_tls_echo",
+    "native_tls_echo_o2",
+    "native_tls_constants",
+    "native_tls_constants_o2",
+    "native_tls_burst_after_handshake",
+    "native_tls_burst_after_handshake_o2",
+    "native_tls_key_update",
+    "native_tls_key_update_o2",
+    "native_tls_ca_store",
+    "native_tls_ca_store_o2",
+    "native_tls_server_garbage",
+    "native_tls_server_garbage_o2",
+    "native_tls_socket_apis",
+    "native_tls_socket_apis_o2",
+    "native_tls_sni_contexts",
+    "native_tls_sni_contexts_o2",
+    "native_tls_server_half_close",
+    "native_tls_server_half_close_o2",
+    "native_tls_secure_context_checks",
+    "native_tls_secure_context_checks_o2",
+    "native_tls_record_layer_errors",
+    "native_tls_record_layer_errors_o2",
+    "native_tls_server_parent_options",
+    "native_tls_server_parent_options_o2",
+    "native_tls_cipher_list_rules",
+    "native_tls_cipher_list_rules_o2",
+    "native_tls_sni_callback",
+    "native_tls_sni_callback_o2",
+    "native_tls_create_secure_pair",
+    "native_tls_create_secure_pair_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

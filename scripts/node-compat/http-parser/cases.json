@@ -1,0 +1,654 @@
+[
+  {
+    "name": "simple get",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
+    ]
+  },
+  {
+    "name": "leading crlf",
+    "kind": "req",
+    "chunks": [
+      "\r\n\r\nGET /x HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "bad method",
+    "kind": "req",
+    "chunks": [
+      "GETX / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "lowercase method",
+    "kind": "req",
+    "chunks": [
+      "get / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "bad version",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTX/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "version 1.0",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "version 2.0",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/2.0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "version 1.2",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.2\r\n\r\n"
+    ]
+  },
+  {
+    "name": "lf only request line",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\nHost: a\n\n"
+    ]
+  },
+  {
+    "name": "lf only header",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHost: a\n\r\n"
+    ]
+  },
+  {
+    "name": "cr no lf",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nDummy: Header\rContent-Length: 1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "cl body",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello"
+    ]
+  },
+  {
+    "name": "cl split",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Le",
+      "ngth: 5\r\n\r\nhe",
+      "llo"
+    ]
+  },
+  {
+    "name": "double cl",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab"
+    ]
+  },
+  {
+    "name": "same double cl",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\na"
+    ]
+  },
+  {
+    "name": "cl comma",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 1, 2\r\n\r\na"
+    ]
+  },
+  {
+    "name": "cl invalid",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 1x\r\n\r\na"
+    ]
+  },
+  {
+    "name": "cl then te",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 6\r\nTransfer-Encoding: chunked\r\n\r\n6\r\nfoobar\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "te then cl",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 6\r\n\r\n6\r\nfoobar\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "te eee chunked",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: eee, chunked\r\n\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "te chunked eee",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked, eee\r\n\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "te gzip",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "te Chunked case",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: Chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunked trailers",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\nX-T: 1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunk ext",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3;a=b\r\nabc\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunk bad size",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nabc\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunk no crlf after data",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcX\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header space before colon",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHost : a\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header bad token",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHo(st: a\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header no colon",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHost\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header empty value",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX-Empty:\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header value ctl",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX: a\u0001b\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header value tab",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX: a\tb \t\r\n\r\n"
+    ]
+  },
+  {
+    "name": "obs fold",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX: a\r\n b\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header value high bytes",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX: éÿ\r\n\r\n"
+    ]
+  },
+  {
+    "name": "url space",
+    "kind": "req",
+    "chunks": [
+      "GET /a b HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "url ctl",
+    "kind": "req",
+    "chunks": [
+      "GET /a\u0001b HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "url high",
+    "kind": "req",
+    "chunks": [
+      "GET /é HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "double space after method",
+    "kind": "req",
+    "chunks": [
+      "GET  / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "no version",
+    "kind": "req",
+    "chunks": [
+      "GET /\r\n\r\n"
+    ]
+  },
+  {
+    "name": "pipelined",
+    "kind": "req",
+    "chunks": [
+      "GET /1 HTTP/1.1\r\n\r\nGET /2 HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "close then data",
+    "kind": "req",
+    "chunks": [
+      "GET /1 HTTP/1.1\r\nConnection: close\r\n\r\nGET /2 HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "http10 keepalive",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n"
+    ]
+  },
+  {
+    "name": "upgrade",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nrawdata"
+    ]
+  },
+  {
+    "name": "upgrade no conn",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"
+    ]
+  },
+  {
+    "name": "connect",
+    "kind": "req",
+    "chunks": [
+      "CONNECT example.com:443 HTTP/1.1\r\n\r\nraw"
+    ]
+  },
+  {
+    "name": "eof mid headers",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nContent-Length:"
+    ]
+  },
+  {
+    "name": "eof mid body",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nhe"
+    ]
+  },
+  {
+    "name": "header overflow",
+    "kind": "req",
+    "chunks": [
+      "GET /blah HTTP/1.1\r\nCookie: "
+    ]
+  },
+  {
+    "name": "res simple",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    ]
+  },
+  {
+    "name": "res no length",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\n\r\nabc",
+      "def"
+    ]
+  },
+  {
+    "name": "res no reason",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 204\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res 304 with cl",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 304 Not Modified\r\nContent-Length: 5\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res cl+te",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nTransfer-Encoding: Chunked\r\n\r\n6\r\nfoobar0\r\n"
+    ]
+  },
+  {
+    "name": "res te gzip",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nabc"
+    ]
+  },
+  {
+    "name": "res bad status",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 20x OK\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res 1000",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 1000 OK\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res bad constant",
+    "kind": "res",
+    "chunks": [
+      "XTTP/1.1 200 OK\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res double cl",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab"
+    ]
+  },
+  {
+    "name": "res 100 continue",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res keepalive 1.0",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res skip body",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n"
+    ],
+    "opts": {
+      "skipBody": true
+    }
+  },
+  {
+    "name": "res cr no lf status",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\rX: 1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "res lf only",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\nContent-Length: 0\n\n"
+    ]
+  },
+  {
+    "name": "res empty reason space",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 \r\n\r\n"
+    ]
+  },
+  {
+    "name": "req cl leading zeros",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: 0003\r\n\r\nabc"
+    ]
+  },
+  {
+    "name": "req cl spaces",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length:   3   \r\n\r\nabc"
+    ]
+  },
+  {
+    "name": "req cl empty",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nContent-Length: \r\n\r\nabc"
+    ]
+  },
+  {
+    "name": "req te chunked twice",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "req te chunked, chunked",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunk size lf only",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\nabc\r\n0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "chunk huge size",
+    "kind": "req",
+    "chunks": [
+      "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffffff\r\n"
+    ]
+  },
+  {
+    "name": "connection close keep",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nConnection: keep-alive, close\r\n\r\n"
+    ]
+  },
+  {
+    "name": "method only",
+    "kind": "req",
+    "chunks": [
+      "GET"
+    ]
+  },
+  {
+    "name": "msearch",
+    "kind": "req",
+    "chunks": [
+      "M-SEARCH * HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "query method",
+    "kind": "req",
+    "chunks": [
+      "QUERY / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "header no value no space",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nX:v\r\n\r\n"
+    ]
+  },
+  {
+    "name": "many headers",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nA: 1\r\nB: 2\r\nA: 3\r\nset-cookie: x\r\nSet-Cookie: y\r\n\r\n"
+    ]
+  },
+  {
+    "name": "obs-fold response strict",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nFoo: Bar\r\n Baz\r\nContent-Length: 0\r\n\r\n"
+    ]
+  },
+  {
+    "name": "obs-fold response lenient space",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nFoo: Bar\r\n Baz\r\nContent-Length: 0\r\n\r\n"
+    ],
+    "opts": {
+      "lenient": true
+    }
+  },
+  {
+    "name": "obs-fold response lenient tab",
+    "kind": "res",
+    "chunks": [
+      "HTTP/1.1 200 OK\r\nContent-Type: text/plain;\r\n\tx-unix-mode=0600;\r\n\tname=\"hello.txt\"\r\nContent-Length: 0\r\n\r\n"
+    ],
+    "opts": {
+      "lenient": true
+    }
+  },
+  {
+    "name": "obs-fold request lenient",
+    "kind": "req",
+    "chunks": [
+      "GET / HTTP/1.1\r\nHost: a\r\nFoo: Bar\r\n Baz\r\n\r\n"
+    ],
+    "opts": {
+      "lenient": true
+    }
+  },
+  {
+    "name": "invalid method after valid prefix",
+    "kind": "req",
+    "chunks": [
+      "Oopsie-doopsie\r\n"
+    ]
+  },
+  {
+    "name": "invalid method mid word",
+    "kind": "req",
+    "chunks": [
+      "POSX / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "invalid method first char",
+    "kind": "req",
+    "chunks": [
+      "Xyz / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "invalid method F prefix",
+    "kind": "req",
+    "chunks": [
+      "FOO /\r\n"
+    ]
+  },
+  {
+    "name": "invalid method X",
+    "kind": "req",
+    "chunks": [
+      "XYZ / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "rtsp method FLUSH over http",
+    "kind": "req",
+    "chunks": [
+      "FLUSH / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "rtsp method PLAY over http",
+    "kind": "req",
+    "chunks": [
+      "PLAY / HTTP/1.1\r\nHost: a\r\n\r\n"
+    ]
+  },
+  {
+    "name": "rtsp method SETUP over http",
+    "kind": "req",
+    "chunks": [
+      "SETUP / HTTP/1.1\r\n\r\n"
+    ]
+  },
+  {
+    "name": "invalid method FL prefix",
+    "kind": "req",
+    "chunks": [
+      "FLX / HTTP/1.1\r\n\r\n"
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+{
+  "id": "native:web",
+  "slug": "web",
+  "registrySymbol": "nativeWebFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/blob.ts",
+    "runtime/event-source.ts",
+    "runtime/cookies.ts",
+    "runtime/fetch.ts",
+    "runtime/form-data.ts",
+    "runtime/headers.ts",
+    "runtime/json.ts",
+    "runtime/message-event.ts",
+    "runtime/request.ts",
+    "runtime/response.ts",
+    "runtime/stream.ts",
+    "runtime/websocket.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeWeb"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/web/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-web/web_headers_response.ts",
+    "fixtures/checks/native-web/web_blob_form.ts",
+    "fixtures/checks/native-web/web_stream.ts",
+    "fixtures/checks/native-web/web_fetch.ts",
+    "fixtures/checks/native-web/web_cookies.ts",
+    "fixtures/checks/native-web/web_socket.ts",
+    "fixtures/checks/native-web/web_event_source.ts"
+  ],
+  "matrixIds": [
+    "native_web_headers_response",
+    "native_web_headers_response_o2",
+    "native_web_blob_form",
+    "native_web_blob_form_o2",
+    "native_web_stream",
+    "native_web_stream_o2",
+    "native_web_fetch",
+    "native_web_fetch_o2",
+    "native_web_cookies",
+    "native_web_cookies_o2",
+    "native_web_socket",
+    "native_web_socket_o2",
+    "native_web_event_source",
+    "native_web_event_source_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts",
+    "packages/ts-native-compiler/src/features/web/web.test.ts"
+  ]
+}

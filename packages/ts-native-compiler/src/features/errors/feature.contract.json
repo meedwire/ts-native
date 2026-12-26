@@ -1,0 +1,28 @@
+{
+  "id": "native:errors",
+  "slug": "errors",
+  "registrySymbol": "nativeErrorsFeature",
+  "requiresFeatures": [
+    "native:ts"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeErrors"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/errors/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-errors/errors_received.ts"
+  ],
+  "matrixIds": [
+    "native_errors_received",
+    "native_errors_received_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

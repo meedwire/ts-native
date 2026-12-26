@@ -1,0 +1,59 @@
+# Pacotes
+
+O nome da pasta é o nome do pacote. São quatro famílias, e a dependência só desce.
+
+## `ts-native-ui*`: o framework de UI
+
+| Pacote | O que é |
+| --- | --- |
+| `ts-native-ui` | o que um app importa: sinais, JSX, elementos, navegação |
+| `ts-native-ui-react-native` | View, Text, Pressable, ScrollView, FlatList, Image e TextInput, para migrar um app React Native que já existe; o núcleo não depende dele |
+| `ts-native-ui-engine` | o motor: árvore, estilo, layout, pintura e entrada (`src/box-tree/`) |
+| `ts-native-ui-css` | leitura do CSS |
+| `ts-native-ui-gpu` | o renderer: quads, atlas de letras e imagens |
+| `ts-native-ui-app` | monta o app: o programa, as fontes, o ícone e o pacote de cada sistema. É a dependência que faz de um projeto um app |
+| `ts-native-ui-android`, `-macos`, `-windows` | a janela de cada sistema |
+| `ts-native-ui-test` | testes de cena, sem janela |
+
+## `native-*`: bibliotecas para qualquer programa ts-native
+
+| Pacote | O que é |
+| --- | --- |
+| `native-app` | o próprio app diante do sistema: abrir um link e encerrar. As duas ficam juntas porque são uma chamada cada, ao mesmo objeto do sistema (o app ou a Activity), sem estado; o que tem regra própria vira pacote |
+| `native-clipboard` | a área de transferência |
+| `native-secrets` | segredos guardados pelo cofre do sistema |
+| `native-webgpu` | WebGPU sobre Metal, Vulkan e Direct3D 12 |
+| `native-win32` | Win32 e COM, e o texto UTF-16 que as chamadas do Windows pedem |
+
+## Pacotes do npm em TypeScript
+
+O ts-native não compila JavaScript (`KNOWN_ISSUES.md` §383). Um pacote do npm de que um programa precisa vem para cá em TypeScript, com o mesmo nome, a mesma
+API e a licença do original, e uma fixture que compara com a saída do original no Node.
+
+| Pacote | O que é |
+| --- | --- |
+| `otpauth` | códigos TOTP e HOTP e o endereço `otpauth://` (9.6.0) |
+
+## `ts-native-*`: a linguagem e as ferramentas
+
+| Pacote | O que é |
+| --- | --- |
+| `ts-native-compiler` | o compilador; cada `native:*` é uma pasta em `src/features/` |
+| `ts-native-asm` | instruções arm64 e x86_64, registradores e passes sobre o assembly |
+| `ts-native-types` | os tipos dos módulos `native:*` |
+| `@meedwire/ts-native` | o comando `ts-native` |
+| `ts-native-module-kit` | empacota um módulo ts-native para Apple, Android e Windows |
+
+A linguagem não conhece a UI (`AGENTS.md` §2.1) e as bibliotecas também não.
+
+## Quem depende de quem
+
+```
+@meedwire/ts-native ──► ts-native-ui-app ──► os três hosts ──► ts-native-ui-gpu ──► ts-native-ui-engine ──► ts-native-ui
+      │                  │                                      │                      └──► ts-native-ui-css
+      └──► ts-native-module-kit ──► ts-native-compiler          └──► native-webgpu ──► native-win32
+                                        └──► ts-native-asm, ts-native-types
+```
+
+Um pacote importa outro pelo nome, declarado no `package.json`; nunca por caminho relativo, e sem ciclo. `bun run check:architecture` cobra isso, e
+`bun run check:install` prova: empacota tudo e cria um app fora do repositório.

@@ -1,0 +1,136 @@
+{
+  "entry": "ui.tsx",
+  "viewport": { "width": 360, "height": 640 },
+  "screens": [
+    { "name": "formulario", "steps": [
+      {"tap":"#nav-form"},
+      {"see":"Cadastro"},
+      {"see":"Nome"},
+      {"see":"E-mail"},
+      {"see":"Aceito os termos"},
+      {"see":"Plano basico"},
+      {"see":"Enviar"},
+      {"no":"Informe ao menos"},
+      {"no":"E-mail invalido"},
+      {"type":["#f-nome","Al"]},
+      {"see":"Informe ao menos 3 letras"},
+      {"type":["#f-nome","ice"]},
+      {"see":"Alice"},
+      {"no":"Informe ao menos"},
+      {"type":["#f-email","alice"]},
+      {"see":"E-mail invalido"},
+      {"type":["#f-email","@x.com"]},
+      {"no":"E-mail invalido"},
+      {"tap":"#f-aceito"},
+      {"tap":"#f-pro"},
+      {"tap":"#f-enviar"},
+      {"see":"Pronto"},
+      {"see":"Cadastro enviado para Alice (pro)"},
+      {"no":"Aceito os termos"}
+    ] },
+    { "name": "lista-300", "steps": [
+      {"tap":"#nav-lista"},
+      {"see":"Contatos"},
+      {"see":"Contato 001"},
+      {"scroll":["#list",100000]},
+      {"see":"Contato 300"}
+    ] },
+    { "name": "lista-100", "steps": [
+      {"tap":"#nav-lista100"},
+      {"see":"Contatos"},
+      {"see":"Contato 001"},
+      {"see":"Fulano Silva"},
+      {"see":"novo"},
+      {"scroll":["#list",640]},
+      {"see":"Contato 011"},
+      {"tap":"#item-12"},
+      {"see":"Contato 012"},
+      {"see":"Detalhes do contato selecionado"},
+      {"see":"Voltar"},
+      {"tap":"#detail-back"},
+      {"see":"Contato 011"},
+      {"no":"Detalhes do contato selecionado"},
+      {"scroll":["#list",100000]},
+      {"see":"Contato 100"},
+      {"scroll":["#list",-100000]},
+      {"see":"Contato 001"}
+    ] },
+    { "name": "modal", "steps": [
+      {"tap":"#nav-modal"},
+      {"see":"Abas e dialogo"},
+      {"see":"Conteudo do resumo"},
+      {"no":"Conteudo dos detalhes"},
+      {"no":"Confirmar"},
+      {"tap":"#tab-1"},
+      {"see":"Conteudo dos detalhes"},
+      {"no":"Conteudo do resumo"},
+      {"tap":"#tab-2"},
+      {"see":"Conteudo do historico"},
+      {"no":"Conteudo dos detalhes"},
+      {"tap":"#open-dialog"},
+      {"see":"Confirmar"},
+      {"see":"Deseja continuar com a operacao?"},
+      {"tap":"#dialog"},
+      {"see":"Confirmar"},
+      {"tap":"#dialog-close"},
+      {"no":"Confirmar"},
+      {"tap":"#open-dialog"},
+      {"tapAt":["#overlay",8,8]},
+      {"no":"Confirmar"}
+    ] },
+    { "name": "texto", "steps": [
+      {"tap":"#nav-texto"},
+      {"see":"Titulo um"},
+      {"see":"Titulo dois"},
+      {"see":"Titulo tres"},
+      {"see":"Este paragrafo e longo"},
+      {"see":"uma parte em negrito"},
+      {"see":"outra em italico"},
+      {"see":"trecho"}
+    ] },
+    { "name": "layout-360", "steps": [
+      {"tap":"#nav-layout"},
+      {"see":"Layout"},
+      {"see":"Um"},
+      {"see":"Quatro"}
+    ] },
+    { "name": "layout-768", "viewport": { "width": 768, "height": 1024 }, "steps": [
+      {"tap":"#nav-layout"},
+      {"see":"Layout"},
+      {"see":"Um"},
+      {"see":"Quatro"}
+    ] },
+    { "name": "layout-1280", "viewport": { "width": 1280, "height": 800 }, "steps": [
+      {"tap":"#nav-layout"},
+      {"see":"Layout"},
+      {"see":"Um"},
+      {"see":"Quatro"}
+    ] },
+    { "name": "tema", "steps": [
+      {"tap":"#nav-tema"},
+      {"see":"Estado e tema"},
+      {"see":"Alternar tema"},
+      {"see":"0"},
+      {"tap":"#plus"},
+      {"tap":"#plus"},
+      {"tap":"#plus"},
+      {"see":"3"},
+      {"no":"2"},
+      {"tap":"#minus"},
+      {"see":"2"},
+      {"no":"3"},
+      {"tap":"#toggle-theme"},
+      {"see":"2"},
+      {"tap":"#toggle-theme"}
+    ] },
+    { "name": "estatica", "steps": [
+      {"tap":"#nav-estatica"},
+      {"see":"Estatica"},
+      {"see":"Esta tela nao le nenhum signal."}
+    ] },
+    { "name": "efeitos", "steps": [
+      {"tap":"#nav-efeitos"},
+      {"see":"Efeitos"}
+    ] }
+  ]
+}

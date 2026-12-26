@@ -1,0 +1,32 @@
+{
+  "id": "apple",
+  "slug": "apple",
+  "registrySymbol": "appleFeature",
+  "requiresFeatures": [
+    "native:ffi",
+    "native:link",
+    "native:object"
+  ],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/apple/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/apple/apple_call.ts",
+    "fixtures/checks/apple/apple_memory.ts",
+    "fixtures/checks/apple/apple_lifetime.ts",
+    "fixtures/checks/apple/apple_swift.ts"
+  ],
+  "matrixIds": [
+    "apple_call",
+    "apple_memory",
+    "apple_lifetime",
+    "apple_swift"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/apple/generate.test.ts"
+  ]
+}

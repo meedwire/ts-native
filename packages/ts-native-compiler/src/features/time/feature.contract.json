@@ -1,0 +1,25 @@
+{
+  "id": "native:time",
+  "slug": "time",
+  "registrySymbol": "nativeTimeFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTime"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/time/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/time/time_basic.ts"
+  ],
+  "matrixIds": [
+    "time_basic"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/time/time.test.ts"
+  ]
+}

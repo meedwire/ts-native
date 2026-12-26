@@ -1,0 +1,27 @@
+{
+  "id": "c",
+  "slug": "c",
+  "registrySymbol": "cFeature",
+  "requiresFeatures": [
+    "native:ffi",
+    "native:link",
+    "native:object",
+    "apple"
+  ],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/c/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/c/c_call.ts"
+  ],
+  "matrixIds": [
+    "c_call"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/c/generate.test.ts"
+  ]
+}

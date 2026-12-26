@@ -1,0 +1,31 @@
+{
+  "id": "native:child_process",
+  "slug": "child_process",
+  "registrySymbol": "nativeChildProcessFeature",
+  "requiresFeatures": [
+    "native:process"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeChildProcess"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/child_process/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-child-process/child_process_spawn_exec.ts",
+    "fixtures/checks/native-child-process/child_process_fork_ipc.ts"
+  ],
+  "matrixIds": [
+    "native_child_process_spawn_exec",
+    "native_child_process_spawn_exec_o2",
+    "native_child_process_fork_ipc",
+    "native_child_process_fork_ipc_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

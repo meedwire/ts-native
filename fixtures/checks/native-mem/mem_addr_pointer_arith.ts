@@ -1,0 +1,14 @@
+import { console } from "native:console";
+import { foreign, type ptr, type usize } from "native:ffi";
+import { mem } from "native:mem";
+const libc = foreign.lib("c");
+const malloc = libc.fn<(n: usize) => ptr<"void">>("malloc");
+const base = mem.addr(malloc(64));
+mem.writeUsize(base, 0, 111);
+mem.writeUsize(base + 8, 0, 222);
+mem.writeU32(base + 16, 0, 333);
+console.log(mem.readUsize(base, 0));
+console.log(mem.readUsize(base + 8, 0));
+console.log(mem.readU32(base + 16, 0));
+console.log(base > 0 ? 1 : 0);
+console.log("MEM_ADDR_DONE");

@@ -1,0 +1,26 @@
+{
+  "id": "native:router",
+  "slug": "router",
+  "registrySymbol": "nativeRouterFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/router/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/ts-native-ui/ts_native_app_router_minimal.ts",
+    "fixtures/checks/ts-native-ui/ts_native_ui_router_preload_is_not_navigation.ts",
+    "fixtures/checks/ts-native-ui/ts_native_ui_scene_router_link.tsx"
+  ],
+  "matrixIds": [
+    "ts_native_app_router_v1",
+    "ts_native_ui_router_preload_is_not_navigation",
+    "ts_native_ui_scene_router_link"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/router/routeDiscovery.test.ts"
+  ]
+}

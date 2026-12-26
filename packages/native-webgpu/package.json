@@ -1,0 +1,41 @@
+{
+  "name": "@meedwire/native-webgpu",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/native-webgpu"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "WebGPU for ts-native: WGSL to MSL, SPIR-V and HLSL, over Metal, Vulkan and Direct3D 12.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wgsl": "./src/wgsl/index.ts",
+    "./wgsl/*": "./src/wgsl/*.ts",
+    "./metal/device": "./src/metal/device.ts",
+    "./vulkan/device": "./src/vulkan/device.ts",
+    "./vulkan/pipeline-cache": "./src/vulkan/pipeline-cache.ts",
+    "./vulkan/ready-shader": "./src/vulkan/ready-shader.ts",
+    "./d3d12/device": "./src/d3d12/device.ts",
+    "./tools/platform-init": "./tools/platform-init.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-win32": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx",
+    "tools/platform-init*.ts"
+  ]
+}

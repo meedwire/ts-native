@@ -1,0 +1,85 @@
+{
+  "id": "native:http",
+  "slug": "http",
+  "registrySymbol": "nativeHttpFeature",
+  "requiresFeatures": [
+    "native:buffer",
+    "native:errors",
+    "native:events",
+    "native:net",
+    "native:process",
+    "native:stream",
+    "native:timers",
+    "native:url"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/parser.ts",
+    "runtime/common.ts",
+    "runtime/incoming.ts",
+    "runtime/outgoing.ts",
+    "runtime/server.ts",
+    "runtime/client.ts",
+    "runtime/agent.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeHttp"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/http/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-http/http_server_client.ts",
+    "fixtures/checks/native-http/http_write_head_invalid_status.ts",
+    "fixtures/checks/native-http/http_write_early_hints.ts",
+    "fixtures/checks/native-http/http_server_wire.ts",
+    "fixtures/checks/native-http/http_client_wire.ts",
+    "fixtures/checks/native-http/http_header_defaults.ts",
+    "fixtures/checks/native-http/http_stream_timing.ts",
+    "fixtures/checks/native-http/http_agent_create_socket.ts",
+    "fixtures/checks/native-http/http_keepalive_server_end.ts",
+    "fixtures/checks/native-http/http_client_unique_headers.ts",
+    "fixtures/checks/native-http/http_create_connection_host_port.ts",
+    "fixtures/checks/native-http/http_keep_alive_timeout_buffer.ts",
+    "fixtures/checks/native-http/http_should_upgrade_callback.ts",
+    "fixtures/checks/native-http/http_header_char_above_ff.ts",
+    "fixtures/checks/native-http/http_chunk_extensions.ts",
+    "fixtures/checks/native-http/http_server_custom_request_classes.ts"
+  ],
+  "matrixIds": [
+    "native_http_write_head_invalid_status",
+    "native_http_write_early_hints",
+    "native_http_write_early_hints_o2",
+    "native_http_write_head_invalid_status_o2",
+    "native_http_node_server_client",
+    "native_http_server_wire",
+    "native_http_server_wire_o2",
+    "native_http_client_wire",
+    "native_http_client_wire_o2",
+    "native_http_header_defaults",
+    "native_http_header_defaults_o2",
+    "native_http_stream_timing",
+    "native_http_stream_timing_o2",
+    "native_http_agent_create_socket",
+    "native_http_agent_create_socket_o2",
+    "native_http_keepalive_server_end",
+    "native_http_keepalive_server_end_o2",
+    "native_http_client_unique_headers",
+    "native_http_create_connection_host_port",
+    "native_http_create_connection_host_port_o2",
+    "native_http_keep_alive_timeout_buffer",
+    "native_http_keep_alive_timeout_buffer_o2",
+    "native_http_should_upgrade_callback",
+    "native_http_should_upgrade_callback_o2",
+    "native_http_header_char_above_ff",
+    "native_http_header_char_above_ff_o2",
+    "native_http_chunk_extensions",
+    "native_http_chunk_extensions_o2",
+    "native_http_server_custom_request_classes",
+    "native_http_server_custom_request_classes_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

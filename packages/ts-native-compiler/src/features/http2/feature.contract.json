@@ -1,0 +1,37 @@
+{
+  "id": "native:http2",
+  "slug": "http2",
+  "registrySymbol": "nativeHttp2Feature",
+  "requiresFeatures": [
+    "native:http",
+    "native:tls",
+    "native:net",
+    "native:url",
+    "native:stream",
+    "native:events",
+    "native:fs"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeHttp2"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/http2/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-http2/http2_node_api.ts",
+    "fixtures/checks/native-http2/http2_wire_bytes.ts"
+  ],
+  "matrixIds": [
+    "native_http2_node_api",
+    "native_http2_node_api_o2",
+    "native_http2_wire_bytes",
+    "native_http2_wire_bytes_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

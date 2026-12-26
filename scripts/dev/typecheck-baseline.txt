@@ -1,0 +1,82 @@
+packages/ts-native-compiler/src/features/ffi/transform.ts: error TS2322: Type 'IRNode | undefined' is not assignable to type 'IRNode | null'.
+packages/ts-native-compiler/src/features/ffi/transform.ts: error TS2322: Type 'IRNode' is not assignable to type 'IRIdentifier | IRMemberAccess'.
+packages/ts-native-compiler/src/features/ffi/transform.ts: error TS2322: Type 'IRNode' is not assignable to type 'IRIdentifier | IRMemberAccess'.
+packages/ts-native-compiler/src/features/jni/metadata.ts: error TS2339: Property 'parent' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/jni/metadata.ts: error TS2339: Property 'parent' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/jni/metadata.ts: error TS2339: Property 'parent' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/router/routeDiscovery.ts: error TS2345: Argument of type 'RouteFileDescriptor | LayoutFileDescriptor' is not assignable to parameter of type 'RouteFileDescriptor'.
+packages/ts-native-compiler/src/index.ts: error TS2322: Type '"symbol-collision"' is not assignable to type 'CompilerDiagnosticSource'.
+packages/ts-native-compiler/src/index.ts: error TS2322: Type '"symbol-collision"' is not assignable to type 'CompilerDiagnosticSource'.
+packages/ts-native-compiler/src/index.ts: error TS2322: Type '"virtual-module"' is not assignable to type 'CompilerDiagnosticSource'.
+packages/ts-native-compiler/src/index.ts: error TS2322: Type '"virtual-module"' is not assignable to type 'CompilerDiagnosticSource'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2367: This comparison appears to be unintentional because the types '"NewError" | "Closure" | "ObjectLiteral" | "ArrayLiteral" | "TemplateLiteral" | "TaggedTemplate" | "Literal" | "StringLiteral" | "BooleanLiteral" | "NullLiteral" | "UndefinedLiteral" | ... 15 more ... | "Conditional"' and '"ElementAccess"' have no overlap.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2367: This comparison appears to be unintentional because the types '"NewError" | "Closure" | "ObjectLiteral" | "ArrayLiteral" | "TemplateLiteral" | "TaggedTemplate" | "Literal" | "StringLiteral" | "BooleanLiteral" | "NullLiteral" | "UndefinedLiteral" | ... 15 more ... | "Conditional"' and '"ElementAccess"' have no overlap.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2367: This comparison appears to be unintentional because the types '"lt" | "le" | "gt" | "ge"' and '"ne"' have no overlap.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2367: This comparison appears to be unintentional because the types '"lt" | "le" | "gt" | "ge"' and '"strictNe"' have no overlap.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2678: Type '"and"' is not comparable to type '"eq" | "strictEq" | "ne" | "strictNe" | "lt" | "le" | "gt" | "ge" | "add" | "sub" | "mul" | "div" | "mod" | "pow" | "not" | "band" | "bor" | "bxor" | "bnot" | "shl" | "shr" | "ushr"'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2678: Type '"instanceOf"' is not comparable to type '"eq" | "strictEq" | "ne" | "strictNe" | "lt" | "le" | "gt" | "ge" | "add" | "sub" | "mul" | "div" | "mod" | "pow" | "not" | "band" | "bor" | "bxor" | "bnot" | "shl" | "shr" | "ushr"'.
+packages/ts-native-compiler/src/llvm/emitter/expr.ts: error TS2678: Type '"or"' is not comparable to type '"eq" | "strictEq" | "ne" | "strictNe" | "lt" | "le" | "gt" | "ge" | "add" | "sub" | "mul" | "div" | "mod" | "pow" | "not" | "band" | "bor" | "bxor" | "bnot" | "shl" | "shr" | "ushr"'.
+packages/ts-native-compiler/src/llvm/emitter/ffi.ts: error TS2345: Argument of type 'IRFfiType' is not assignable to parameter of type 'IRFfiType & { kind: "f32" | "f64"; }'.
+packages/ts-native-compiler/src/llvm/emitter/ffi.ts: error TS2345: Argument of type 'IRFfiType' is not assignable to parameter of type 'IRFfiType & { kind: "i64" | "u64"; }'.
+packages/ts-native-compiler/src/llvm/emitter/ffi.ts: error TS2345: Argument of type 'IRFfiType' is not assignable to parameter of type 'IRFfiType & { kind: "i64" | "u64"; }'.
+packages/ts-native-compiler/src/llvm/emitter/jni-strings.ts: error TS2345: Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+packages/ts-native-compiler/src/llvm/emitter/jni-strings.ts: error TS2345: Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+packages/ts-native-compiler/src/llvm/emitter/jni-strings.ts: error TS2345: Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+packages/ts-native-compiler/src/llvm/emitter/program.ts: error TS2367: This comparison appears to be unintentional because the types '"if" | "for" | "forIn" | "forOf" | "while" | "doWhile" | "switch" | "break" | "continue" | "return" | "expr" | "decl"' and '"class"' have no overlap.
+packages/ts-native-compiler/src/llvm/emitter/runtime-core.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/runtime-core.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/runtime-core.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/runtime-core.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/runtime-core.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/llvm/emitter/statements-functions.ts: error TS2345: Argument of type 'IRTypeHint | undefined' is not assignable to parameter of type 'never'.
+packages/ts-native-compiler/src/llvm/emitter/statements-functions.ts: error TS2678: Type '"ElementAccess"' is not comparable to type '"NewError" | "Closure" | "ObjectLiteral" | "ArrayLiteral" | "TemplateLiteral" | "TaggedTemplate" | "Literal" | "StringLiteral" | "BooleanLiteral" | "NullLiteral" | "UndefinedLiteral" | ... 16 more ... | "Conditional"'.
+packages/ts-native-compiler/src/llvm/emitter/statements-functions.ts: error TS2678: Type '"ElementAccess"' is not comparable to type '"NewError" | "Closure" | "ObjectLiteral" | "ArrayLiteral" | "TemplateLiteral" | "TaggedTemplate" | "Literal" | "StringLiteral" | "BooleanLiteral" | "NullLiteral" | "UndefinedLiteral" | ... 16 more ... | "Conditional"'.
+packages/ts-native-compiler/src/llvm/emitter/statements-functions.ts: error TS2678: Type '"ElementAccess"' is not comparable to type '"NewError" | "Closure" | "ObjectLiteral" | "ArrayLiteral" | "TemplateLiteral" | "TaggedTemplate" | "Literal" | "StringLiteral" | "BooleanLiteral" | "NullLiteral" | "UndefinedLiteral" | ... 16 more ... | "Conditional"'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'body' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'reuseVariable' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'variable' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'variable' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'variable' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2339: Property 'variable' does not exist on type 'TopLevelStmt'.
+packages/ts-native-compiler/src/llvm/emitter/statements-loops.ts: error TS2345: Argument of type 'EmitterContext' is not assignable to parameter of type 'StringCoreContext'.
+packages/ts-native-compiler/src/optimizer/index.ts: error TS2339: Property 'kind' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/json/resolve-pass.ts: error TS2322: Type 'IRNode | undefined' is not assignable to type 'IRNode | null'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2322: Type 'IRNode | undefined' is not assignable to type 'IRNode | null'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2322: Type 'IRNode' is not assignable to type 'IRIdentifier | IRMemberAccess'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2322: Type 'IRNode' is not assignable to type 'IRIdentifier | IRMemberAccess'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2339: Property 'error' does not exist on type 'IRThrowStatement & { rawLane?: boolean | undefined; }'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2339: Property 'moduleSpecifier' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2339: Property 'moduleSpecifier' does not exist on type 'never'.
+packages/ts-native-compiler/src/features/ts/resolve-pass.ts: error TS2353: Object literal may only specify known properties, and 'error' does not exist in type 'IRThrowStatement & { rawLane?: boolean | undefined; }'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'body' does not exist on type 'GetAccessorDeclaration | SetAccessorDeclaration | ArrowFunction | CallSignatureDeclaration | ... 9 more ... | MethodSignature'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'body' does not exist on type 'GetAccessorDeclaration | SetAccessorDeclaration | ArrowFunction | CallSignatureDeclaration | ... 9 more ... | MethodSignature'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'body' does not exist on type 'GetAccessorDeclaration | SetAccessorDeclaration | ArrowFunction | CallSignatureDeclaration | ... 9 more ... | MethodSignature'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'body' does not exist on type 'GetAccessorDeclaration | SetAccessorDeclaration | ArrowFunction | CallSignatureDeclaration | ... 9 more ... | MethodSignature'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'body' does not exist on type 'GetAccessorDeclaration | SetAccessorDeclaration | ArrowFunction | CallSignatureDeclaration | ... 9 more ... | MethodSignature'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'text' does not exist on type 'JsxAttributeName'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2339: Property 'text' does not exist on type 'JsxAttributeName'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2345: Argument of type 'JsxTagNameExpression' is not assignable to parameter of type 'Expression'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2345: Argument of type 'Node' is not assignable to parameter of type 'HasModifiers'.
+packages/ts-native-compiler/src/parser/lower.ts: error TS2353: Object literal may only specify known properties, and 'file' does not exist in type '{ line: number; column: number; }'.
+packages/ts-native-compiler/src/pipeline/lowering.ts: error TS2322: Type 'SignatureDeclaration' is not assignable to type 'FunctionLikeDeclaration | null'.
+packages/ts-native-compiler/src/pipeline/tsx.ts: error TS2339: Property 'text' does not exist on type 'JsxAttributeName'.
+packages/ts-native-compiler/src/runtime/module-p1.ts: error TS2551: Property 'isIdentifierText' does not exist on type 'typeof ts'. Did you mean 'isIdentifier'?
+packages/ts-native-compiler/src/features/ffi/bindings.ts: error TS2322: Type 'string' is not assignable to type '"integer" | "f32" | "f64" | "pointer" | "bool" | "i64" | "u64" | "utf8" | "void" | "unsupported"'.
+packages/ts-native-compiler/src/features/ffi/bindings.ts: error TS2769: No overload matches this call.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotAlign' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotInt' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotInt' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotInt' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotInt' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotInt' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/runtime/string-core.ts: error TS2339: Property 'dataSlotPtr' does not exist on type 'StringCoreAsm'.
+packages/ts-native-compiler/src/strict/native-strong.ts: error TS2339: Property 'text' does not exist on type 'Expression'.
+packages/ts-native-compiler/src/strict/native-strong.ts: error TS2430: Interface 'AssignabilityChecker' incorrectly extends interface 'TypeChecker'.
+packages/ts-native-compiler/src/strict/native-strong.ts: error TS2724: 'ts' has no exported member named 'TypeAssertionExpression'. Did you mean 'isTypeAssertionExpression'?

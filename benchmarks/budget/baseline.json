@@ -1,0 +1,64 @@
+{
+  "size/fetch": {
+    "size": 974712
+  },
+  "size/fs": {
+    "size": 1686376
+  },
+  "size/http-server": {
+    "size": 3234288
+  },
+  "size/json": {
+    "size": 119704,
+    "memory": 1016640
+  },
+  "size/map": {
+    "size": 100808,
+    "memory": 983872
+  },
+  "size/nothing": {
+    "size": 81296,
+    "memory": 983872
+  },
+  "size/threads": {
+    "size": 307504
+  },
+  "size/timers": {
+    "size": 176760
+  },
+  "work/arrays": {
+    "size": 153384,
+    "instructions": 2507133962,
+    "memory": 28001280
+  },
+  "work/async": {
+    "size": 103016,
+    "instructions": 214504334,
+    "memory": 19022720
+  },
+  "work/classes": {
+    "size": 83584,
+    "instructions": 1668994607,
+    "memory": 18482112
+  },
+  "work/json-regexp": {
+    "size": 533936,
+    "instructions": 2139126017,
+    "memory": 18482112
+  },
+  "work/maps": {
+    "size": 121304,
+    "instructions": 1243381485,
+    "memory": 25052160
+  },
+  "work/strings": {
+    "size": 153664,
+    "instructions": 2657061527,
+    "memory": 18465728
+  },
+  "work/ui": {
+    "size": 8594184,
+    "instructions": 123077578,
+    "memory": 14812480
+  }
+}

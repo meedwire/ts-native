@@ -1,0 +1,39 @@
+{
+  "id": "native:crypto",
+  "slug": "crypto",
+  "registrySymbol": "nativeCryptoFeature",
+  "requiresFeatures": [
+    "native:ts",
+    "native:buffer",
+    "native:errors",
+    "native:process"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeCrypto"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/crypto/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-crypto/kernels.ts",
+    "fixtures/checks/native-crypto/node_api_hash_hmac.ts",
+    "fixtures/checks/native-crypto/x509_certificate.ts",
+    "fixtures/checks/native-crypto/cipher_gcm_public_encrypt.ts"
+  ],
+  "matrixIds": [
+    "native_crypto_kernels",
+    "native_crypto_node_api",
+    "native_crypto_node_api_o2",
+    "native_crypto_x509_certificate",
+    "native_crypto_x509_certificate_o2",
+    "native_crypto_cipher_gcm_public_encrypt",
+    "native_crypto_cipher_gcm_public_encrypt_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/crypto/crypto.test.ts"
+  ]
+}

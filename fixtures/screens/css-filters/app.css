@@ -1,0 +1,103 @@
+#root { width: 480px; min-height: 640px; background: #f8fafc; font: 16px/20px Roboto, sans-serif; color: #0f172a; --hue: 90deg; --more: 150%; }
+#nav { display: flex; height: 8px; }
+#nav div { width: 20px; height: 8px; }
+.row { display: flex; flex-flow: row wrap; gap: 10px; padding: 8px; }
+.row.wide { gap: 34px; padding: 24px; }
+.flat { width: 48px; height: 40px; background: #3b82c4; }
+.ramp { background: linear-gradient(90deg, #ef4444, #22c55e, rgba(37, 99, 235, 0.3)); border-radius: 8px; }
+.card { position: relative; width: 48px; height: 48px; background: #fde68a; border: 2px solid #7c3aed; border-radius: 10px; }
+.card b { position: absolute; left: 12px; top: 14px; color: #b91c1c; }
+.dot { position: absolute; left: 4px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: #0ea5e9; }
+.glass { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; background: rgba(16, 185, 129, 0.5); }
+.none { filter: none; }
+.half-gray.half-gray { filter: grayscale(0.5); }
+.gray.gray { filter: grayscale(1); }
+.bright.bright { filter: brightness(1.6); }
+.dim.dim { filter: brightness(40%); }
+.contrast.contrast { filter: contrast(2); }
+.hue.hue { filter: hue-rotate(90deg); }
+.hue-back.hue-back { filter: hue-rotate(-0.25turn); }
+.invert.invert { filter: invert(1); }
+.half-invert.half-invert { filter: invert(30%); }
+.faint.faint { filter: opacity(0.4); }
+.saturate.saturate { filter: saturate(3); }
+.dull.dull { filter: saturate(20%); }
+.sepia.sepia { filter: sepia(1); }
+.half-sepia.half-sepia { filter: sepia(50%); }
+.order-a.order-a { filter: invert(1) hue-rotate(120deg); }
+.order-b.order-b { filter: hue-rotate(120deg) invert(1); }
+.cut-a.cut-a { filter: brightness(3) brightness(0.33); }
+.cut-b.cut-b { filter: contrast(4) saturate(4) sepia(0.6) contrast(0.5); }
+.five.five { filter: grayscale(0.3) sepia(0.4) hue-rotate(40deg) saturate(1.4) opacity(0.7); }
+.vars.vars { filter: hue-rotate(var(--hue)) saturate(var(--more)); }
+.calc.calc { filter: brightness(calc(0.5 + 0.25)) blur(calc(1px * 2)); }
+.again.again { filter: invert(1) invert(1); }
+.webkit.webkit { -webkit-filter: sepia(1); }
+.wrong.wrong { filter: gray; }
+.blur-hue.blur-hue { filter: blur(3px) hue-rotate(180deg); }
+.hue-blur.hue-blur { filter: contrast(3) blur(3px) brightness(1.4); }
+.b0.b0 { filter: blur(0); }
+.b1.b1 { filter: blur(1px); }
+.b2.b2 { filter: blur(2px); }
+.b5.b5 { filter: blur(5px); }
+.b12.b12 { filter: blur(12px); }
+.b30.b30 { filter: blur(30px); }
+.window { width: 80px; height: 60px; padding: 10px; overflow: hidden; background: #e2e8f0; }
+.window.round { border-radius: 30px; }
+.inside { width: 60px; height: 50px; overflow: hidden; background: #fca5a5; }
+.words { margin: 6px 24px; font-size: 22px; line-height: 28px; font-weight: 700; }
+.huge { margin: 60px 100px; width: 200px; height: 120px; background: linear-gradient(135deg, #6366f1, #ec4899); filter: blur(60px); }
+.ring { width: 60px; height: 52px; border: 6px solid #16a34a; border-radius: 26px; box-sizing: border-box; text-align: center; line-height: 40px; color: #7c2d12; }
+.drop-plain.drop-plain { filter: drop-shadow(6px 6px #334155); }
+.drop-soft.drop-soft { filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.6)); }
+.drop-colored.drop-colored { filter: drop-shadow(#db2777 -5px 8px 2px); }
+.drop-ink.drop-ink { color: #1d4ed8; filter: drop-shadow(3px 4px 2px); }
+.drop-twice.drop-twice { filter: drop-shadow(8px 0 0 #f97316) drop-shadow(0 8px 3px #0ea5e9); }
+.drop-after-hue.drop-after-hue { filter: hue-rotate(120deg) drop-shadow(6px 6px 3px red); }
+.drop-wide.drop-wide { filter: drop-shadow(0 0 16px #2563eb); }
+.drop-blurred.drop-blurred { filter: drop-shadow(8px 8px 0 #dc2626) blur(3px) saturate(0.5); }
+#behind, #nested { position: relative; height: 620px; }
+.stripes { position: absolute; left: 0; top: 0; width: 480px; height: 620px; display: flex; }
+.stripe { width: 60px; height: 620px; }
+.s-a { background: #ef4444; } .s-b { background: #f8fafc; } .s-c { background: #1d4ed8; } .s-d { background: #facc15; } .s-e { background: #0f172a; } .s-f { background: #22c55e; } .s-g { background: #f8fafc; } .s-h { background: #a21caf; }
+.over, .hold { position: absolute; width: 190px; height: 110px; }
+.at-1 { left: 25px; top: 20px; } .at-2 { left: 255px; top: 20px; } .at-3 { left: 25px; top: 160px; } .at-4 { left: 255px; top: 160px; }
+.at-5 { left: 25px; top: 300px; } .at-6 { left: 255px; top: 300px; border-radius: 40px; overflow: hidden; } .at-7 { left: 25px; top: 440px; } .at-8 { left: 255px; top: 440px; }
+.over.round { border-radius: 36px; }
+.back-blur { backdrop-filter: blur(10px); background: rgba(255, 255, 255, 0.3); }
+.back-gray { backdrop-filter: grayscale(1); }
+.back-many { backdrop-filter: blur(6px) saturate(1.8) brightness(0.8); }
+.back-huge { backdrop-filter: blur(40px); }
+.back-invert { backdrop-filter: invert(1); }
+.framed { border: 10px dashed rgba(255, 255, 255, 0.7); box-sizing: border-box; border-radius: 20px; }
+.half { opacity: 0.5; }
+.fill { width: 100%; height: 100%; }
+.holder { width: 200px; height: 90px; margin: 10px 60px; background: #bae6fd; }
+.holder.back { backdrop-filter: blur(0px); }
+.fixed { position: fixed; left: 10px; top: 20px; width: 60px; height: 30px; background: #f97316; }
+.absolute { position: absolute; right: 10px; bottom: 5px; width: 40px; height: 40px; background: #16a34a; }
+.stack { position: relative; height: 100px; }
+.lower { width: 200px; height: 80px; background: #fecaca; }
+.top { position: relative; z-index: 9; width: 120px; height: 60px; background: #1e3a8a; }
+.cover { position: absolute; left: 60px; top: 20px; width: 100px; height: 40px; background: #eab308; }
+.hold { box-sizing: border-box; padding: 20px; }
+.hold .flat { width: 90px; height: 34px; }
+.fade { opacity: 0.6; }
+.turned { transform: rotate(12deg) scale(0.8); background: #67e8f9; }
+.inner { width: 80px; height: 50px; }
+.move.move { width: 60px; animation-duration: 1s; animation-timing-function: linear; animation-iteration-count: infinite; }
+.early .move { animation-delay: -0.3s; }
+.late .move { animation-delay: -0.7s; }
+.move { position: relative; }
+.move.to-blur { animation-name: to-blur; }
+.move.to-gray { animation-name: to-gray; }
+.move.longer { animation-name: longer; }
+.move.from-none { animation-name: from-none; }
+.move.to-drop { animation-name: to-drop; }
+.move.to-back { animation-name: to-back; background: none; }
+@keyframes to-blur { from { filter: blur(0); } to { filter: blur(10px); } }
+@keyframes to-gray { from { filter: grayscale(0); } to { filter: grayscale(1); } }
+@keyframes longer { from { filter: brightness(2); } to { filter: brightness(0.5) hue-rotate(180deg); } }
+@keyframes from-none { from { filter: none; } to { filter: invert(1) opacity(0.2); } }
+@keyframes to-drop { from { filter: drop-shadow(0 0 0 red); } to { filter: drop-shadow(10px 10px 6px blue); } }
+@keyframes to-back { from { backdrop-filter: invert(0); } to { backdrop-filter: invert(1); } }

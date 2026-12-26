@@ -1,0 +1,30 @@
+{
+  "name": "@meedwire/otpauth",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/otpauth"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "One-time passwords (HOTP and TOTP) and their otpauth:// addresses: otpauth 9.6.0 of npm, by Héctor Molinero Fernández, in TypeScript for ts-native.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "LICENSE.md",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

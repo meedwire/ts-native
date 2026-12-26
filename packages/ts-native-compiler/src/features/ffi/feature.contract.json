@@ -1,0 +1,62 @@
+{
+  "id": "native:ffi",
+  "slug": "ffi",
+  "registrySymbol": "nativeFfiFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/ffi/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-ffi/native_ffi_malloc_free.ts",
+    "fixtures/checks/native-ffi/native_ffi_variadic.ts",
+    "fixtures/checks/native-ffi/native_ffi_integer_width.ts",
+    "fixtures/checks/native-ffi/native_ffi_ioctl_socket.ts",
+    "fixtures/checks/native-ffi/native_ffi_i64_opaque_type_errors.ts",
+    "fixtures/checks/native-ffi/native_ffi_i64_invalid_unions.ts",
+    "fixtures/checks/native-abi/abi_annotation_alias.ts",
+    "fixtures/checks/native-abi/abi_annotation_invalid.ts",
+    "fixtures/checks/native-abi/abi_annotation_unknown.ts",
+    "fixtures/checks/native-abi/abi_annotation_neighbor_error.ts",
+    "fixtures/checks/native-abi/abi_c_registration_entry.ts",
+    "fixtures/checks/native-abi/abi_c_registration_direct_call.ts",
+    "fixtures/checks/native-abi/abi_c_decorator_removed.ts",
+    "fixtures/checks/native-abi/abi_c_word_params.ts",
+    "fixtures/checks/native-ffi-windows/win_system_library_minimal.ts",
+    "fixtures/checks/native-ffi-windows/win_missing_signature.ts",
+    "fixtures/checks/native-ffi-windows/win_vtable_receiver_not_pointer.ts",
+    "fixtures/checks/native-ffi-windows/win_ffi_probe.ts",
+    "fixtures/checks/native-ffi-windows/win_exe_entry.ts"
+  ],
+  "matrixIds": [
+    "native_ffi_malloc_free",
+    "native_ffi_variadic_integer",
+    "native_ffi_integer_width",
+    "native_ffi_ioctl_socket",
+    "native_ffi_i64_opaque_type_errors",
+    "native_ffi_i64_invalid_unions",
+    "abi_annotation_alias",
+    "abi_annotation_invalid",
+    "abi_annotation_unknown",
+    "abi_annotation_neighbor_error",
+    "abi_c_registration_typed",
+    "abi_c_registration_direct_ts_rejected",
+    "abi_c_decorator_removed",
+    "abi_c_word_params",
+    "native_ffi_windows_dll_host_only",
+    "native_ffi_windows_missing_signature",
+    "native_ffi_vtable_receiver_not_pointer"
+  ],
+  "tests": [
+    "tests/compiler.test.ts",
+    "packages/ts-native-compiler/src/features/ffi/variadic.test.ts",
+    "packages/ts-native-compiler/src/features/ffi/integer-width.test.ts",
+    "packages/ts-native-compiler/src/features/ffi/abi-annotation.test.ts",
+    "packages/ts-native-compiler/src/features/ffi/windows-ffi.test.ts",
+    "packages/native-win32/src/dxgi.test.ts",
+    "packages/ts-native-module-kit/src/windows-import.test.ts"
+  ]
+}

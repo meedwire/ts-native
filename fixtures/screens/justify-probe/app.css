@@ -1,0 +1,3 @@
+#root { width: 600px; display: flex; flex-direction: column; gap: 8px; background-color: #101317; }
+.r { height: 20px; background-color: #ff0000; }
+.g { height: 20px; background-color: #00ff00; }

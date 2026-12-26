@@ -1,0 +1,31 @@
+{
+  "id": "native:url",
+  "slug": "url",
+  "registrySymbol": "nativeUrlFeature",
+  "requiresFeatures": [
+    "native:querystring"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/whatwg.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeUrl"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/url/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-url/native_url_parse_format.ts",
+    "fixtures/checks/native-url/url_http_options_added_keys.ts"
+  ],
+  "matrixIds": [
+    "native_url_parse_format",
+    "native_url_parse_format_o2",
+    "native_url_http_options_added_keys"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

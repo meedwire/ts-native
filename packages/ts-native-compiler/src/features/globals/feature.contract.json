@@ -1,0 +1,61 @@
+{
+  "id": "native:globals",
+  "slug": "globals",
+  "registrySymbol": "nativeGlobalsFeature",
+  "requiresFeatures": [
+    "native:string"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/math.ts",
+    "runtime/number-format.ts",
+    "runtime/number-methods.ts",
+    "runtime/value-text.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeGlobals"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/globals/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/language/logical_assignment_and_conversions.ts",
+    "fixtures/checks/language/language_number_format_and_pow.ts",
+    "fixtures/checks/language/language_number_methods.ts",
+    "fixtures/checks/language/language_math_angles.ts",
+    "fixtures/checks/language/language_object_to_primitive.ts",
+    "fixtures/checks/language/language_object_statics.ts",
+    "fixtures/checks/language/language_object_spread.ts",
+    "fixtures/checks/language/language_unary_to_number.ts",
+    "fixtures/checks/language/uri_component_globals.ts",
+    "fixtures/checks/language/aggregate_error.ts",
+    "fixtures/checks/language/global_functions_as_values.ts"
+  ],
+  "matrixIds": [
+    "language_logical_assignment_and_conversions",
+    "language_number_format_and_pow",
+    "language_number_format_and_pow_o2",
+    "language_math_angles",
+    "language_math_angles_o2",
+    "language_number_methods",
+    "language_number_methods_o2",
+    "language_object_to_primitive",
+    "language_object_to_primitive_o2",
+    "language_object_statics",
+    "language_object_statics_o2",
+    "language_object_spread",
+    "language_object_spread_o2",
+    "language_unary_to_number",
+    "language_unary_to_number_o2",
+    "language_uri_component_globals",
+    "language_uri_component_globals_o2",
+    "language_aggregate_error",
+    "language_aggregate_error_o2",
+    "language_global_functions_as_values",
+    "language_global_functions_as_values_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

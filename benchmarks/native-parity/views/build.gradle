@@ -1,0 +1,34 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+
+
+android {
+    namespace "parity"
+    compileSdk 36
+    defaultConfig {
+        applicationId "dev.nativets.parity.views"
+        minSdk 24
+        targetSdk 34 // No forced edge to edge, same visible area as the ts-native host.
+        versionCode 1
+        versionName "1"
+    }
+    sourceSets.main.java.srcDir "../shared"
+    sourceSets.main.assets.srcDir "../../../packages/ts-native-ui-app/fonts"
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation "androidx.recyclerview:recyclerview:1.4.0"
+}

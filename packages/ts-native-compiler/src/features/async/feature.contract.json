@@ -1,0 +1,42 @@
+{
+  "id": "native:async",
+  "slug": "async",
+  "registrySymbol": "nativeAsyncFeature",
+  "requiresFeatures": [
+    "native:errors"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/microtask.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeAsync"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/async/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/async/async_basic.ts",
+    "fixtures/checks/async/async_advanced.ts",
+    "fixtures/checks/async/async_return_await.ts",
+    "fixtures/checks/async/async_control_flow.ts",
+    "fixtures/checks/async/async_promise_api.ts",
+    "fixtures/checks/async/async_thenable.ts",
+    "fixtures/checks/language/queue_microtask_global.ts"
+  ],
+  "matrixIds": [
+    "async_basic",
+    "async_advanced",
+    "async_return_await",
+    "async_control_flow",
+    "async_promise_api",
+    "async_thenable",
+    "async_thenable_o2",
+    "language_queue_microtask_global",
+    "language_queue_microtask_global_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

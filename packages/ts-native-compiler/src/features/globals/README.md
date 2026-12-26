@@ -1,0 +1,99 @@
+# native:globals — global conversion and number functions
+
+`Number()`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the statics
+`Number.isNaN/isFinite/isInteger/isSafeInteger/parseInt/parseFloat` and
+`Math.abs/round/trunc/sign`, with ECMAScript semantics. They are language
+globals (no import). Lowering rewrites a call of the lib global (checked with
+the type checker, so a user binding of the same name is left alone) into its
+function in `runtime/index.ts`; the runtime is woven only when a source calls
+one of them.
+
+`Math.sin/cos/tan/asin/acos/atan/atan2/cbrt/hypot/imul/clz32` live in `runtime/math.ts`, woven only when called:
+fdlibm's algorithms in double arithmetic, no libm, so every system prints the same digits. Not implemented (a compile
+error): `sinh/cosh/tanh/asinh/acosh/atanh`, `expm1`, `log1p`, `fround`. Past 2^20 quarter turns sin/cos/tan lose digits.
+Checked against Node: `language_math_angles` (+`_o2`).
+
+Unary `+x`/`-x` of an operand that is not number-like lowers to
+`__ntsc_to_number(x)` (negated for `-`), the same ToNumber as `Number(x)`
+(`language_unary_to_number`). `String(x)` lowers to `"" + x`, `Boolean(x)` to `!!x`; `Math.floor/ceil/max/min`
+are emitter intrinsics; `Math.PI`/`Math.E` are constants.
+
+`Number(text)` follows StringToNumber: surrounding white space (including
+U+00A0, U+FEFF, U+2028/2029), `0x`/`0o`/`0b`, `Infinity`, exponents; an empty
+text is 0 and anything else is NaN. A decimal is an integer mantissa (up to
+2^53) times a power of ten: exact for up to 15 significant digits and
+|exponent| <= 22; beyond that the last bit may differ from a correctly rounded
+conversion.
+
+Checked against Node: `language_logical_assignment_and_conversions` (+`_o2`).
+
+`String.fromCharCode(...)` and `String.fromCodePoint(...)` lower to
+`__ntsc_string_from_char_code` / `__ntsc_string_from_code_point`. A ts-native
+string is UTF-8 bytes, so each code becomes its UTF-8 encoding:
+- `fromCharCode` takes UTF-16 code units (ToUint16). A surrogate pair is one
+  code point; a lone surrogate becomes U+FFFD.
+- `fromCodePoint` throws a RangeError for anything but an integer in
+  0..0x10FFFF.
+
+Checked against Node: `language_string_from_code` (+`_o2`).
+
+`encodeURIComponent`/`encodeURI`/`decodeURIComponent`/`decodeURI` lower to
+`__ntsc_encode_uri_component`/`__ntsc_encode_uri`/`__ntsc_decode_uri_component`/`__ntsc_decode_uri`
+(ECMAScript's Encode/Decode over the string's UTF-8 bytes): a byte outside the
+unescaped set is `%XX` (uppercase), `decodeURI` keeps an escaped reserved
+character (`;/?:@&=+$,#`) as its escape, and each escape group must decode to
+one well-formed UTF-8 sequence (`__ntsc_string_utf8_sequence` of native:string),
+or `URIError: URI malformed`. Only calls are lowered: the global as a value is
+not. native:url and native:querystring call these (KNOWN_ISSUES §180).
+Checked against Node: `language_uri_component_globals` (+`_o2`).
+
+`Object.keys/values/entries/assign/hasOwn/fromEntries` lower to `__ntsc_object_*` of the
+runtime, and `for (k in v)` over anything but an object literal (or
+native:objects' `getObject()`) lowers to a `for...of` over
+`__ntsc_object_for_in_keys(v)`. Both walk the OWN enumerable keys at run time in
+ECMAScript order: array (and string) indices, then integer keys ascending, then
+the rest in insertion order. A class instance lists its fields: its methods
+(copies of the class's `__methods`) and the internal `__class` are not own
+enumerable properties. `for...in` over null/undefined does not run;
+`Object.keys(null)` throws the TypeError. No prototype chain is walked
+(`Object.setPrototypeOf`/`getPrototypeOf`/`create` are not implemented). A
+literal's `__proto__: null` creates no key (it only sets the prototype in JS),
+other `__proto__: v` values are still an ordinary key. Checked against Node:
+`language_object_statics` (+`_o2`).
+
+`{ a, ...x, b }` lowers to `__ntsc_object_put(__ntsc_object_spread({ a }, x), "b", b)`. Between two plain objects of
+compiled shapes the copy goes by position: the pairing of the two shapes is worked out once and kept; anything else goes by key. Each
+spread copies x's own enumerable keys in order, later ones win, values are
+evaluated left to right, null/undefined spread nothing. A typed layout keeps
+its type's key order, so `Object.keys` of a merged typed object may list the
+keys in the type's order instead of insertion order (values and presence are
+right). Checked against Node: `language_object_spread` (+`_o2`).
+
+`Math.random()` lowers to `__ntsc_math_random`: xorshift128 on four 32-bit
+words, 53 random bits per number, seeded once from two allocations' addresses
+(ASLR). It is not a source for secrets, and it does not read the clock: this
+runtime is in every program that converts numbers.
+
+## Globals as values (2026-10-03)
+
+`Number`, `String`, `Boolean`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`
+and the URI globals read as values (`xs.map(Number)`, `.filter(Boolean)`) lower
+to the runtime function their call uses (`GLOBAL_FUNCTION_VALUES`;
+`__ntsc_string_of`/`__ntsc_boolean_of` for String/Boolean). `Number.MAX_SAFE_INTEGER`,
+`MIN_SAFE_INTEGER`, `EPSILON`, `MAX_VALUE`, `MIN_VALUE` are literals and
+`POSITIVE_INFINITY`/`NEGATIVE_INFINITY`/`NaN` the globals (KNOWN_ISSUES §187).
+Checked against Node: `language_global_functions_as_values` (+`_o2`).
+
+## `AggregateError` (2026-10-03)
+
+`new AggregateError(errors, message)` is a native error (built-in index 7):
+the lowering evaluates `errors` first, builds the native error with the second
+argument as its message and calls `__ntsc_aggregate_error_init(errors, error)`,
+which sets `errors` to the iterable's values (an array, or a string's
+characters) or throws V8's `... is not iterable (cannot read property
+Symbol(Symbol.iterator))` TypeError (KNOWN_ISSUES §193). Checked against Node:
+`language_aggregate_error` (+`_o2`).
+
+## `Function.prototype.bind` (2026-10-02)
+
+`__ntsc_function_bind(target, thisValue, bound)` returns `(...args) => target.apply(thisValue, [...bound, ...args])`. The runtime is woven when a source calls a member named `bind`, and the lowering only rewrites the lib's `bind` (KNOWN_ISSUES §120).

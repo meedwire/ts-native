@@ -1,0 +1,44 @@
+{
+  "id": "native:process",
+  "slug": "process",
+  "registrySymbol": "nativeProcessFeature",
+  "requiresFeatures": [
+    "native:errors"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/tcp.ts",
+    "runtime/stdin.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeProcess"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/process/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-process/process_basics.ts",
+    "fixtures/checks/native-process/process_emit_warning.ts",
+    "fixtures/checks/native-process/timers_timeout_overflow_warning.ts",
+    "fixtures/checks/native-process/process_versions_config.ts",
+    "fixtures/checks/native-process/process_stdout_pipe.ts",
+    "fixtures/checks/native-process/process_ids_hrtime_memory.ts"
+  ],
+  "matrixIds": [
+    "native_process_basics",
+    "native_process_emit_warning",
+    "native_process_emit_warning_o2",
+    "native_process_timers_timeout_overflow_warning",
+    "native_process_timers_timeout_overflow_warning_o2",
+    "native_process_versions_config",
+    "native_process_versions_config_o2",
+    "native_process_stdout_pipe",
+    "native_process_stdout_pipe_o2",
+    "native_process_ids_hrtime_memory",
+    "native_process_ids_hrtime_memory_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

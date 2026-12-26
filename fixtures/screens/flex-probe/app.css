@@ -1,0 +1,7 @@
+#root { width: 600px; display: flex; flex-direction: column; gap: 10px; background-color: #101317; }
+.row { display: flex; flex-direction: row; }
+.scroll { overflow: auto; height: 80px; }
+.fill { flex: 1; min-width: 0; }
+.p { background-color: #221111; }
+.s { background-color: #112211; }
+.t { color: #ffffff; font-size: 13px; }

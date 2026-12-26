@@ -1,0 +1,33 @@
+{
+  "id": "native:util",
+  "slug": "util",
+  "registrySymbol": "nativeUtilFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/encoding.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeUtil"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/util/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-util/util_inspect_format.ts",
+    "fixtures/checks/native-util/util_extend.ts",
+    "fixtures/checks/native-util/text_encoder_decoder_globals.ts"
+  ],
+  "matrixIds": [
+    "native_util_inspect_format",
+    "native_util_inspect_format_o2",
+    "native_util_extend",
+    "native_util_extend_o2",
+    "native_util_text_encoder_decoder_globals",
+    "native_util_text_encoder_decoder_globals_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

@@ -1,0 +1,36 @@
+@font-face { font-family: "Baloo 2"; src: url("assets/fonts/Baloo2_600SemiBold.ttf"); font-weight: 600; }
+@font-face { font-family: "Quicksand"; src: url("assets/fonts/Quicksand_500Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "Quicksand"; src: url("assets/fonts/Quicksand_700Bold.ttf"); font-weight: 700; }
+
+#probe-root {
+    display: flex;
+    flex-direction: column;
+    background-color: #101317;
+    padding: 8px;
+}
+
+.p {
+    white-space: normal;
+    font-size: 13px;
+    font-family: sans-serif;
+    padding: 0;
+    margin-bottom: 8px;
+}
+
+.w250 { width: 250px; }
+.w400 { width: 400px; }
+
+.c1 { color: #ff0000; }
+.c2 { color: #00ff00; }
+.c3 { color: #0000ff; }
+.c4 { color: #ffff00; }
+.c5 { color: #ff00ff; }
+.c6 { color: #00ffff; }
+
+/* Letters the face does not have come from the default one. */
+.lent { font-size: 16px; color: #111111; }
+.quicksand { font-family: Quicksand; font-weight: 500; }
+.bold, .quicksand b { font-weight: 700; }
+.narrow { width: 180px; margin-top: 8px; }
+.baloo { font-family: "Baloo 2"; font-weight: 600; margin-top: 8px; }
+.solid { line-height: 30px; }

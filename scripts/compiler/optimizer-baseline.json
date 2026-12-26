@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "benchmark": {
+    "iterations": 120000000,
+    "runs": 10,
+    "warmupRuns": 2,
+    "expectedChecksum": 1367292194,
+    "maxRatioVsBun": 2,
+    "maxRatioEpsilon": 0.005
+  },
+  "runtimeMinimalPerformanceNow": {
+    "maxAsmLines": 11900,
+    "maxBinarySize": 88000,
+    "forbiddenPerfHelperPattern": "__ntsc_perf_(mark|measure|observe|entry|clear)"
+  },
+  "structuralAsserts": {
+    "optimizedLoopStartLabel": ".L_opt_num_for_loop_",
+    "optimizedLoopEndLabel": ".L_opt_num_for_end_",
+    "forbiddenInOptimizedLoop": [
+      "__ntsc_performance_tick",
+      "_var_state_",
+      "_var_checksum_",
+      "_var_i_"
+    ],
+    "maxMallocCallsForScalarReplacement": 1
+  },
+  "snapshot": {
+    "updatedAt": "2026-05-17T00:00:00.000Z",
+    "medians": {
+      "bunWallMs": 144.92,
+      "o2WallMs": 285.98,
+      "ratio": 1.97,
+      "bunPerfMs": 133.04,
+      "o2PerfMs": 283.5
+    }
+  }
+}

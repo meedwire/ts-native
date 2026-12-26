@@ -1,0 +1,22 @@
+.lv-screen { background-color: #eff4f5; color: #18364a; }
+.lv-tabs { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 4px; background-color: #dae6ea; border-radius: 12px; }
+.lv-tab { flex: 1; text-align: center; padding: 9px 4px; font-size: 14px; line-height: 20px; font-weight: 700; color: #37576a; border-radius: 9px; }
+.lv-active { background-color: #135d61; color: #ffffff; }
+.lv-heading { display: flex; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.lv-title { margin: 0; font-size: 21px; line-height: 28px; font-weight: 700; }
+.lv-count { font-size: 13px; line-height: 18px; color: #456171; }
+.lv-list { flex: 1; min-height: 0; width: 100%; }
+.lv-row { padding-bottom: 9px; }
+.lv-card { padding: 12px; gap: 5px; border: 1px solid #d6e2e6; border-radius: 12px; background-color: #ffffff; }
+.lv-label { color: #116861; font-weight: 700; font-size: 13px; line-height: 18px; }
+.lv-place { color: #516b7c; font-size: 13px; line-height: 18px; }
+.lv-task { color: #18364a; font-size: 17px; line-height: 23px; font-weight: 700; }
+.lv-note { font-size: 14px; line-height: 21px; color: #415968; }
+.lv-team { align-self: flex-start; padding: 4px 8px; border-radius: 6px; background-color: #fff1da; color: #8a4a09; font-size: 12px; line-height: 17px; font-weight: 700; }
+.lv-section .lv-heading { padding: 12px 8px 8px; }
+.lv-block { font-size: 16px; line-height: 22px; color: #116861; font-weight: 700; }
+.lv-line { flex-direction: row; align-items: center; gap: 8px; background-color: #ffffff; padding: 14px 10px; border-bottom: 1px solid #dae6ea; }
+.lv-line .lv-place { width: 30%; }
+.lv-work { flex: 1; font-size: 15px; line-height: 20px; font-weight: 700; }
+.lv-action { padding: 4px 8px; background-color: #def3ef; color: #115b54; font-size: 13px; line-height: 18px; font-weight: 700; border-radius: 8px; }
+.lv-details { border-top: 1px solid #d6e2e6; padding-top: 8px; gap: 6px; }

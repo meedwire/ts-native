@@ -1,0 +1,43 @@
+{
+  "name": "@meedwire/ts-native-ui-react-native",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-react-native"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "React Native's components (View, Text, Pressable, ScrollView, FlatList, Image, TextInput) over ts-native-ui, to bring an app that exists.",
+  "main": "./src/index.tsx",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./style.css": "./src/style.css",
+    "./package.json": "./package.json"
+  },
+  "nativeCompiler": {
+    "jsxReactiveChildren": {
+      ".": [
+        "View",
+        "Text",
+        "Pressable",
+        "ScrollView"
+      ]
+    }
+  },
+  "dependencies": {
+    "@meedwire/ts-native-ui": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "native:buffer",
+  "slug": "buffer",
+  "registrySymbol": "nativeBufferFeature",
+  "requiresFeatures": [
+    "native:errors",
+    "native:string",
+    "native:ts"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeBuffer"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/buffer/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-buffer/buffer_basic.ts",
+    "fixtures/checks/native-buffer/native_buffer_node.ts"
+  ],
+  "matrixIds": [
+    "buffer_basic",
+    "native_buffer_node",
+    "native_buffer_node_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/buffer/buffer.test.ts"
+  ]
+}

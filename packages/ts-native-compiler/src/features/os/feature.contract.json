@@ -1,0 +1,26 @@
+{
+  "id": "native:os",
+  "slug": "os",
+  "registrySymbol": "nativeOsFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeOs"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/os/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-os/os_basics.ts"
+  ],
+  "matrixIds": [
+    "native_os_basics",
+    "native_os_basics_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

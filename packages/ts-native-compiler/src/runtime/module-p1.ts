@@ -1,0 +1,605 @@
+/**
+ * P2 module preparation: dependency ordering, syntax validation and import type {} from "../typescript-internals.ts";
+import binding prelude.
+ */
+import { dirname, relative, resolve } from "path";
+import { isNamedDeclaration } from "../parser/enum.ts";
+import ts from "typescript";
+import {
+  JSX_RUNTIME_FRAGMENT_NAME,
+  automaticJsxRuntime,
+  JSX_RUNTIME_JSX_NAME,
+  JSX_RUNTIME_JSXS_NAME,
+  JSX_RUNTIME_REACTIVE_NAME,
+  JSX_RUNTIME_COMPONENT_NAME,
+  componentCallOf,
+  sourceFileHasComponents,
+  readTsxRuntimeBindings,
+  sourceFileContainsJsx,
+  sourceFileNeedsJsxReactive,
+} from "../pipeline/tsx.ts";
+import {
+  findProjectRoot,
+  packageNameOf,
+  resolveCompilerModule,
+} from "../pipeline/workspace-modules.ts";
+import { defaultExportBindingName } from "./default-export.ts";
+
+export interface ModuleP1Preparation {
+  orderedSources: ts.SourceFile[];
+  importAliasSourceByFile: Map<string, string>;
+  exportMapByFile: Map<string, Map<string, string>>;
+}
+
+interface RuntimeImportEdge {
+  from: ts.SourceFile;
+  specifier: string;
+  node: ts.Node;
+}
+
+/** An import of a value from a module that has no TypeScript code. */
+export interface MissingCode {
+  specifier: string;
+  importer: string;
+  message: string;
+}
+
+/** All of them at once: who has two packages to replace learns it in one go. */
+export class MissingCodeError extends Error {
+  constructor(readonly missing: readonly MissingCode[]) {
+    super(missing.map((one) => one.message).join("\n"));
+  }
+}
+
+function isNativeModule(specifier: string): boolean {
+  return specifier.startsWith("native:");
+}
+
+function hasRuntimeImportBindings(clause: ts.ImportClause | undefined): boolean {
+  if (!clause) return true; // import "./module" runs the module for its side effects.
+  if (clause.isTypeOnly) return false;
+  if (clause.name || !clause.namedBindings) return true;
+  if (ts.isNamespaceImport(clause.namedBindings)) return true;
+  const bindings = clause.namedBindings.elements;
+  return bindings.length === 0 || bindings.some((binding) => !binding.isTypeOnly);
+}
+
+function hasRuntimeExportBindings(declaration: ts.ExportDeclaration): boolean {
+  if (declaration.isTypeOnly) return false;
+  const bindings = declaration.exportClause;
+  if (!bindings || !ts.isNamedExports(bindings)) return true;
+  return bindings.elements.length === 0 || bindings.elements.some((binding) => !binding.isTypeOnly);
+}
+
+function getNodeLoc(node: ts.Node, sourceFile: ts.SourceFile): string {
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+    node.getStart(sourceFile),
+  );
+  return `${sourceFile.fileName}:${line + 1}:${character + 1}`;
+}
+
+function describeImportContext(
+  edge: RuntimeImportEdge,
+  label: string,
+  extra?: string,
+): string {
+  const loc = getNodeLoc(edge.node, edge.from);
+  const suffix = extra ? ` ${extra}` : "";
+  return `[module] ${label} "${edge.specifier}" (${loc})${suffix}`;
+}
+
+/** Declaration name node -> name it takes after the cross-module collision rename. */
+export type RenamedDeclarations = ReadonlyMap<ts.Node, string>;
+
+function runtimeNameFromSymbol(
+  symbol: ts.Symbol | undefined,
+  checker: ts.TypeChecker,
+  seen = new Set<ts.Symbol>(),
+  renamed?: RenamedDeclarations,
+): string | null {
+  if (!symbol) return null;
+  if (seen.has(symbol)) return null;
+  seen.add(symbol);
+
+  const target =
+    symbol.flags & ts.SymbolFlags.Alias
+      ? checker.getAliasedSymbol(symbol)
+      : symbol;
+
+  const decls = target.getDeclarations() ?? [];
+  for (const decl of decls) {
+    if (isNamedDeclaration(decl) && decl.name) {
+      return renamed?.get(decl.name) ?? decl.name.text;
+    }
+    if ((ts.isVariableDeclaration(decl) || ts.isBindingElement(decl)) && ts.isIdentifier(decl.name)) {
+      return renamed?.get(decl.name) ?? decl.name.text;
+    }
+    if (ts.isExportSpecifier(decl)) {
+      const localSymbol = checker.getSymbolAtLocation(
+        decl.propertyName ?? decl.name,
+      );
+      const localRuntimeName = runtimeNameFromSymbol(localSymbol, checker, seen, renamed);
+      if (localRuntimeName) return localRuntimeName;
+    }
+    if (ts.isExportAssignment(decl) && !decl.isExportEquals) {
+      // `export default name` is that binding; any other expression is stored
+      // in the module's default binding by the lowering of the statement.
+      if (ts.isIdentifier(decl.expression)) {
+        const localRuntimeName = runtimeNameFromSymbol(
+          checker.getSymbolAtLocation(decl.expression), checker, seen, renamed);
+        if (localRuntimeName) return localRuntimeName;
+      }
+      return defaultExportBindingName(decl.getSourceFile());
+    }
+  }
+
+  return null;
+}
+
+function resolveProgramRelativeImportSource(
+  program: ts.Program,
+  edge: RuntimeImportEdge,
+): ts.SourceFile | null {
+  if (!edge.specifier.startsWith(".") && !edge.specifier.startsWith("/")) return null;
+  const base = edge.specifier.startsWith("/")
+    ? edge.specifier
+    : resolve(dirname(edge.from.fileName), edge.specifier);
+  const candidates = new Set([
+    ts.sys.resolvePath(base),
+    ts.sys.resolvePath(`${base}.ts`),
+    ts.sys.resolvePath(`${base}.tsx`),
+    ts.sys.resolvePath(`${base}.mts`),
+    ts.sys.resolvePath(`${base}.js`),
+    ts.sys.resolvePath(`${base}.jsx`),
+  ]);
+  for (const source of program.getSourceFiles()) {
+    if (source.isDeclarationFile) continue;
+    if (candidates.has(ts.sys.resolvePath(source.fileName))) return source;
+  }
+  return null;
+}
+
+/** The import needs code to run, and what it resolves to has none that the compiler reads. */
+function describeMissingCode(edge: RuntimeImportEdge, path: string, projectRoot: string): string {
+  const name = packageNameOf(edge.specifier);
+  const module = name === undefined ? `o módulo "${edge.specifier}"` : `o pacote "${name}"`;
+  const file = relative(projectRoot, path);
+  const why = /\.d\.[cm]?ts$/.test(path)
+    ? `só tem declarações de tipo para o compilador (${file}); o código dele não está em TypeScript e não entraria no programa. Use \`import type\` se só os tipos interessam`
+    : `é JavaScript (${file}), e o ts-native compila só TypeScript`;
+  return describeImportContext(edge, `${module} ${why}: import de`);
+}
+
+function resolveRuntimeImportSource(
+  program: ts.Program,
+  edge: RuntimeImportEdge,
+): ts.SourceFile {
+  const programRelativeSource = resolveProgramRelativeImportSource(program, edge);
+  if (programRelativeSource) return programRelativeSource;
+
+  const projectRoot =
+    findProjectRoot(edge.from.fileName) ??
+    findProjectRoot(process.cwd()) ??
+    process.cwd();
+  const resolvedPath = resolveCompilerModule({
+    moduleName: edge.specifier,
+    containingFile: edge.from.fileName,
+    compilerOptions: program.getCompilerOptions(),
+    resolutionHost: ts.sys,
+    projectRoot,
+  })?.resolvedFileName;
+  const resolvedSource = resolvedPath ? program.getSourceFile(resolvedPath) : undefined;
+  if (!resolvedSource || resolvedSource.isDeclarationFile) {
+    // A module written for the program (pipeline/system-modules.ts): only the program knows where it is.
+    const asked = ts.isImportDeclaration(edge.node) || ts.isExportDeclaration(edge.node) ? edge.node.moduleSpecifier : undefined;
+    const written = asked === undefined ? undefined : program.getTypeChecker().getSymbolAtLocation(asked)?.valueDeclaration;
+    if (written !== undefined && ts.isSourceFile(written) && !written.isDeclarationFile) return written;
+    if (resolvedPath === undefined) throw new Error(describeImportContext(edge, "import não resolvido"));
+    throw new MissingCodeError([{ specifier: edge.specifier, importer: edge.from.fileName, message: describeMissingCode(edge, resolvedPath, projectRoot) }]);
+  }
+
+  return resolvedSource;
+}
+
+function collectRuntimeImportEdges(sourceFile: ts.SourceFile): RuntimeImportEdge[] {
+  const edges: RuntimeImportEdge[] = [];
+  for (const stmt of sourceFile.statements) {
+    if (ts.isImportDeclaration(stmt)) {
+      const spec = stmt.moduleSpecifier;
+      if (!ts.isStringLiteral(spec)) continue;
+      if (isNativeModule(spec.text)) continue;
+      if (!hasRuntimeImportBindings(stmt.importClause)) continue;
+      edges.push({
+        from: sourceFile,
+        specifier: spec.text,
+        node: stmt,
+      });
+      continue;
+    }
+    if (ts.isExportDeclaration(stmt)) {
+      const spec = stmt.moduleSpecifier;
+      if (!spec || !ts.isStringLiteral(spec)) continue;
+      if (isNativeModule(spec.text)) continue;
+      if (!hasRuntimeExportBindings(stmt)) continue;
+      edges.push({
+        from: sourceFile,
+        specifier: spec.text,
+        node: stmt,
+      });
+    }
+  }
+
+  return edges;
+}
+
+function orderedRuntimeSourcesFromEntries(
+  program: ts.Program,
+  entrySourceFiles: readonly ts.SourceFile[],
+): ts.SourceFile[] {
+  const state = new Map<string, 0 | 1 | 2>();
+  const stack: string[] = [];
+  const ordered: ts.SourceFile[] = [];
+  const missing: MissingCode[] = [];
+  const sourceOf = (edge: RuntimeImportEdge): ts.SourceFile | undefined => {
+    try {
+      return resolveRuntimeImportSource(program, edge);
+    } catch (error) {
+      if (!(error instanceof MissingCodeError)) throw error;
+      missing.push(...error.missing);
+      return undefined;
+    }
+  };
+
+  const visit = (sf: ts.SourceFile): void => {
+    const key = sf.fileName;
+    const st = state.get(key) ?? 0;
+    if (st === 2) return;
+    if (st === 1) {
+      const cycleStart = stack.indexOf(key);
+      const cyclePath =
+        cycleStart >= 0
+          ? [...stack.slice(cycleStart), key]
+          : [...stack, key];
+      throw new Error(
+        `[module] ciclo de import não suportado no P2: ${cyclePath.join(" -> ")}`,
+      );
+    }
+
+    state.set(key, 1);
+    stack.push(key);
+
+    for (const edge of collectRuntimeImportEdges(sf)) {
+      const dep = sourceOf(edge);
+      if (dep === undefined) continue;
+      const depState = state.get(dep.fileName) ?? 0;
+      if (depState === 1) {
+        const cycleStart = stack.indexOf(dep.fileName);
+        const cyclePath =
+          cycleStart >= 0
+            ? [...stack.slice(cycleStart), dep.fileName]
+            : [...stack, dep.fileName];
+        throw new Error(
+          `${describeImportContext(edge, "ciclo de import não suportado no P2")} :: ${cyclePath.join(" -> ")}`,
+        );
+      }
+      visit(dep);
+    }
+
+    stack.pop();
+    state.set(key, 2);
+    ordered.push(sf);
+  };
+
+  for (const entrySourceFile of entrySourceFiles) {
+    visit(entrySourceFile);
+  }
+  if (missing.length > 0) throw new MissingCodeError(missing);
+  return ordered;
+}
+
+function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
+  for (const stmt of sourceFile.statements) {
+    if (ts.isExportAssignment(stmt)) {
+      if (stmt.isExportEquals) {
+        throw new Error(
+          `[module] "export =" não suportado no P2; use export default (${getNodeLoc(stmt, sourceFile)})`,
+        );
+      }
+      continue;
+    }
+
+    if (ts.isExportDeclaration(stmt)) {
+      // Types leave nothing in the program.
+      if (stmt.isTypeOnly) continue;
+      if (stmt.moduleSpecifier) {
+        if (!stmt.exportClause) {
+          throw new Error(
+            `[module] export * from não suportado no P2 (${getNodeLoc(stmt, sourceFile)})`,
+          );
+        }
+        if (!ts.isNamedExports(stmt.exportClause)) {
+          throw new Error(
+            `[module] forma de re-export não suportada no P2 (${getNodeLoc(stmt, sourceFile)})`,
+          );
+        }
+        continue;
+      }
+      if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) {
+        throw new Error(
+          `[module] forma de export não suportada no P2 (${getNodeLoc(stmt, sourceFile)})`,
+        );
+      }
+      continue;
+    }
+
+    if (!ts.canHaveModifiers(stmt)) continue;
+    const mods = ts.getModifiers(stmt);
+    const hasExport = !!mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    const hasDefault = !!mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+    if (!hasExport && !hasDefault) continue;
+
+    if (hasDefault) {
+      const isNamedFunctionDecl =
+        ts.isFunctionDeclaration(stmt) && !!stmt.name && !stmt.asteriskToken;
+      const isNamedClassDecl = ts.isClassDeclaration(stmt) && !!stmt.name;
+      if (!isNamedFunctionDecl && !isNamedClassDecl) {
+        throw new Error(
+          `[module] default export suporta "export default function Nomeada(...)", "export default class Nomeada" ou "export default <expressão>" no P2 (${getNodeLoc(stmt, sourceFile)})`,
+        );
+      }
+    }
+
+    const allowed =
+      isNamedDeclaration(stmt) ||
+      ts.isVariableStatement(stmt) ||
+      ts.isInterfaceDeclaration(stmt) ||
+      ts.isTypeAliasDeclaration(stmt);
+    if (!allowed) {
+      throw new Error(
+        `[module] export de ${ts.SyntaxKind[stmt.kind]} não suportado no P2 (${getNodeLoc(stmt, sourceFile)})`,
+      );
+    }
+  }
+}
+
+function buildExportMap(
+  sourceFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+  renamed?: RenamedDeclarations,
+): Map<string, string> {
+  const exportMap = new Map<string, string>();
+  const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
+  if (!moduleSymbol) return exportMap;
+
+  const exports = checker.getExportsOfModule(moduleSymbol);
+  for (const exported of exports) {
+    const runtimeName = runtimeNameFromSymbol(exported, checker, new Set<ts.Symbol>(), renamed);
+    if (!runtimeName) continue;
+    exportMap.set(exported.getName(), runtimeName);
+  }
+  return exportMap;
+}
+
+function isValidIdentifier(name: string): boolean {
+  return ts.isIdentifierText(name, ts.ScriptTarget.Latest, ts.LanguageVariant.Standard);
+}
+
+function buildNamespaceLiteral(exportMap: Map<string, string>): string {
+  if (exportMap.size === 0) return "{}";
+  const entries = [...exportMap.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const props = entries.map(([exported, runtime]) => {
+    const key = isValidIdentifier(exported) ? exported : JSON.stringify(exported);
+    return `${key}: ${runtime}`;
+  });
+  return `{ ${props.join(", ")} }`;
+}
+
+/**
+ * Export maps and import alias preludes of the program. After the cross-module
+ * collision rename, `renamed` makes every prelude name the renamed declaration,
+ * so an aliased import (`import { f as g }`) binds the right module's `f`.
+ */
+export function buildImportAliasPreludes(
+  program: ts.Program,
+  orderedSources: readonly ts.SourceFile[],
+  renamed?: RenamedDeclarations,
+  /** The modules that those of `orderedSources` import from, when there are others. */
+  exporting: readonly ts.SourceFile[] = orderedSources,
+): Pick<ModuleP1Preparation, "importAliasSourceByFile" | "exportMapByFile"> {
+  const checker = program.getTypeChecker();
+  const exportMapByFile = new Map<string, Map<string, string>>();
+  for (const sf of exporting) {
+    exportMapByFile.set(sf.fileName, buildExportMap(sf, checker, renamed));
+  }
+
+  const importAliasSourceByFile = new Map<string, string>();
+  for (const sf of orderedSources) {
+    const prelude = buildImportBindingPrelude(program, sf, exportMapByFile, renamed).trim();
+    if (prelude.length > 0) {
+      importAliasSourceByFile.set(sf.fileName, prelude);
+    }
+  }
+  return { importAliasSourceByFile, exportMapByFile };
+}
+
+/**
+ * True when the declaration `local` resolves to is named `importedName` and the collision
+ * rename plan gave it `runtimeName` (an `export { g as f }` is not that declaration's name).
+ */
+function isDeclarationRenamedByPlan(
+  local: ts.Identifier,
+  importedName: string,
+  runtimeName: string,
+  checker: ts.TypeChecker,
+  renamed: RenamedDeclarations | undefined,
+): boolean {
+  if (!renamed) return false;
+  const symbol = checker.getSymbolAtLocation(local);
+  if (!symbol) return false;
+  const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  return (target.getDeclarations() ?? []).some((decl) =>
+    (isNamedDeclaration(decl) || ts.isVariableDeclaration(decl) || ts.isBindingElement(decl)) &&
+    decl.name !== undefined && ts.isIdentifier(decl.name) && decl.name.text === importedName &&
+    renamed.get(decl.name) === runtimeName);
+}
+
+function buildImportBindingPrelude(
+  program: ts.Program,
+  sourceFile: ts.SourceFile,
+  exportMapByFile: Map<string, Map<string, string>>,
+  renamed?: RenamedDeclarations,
+): string {
+  const lines: string[] = [];
+  const checker = program.getTypeChecker();
+  // An import binding renamed by the cross-module collision plan binds its new name.
+  const localNameOf = (node: ts.Identifier): string => renamed?.get(node) ?? node.text;
+
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt)) continue;
+    const spec = stmt.moduleSpecifier;
+    if (!ts.isStringLiteral(spec)) continue;
+    if (isNativeModule(spec.text)) continue;
+    const clause = stmt.importClause;
+    if (!clause || !hasRuntimeImportBindings(clause)) continue;
+
+    const edge: RuntimeImportEdge = {
+      from: sourceFile,
+      specifier: spec.text,
+      node: stmt,
+    };
+    const importedSource = resolveRuntimeImportSource(program, edge);
+    const exportMap = exportMapByFile.get(importedSource.fileName) ?? new Map();
+
+    if (clause.name) {
+      const localName = localNameOf(clause.name);
+      const runtimeName = exportMap.get("default");
+      if (!runtimeName) {
+        throw new Error(
+          describeImportContext(
+            edge,
+            "default import sem default export no módulo de origem",
+          ),
+        );
+      }
+      if (localName !== runtimeName) {
+        lines.push(`const ${localName} = ${runtimeName};`);
+      }
+    }
+
+    const bindings = clause.namedBindings;
+    if (!bindings) continue;
+
+    if (ts.isNamespaceImport(bindings)) {
+      lines.push(`const ${localNameOf(bindings.name)} = ${buildNamespaceLiteral(exportMap)};`);
+      continue;
+    }
+
+    for (const el of bindings.elements) {
+      if (el.isTypeOnly) continue;
+      const importedName = el.propertyName?.text ?? el.name.text;
+      const localName = localNameOf(el.name);
+      const runtimeName = exportMap.get(importedName);
+      if (!runtimeName) {
+        throw new Error(
+          describeImportContext(
+            edge,
+            `binding de import não resolvido: ${importedName}`,
+          ),
+        );
+      }
+      // `import { f }` of a declaration the collision plan renamed: every reference
+      // of this file already names the renamed declaration, so a `const f = f__m;`
+      // would only declare a second top-level `f`, and the flat scope resolves a
+      // homonymous native binding (`assert`) of ANOTHER module to this one, empty
+      // until this module runs ("assert is not a function").
+      const renamedDeclaration = el.propertyName === undefined &&
+        isDeclarationRenamedByPlan(el.name, importedName, runtimeName, checker, renamed);
+      if (localName !== runtimeName && !renamedDeclaration) {
+        lines.push(`const ${localName} = ${runtimeName};`);
+      }
+    }
+  }
+
+  // Without JSX, a `Fragment` that the file imports is whatever its module says.
+  if (!sourceFileContainsJsx(sourceFile)) return lines.join("\n");
+  const jsxRuntimeBindings = readTsxRuntimeBindings(sourceFile);
+  // Every file names the declaration of the runtime itself: what a file calls its import may be renamed, and there is one alias for all.
+  const automatic = automaticJsxRuntime(sourceFile), componentCall = componentCallOf(sourceFile);
+  const used: Array<[string, string]> = [];
+  if (automatic || jsxRuntimeBindings.jsxLocalName) used.push(["jsx", JSX_RUNTIME_JSX_NAME]);
+  if (automatic || jsxRuntimeBindings.jsxsLocalName) used.push(["jsxs", JSX_RUNTIME_JSXS_NAME]);
+  if (automatic || jsxRuntimeBindings.fragmentLocalName) used.push(["Fragment", JSX_RUNTIME_FRAGMENT_NAME]);
+  if (jsxRuntimeBindings.reactiveLocalName || sourceFileNeedsJsxReactive(sourceFile)) used.push(["reactive", JSX_RUNTIME_REACTIVE_NAME]);
+  if (componentCall !== undefined && sourceFileHasComponents(sourceFile)) used.push([componentCall, JSX_RUNTIME_COMPONENT_NAME]);
+  for (const [exported, internalName] of used) {
+    if (!jsxRuntimeBindings.moduleSpecifier) break;
+    const edge: RuntimeImportEdge = {
+      from: sourceFile,
+      specifier: jsxRuntimeBindings.moduleSpecifier,
+      node: sourceFile,
+    };
+    const importedSource = resolveRuntimeImportSource(program, edge);
+    const exportMap = exportMapByFile.get(importedSource.fileName) ?? new Map();
+    const runtimeName = exportMap.get(exported);
+    if (!runtimeName) {
+      throw new Error(
+        describeImportContext(edge, `runtime JSX sem export ${exported}`),
+      );
+    }
+    if (runtimeName !== internalName) {
+      lines.push(`const ${internalName} = ${runtimeName};`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/** The modules of the program in the order they run, from the entries that a compile gives. */
+export function orderedProgramSources(program: ts.Program, entryPaths: readonly string[]): ts.SourceFile[] {
+  return orderedRuntimeSourcesFromEntries(program, entryPaths.flatMap((path) => program.getSourceFile(path) ?? []));
+}
+
+/** What a module exports, written in a way that the modules of a program do not have. Throws. */
+export function checkExports(sources: readonly ts.SourceFile[]): void { for (const source of sources) validateP2ExportSyntax(source); }
+
+export function prepareModulesP1(
+  program: ts.Program,
+  entryPaths: readonly string[],
+): ModuleP1Preparation {
+  const entrySources: ts.SourceFile[] = [];
+  for (const entryPath of entryPaths) {
+    const normalizedEntry = ts.sys.resolvePath(entryPath);
+    const entrySource = program
+      .getSourceFiles()
+      .find(
+        (sf) =>
+          !sf.isDeclarationFile &&
+          ts.sys.resolvePath(sf.fileName) === normalizedEntry,
+      );
+
+    if (!entrySource) {
+      throw new Error(`[module] entry não encontrado no programa: ${entryPath}`);
+    }
+    entrySources.push(entrySource);
+  }
+
+  const orderedSources = orderedRuntimeSourcesFromEntries(program, entrySources);
+  for (const sf of orderedSources) {
+    validateP2ExportSyntax(sf);
+  }
+
+  const { importAliasSourceByFile, exportMapByFile } = buildImportAliasPreludes(program, orderedSources);
+
+  return {
+    orderedSources,
+    importAliasSourceByFile,
+    exportMapByFile,
+  };
+}
+
+export function prepareLocalModulesP1(
+  program: ts.Program,
+  entryPath: string,
+): ModuleP1Preparation {
+  return prepareModulesP1(program, [entryPath]);
+}

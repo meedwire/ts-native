@@ -1,0 +1,253 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "ts-native-repository",
+      "dependencies": {
+        "typescript": "^6",
+      },
+      "devDependencies": {
+        "@meedwire/native-app": "workspace:*",
+        "@meedwire/native-clipboard": "workspace:*",
+        "@meedwire/native-secrets": "workspace:*",
+        "@meedwire/otpauth": "workspace:*",
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-app": "workspace:*",
+        "@meedwire/ts-native-ui-css": "workspace:*",
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+        "@meedwire/ts-native-ui-gpu": "workspace:*",
+        "@meedwire/ts-native-ui-react-native": "workspace:*",
+        "@meedwire/ts-native-ui-test": "workspace:*",
+        "@types/bun": "latest",
+      },
+    },
+    "packages/native-app": {
+      "name": "@meedwire/native-app",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-win32": "workspace:*",
+      },
+    },
+    "packages/native-clipboard": {
+      "name": "@meedwire/native-clipboard",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-win32": "workspace:*",
+      },
+    },
+    "packages/native-secrets": {
+      "name": "@meedwire/native-secrets",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-win32": "workspace:*",
+      },
+    },
+    "packages/native-webgpu": {
+      "name": "@meedwire/native-webgpu",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-win32": "workspace:*",
+      },
+    },
+    "packages/native-win32": {
+      "name": "@meedwire/native-win32",
+      "version": "0.0.1-beta",
+      "devDependencies": {
+        "@meedwire/ts-native-compiler": "workspace:*",
+      },
+    },
+    "packages/otpauth": {
+      "name": "@meedwire/otpauth",
+      "version": "0.0.1-beta",
+    },
+    "packages/ts-native": {
+      "name": "@meedwire/ts-native",
+      "version": "0.0.1-beta",
+      "bin": {
+        "ts-native": "./src/index.ts",
+      },
+      "dependencies": {
+        "@meedwire/ts-native-compiler": "workspace:*",
+        "@meedwire/ts-native-module-kit": "workspace:*",
+        "@meedwire/ts-native-ui-app": "workspace:*",
+      },
+    },
+    "packages/ts-native-asm": {
+      "name": "@meedwire/ts-native-asm",
+      "version": "0.0.1-beta",
+    },
+    "packages/ts-native-compiler": {
+      "name": "@meedwire/ts-native-compiler",
+      "version": "0.0.1-beta",
+      "bin": {
+        "ntsc": "./src/cli.ts",
+      },
+      "dependencies": {
+        "@meedwire/ts-native-asm": "workspace:*",
+        "@meedwire/ts-native-types": "workspace:*",
+        "typescript": "^5.9.3",
+      },
+    },
+    "packages/ts-native-module-kit": {
+      "name": "@meedwire/ts-native-module-kit",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-compiler": "workspace:*",
+        "@meedwire/ts-native-types": "workspace:*",
+      },
+    },
+    "packages/ts-native-types": {
+      "name": "@meedwire/ts-native-types",
+      "version": "0.0.1-beta",
+    },
+    "packages/ts-native-ui": {
+      "name": "@meedwire/ts-native-ui",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-types": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-android": {
+      "name": "@meedwire/ts-native-ui-android",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-app": {
+      "name": "@meedwire/ts-native-ui-app",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-compiler": "workspace:*",
+        "@meedwire/ts-native-module-kit": "workspace:*",
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-android": "workspace:*",
+        "@meedwire/ts-native-ui-css": "workspace:*",
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+        "@meedwire/ts-native-ui-gpu": "workspace:*",
+        "@meedwire/ts-native-ui-macos": "workspace:*",
+        "@meedwire/ts-native-ui-windows": "workspace:*",
+        "typescript": "^5.9.3",
+      },
+    },
+    "packages/ts-native-ui-css": {
+      "name": "@meedwire/ts-native-ui-css",
+      "version": "0.0.1-beta",
+    },
+    "packages/ts-native-ui-engine": {
+      "name": "@meedwire/ts-native-ui-engine",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-css": "workspace:*",
+      },
+      "devDependencies": {
+        "@meedwire/ts-native-ui-react-native": "workspace:*",
+        "@meedwire/ts-native-ui-test": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-gpu": {
+      "name": "@meedwire/ts-native-ui-gpu",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-webgpu": "workspace:*",
+        "@meedwire/native-win32": "workspace:*",
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-css": "workspace:*",
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-macos": {
+      "name": "@meedwire/ts-native-ui-macos",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-react-native": {
+      "name": "@meedwire/ts-native-ui-react-native",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-ui": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-test": {
+      "name": "@meedwire/ts-native-ui-test",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-css": "workspace:*",
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+        "@meedwire/ts-native-ui-gpu": "workspace:*",
+      },
+    },
+    "packages/ts-native-ui-windows": {
+      "name": "@meedwire/ts-native-ui-windows",
+      "version": "0.0.1-beta",
+      "dependencies": {
+        "@meedwire/native-win32": "workspace:*",
+        "@meedwire/ts-native-ui": "workspace:*",
+        "@meedwire/ts-native-ui-engine": "workspace:*",
+        "@meedwire/ts-native-ui-gpu": "workspace:*",
+      },
+    },
+  },
+  "packages": {
+    "@meedwire/native-app": ["@meedwire/native-app@workspace:packages/native-app"],
+
+    "@meedwire/native-clipboard": ["@meedwire/native-clipboard@workspace:packages/native-clipboard"],
+
+    "@meedwire/native-secrets": ["@meedwire/native-secrets@workspace:packages/native-secrets"],
+
+    "@meedwire/native-webgpu": ["@meedwire/native-webgpu@workspace:packages/native-webgpu"],
+
+    "@meedwire/native-win32": ["@meedwire/native-win32@workspace:packages/native-win32"],
+
+    "@meedwire/otpauth": ["@meedwire/otpauth@workspace:packages/otpauth"],
+
+    "@meedwire/ts-native": ["@meedwire/ts-native@workspace:packages/ts-native"],
+
+    "@meedwire/ts-native-asm": ["@meedwire/ts-native-asm@workspace:packages/ts-native-asm"],
+
+    "@meedwire/ts-native-compiler": ["@meedwire/ts-native-compiler@workspace:packages/ts-native-compiler"],
+
+    "@meedwire/ts-native-module-kit": ["@meedwire/ts-native-module-kit@workspace:packages/ts-native-module-kit"],
+
+    "@meedwire/ts-native-types": ["@meedwire/ts-native-types@workspace:packages/ts-native-types"],
+
+    "@meedwire/ts-native-ui": ["@meedwire/ts-native-ui@workspace:packages/ts-native-ui"],
+
+    "@meedwire/ts-native-ui-android": ["@meedwire/ts-native-ui-android@workspace:packages/ts-native-ui-android"],
+
+    "@meedwire/ts-native-ui-app": ["@meedwire/ts-native-ui-app@workspace:packages/ts-native-ui-app"],
+
+    "@meedwire/ts-native-ui-css": ["@meedwire/ts-native-ui-css@workspace:packages/ts-native-ui-css"],
+
+    "@meedwire/ts-native-ui-engine": ["@meedwire/ts-native-ui-engine@workspace:packages/ts-native-ui-engine"],
+
+    "@meedwire/ts-native-ui-gpu": ["@meedwire/ts-native-ui-gpu@workspace:packages/ts-native-ui-gpu"],
+
+    "@meedwire/ts-native-ui-macos": ["@meedwire/ts-native-ui-macos@workspace:packages/ts-native-ui-macos"],
+
+    "@meedwire/ts-native-ui-react-native": ["@meedwire/ts-native-ui-react-native@workspace:packages/ts-native-ui-react-native"],
+
+    "@meedwire/ts-native-ui-test": ["@meedwire/ts-native-ui-test@workspace:packages/ts-native-ui-test"],
+
+    "@meedwire/ts-native-ui-windows": ["@meedwire/ts-native-ui-windows@workspace:packages/ts-native-ui-windows"],
+
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
+
+    "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
+
+    "typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+
+    "@meedwire/ts-native-compiler/typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
+
+    "@meedwire/ts-native-ui-app/typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
+  }
+}

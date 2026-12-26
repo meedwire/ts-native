@@ -1,0 +1,12 @@
+{
+  "id": "native:u32",
+  "slug": "u32",
+  "registrySymbol": "nativeU32Feature",
+  "requiresFeatures": ["native:ts", "native:mem"],
+  "runtimeEntries": [],
+  "capability": { "mode": "none" },
+  "docs": ["packages/ts-native-compiler/src/features/u32/README.md"],
+  "fixtures": ["fixtures/checks/native-abi/u32_arithmetic.ts"],
+  "matrixIds": ["native_u32_arithmetic"],
+  "tests": ["packages/ts-native-compiler/src/features/u32/u32.test.ts"]
+}

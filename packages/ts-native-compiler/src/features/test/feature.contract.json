@@ -1,0 +1,31 @@
+{
+  "id": "native:test",
+  "slug": "test",
+  "registrySymbol": "nativeTestFeature",
+  "requiresFeatures": [
+    "native:console"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTest"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/test/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-test/expect-pass.ts",
+    "fixtures/checks/native-test/expect-fail.ts",
+    "fixtures/checks/native-test/native-test-alias.ts"
+  ],
+  "matrixIds": [
+    "expect_tobe_pass",
+    "expect_tobe_fail",
+    "native_test_alias"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

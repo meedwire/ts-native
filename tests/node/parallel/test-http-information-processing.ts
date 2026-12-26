@@ -1,0 +1,55 @@
+// Port of test/parallel/test-http-information-processing.js (Node v22.22.2): requires are native:* imports and
+// the built-ins ts-native imports explicitly are imported; the test logic is unchanged.
+import "native:string";
+import __node_util from "native:util";
+import type { IncomingMessage, ServerResponse } from "native:http";
+import type { AddressInfo } from "native:net";
+import "../common/index.ts";
+import assert from "native:assert";
+import http from "native:http";
+const debug = __node_util.debuglog('test');
+
+const testResBody = 'other stuff!\n';
+const kMessageCount = 2;
+
+const server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
+  for (let i = 0; i < kMessageCount; i++) {
+    debug(`Server sending informational message #${i}...`);
+    res.writeProcessing();
+  }
+  debug('Server sending full response...');
+  res.writeHead(200, {
+    'Content-Type': 'text/plain',
+    'ABCD': '1'
+  });
+  res.end(testResBody);
+});
+
+server.listen(0, function(this: import("native:http").Server) {
+  const req = http.request({
+    port: (this.address() as AddressInfo).port,
+    path: '/world'
+  });
+  req.end();
+  debug('Client sending request...');
+
+  let body = '';
+  let infoCount = 0;
+
+  req.on('information', () => { infoCount++; });
+
+  req.on('response', function(res: IncomingMessage) {
+    // Check that all 102 Processing received before full response received.
+    assert.strictEqual(infoCount, kMessageCount);
+    assert.strictEqual(res.statusCode, 200,
+                       `Final status code was ${res.statusCode}, not 200.`);
+    res.setEncoding('utf8');
+    res.on('data', function(chunk: string) { body += chunk; });
+    res.on('end', function() {
+      debug('Got full response.');
+      assert.strictEqual(body, testResBody);
+      assert.ok('abcd' in res.headers);
+      server.close();
+    });
+  });
+});

@@ -1,0 +1,29 @@
+{
+  "id": "native:jni",
+  "slug": "jni",
+  "registrySymbol": "nativeJniFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/ffi/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-jni/native_jni_symbol_mangling.ts",
+    "fixtures/checks/native-ffi/native_ffi_malloc_free.ts",
+    "fixtures/checks/native-jni/native_jni_decorator_basic.ts",
+    "fixtures/checks/native-jni/native_jni_decorator_basic.ts"
+  ],
+  "matrixIds": [
+    "native_jni_symbol_mangling",
+    "native_ffi_malloc_free",
+    "native_jni_decorator_basic",
+    "native_jni_import_core"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/jni/symbols.test.ts",
+    "tests/compiler.test.ts"
+  ]
+}

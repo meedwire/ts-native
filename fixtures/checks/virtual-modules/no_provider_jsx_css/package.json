@@ -1,0 +1,5 @@
+{
+  "name": "ntsc-fixture-no-provider-jsx-css",
+  "private": true,
+  "//": "Sem `dependencies` de proposito: e o que a trava de provedor ausente mede. Este package.json existe para que findPackageRoot pare aqui e nao suba ate a raiz do repo, que declara um provedor."
+}

@@ -1,0 +1,22 @@
+{
+  "id": "native:console",
+  "slug": "console",
+  "registrySymbol": "nativeConsoleFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/console/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-console/console-basic.ts"
+  ],
+  "matrixIds": [
+    "console_basic"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "TS Native UI CSS Migration"
+  short_description: "Governed migration and architecture rules for ts-native-ui-css."
+  default_prompt: "Use this skill for ts-native-ui-css CSS migration/maintenance. Follow the SKILL.md workflow: declare scope, preserve root exports/types and exposed slot fields, avoid duplicate parsers and verbose repeated logic, use camelCase internals, run required rg/checks, and record review limits."

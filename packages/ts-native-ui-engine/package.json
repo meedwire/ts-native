@@ -1,0 +1,39 @@
+{
+  "name": "@meedwire/ts-native-ui-engine",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-engine"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "The engine of ts-native-ui: tree, style, layout, paint and input over numeric tables. An app takes `.`; the other paths are for the packages of the family.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./box-tree/routes": "./src/box-tree/routes.tsx",
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/ts-native-ui": "workspace:*",
+    "@meedwire/ts-native-ui-css": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ],
+  "devDependencies": {
+    "@meedwire/ts-native-ui-react-native": "workspace:*",
+    "@meedwire/ts-native-ui-test": "workspace:*"
+  }
+}

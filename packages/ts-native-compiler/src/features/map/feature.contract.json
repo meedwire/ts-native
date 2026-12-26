@@ -1,0 +1,37 @@
+{
+  "id": "native:map",
+  "slug": "map",
+  "registrySymbol": "nativeMapFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeMap"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/map/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-map/native_map_optional_receiver.ts",
+    "fixtures/checks/native-map/native_map_basic.ts",
+    "fixtures/checks/native-map/native_map_iterators.ts",
+    "fixtures/checks/native-map/native_map_alias.ts",
+    "fixtures/checks/native-map/native_map_canonical_compile.ts",
+    "fixtures/checks/native-map/map_insertion_order_semantics.ts"
+  ],
+  "matrixIds": [
+    "native_map_optional_receiver",
+    "native_map_optional_receiver_o2",
+    "native_map_basic",
+    "native_map_iterators",
+    "native_map_alias",
+    "native_map_canonical_compile",
+    "native_map_insertion_order_semantics",
+    "native_map_insertion_order_semantics_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

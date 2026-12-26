@@ -1,0 +1,86 @@
+// What the handlers of an app receive.
+import type { UIElement } from "./nodes.ts";
+
+// A click, a press, or something that happened to a field: those come from no point, so `x` and `y` are 0.
+export interface UIPointerEvent {
+  value?: string;
+  type: "click" | "press" | "input" | "change" | "focus" | "blur" | "submit";
+  x: number;
+  y: number;
+  target: UIElement;
+  currentTarget: UIElement;
+}
+// CSS Animations 1. `animationName` is the name of the `@keyframes`; `elapsedTime` in seconds, as W3C counts it. It is told after
+// the frame that shows the value.
+export interface UIAnimationEvent {
+  type: "animationstart" | "animationiteration" | "animationend" | "animationcancel";
+  animationName: string;
+  elapsedTime: number;
+  pseudoElement: string;
+  target: UIElement;
+  currentTarget: UIElement;
+}
+// CSS Transitions 1. `propertyName` is the property on its way; `elapsedTime` in seconds.
+export interface UITransitionEvent {
+  type: "transitionrun" | "transitionstart" | "transitionend" | "transitioncancel";
+  propertyName: string;
+  elapsedTime: number;
+  pseudoElement: string;
+  target: UIElement;
+  currentTarget: UIElement;
+}
+export interface UIScrollEvent {
+  type: "scroll";
+  x: number;
+  y: number;
+  deltaX: number;
+  deltaY: number;
+  scrollX: number;
+  scrollY: number;
+  maxScrollX: number;
+  maxScrollY: number;
+  target: UIElement;
+  currentTarget: UIElement;
+}
+// Where a box is in its parent and its size, in px: when it appears and each time one of them changes, before the frame that shows it.
+export interface UILayoutEvent {
+  type: "layout";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  target: UIElement;
+  currentTarget: UIElement;
+}
+// Of an <img>: `load` when the picture is there, `error` when it was refused or could not be decoded.
+export interface UIImageEvent {
+  type: "load" | "error";
+  // The source that was chosen among those of `<picture>` and `srcset`.
+  src: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  // Why it failed; "" for `load`.
+  reason: string;
+}
+// A checkbox or radio at the moment of the event: `checked` is the value it asks for, also when the app decides it.
+export interface UICheckedTarget {
+  type: "checkbox" | "radio";
+  checked: boolean;
+  id: string;
+  name: string;
+  // "on" when the app gave none, as in HTML.
+  value: string;
+  disabled: boolean;
+}
+export interface UICheckedEvent {
+  type: "input" | "change";
+  target: UICheckedTarget;
+  currentTarget: UICheckedTarget;
+}
+export type UIEventHandler = (event: UIPointerEvent) => unknown;
+export type UIScrollEventHandler = (event: UIScrollEvent) => unknown;
+export type UILayoutEventHandler = (event: UILayoutEvent) => unknown;
+export type UIAnimationEventHandler = (event: UIAnimationEvent) => unknown;
+export type UITransitionEventHandler = (event: UITransitionEvent) => unknown;
+export type UIImageEventHandler = (event: UIImageEvent) => unknown;
+export type UICheckedEventHandler = (event: UICheckedEvent) => unknown;

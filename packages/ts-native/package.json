@@ -1,0 +1,37 @@
+{
+  "name": "@meedwire/ts-native",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "ts-native create-rn-module/init/build/run/eject: criar e conduzir projetos ts-native sem carregar toolchain dentro do projeto",
+  "main": "./src/index.ts",
+  "bin": {
+    "ts-native": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/ts-native-compiler": "workspace:*",
+    "@meedwire/ts-native-module-kit": "workspace:*",
+    "@meedwire/ts-native-ui-app": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

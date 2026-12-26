@@ -1,0 +1,31 @@
+{
+  "id": "native:threads",
+  "slug": "threads",
+  "registrySymbol": "nativeThreadsFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeThreads"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/threads/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-threads/native_threads_api.ts",
+    "fixtures/checks/native-threads/native_threads_cancel_and_many.ts",
+    "fixtures/checks/native-threads/native_threads_memory.ts",
+    "fixtures/checks/native-threads/native_threads_refused_capture.ts"
+  ],
+  "matrixIds": [
+    "native_threads_api",
+    "native_threads_cancel_and_many",
+    "native_threads_memory",
+    "native_threads_refused_capture"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/threads/threads.test.ts"
+  ]
+}

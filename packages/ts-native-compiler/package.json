@@ -1,0 +1,42 @@
+{
+  "name": "@meedwire/ts-native-compiler",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-compiler"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "The compiler: TypeScript to native code, with the native:* features and their runtime.",
+  "main": "./src/index.ts",
+  "bin": {
+    "ntsc": "./src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli": "./src/cli.ts",
+    "./provider": "./src/provider.ts",
+    "./cache": "./src/pipeline/cache-root.ts",
+    "./types": "./src/types.ts",
+    "./ffi-layout": "./src/features/ffi/layout.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/ts-native-asm": "workspace:*",
+    "@meedwire/ts-native-types": "workspace:*",
+    "typescript": "^5.9.3"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

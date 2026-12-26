@@ -1,0 +1,40 @@
+{
+  "id": "native:stream",
+  "slug": "stream",
+  "registrySymbol": "nativeStreamFeature",
+  "requiresFeatures": [
+    "native:events",
+    "native:process",
+    "native:buffer",
+    "native:errors"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeStream"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/stream/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-stream/stream_basic.ts",
+    "fixtures/checks/native-stream/native_stream_node.ts",
+    "fixtures/checks/native-stream/stream_duplex_pair.ts",
+    "fixtures/checks/native-stream/stream_legacy_pipe_any_dest.ts",
+    "fixtures/checks/native-stream/stream_finished_http_message.ts"
+  ],
+  "matrixIds": [
+    "stream_basic",
+    "native_stream_node",
+    "native_stream_node_o2",
+    "native_stream_duplex_pair",
+    "native_stream_duplex_pair_o2",
+    "native_stream_legacy_pipe_any_dest",
+    "native_stream_finished_http_message"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/stream/stream.test.ts"
+  ]
+}

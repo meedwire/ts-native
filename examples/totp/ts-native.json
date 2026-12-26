@@ -1,0 +1,10 @@
+{
+  "name": "Authenticator",
+  "id": "dev.nativets.example.totp",
+  "template": "app",
+  "entry": "ui.tsx",
+  "platforms": ["macos", "android"],
+  "macos": {
+    "menuBar": { "symbol": "lock.shield", "width": 380, "height": 600 }
+  }
+}

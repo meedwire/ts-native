@@ -1,0 +1,10 @@
+import { foreign, type i64, type u64, type utf8, type ptr, type i32 } from "native:ffi";
+const opaqueLib = foreign.lib("c");
+const opaqueParse = opaqueLib.fn<(text: utf8, end: ptr, base: i32) => i64>("strtoll");
+const opaqueOnly = opaqueLib.fn<(value: i64) => i64>("llabs");
+const exact = opaqueParse("9223372036854775807", 0, 10);
+const invalidNumber: number = exact;
+const invalidOpaque: i64 = 1;
+const invalidUnsigned: u64 = exact;
+const invalidArithmetic = exact + 1;
+opaqueOnly(1);

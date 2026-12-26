@@ -1,0 +1,171 @@
+// The pictures of the page, by number: documents of svg and files. A svg is kept, at the size it has on the screen, as marks: rects, and
+// masks that go to the sheet of the glyphs. A file is a texture of its own.
+import "native:string";
+import { Map } from "native:map";
+import { mem } from "native:mem";
+import { ntuiImageDecideSource } from "../image-policy.ts";
+import { ntuiImageSelectedDensity, ntuiImageSelectFromSrcset } from "../image-source.ts";
+import type { NtuiSvgNode } from "../svg/svg-document.ts";
+import { MARK, MASK_WIDTH, forgetLayers, layMarks, markCount, markTable, maskHeight, maskRight, maskTable, shapeCount, writeColors } from "../svg/svg-marks.ts";
+import { ntuiSvgAssetDocument, ntuiSvgDataDocument, ntuiSvgDocNaturalHeight, ntuiSvgDocNaturalWidth, ntuiSvgDocSized, ntuiSvgDocUsesCurrentColor, ntuiSvgDocumentMark, ntuiSvgRegister } from "../svg/svg-registry.ts";
+import { reserveRegion } from "./memory";
+
+// A picture at one size. IMAGE: the number of its texture, whose texels (rgba8) are at ADDRESS; 0 = it is painted with COUNT marks, at MARKS,
+// and the masks they are cut from are at ADDRESS, a byte per texel, ACROSS x DOWN. Those have SOURCE for a number in a copy, and PLACED is
+// the sheet they have a place in. A texture may be smaller than the ACROSS x DOWN it was asked for. APART: no mark is over another.
+export interface PictureCover {
+  width: number; height: number; ink: number; address: number; room: number; image: number;
+  count: number; marks: number; across: number; down: number; apart: boolean; source: number; placed: number; left: number; top: number;
+}
+export interface Picture {
+  id: number;
+  source: string;
+  // The document, or -1 for a file.
+  svg: number;
+  // Part of it has the color of the text around it.
+  inked: boolean;
+  // px, 0 while they are not known.
+  width: number;
+  height: number;
+  // The size is its own, and not only the proportions of a svg that takes the size it is given.
+  sized: boolean;
+  // Of a file: pixels of the file per px.
+  density: number;
+  // 0 while a file is not read, 1 when it is there, -1 when it will not be, for a REASON.
+  state: number;
+  reason: string;
+  covers: PictureCover[];
+}
+// A texture to make, in place of another one (0 = none).
+export interface PictureUpload { image: number; width: number; height: number; address: number; drops: number }
+
+const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [] };
+// What an element that is a component of the system shows: the page is open there.
+export const HOLE = 1;
+export const pictures: Picture[] = [NO_PICTURE, { ...NO_PICTURE, id: HOLE, state: 1 }];
+const pictureIds = new Map<string, number>();
+// What the host still has to do: files to read, and textures to make.
+export const wantedPictures: Picture[] = [];
+export const pictureUploads: PictureUpload[] = [];
+const COVER_BYTES = 1 << 26;
+const coverTable = reserveRegion(COVER_BYTES);
+let coverTop = 0, imageCount = 0;
+// How many pictures are there or will never be.
+export let picturesSettled = 0;
+// The covers in the sheet, by the number a copy has for them.
+export const sheetCovers: PictureCover[] = [];
+
+function addPicture(key: string, source: string, svg: number, density: number): number {
+  const id = pictures.length, no = svg < 0 ? ntuiImageDecideSource(source, false, []).reason : "";
+  pictures.push({
+    id, source, svg, density, sized: svg < 0 || ntuiSvgDocSized(svg), state: svg >= 0 ? 1 : no.length > 0 ? -1 : 0, reason: no, inked: svg >= 0 && ntuiSvgDocUsesCurrentColor(svg),
+    width: svg < 0 ? 0 : ntuiSvgDocNaturalWidth(svg), height: svg < 0 ? 0 : ntuiSvgDocNaturalHeight(svg), covers: [],
+  });
+  pictureIds.set(key, id);
+  if (pictures[id]!.state === 0) wantedPictures.push(pictures[id]!); else picturesSettled += 1;
+  return id;
+}
+export function svgPicture(key: string, node: NtuiSvgNode): number {
+  return pictureIds.get(key) ?? addPicture(key, "", ntuiSvgRegister(key, node), 1);
+}
+export function filePicture(src: string, srcset: string, density: number): number {
+  const chosen = srcset.length > 0 ? ntuiImageSelectFromSrcset(srcset, density, 0) : "", source = chosen.length > 0 ? chosen : src;
+  if (source.length === 0) return 0;
+  const own = chosen.length > 0 ? ntuiImageSelectedDensity() : 1, key = own + " " + source, known = pictureIds.get(key);
+  return known ?? addPicture(key, source, source.startsWith("data:image/svg+xml") ? ntuiSvgDataDocument(source) : ntuiSvgAssetDocument(source), own > 0 ? own : 1);
+}
+// How large a file is, in texels.
+export function pictureSized(id: number, width: number, height: number): void {
+  const picture = pictures[id];
+  if (picture === undefined) return;
+  picture.width = width / picture.density;
+  picture.height = height / picture.density;
+}
+// A file that was read: rgba8 texels that stay where they are until they are uploaded.
+export function pictureRead(id: number, width: number, height: number, address: number): void {
+  const picture = pictures[id];
+  if (picture === undefined) return;
+  pictureSized(id, width, height);
+  picture.state = 1;
+  picturesSettled += 1;
+  imageCount += 1;
+  picture.covers = [{ width, height, ink: 0, address, room: width * height * 4, image: imageCount, count: 0, marks: 0, across: 0, down: 0, apart: false, source: 0, placed: -1, left: 0, top: 0 }];
+  pictureUploads.push({ image: imageCount, width, height, address, drops: 0 });
+}
+
+export function pictureLost(id: number, reason: string): void {
+  const picture = pictures[id];
+  if (picture === undefined || picture.state !== 0) return;
+  picture.state = -1;
+  picture.reason = reason;
+  picturesSettled += 1;
+}
+
+// How many sizes of a picture are kept, and the largest side of one that is a texture.
+const SIZES = 16, MOST = 2048;
+// The marks of a picture at a size in device px.
+export function coverOf(picture: Picture, width: number, height: number): PictureCover | undefined {
+  for (const cover of picture.covers) if (cover.image === 0 && cover.width === width && cover.height === height) return cover;
+  if (!ntuiSvgDocumentMark(picture.svg, width, height)) return undefined;
+  const across = (maskRight + 7) & ~7, bytes = across * maskHeight, cover = roomFor(picture, bytes + markCount * MARK, 0);
+  if (cover === undefined) return undefined;
+  cover.width = width;
+  cover.height = height;
+  cover.across = across;
+  cover.down = maskHeight;
+  cover.marks = cover.address + bytes;
+  cover.count = markCount;
+  cover.apart = shapeCount === 1;
+  cover.placed = -1;
+  for (let y = 0; y < maskHeight; y++) mem.copy(cover.address + y * across, maskTable + y * MASK_WIDTH, across);
+  mem.copy(cover.marks, markTable, markCount * MARK);
+  return cover;
+}
+// The picture as one texture: a file, or a svg that is turned or scaled, whose marks would come apart, or that is too much for marks.
+export function flatOf(picture: Picture, wide: number, tall: number, ink: number): PictureCover | undefined {
+  if (picture.svg < 0) return picture.covers[0];
+  const color = picture.inked ? ink : 0;
+  let shrink = Math.max(wide, tall, MOST) / MOST;
+  for (const cover of picture.covers) if (cover.image !== 0 && cover.across === wide && cover.down === tall && cover.ink === color) return cover;
+  let width = Math.max(1, Math.round(wide / shrink)), height = Math.max(1, Math.round(tall / shrink));
+  while (!ntuiSvgDocumentMark(picture.svg, width, height)) {
+    if (width < 64 && height < 64) return undefined;
+    shrink *= 2;
+    width = Math.max(1, Math.round(wide / shrink));
+    height = Math.max(1, Math.round(tall / shrink));
+  }
+  const layer = layMarks(width, height, ink), bytes = width * height * 4, cover = layer === 0 ? undefined : roomFor(picture, bytes, 1);
+  if (cover === undefined) return undefined;
+  const drops = cover.image;
+  cover.width = width;
+  cover.height = height;
+  cover.across = wide;
+  cover.down = tall;
+  cover.ink = color;
+  writeColors(layer, width * height, cover.address);
+  forgetLayers(bytes);
+  imageCount += 1;
+  cover.image = imageCount;
+  pictureUploads.push({ image: imageCount, width, height, address: cover.address, drops });
+  return cover;
+}
+// A cover to write in, for marks or (1) a texture: another one, or the oldest that is large enough once there are many.
+function roomFor(picture: Picture, bytes: number, flat: number): PictureCover | undefined {
+  const covers = picture.covers;
+  if (covers.length >= SIZES) {
+    for (let i = 0; i < covers.length; i++) {
+      const old = covers[i]!;
+      if (old.room < bytes || (old.image === 0) === (flat === 1)) continue;
+      covers.splice(i, 1);
+      covers.push(old);
+      return old;
+    }
+  }
+  const room = (bytes + (bytes >> 1) + 15) & ~15;
+  if (coverTop + room > COVER_BYTES) return undefined;
+  const made: PictureCover = { width: 0, height: 0, ink: 0, address: coverTable + coverTop, room, image: 0, count: 0, marks: 0, across: 0, down: 0, apart: false, source: sheetCovers.length, placed: -1, left: 0, top: 0 };
+  coverTop += room;
+  sheetCovers.push(made);
+  covers.push(made);
+  return made;
+}

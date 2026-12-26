@@ -1,0 +1,42 @@
+{
+  "id": "native:date",
+  "slug": "date",
+  "registrySymbol": "nativeDateFeature",
+  "requiresFeatures": [
+    "native:time"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/date/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/date/date_alias.ts",
+    "fixtures/checks/date/date_basic.ts",
+    "fixtures/checks/date/date_coercion_contract.ts",
+    "fixtures/checks/date/date_local_contract.ts",
+    "fixtures/checks/date/date_parse_contract.ts",
+    "fixtures/checks/date/date_string_output_contract.ts",
+    "fixtures/checks/date/date_supported_contract.ts",
+    "fixtures/checks/date/date_time_value_contract.ts",
+    "fixtures/checks/date/date_usage_contract.ts"
+  ],
+  "matrixIds": [
+    "date_basic",
+    "date_supported_contract",
+    "date_alias",
+    "date_parse_contract",
+    "date_time_value_contract",
+    "date_string_output_contract",
+    "date_coercion_contract",
+    "date_local_contract",
+    "date_usage_contract"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

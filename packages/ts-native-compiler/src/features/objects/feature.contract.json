@@ -1,0 +1,31 @@
+{
+  "id": "native:objects",
+  "slug": "objects",
+  "registrySymbol": "nativeObjectsFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/expando.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeObjects"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/objects/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-objects/native_objects_basic.ts",
+    "fixtures/checks/native-objects/objects_delete_key.ts",
+    "fixtures/checks/native-objects/objects_interface_augmented_class_field.ts"
+  ],
+  "matrixIds": [
+    "native_objects_basic",
+    "native_objects_delete_key",
+    "native_objects_delete_key_o2",
+    "native_objects_interface_augmented_class_field",
+    "native_objects_interface_augmented_class_field_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

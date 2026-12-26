@@ -1,0 +1,31 @@
+{
+  "id": "native:gc",
+  "slug": "gc",
+  "registrySymbol": "nativeGcFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "../../runtime/gc/kernel.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeGc"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/gc/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-gc/gc_shared_feature_bootstrap.ts",
+    "fixtures/checks/native-gc/gc_alloc_churn.ts",
+    "fixtures/checks/native-gc/gc_shared_telemetry.ts",
+    "fixtures/checks/native-gc/gc_shared_auto_telemetry.ts",
+    "fixtures/checks/native-gc/gc_shared_cooperative.ts",
+    "fixtures/checks/native-gc/gc_shared_cooperative_auto.ts",
+    "fixtures/checks/native-gc/gc_shared_cooperative_root_range.ts"
+  ],
+  "matrixIds": [
+    "gc_alloc_churn"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/gc/gc.test.ts"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "native:performance",
+  "slug": "performance",
+  "registrySymbol": "nativePerformanceFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/now.ts",
+    "runtime/basic.ts",
+    "runtime/entries.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativePerformance"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/performance/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-performance/native_performance_basic.ts",
+    "fixtures/checks/native-performance/native_performance_measure_smoke.ts",
+    "fixtures/checks/runtime-core/runtime_minimal_performance_now.ts"
+  ],
+  "matrixIds": [
+    "native_performance_basic",
+    "runtime_minimal_performance_now"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

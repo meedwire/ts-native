@@ -1,0 +1,40 @@
+{
+  "id": "native:events",
+  "slug": "events",
+  "registrySymbol": "nativeEventsFeature",
+  "requiresFeatures": [
+    "native:errors",
+    "native:process",
+    "native:timers"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/event-target.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeEvents"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/events/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-events/events_basic.ts",
+    "fixtures/checks/native-events/events_once_promise.ts",
+    "fixtures/checks/native-events/events_capture_rejections.ts",
+    "fixtures/checks/native-events/event_target_abort_controller.ts",
+    "fixtures/checks/native-events/abort_signal_options.ts"
+  ],
+  "matrixIds": [
+    "events_basic",
+    "native_events_once_promise",
+    "native_events_capture_rejections",
+    "native_events_event_target_abort_controller",
+    "native_events_event_target_abort_controller_o2",
+    "native_events_abort_signal_options",
+    "native_events_abort_signal_options_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/events/events.test.ts"
+  ]
+}

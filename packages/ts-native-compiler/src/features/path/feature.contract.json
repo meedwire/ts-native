@@ -1,0 +1,28 @@
+{
+  "id": "native:path",
+  "slug": "path",
+  "registrySymbol": "nativePathFeature",
+  "requiresFeatures": [
+    "native:errors"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativePath"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/path/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-path/path_posix.ts"
+  ],
+  "matrixIds": [
+    "native_path_posix",
+    "native_path_posix_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

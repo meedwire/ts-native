@@ -1,0 +1,66 @@
+#root {
+  width: 900px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background-color: #0d1117;
+}
+
+.header {
+  color: #e6edf3;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Layout is one class; color tone is a separate class (multi-class, not compound
+   selectors — those are only partially supported by the engine). */
+.row {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  align-items: center;
+  height: 26px;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.rp {
+  background-color: #12331f;
+}
+
+.rf {
+  background-color: #3d1418;
+}
+
+.re {
+  background-color: #3a2f0b;
+}
+
+.area {
+  width: 92px;
+  color: #8b949e;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.id {
+  width: 600px;
+  color: #e6edf3;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.stat {
+  width: 64px;
+  color: #c9d1d9;
+  font-size: 12px;
+  line-height: 16px;
+}

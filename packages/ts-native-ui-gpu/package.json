@@ -1,0 +1,37 @@
+{
+  "name": "@meedwire/ts-native-ui-gpu",
+  "version": "0.0.1-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-gpu"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "The renderer of ts-native-ui: quads, glyph atlas and images over native-webgpu.",
+  "main": "./src/quad-window.ts",
+  "exports": {
+    ".": "./src/quad-window.ts",
+    "./*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-webgpu": "workspace:*",
+    "@meedwire/native-win32": "workspace:*",
+    "@meedwire/ts-native-ui": "workspace:*",
+    "@meedwire/ts-native-ui-css": "workspace:*",
+    "@meedwire/ts-native-ui-engine": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

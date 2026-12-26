@@ -1,0 +1,10 @@
+{
+  "comentario": "Fixtures `run` da matriz que NAO passam no Bun, com o motivo verificado. kind: semantica (Bun x nativo legitimo), fora-do-bun (native:ffi/mem), bug-real (falha tambem no nativo). Cada uma e testada ao contrario em fixtures.test.ts.",
+  "entries": [
+    {
+      "id": "ts_native_ui_macos_system_letters",
+      "kind": "fora-do-bun",
+      "motivo": "As letras vêm do CoreText por native:ffi, que no Bun devolve 0."
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "native:https",
+  "slug": "https",
+  "registrySymbol": "nativeHttpsFeature",
+  "requiresFeatures": [
+    "native:http",
+    "native:tls",
+    "native:net",
+    "native:url"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeHttps"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/https/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-https/https_basic.ts",
+    "fixtures/checks/native-https/https_server_close_idle.ts"
+  ],
+  "matrixIds": [
+    "native_https_basic",
+    "native_https_basic_o2",
+    "native_https_server_close_idle",
+    "native_https_server_close_idle_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

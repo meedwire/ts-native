@@ -1,0 +1,11 @@
+{
+  // The whole tsconfig.json of an app is `{ "extends": "@meedwire/ts-native-ui/app.tsconfig.json" }`: JSX without importing its runtime, the `native:`
+  // modules and `import "./app.css"`.
+  "extends": "@meedwire/ts-native-types/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@meedwire/ts-native-ui",
+    "typeRoots": ["./types"],
+    "types": ["app"]
+  }
+}

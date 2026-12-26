@@ -1,0 +1,32 @@
+{
+  "id": "native:fs",
+  "slug": "fs",
+  "registrySymbol": "nativeFsFeature",
+  "requiresFeatures": [
+    "native:errors"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts",
+    "runtime/stats-dates.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeFs"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/fs/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-fs/fs_sync_streams.ts",
+    "fixtures/checks/native-fs/fs_stats_dates_chmod.ts"
+  ],
+  "matrixIds": [
+    "native_fs_sync_streams",
+    "native_fs_sync_streams_o2",
+    "native_fs_stats_dates_chmod",
+    "native_fs_stats_dates_chmod_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

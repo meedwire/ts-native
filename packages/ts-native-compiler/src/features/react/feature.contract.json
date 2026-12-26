@@ -1,0 +1,12 @@
+{
+  "id": "native:react",
+  "slug": "react",
+  "registrySymbol": "nativeReactFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": { "mode": "none" },
+  "docs": ["packages/ts-native-compiler/src/features/react/README.md"],
+  "fixtures": ["fixtures/checks/native-react/react_module_declaration.ts"],
+  "matrixIds": ["native_react_module_declaration"],
+  "tests": ["packages/ts-native-module-kit/src/rn-module/dispatch.test.ts"]
+}

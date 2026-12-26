@@ -1,0 +1,26 @@
+{
+  "id": "native:typedarray",
+  "slug": "typedarray",
+  "registrySymbol": "nativeTypedArrayFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTypedArray"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/typedarray/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/language/language_typed_arrays.ts"
+  ],
+  "matrixIds": [
+    "language_typed_arrays",
+    "language_typed_arrays_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

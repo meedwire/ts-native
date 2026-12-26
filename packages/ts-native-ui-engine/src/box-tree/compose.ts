@@ -1,0 +1,384 @@
+// From elements to the node table: one record per box, in document order. A text that is the only content of a box lives in
+// the box itself.
+import "native:string";
+import { mem } from "native:mem";
+import {
+  SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorAttribute, type SelectorNode,
+} from "@meedwire/ts-native-ui-css";
+import {
+  attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
+  runComponent, svgNodeOf, svgText, textOf, type OwnedRun, type OwnerScope, type SignalCell, type UIComponentNode, type UIElement, type UINode,
+} from "@meedwire/ts-native-ui";
+import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
+import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
+import { bareTextStyle, hintTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, ComputedStyle, newKind, PAGE, splitStyle, type StyleBook, type StyleKind } from "./styles";
+import { INLINE, inlineClass } from "./cascade";
+import { freeFragments } from "./fragments";
+import { filtersFull, resetFilters } from "./filters";
+import { resetTransforms, transformsFull } from "./looks";
+import { reserveRegion } from "./memory";
+import {
+  B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, F_ROOT, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS, STYLE,
+  F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, styleTable, stylesFull,
+} from "./tables";
+import { freeText, measureText, newText } from "./text";
+
+// The kind of each element, by the number of the node: what restyles it without the element.
+export const nodeKinds = reserveRegion(1 << 22);
+let nodeTop = 1;
+// Where the next node goes, room for more of them at once, and giving back those from `at` on.
+export function nodeEnd(): number { return nodeTable + nodeTop * NODE; }
+export function newNodes(count: number): number {
+  nodeTop += count;
+  return nodeTable + (nodeTop - count) * NODE;
+}
+export function undoNodes(at: number): void {
+  mem.fill(at, 0, nodeEnd() - at);
+  nodeTop = (at - nodeTable) / NODE;
+}
+
+// Whether `n` is a plain inline with a block directly in it.
+export function holdsBlock(n: number): boolean {
+  if ((mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_ATOMIC)) !== F_INLINE) return false;
+  const end = n + mem.readI32(n, N_SPAN) * NODE;
+  for (let c = n + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
+    if ((mem.readI32(styleOf(c), S_FLAGS) & (F_INLINE | F_NONE | F_ABSOLUTE | F_FIXED)) === 0) return true;
+  }
+  return false;
+}
+
+// Gives back the lines or the margins of a node.
+export function releaseExtra(n: number): void {
+  const extra = mem.readI32(n, N_EXTRA);
+  if (extra === 0) return;
+  if (mem.readI32(n, N_TEXT) !== 0 || (mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_ATOMIC)) === F_INLINE) freeFragments(n); else freeMargins(extra);
+}
+// Gives back what the nodes from `first` to `end` own outside their records.
+export function releaseNodes(first: number, end: number): void {
+  for (let n = first; n < end; n += NODE) {
+    const text = mem.readI32(n, N_TEXT);
+    releaseExtra(n);
+    if (text !== 0 && (mem.readI32(n, N_BITS) & B_SHARED) === 0) freeText(text);
+  }
+}
+// Empties the tree. With many styles in use they start over too, so the style book has to be a new one.
+export function clearTree(): boolean {
+  releaseNodes(nodeTable + NODE, nodeTable + nodeTop * NODE);
+  mem.fill(nodeTable, 0, nodeTop * NODE);
+  nodeTop = 1;
+  if (!looksFull()) return false;
+  resetLooks();
+  return true;
+}
+// Styles are not given back one by one: with many in use everything is composed again.
+export function looksFull(): boolean { return stylesFull() || transformsFull() || filtersFull(); }
+export function resetLooks(): void { resetStyles(); resetTransforms(); resetFilters(); }
+
+// Receives each element and where its record is.
+export type NodeListener = (element: UIElement, node: number) => void;
+
+// Attribute values that come from signals: when one changes the element is written again.
+export function signalsOf(e: UIElement): SignalCell[] {
+  const out: SignalCell[] = [], p = e.props;
+  for (const value of [p.className, p.id, p.value, p.placeholder, p.disabled, p.checked]) if (isSignal(value)) out.push(value.cell);
+  return out;
+}
+export function classText(e: UIElement): string { return e.className.length > 0 ? e.className : textOf(e.props.className); }
+// The width or height of a drawing, when it is a number. In any other unit it is the natural size of the picture.
+function plainPixels(text: string): number { const px = Number(text); return px > 0 ? px : 0; }
+function pixelText(text: string): number { const px = parseFloat(text); return px > 0 ? px : 0; }
+export function fieldValue(e: UIElement): string { return textOf(e.props.value); }
+export interface FieldText { text: string; hint: boolean }
+// A field without anything to show still has the height of a line.
+export function fieldShows(e: UIElement, value: string): FieldText {
+  if (value.length > 0) return { text: attributeText(e, "type") === "password" ? hidden(value) : value, hint: false };
+  const hint = textOf(e.props.placeholder);
+  return { text: hint.length > 0 ? hint : " ", hint: true };
+}
+function hidden(value: string): string { let out = ""; for (const _ of value) out += "\u2022"; return out; }
+function idTextOf(e: UIElement): string { return e.id.length > 0 ? e.id : textOf(e.props.id); }
+export function disabledOf(e: UIElement): boolean { return attributeOn(e, "disabled"); }
+// Whether the app says if it is checked.
+export function isControlled(e: UIElement): boolean { return e.props.checked !== undefined && e.props.checked !== null; }
+export function checkedOf(e: UIElement): boolean { return attributeOn(e, isControlled(e) ? "checked" : "defaultChecked"); }
+
+function srcsetOf(e: UIElement): string { const text = attributeText(e, "srcSet"); return text.length > 0 ? text : attributeText(e, "srcset"); }
+function attributeOf(e: UIElement, name: string): string | undefined {
+  let text = "";
+  if (name === "id") text = idTextOf(e);
+  else if (name === "class") text = classText(e);
+  else if (name === "type") text = attributeText(e, "type");
+  else if (name === "placeholder") text = textOf(e.props.placeholder);
+  else if (name === "value") text = textOf(e.props.value);
+  else if (name === "name") text = attributeText(e, "name");
+  else if (name === "for") text = attributeText(e, "htmlFor");
+  else if (name === "disabled") return disabledOf(e) ? "" : undefined;
+  else if (name === "readonly") return attributeOn(e, "readOnly") ? "" : undefined;
+  else if (name === "checked") return checkedOf(e) ? "" : undefined;
+  return text.length > 0 ? text : undefined;
+}
+function stateOf(e: UIElement, tag: string): number {
+  if (tag !== "input" && tag !== "button" && tag !== "select" && tag !== "textarea") return 0;
+  let bits = disabledOf(e) ? SELECTOR_STATE_DISABLED : SELECTOR_STATE_ENABLED;
+  const kind = tag === "input" ? controlKind(e) : 0;
+  if (kind === 1 || kind === 2) return checkedOf(e) ? bits | SELECTOR_STATE_CHECKED : bits;
+  if (textOf(e.props.placeholder).length > 0 && textOf(e.props.value).length === 0) bits |= SELECTOR_STATE_PLACEHOLDER_SHOWN;
+  return bits;
+}
+function countElements(e: UIElement): number {
+  let n = 0;
+  for (let i = 0; i < e.children.length; i++) n += countIn(e.children[i]!);
+  return n;
+}
+function countIn(child: UINode): number {
+  if (isElement(child)) return 1;
+  if (isSignal(child)) return countIn(nodeFromSignal(child));
+  if (isComponentNode(child)) return countIn(runEarly(child).value);
+  if (!isFragment(child)) return 0;
+  let n = 0;
+  for (let i = 0; i < child.children.length; i++) n += countIn(child.children[i] ?? "");
+  return n;
+}
+
+export function onlySpaces(text: string): boolean {
+  for (let i = 0; i < text.byteLength; i++) if (text.byteAt(i) > 32) return false;
+  return true;
+}
+export function cased(text: string, how: number): string {
+  if (how === CASE_NONE) return text;
+  if (how === CASE_UPPER) return text.toUpperCase();
+  if (how === CASE_LOWER) return text.toLowerCase();
+  if (how !== CASE_CAPITAL) return text;
+  let out = "", start = true;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charAt(i);
+    out += start ? c.toUpperCase() : c;
+    start = c === " " || c === "\n" || c === "-";
+  }
+  return out;
+}
+
+// A component that is run before its place is reached, to count its elements. The run is used once.
+const earlyRuns: { node: UIComponentNode; run: OwnedRun<UINode>; scope: OwnerScope }[] = [];
+function runEarly(node: UIComponentNode): OwnedRun<UINode> {
+  for (const known of earlyRuns) if (known.node === node) return known.run;
+  const scope = newOwnerScope(), run = runComponent(node, scope);
+  earlyRuns.push({ node, run, scope });
+  return run;
+}
+export interface EarlyRun { run: OwnedRun<UINode>; scope: OwnerScope }
+export function takeEarlyRun(node: UIComponentNode): EarlyRun | undefined {
+  for (let i = 0; i < earlyRuns.length; i++) {
+    const known = earlyRuns[i]!;
+    if (known.node !== node) continue;
+    earlyRuns.splice(i, 1);
+    return known;
+  }
+  return undefined;
+}
+
+// Those of components that were known already, or that are inside one that was.
+export function dropEarlyRuns(): void {
+  for (const { scope } of earlyRuns) releaseOwnerScope(scope);
+  earlyRuns.length = 0;
+}
+
+// Writes the nodes of a signal or of a component; without one, their value now is written like anything else.
+export type SlotMaker = (source: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined) => boolean;
+
+// How many nodes were written since the start, for the tests of cost.
+export let nodesWritten = 0;
+
+const NO_SOURCES: UIElement[] = [];
+export class Composer {
+  slots: SlotMaker | undefined = undefined;
+  // The same for the rows of a list.
+  rows: SlotMaker | undefined = undefined;
+  book: StyleBook;
+  listener: NodeListener;
+  // No rules about attributes or places: what a selector reads is the element and its parents.
+  plain: boolean;
+  // Device pixels per px: which file of a set is shown.
+  density = 1;
+  // The choices of the <picture> being composed, and what the last element with a picture got: its number, and the text in its place.
+  sources: UIElement[] = NO_SOURCES;
+  picture = 0;
+  alt = "";
+  constructor(book: StyleBook, listener: NodeListener) {
+    this.book = book;
+    this.plain = book.sheet.placed.length === 0 && book.sheet.source.attributeNames.length === 0;
+    this.listener = listener;
+  }
+
+  newNode(style: number, parent: number, bits: number): number {
+    const at = nodeTable + nodeTop * NODE;
+    nodeTop += 1;
+    nodesWritten += 1;
+    mem.writeI32(at, N_STYLE, style);
+    mem.writeI32(at, N_UP, parent === 0 ? 0 : (at - parent) / NODE);
+    mem.writeI32(at, N_W, AUTO);
+    mem.writeI32(at, N_AUTO, AUTO);
+    mem.writeI32(at, N_CONTAINER, AUTO);
+    mem.writeI32(at, N_BITS, bits | B_STALE);
+    return at;
+  }
+  finish(at: number, outside: boolean): void {
+    mem.writeI32(at, N_SPAN, (nodeTable + nodeTop * NODE - at) / NODE);
+    if (outside) mem.writeI32(at, N_BITS, mem.readI32(at, N_BITS) | B_OUTSIDE);
+    if (holdsBlock(at)) mem.writeI32(at, N_STYLE, splitStyle(mem.readI32(at, N_STYLE)));
+  }
+  writeContent(at: number, text: string, style: ComputedStyle): void {
+    const t = newText();
+    mem.writeI32(at, N_TEXT, t);
+    measureText(t, cased(text, style.letterCase), style.face, style.white);
+  }
+
+  // The page: a block of the width of the viewport around the root of the app.
+  pageKind(): StyleKind {
+    if (this.top === undefined) {
+      const base = new ComputedStyle(), node: SelectorNode = { tagName: "div", id: "", className: "" }, plain = this.book.styleFor(base, node);
+      base.id = plain.id;
+      base.line = plain.line;
+      const s = styleTable + plain.id * STYLE;
+      mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) | F_ROOT);
+      this.top = newKind(node, plain, PAGE, 0);
+    }
+    return this.top;
+  }
+  page(root: UINode, write?: (parent: number, kind: StyleKind) => boolean): number {
+    const top = this.pageKind(), at = this.newNode(top.style.id, 0, B_ELEMENT);
+    this.last = undefined;
+    mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, top.at);
+    this.finish(at, write === undefined ? this.child(root, at, top, undefined) : write(at, top));
+    return at;
+  }
+  top: StyleKind | undefined = undefined;
+
+  // The element before, for sheets with rules about places.
+  last: SelectorNode | undefined = undefined;
+  // Each returns whether something inside is out of the flow. `above` is the parent for selectors.
+  child(node: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean {
+    if (isElement(node)) return this.slots !== undefined && signalsOf(node).length > 0 ? this.slots(node, parent, kind, above) : this.element(node, parent, kind, above);
+    if (isSignal(node)) return this.slots !== undefined ? this.slots(node, parent, kind, above) : this.child(nodeFromSignal(node), parent, kind, above);
+    if (isComponentNode(node)) {
+      if (this.slots !== undefined) return this.slots(node, parent, kind, above);
+      const early = takeEarlyRun(node);
+      return this.child((early === undefined ? runComponent(node, newOwnerScope()) : early.run).value, parent, kind, above);
+    }
+    if (isFragment(node)) {
+      let outside = false;
+      for (const child of node.children) if (this.child(child, parent, kind, above)) outside = true;
+      return outside;
+    }
+    this.text("" + node, parent, kind.style);
+    return false;
+  }
+  text(text: string, parent: number, style: ComputedStyle): void {
+    if (text.length === 0 || (style.flex && onlySpaces(text))) return;
+    const at = this.newNode(bareTextStyle(style), parent, 0);
+    this.writeContent(at, text, style);
+    this.finish(at, false);
+  }
+  // What selectors read, whole: only for sheets that look at places or attributes.
+  selectorNode(e: UIElement, above: SelectorNode | undefined, stateBits: number, defaultsName: string): SelectorNode {
+    const attributes: SelectorAttribute[] = [], before = this.last;
+    for (const name of this.book.sheet.source.attributeNames) {
+      const value = attributeOf(e, name);
+      if (value !== undefined) attributes.push({ name, value });
+    }
+    return {
+      tagName: e.tagName, id: idTextOf(e), className: this.className(e), defaultsName, attributes, stateBits, parent: above, previousSibling: before,
+      siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1,
+      childCount: this.book.sheet.placed.length === 0 ? undefined : isListContent(e) ? e.rowKeys.length : countElements(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
+    };
+  }
+  // The same for an element of a block.
+  markupNode(tag: string, id: string, className: string, above: SelectorNode | undefined, childCount: number, empty: boolean): SelectorNode {
+    const attributes: SelectorAttribute[] = [], before = this.last;
+    for (const name of this.book.sheet.source.attributeNames) {
+      const value = name === "id" ? id : name === "class" ? className : "";
+      if (value.length > 0) attributes.push({ name, value });
+    }
+    return {
+      tagName: tag, id, className, defaultsName: tag, attributes, stateBits: 0, parent: above, previousSibling: before,
+      siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1, childCount, empty,
+    };
+  }
+  // The class of an element, with one more for its inline style.
+  className(e: UIElement): string {
+    const style = e.props.style, text = classText(e);
+    if (style === undefined || style === null) return text;
+    const css = inlineStyleCss(style, "." + INLINE);
+    if (css.length === 0) return text;
+    const name = inlineClass(this.book.sheet, css);
+    return text.length === 0 ? name : text + " " + name;
+  }
+  // The style for the picture of an element, or its own when it has none.
+  pictureOf(e: UIElement, own: ComputedStyle): number {
+    this.picture = 0;
+    this.alt = "";
+    if (e.tagName === "svg") {
+      const drawing = svgNodeOf(e), picture = svgPicture(svgText(drawing), drawing), known = pictures[picture]!;
+      return pictureStyle(own, picture, known.width, known.height, plainPixels(attributeText(e, "width")), plainPixels(attributeText(e, "height")));
+    }
+    const picture = this.sourceOf(e), known = pictures[picture]!, wide = pixelText(attributeText(e, "width")), tall = pixelText(attributeText(e, "height"));
+    this.picture = picture;
+    if (known.state < 0) {
+      this.alt = attributeText(e, "alt");
+      if (this.alt.length > 0) return wide > 0 || tall > 0 ? pictureStyle(own, 0, 0, 0, wide, tall) : own.id;
+    }
+    return pictureStyle(own, picture, known.width, known.height, wide, tall);
+  }
+  // The first choice around it that is for this screen, or its own.
+  sourceOf(e: UIElement): number {
+    for (const source of this.sources) {
+      const media = attributeText(source, "media"), type = attributeText(source, "type");
+      if ((media.length > 0 && !ntuiImageMediaMatches(media, this.book.view.width)) || (type.length > 0 && !ntuiImageMimeIsBaseline(type))) continue;
+      const picture = filePicture("", srcsetOf(source), this.density);
+      if (picture > 0) return picture;
+    }
+    return filePicture(attributeText(e, "src"), srcsetOf(e), this.density);
+  }
+  sourcesIn(e: UIElement, count: number): UIElement[] {
+    const out: UIElement[] = [];
+    for (let i = 0; i < count; i++) { const child = e.children[i]!; if (isElement(child) && child.tagName === "source") out.push(child); }
+    return out;
+  }
+  // What a field shows: its value, or its hint while there is none.
+  fieldText(e: UIElement, at: number, own: ComputedStyle): void {
+    const shown = fieldShows(e, fieldValue(e)), node = this.newNode(shown.hint ? hintTextStyle(own) : bareTextStyle(own), at, 0);
+    this.writeContent(node, shown.text, own);
+    this.finish(node, false);
+  }
+  element(e: UIElement, parent: number, inside: StyleKind, above: SelectorNode | undefined): boolean {
+    const tag = e.tagName, control = tag === "input" ? controlKind(e) : 0, count = e.children.length;
+    const defaults = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag, state = stateOf(e, tag);
+    const node = this.plain ? undefined : this.selectorNode(e, above, state, defaults);
+    const kind = node === undefined ? this.book.kindFor(inside, tag, defaults, idTextOf(e), this.className(e), state) : this.book.kindOf(inside, node);
+    const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : own.id, parent, tag === "br" ? B_ELEMENT | B_BREAK : B_ELEMENT);
+    const out = own.outside, only = count === 1 ? e.children[0]! : undefined;
+    mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, kind.at);
+    this.listener(e, at);
+    let outside = false;
+    if (defaults === "input") this.fieldText(e, at, own);
+    else if (count === 0 && !(this.rows !== undefined && isListContent(e))) {
+      const text = control === 1 || control === 2 ? "" : tag === "img" ? this.alt : fieldValue(e);
+      if (text.length > 0) {
+        if (own.flex || out) this.text(text, at, own); else this.writeContent(at, text, own);
+      }
+    } else if (typeof only === "string" && only.length > 0 && !own.flex && !out) {
+      this.writeContent(at, only, own);
+    } else if (this.rows !== undefined && isListContent(e)) {
+      outside = this.rows(e, at, kind, node);
+    } else {
+      const sources = this.sources;
+      if (tag === "picture") this.sources = this.sourcesIn(e, count);
+      this.last = undefined;
+      for (let i = 0; i < count; i++) if (this.child(e.children[i]!, at, kind, node)) outside = true;
+      this.sources = sources;
+    }
+    this.finish(at, outside);
+    this.last = node;
+    return outside || out;
+  }
+}

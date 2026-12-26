@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "scope": "curated-browser-oracle-subset",
+  "source": "Browser oracle cases derived from CSS Flexible Box Layout Level 1 behavior groups. This is not a complete WPT css/css-flexbox manifest.",
+  "cases": [
+    {
+      "id": "direction-row-gap",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["display:flex", "flex-direction:row", "gap"]
+    },
+    {
+      "id": "direction-column-gap",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["display:flex", "flex-direction:column", "gap"]
+    },
+    {
+      "id": "wrap-align-content-gap",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["flex-wrap:wrap", "align-content:space-between", "row-gap", "column-gap"]
+    },
+    {
+      "id": "justify-align-center-space-between",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["justify-content:space-between", "align-items:center"]
+    },
+    {
+      "id": "order",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["order", "stable visual ordering"]
+    },
+    {
+      "id": "flex-grow-basis",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["flex-grow", "flex-shrink", "flex-basis"]
+    },
+    {
+      "id": "flex-shrink-basis",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["negative free space", "scaled flex-shrink", "flex-basis"]
+    },
+    {
+      "id": "auto-margin",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["main-axis auto margins", "margin-left:auto"]
+    },
+    {
+      "id": "min-max",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["min-width", "max-width", "flex target clamping"]
+    },
+    {
+      "id": "main-cross-margins",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["main-axis margins", "cross-axis margins", "align-items:flex-start"]
+    },
+    {
+      "id": "min-violation-redistribution",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["min-width", "positive free space", "W3C flex freeze-loop redistribution"]
+    },
+    {
+      "id": "max-violation-redistribution",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["max-width", "positive free space", "W3C flex freeze-loop redistribution"]
+    },
+    {
+      "id": "flex-shorthand-one-none",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["flex:1", "flex:none", "flex-basis shorthand semantics"]
+    },
+    {
+      "id": "nested-flex",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["nested flex containers", "padding", "box-sizing:border-box"]
+    },
+    {
+      "id": "text-centered",
+      "classification": "covered",
+      "source": "curated-browser-oracle",
+      "coverage": ["flex item text", "button centering", "padding"]
+    }
+  ],
+  "excludedWptCoverage": [
+    {
+      "pattern": "css/css-flexbox absolute-positioned flex children",
+      "reason": "ts-native-ui-engine has no absolute positioning contract in this flex slice."
+    },
+    {
+      "pattern": "css/css-flexbox fragmentation, paged media, printing",
+      "reason": "pagination and fragmentation are outside the native UI renderer scope."
+    },
+    {
+      "pattern": "css/css-flexbox writing-mode dependent full layout",
+      "reason": "text metadata is transported, but vertical writing-mode geometry is still partial."
+    },
+    {
+      "pattern": "css/css-flexbox replaced elements, form controls, fieldset/table integration",
+      "reason": "the renderer does not implement the DOM replaced-element and table layout model."
+    },
+    {
+      "pattern": "css/css-flexbox percentage intrinsic sizing and min-content/max-content",
+      "reason": "intrinsic sizing is limited to the current text and explicit-size subset."
+    },
+    {
+      "pattern": "css/css-flexbox overflow, scrollbars, clipping interaction",
+      "reason": "overflow and scrollbar behavior are not part of the current flex gate."
+    }
+  ]
+}

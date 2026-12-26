@@ -1,0 +1,42 @@
+{
+  "id": "native:dgram",
+  "slug": "dgram",
+  "registrySymbol": "nativeDgramFeature",
+  "requiresFeatures": [
+    "native:buffer",
+    "native:dns",
+    "native:errors",
+    "native:events",
+    "native:process",
+    "native:ts"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeDgram"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/dgram/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-dgram/dgram_echo.ts",
+    "fixtures/checks/native-dgram/dgram_errors.ts",
+    "fixtures/checks/native-dgram/dgram_udp6.ts",
+    "fixtures/checks/native-dgram/dgram_connect.ts"
+  ],
+  "matrixIds": [
+    "native_dgram_echo",
+    "native_dgram_echo_o2",
+    "native_dgram_errors",
+    "native_dgram_errors_o2",
+    "native_dgram_udp6",
+    "native_dgram_udp6_o2",
+    "native_dgram_connect",
+    "native_dgram_connect_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/dgram/dgram.test.ts"
+  ]
+}

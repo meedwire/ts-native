@@ -1,0 +1,13 @@
+import "native:string";
+import { console } from "native:console";
+import { performance } from "native:performance";
+const all = "AbC xyz é Ü 09[]`{}@";
+console.log(all.toLowerCase() + "|" + all.toUpperCase() + "|" + all);
+console.log("abc".toLowerCase() + "|" + "".toUpperCase() + "|" + "A".toLowerCase() + "|" + "z".toUpperCase() + "|" + "a" + "A".toLowerCase());
+let part = "Hello World 123 ";
+for (let i = 0; i < 13; i++) part = part + part;
+const a = performance.now(), low = part.toLowerCase(), took = performance.now() - a;
+console.log(String(low.length) + " " + String(low.indexOf("WORLD")) + " " + String(low.lastIndexOf("world")) + " " + (took < 50 ? "fast" : "slow " + took));
+console.log(["abcabd".indexOf("abd"), "aaab".indexOf("ab"), "abc".indexOf(""), "abc".indexOf("c", 1), "abc".indexOf("abcd"), "é".indexOf("é")].join(","));
+const lit = "KEEP";
+const l2 = lit.toLowerCase(); console.log(lit + l2 + "KEEP".toLowerCase());

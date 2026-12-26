@@ -1,0 +1,222 @@
+{
+ "test-http-agent-domain-reused-gc": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http-client-leaky-with-double-response": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http-client-readable": {
+  "reason": "strong-dynamic",
+  "detail": "sobrescreve `readable`/`writable`/`destroy` e escreve `destroySoon` (propriedade não declarada) num Duplex falso"
+ },
+ "test-http-incoming-matchKnownFields": {
+  "reason": "node-internal",
+  "detail": "só usa IncomingMessage._addHeaderLine e o construtor interno com string"
+ },
+ "test-http-max-header-size": {
+  "reason": "execpath-interpreter",
+  "detail": "auto-spawn com process.execPath como interpretador; no nativo vira bomba de fork (KNOWN_ISSUES §236)"
+ },
+ "test-http-mutable-headers": {
+  "reason": "strong-dynamic",
+  "detail": "só usa Object.setPrototypeOf (proibido no modo Strong)"
+ },
+ "test-http-outgoing-internal-headernames-getter": {
+  "reason": "node-internal",
+  "detail": "só usa OutgoingMessage._headerNames (interno do Node)"
+ },
+ "test-http-outgoing-internal-headernames-setter": {
+  "reason": "node-internal",
+  "detail": "só usa OutgoingMessage._headerNames (interno do Node)"
+ },
+ "test-http-outgoing-message-inheritance": {
+  "reason": "node-internal",
+  "detail": "só falta `Writable._httpMessage` (interno do Node) e Writable no lugar de Socket em OutgoingMessage.socket/connection"
+ },
+ "test-http-parser-bad-ref": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http-server-connections-checking-leak": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http-server-keepalive-req-gc": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http-url.parse-https.request": {
+  "reason": "node-internal",
+  "detail": "só usa `socket._secureEstablished` (interno) e escreve `rejectUnauthorized` no resultado de url.parse (propriedade arbitrária)"
+ },
+ "test-http2-client-settings-before-connect": {
+  "reason": "strong-dynamic",
+  "detail": "monta `client.settings({ [name]: value })` com chave computada em tabela heterogênea de [nome, valor, erro]"
+ },
+ "test-http2-compat-serverresponse-flushheaders": {
+  "reason": "node-internal",
+  "detail": "só usa Http2ServerResponse._header (interno do Node)"
+ },
+ "test-http2-compat-serverresponse-headers": {
+  "reason": "strong-dynamic",
+  "detail": "escreve chaves arbitrárias em `{ __proto__: null }` e em `response.getHeaders()` e confere `Object.getPrototypeOf(...) === null`"
+ },
+ "test-http2-compat-socket-set": {
+  "reason": "strong-dynamic",
+  "detail": "reatribui métodos/propriedades do socket proxy e escreve _isProcessing (propriedade arbitrária)"
+ },
+ "test-http2-createwritereq": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http2-getpackedsettings": {
+  "reason": "strong-dynamic",
+  "detail": "monta `getPackedSettings({ [i[0]]: i[1] })` com chave computada em tabela heterogênea (e `foo` fora do layout de Settings)"
+ },
+ "test-http2-multiheaders": {
+  "reason": "strong-dynamic",
+  "detail": "usa `__proto__` e `constructor` como chaves de cabeçalho num dicionário aberto sem protótipo"
+ },
+ "test-http2-sensitive-headers": {
+  "reason": "strong-dynamic",
+  "detail": "todas as causas são símbolo como chave (http2.sensitiveHeaders)"
+ },
+ "test-http2-session-gc-while-write-scheduled": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http2-session-settings": {
+  "reason": "strong-dynamic",
+  "detail": "lê `customSettings[55]` (índice numérico aberto) e escreve `settings[key]` com chave dinâmica"
+ },
+ "test-http2-unbound-socket-proxy": {
+  "reason": "strong-dynamic",
+  "detail": "só escreve/lê propriedade arbitrária (socket.example)"
+ },
+ "test-http2-write-finishes-after-stream-destroy": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-http2-zero-length-header": {
+  "reason": "strong-dynamic",
+  "detail": "só usa chave computada com símbolo (http2.sensitiveHeaders)"
+ },
+ "test-https-options-boolean-check": {
+  "reason": "strong-dynamic",
+  "detail": "indexa DataView por chave dinâmica (`view[i] = b`) e lê `key[index]` de tabelas heterogêneas de opções válidas/inválidas"
+ },
+ "test-https-server-connections-checking-leak": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-https-timeout-server": {
+  "reason": "node-internal",
+  "detail": "só usa Socket._secureEstablished (interno do Node)"
+ },
+ "test-net-after-close": {
+  "reason": "node-internal",
+  "detail": "só usa Socket._handle (handle libuv, interno do Node)"
+ },
+ "test-net-binary": {
+  "reason": "strong-dynamic",
+  "detail": "monta strings por eval indireto (`(0, eval)(s)`), proibido no modo Strong; `net.Server(...)` sem `new` também não tipa"
+ },
+ "test-net-connect-custom-lookup-non-string-address": {
+  "reason": "strong-dynamic",
+  "detail": "o `lookup` devolve string[] onde o contrato do callback é string (violação deliberada do contrato tipado de LookupFunction)"
+ },
+ "test-net-connect-keepalive": {
+  "reason": "node-internal",
+  "detail": "só mocka client._handle.setKeepAlive (handle libuv, interno do Node)"
+ },
+ "test-net-connect-memleak": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-net-connect-nodelay": {
+  "reason": "node-internal",
+  "detail": "só mocka client._handle.setNoDelay (handle libuv, interno do Node)"
+ },
+ "test-net-listen-invalid-port": {
+  "reason": "node-internal",
+  "detail": "só falta `Server._connectionKey` (interno do Node)"
+ },
+ "test-net-server-keepalive": {
+  "reason": "node-internal",
+  "detail": "só mocka Socket._handle/Server._handle.onconnection (handles libuv, internos do Node)"
+ },
+ "test-net-server-nodelay": {
+  "reason": "node-internal",
+  "detail": "só mocka Socket._handle/Server._handle.onconnection (handles libuv, internos do Node)"
+ },
+ "test-net-socket-connecting": {
+  "reason": "node-internal",
+  "detail": "só usa Socket._connecting (interno do Node)"
+ },
+ "test-net-socket-setnodelay": {
+  "reason": "node-internal",
+  "detail": "só usa new net.Socket({ handle }) com handle falso (opção interna do Node)"
+ },
+ "test-net-socket-write-after-close": {
+  "reason": "node-internal",
+  "detail": "só usa Socket._handle.close() e a atribuição de _handle (interno do Node)"
+ },
+ "test-net-timeout-no-handle": {
+  "reason": "node-internal",
+  "detail": "só usa Socket._handle (handle libuv, interno do Node)"
+ },
+ "test-net-write-fully-async-buffer": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-net-write-fully-async-hex-string": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-tls-cipher-list": {
+  "reason": "execpath-interpreter",
+  "detail": "auto-spawn com process.execPath como interpretador; no nativo vira bomba de fork (KNOWN_ISSUES §236)"
+ },
+ "test-tls-connect-memleak": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-tls-disable-renegotiation": {
+  "reason": "node-internal",
+  "detail": "só falta `TLSSocket._handle.handshakes` (interno do Node)"
+ },
+ "test-tls-generic-stream": {
+  "reason": "node-internal",
+  "detail": "só falta `TLSSocket._handle.writeQueueSize` (interno do Node)"
+ },
+ "test-tls-options-boolean-check": {
+  "reason": "strong-dynamic",
+  "detail": "indexa DataView por chave dinâmica (`view[i] = b`) e lê `key[index]` de tabelas heterogêneas de opções válidas/inválidas"
+ },
+ "test-tls-over-http-tunnel": {
+  "reason": "node-internal",
+  "detail": "só escreve `socket.ondata/onend/ondrain` (handlers internos do Socket)"
+ },
+ "test-tls-retain-handle-no-abort": {
+  "reason": "node-internal",
+  "detail": "só usa TLSSocket.ssl (handle interno do Node)"
+ },
+ "test-tls-securepair-leak": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-tls-socket-destroy": {
+  "reason": "node-internal",
+  "detail": "só falta `TLSSocket._destroySSL()` (interno do Node)"
+ },
+ "test-tls-transport-destroy-after-own-gc": {
+  "reason": "gc-global",
+  "detail": "usa o gc global do Node; executáveis não têm coletor (KNOWN_ISSUES §237)"
+ },
+ "test-tls-writewrap-leak": {
+  "reason": "node-internal",
+  "detail": "só usa TLSSocket._undestroy (interno do Node)"
+ }
+}

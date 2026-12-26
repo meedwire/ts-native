@@ -1,0 +1,21 @@
+/** iOS has the process of macOS. */
+export {
+  __ntsc_process_os_name,
+  __ntsc_process_os_argv,
+  __ntsc_process_os_environ,
+  __ntsc_process_os_machine,
+  __ntsc_process_os_exit,
+  __ntsc_process_os_write,
+  __ntsc_process_os_pid,
+  __ntsc_process_os_chdir,
+  __ntsc_process_os_errno,
+  __ntsc_process_os_cwd,
+  __ntsc_process_os_watch,
+  __ntsc_process_os_watch_child,
+  __ntsc_process_os_wait,
+  __ntsc_process_os_monotonic_ms,
+  __ntsc_process_os_getuid,
+  __ntsc_process_os_getgid,
+  __ntsc_process_os_hrtime,
+  __ntsc_process_os_rss,
+} from "./platform.macos.ts";

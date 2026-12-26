@@ -1,0 +1,874 @@
+{
+ "generatedOn": "2026-10-03",
+ "oracle": "Chrome WebGPU (Dawn/Tint) via createShaderModule + getCompilationInfo",
+ "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/2.19675.0 Chrome/152.0.7977.130 Safari/537.36",
+ "adapter": "apple/metal-3",
+ "verdicts": {
+  "accept:arrays": {
+   "ok": true
+  },
+  "accept:builtins": {
+   "ok": true
+  },
+  "accept:control": {
+   "ok": true
+  },
+  "accept:floats": {
+   "ok": true
+  },
+  "accept:fmod": {
+   "ok": true
+  },
+  "accept:helpers": {
+   "ok": true
+  },
+  "accept:integer": {
+   "ok": true
+  },
+  "accept:interp": {
+   "ok": true
+  },
+  "accept:layout": {
+   "ok": true
+  },
+  "accept:mrt": {
+   "ok": true
+  },
+  "accept:pair": {
+   "ok": true
+  },
+  "accept:reserved": {
+   "ok": true
+  },
+  "accept:textures": {
+   "ok": true
+  },
+  "diff:abstract-div": {
+   "ok": true
+  },
+  "diff:abstract-float-div-zero": {
+   "ok": false,
+   "message": "'1.0 / 0.0' cannot be represented as 'abstract-float'"
+  },
+  "diff:abstract-int-div-zero": {
+   "ok": false,
+   "message": "integer division by zero is invalid"
+  },
+  "diff:abstract-int-with-u32": {
+   "ok": true
+  },
+  "diff:abstract-mix": {
+   "ok": true
+  },
+  "diff:abstract-neg-u32": {
+   "ok": false,
+   "message": "value -1 cannot be represented as 'u32'"
+  },
+  "diff:alias-cycle": {
+   "ok": false,
+   "message": "cyclic dependency found: 'A' -> 'B' -> 'A'"
+  },
+  "diff:alias-ok": {
+   "ok": true
+  },
+  "diff:array-ctor": {
+   "ok": true
+  },
+  "diff:array-ctor-count": {
+   "ok": false,
+   "message": "array constructor has too few elements: expected 3, found 2"
+  },
+  "diff:array-ctor-mixed": {
+   "ok": false,
+   "message": "cannot infer common array element type from constructor arguments"
+  },
+  "diff:array-index-const-oob": {
+   "ok": false,
+   "message": "index 3 out of bounds [0..2]"
+  },
+  "diff:array-index-dynamic": {
+   "ok": true
+  },
+  "diff:array-index-float": {
+   "ok": false,
+   "message": "index must be of type 'i32' or 'u32', found: 'f32'"
+  },
+  "diff:array-runtime-local": {
+   "ok": false,
+   "message": "runtime-sized arrays can only be used in the <storage> address space"
+  },
+  "diff:array-size-var": {
+   "ok": false,
+   "message": "array count must evaluate to a constant integer expression or override variable"
+  },
+  "diff:array-size-zero": {
+   "ok": false,
+   "message": "array count (0) must be greater than 0"
+  },
+  "diff:binding-conflict-unused": {
+   "ok": true
+  },
+  "diff:binding-conflict-used": {
+   "ok": false,
+   "message": "entry point 'fs' references multiple variables that use the same resource binding '@group(0)', '@binding(0)'"
+  },
+  "diff:bitnot-float": {
+   "ok": false,
+   "message": "no matching overload for 'operator ~ (f32)' 2 candidate operators: • 'operator ~ (T ✗ ) -> T' where: ✗ 'T' is 'abstract-int', 'i32' or 'u32'"
+  },
+  "diff:bitwise-bool": {
+   "ok": true
+  },
+  "diff:bitwise-xor-bool": {
+   "ok": false,
+   "message": "no matching overload for 'operator ^ (bool, bool)' 2 candidate operators: • 'operator ^ (T ✗ , T ✗ ) -> T' where: ✗ 'T' is 'abstract-int', '"
+  },
+  "diff:break-outside": {
+   "ok": false,
+   "message": "break statement must be in a loop or switch case"
+  },
+  "diff:builtin-all-any": {
+   "ok": true
+  },
+  "diff:builtin-all-float": {
+   "ok": false,
+   "message": "no matching call to 'all(vec3<f32>)' 2 candidate functions: • 'all(bool ✗ ) -> bool' • 'all(vecN<bool> ✗ ) -> bool' "
+  },
+  "diff:builtin-bitcast": {
+   "ok": true
+  },
+  "diff:builtin-call-stmt": {
+   "ok": false,
+   "message": "ignoring return value of builtin 'abs'"
+  },
+  "diff:builtin-conversion": {
+   "ok": true
+  },
+  "diff:builtin-convert-vec": {
+   "ok": false,
+   "message": "no matching constructor for 'i32(vec2<f32>)' 2 candidate constructors: • 'i32(i32 ✗ ) -> i32' • 'i32() -> i32' where: ✗ overload expects 0 a"
+  },
+  "diff:builtin-cross-dot": {
+   "ok": true
+  },
+  "diff:builtin-cross-vec2": {
+   "ok": false,
+   "message": "no matching call to 'cross(vec2<f32>, vec2<f32>)' 1 candidate function: • 'cross(vec3<T> ✗ , vec3<T> ✗ ) -> vec3<T>' where: ✗ 'T' is 'abstra"
+  },
+  "diff:builtin-dot-int": {
+   "ok": true
+  },
+  "diff:builtin-float-fns": {
+   "ok": true
+  },
+  "diff:builtin-length-scalar": {
+   "ok": true
+  },
+  "diff:builtin-min-mixed": {
+   "ok": false,
+   "message": "no matching call to 'min(f32, i32)' 2 candidate functions: • 'min(T ✓ , T ✗ ) -> T' where: ✓ 'T' is 'abstract-float', 'abstract-int', 'f32',"
+  },
+  "diff:builtin-minmax-clamp": {
+   "ok": true
+  },
+  "diff:builtin-mix": {
+   "ok": true
+  },
+  "diff:builtin-mix-int": {
+   "ok": false,
+   "message": "no matching call to 'mix(i32, i32, abstract-float)' 3 candidate functions: • 'mix(T ✗ , T ✗ , T ✗ ) -> T' where: ✗ 'T' is 'abstract-float', "
+  },
+  "diff:builtin-normalize-scalar": {
+   "ok": false,
+   "message": "no matching call to 'normalize(f32)' 1 candidate function: • 'normalize(vecN<T> ✗ ) -> vecN<T>' where: ✗ 'T' is 'abstract-float', 'f32' or '"
+  },
+  "diff:builtin-select": {
+   "ok": true
+  },
+  "diff:builtin-select-mismatch": {
+   "ok": true
+  },
+  "diff:builtin-select-vec-cond-scalar": {
+   "ok": false,
+   "message": "no matching call to 'select(abstract-float, abstract-float, vec2<bool>)' 3 candidate functions: • 'select(T ✓ , T ✓ , bool ✗ ) -> T' where: "
+  },
+  "diff:builtin-smoothstep-step": {
+   "ok": true
+  },
+  "diff:builtin-sqrt-int": {
+   "ok": false,
+   "message": "no matching call to 'sqrt(i32)' 2 candidate functions: • 'sqrt(T ✗ ) -> T' where: ✗ 'T' is 'abstract-float', 'f32' or 'f16' • 'sqrt(vecN<T> "
+  },
+  "diff:cmp-bool-eq": {
+   "ok": true
+  },
+  "diff:cmp-bool-lt": {
+   "ok": false,
+   "message": "no matching overload for 'operator < (bool, bool)' 2 candidate operators: • 'operator < (T ✗ , T ✗ ) -> bool' where: ✗ 'T' is 'abstract-floa"
+  },
+  "diff:cmp-mixed": {
+   "ok": false,
+   "message": "no matching overload for 'operator < (f32, i32)' 2 candidate operators: • 'operator < (T ✓ , T ✗ ) -> bool' where: ✓ 'T' is 'abstract-float'"
+  },
+  "diff:cmp-vec": {
+   "ok": true
+  },
+  "diff:compound-ok": {
+   "ok": true
+  },
+  "diff:compound-type": {
+   "ok": false,
+   "message": "no matching overload for 'operator += (u32, abstract-float)' 5 candidate operators: • 'operator += (T ✓ , T ✗ ) -> T' where: ✓ 'T' is 'abstr"
+  },
+  "diff:const-assign": {
+   "ok": false,
+   "message": "cannot assign to 'const A'"
+  },
+  "diff:const-cycle": {
+   "ok": false,
+   "message": "cyclic dependency found: 'A' -> 'B' -> 'A'"
+  },
+  "diff:const-fold": {
+   "ok": true
+  },
+  "diff:const-nonconst-init": {
+   "ok": false,
+   "message": "user-declared functions cannot be called at module-scope"
+  },
+  "diff:const-typed": {
+   "ok": true
+  },
+  "diff:continue-in-loop-switch": {
+   "ok": true
+  },
+  "diff:continue-in-switch": {
+   "ok": false,
+   "message": "continue statement must be in a loop"
+  },
+  "diff:derivative-nonuniform": {
+   "ok": false,
+   "message": "'fwidth' must only be called from uniform control flow"
+  },
+  "diff:derivative-uniform-cond": {
+   "ok": true
+  },
+  "diff:derivative-vertex": {
+   "ok": false,
+   "message": "built-in cannot be used by vertex pipeline stage"
+  },
+  "diff:discard-fragment": {
+   "ok": true
+  },
+  "diff:discard-vertex": {
+   "ok": false,
+   "message": "discard statement cannot be used in vertex pipeline stage"
+  },
+  "diff:ep-both-attrs": {
+   "ok": false,
+   "message": "multiple entry point IO attributes"
+  },
+  "diff:ep-call-ep": {
+   "ok": false,
+   "message": "entry point functions cannot be the target of a function call"
+  },
+  "diff:ep-compute": {
+   "ok": true
+  },
+  "diff:ep-compute-builtins": {
+   "ok": true
+  },
+  "diff:ep-fragment-depth": {
+   "ok": true
+  },
+  "diff:ep-fragment-int-flat": {
+   "ok": true
+  },
+  "diff:ep-fragment-int-loc": {
+   "ok": false,
+   "message": "integral user-defined fragment inputs must have a '@interpolate(flat)' attribute"
+  },
+  "diff:ep-fragment-mrt": {
+   "ok": true
+  },
+  "diff:ep-fragment-ok": {
+   "ok": true
+  },
+  "diff:ep-fragment-vertex-builtin": {
+   "ok": false,
+   "message": "'@builtin(vertex_index)' cannot be used for fragment shader input"
+  },
+  "diff:ep-fragment-void": {
+   "ok": true
+  },
+  "diff:ep-interp-bad": {
+   "ok": false,
+   "message": "expected interpolation type name Possible values: 'flat', 'linear', 'perspective'"
+  },
+  "diff:ep-interp-types": {
+   "ok": true
+  },
+  "diff:ep-no-io-attr": {
+   "ok": false,
+   "message": "missing entry point IO attribute on parameter"
+  },
+  "diff:ep-two-stages": {
+   "ok": false,
+   "message": "duplicate fragment attribute"
+  },
+  "diff:ep-vertex-bool-loc": {
+   "ok": false,
+   "message": "cannot apply '@location' to declaration of type 'bool'"
+  },
+  "diff:ep-vertex-dup-location": {
+   "ok": false,
+   "message": "'@location(0)' appears multiple times"
+  },
+  "diff:ep-vertex-location-ret": {
+   "ok": false,
+   "message": "a vertex shader must include the 'position' builtin in its return type"
+  },
+  "diff:ep-vertex-no-position": {
+   "ok": false,
+   "message": "a vertex shader must include the 'position' builtin in its return type"
+  },
+  "diff:ep-vertex-ok": {
+   "ok": true
+  },
+  "diff:ep-vertex-pos-type": {
+   "ok": false,
+   "message": "store type of '@builtin(position)' must be 'vec4<f32>'"
+  },
+  "diff:ep-vertex-struct": {
+   "ok": true
+  },
+  "diff:fn-args-count": {
+   "ok": false,
+   "message": "too many arguments in call to 'g', expected 1, got 2"
+  },
+  "diff:fn-args-ok": {
+   "ok": true
+  },
+  "diff:fn-args-type": {
+   "ok": false,
+   "message": "type mismatch for argument 1 in call to 'g', expected 'f32', got 'u32'"
+  },
+  "diff:fn-array-param": {
+   "ok": true
+  },
+  "diff:fn-as-value": {
+   "ok": false,
+   "message": "cannot use function 'g' as value"
+  },
+  "diff:fn-call-value-stmt": {
+   "ok": true
+  },
+  "diff:fn-missing-return": {
+   "ok": false,
+   "message": "missing return at end of function"
+  },
+  "diff:fn-redeclare": {
+   "ok": false,
+   "message": "redeclaration of 'f'"
+  },
+  "diff:fn-return-all-paths": {
+   "ok": true
+  },
+  "diff:fn-return-type": {
+   "ok": false,
+   "message": "return statement type must match its function return type, returned 'u32', expected 'f32'"
+  },
+  "diff:fn-switch-return": {
+   "ok": true
+  },
+  "diff:fn-unresolved": {
+   "ok": false,
+   "message": "unresolved call target 'nope'"
+  },
+  "diff:fn-void-return-value": {
+   "ok": false,
+   "message": "return statement type must match its function return type, returned 'abstract-int', expected 'void'"
+  },
+  "diff:for-cond-type": {
+   "ok": false,
+   "message": "for-loop condition must be bool, got i32"
+  },
+  "diff:for-no-parts": {
+   "ok": true
+  },
+  "diff:for-ok": {
+   "ok": true
+  },
+  "diff:forward-call": {
+   "ok": true
+  },
+  "diff:global-redeclare": {
+   "ok": false,
+   "message": "redeclaration of 'a'"
+  },
+  "diff:if-cond-int": {
+   "ok": false,
+   "message": "if statement condition must be bool, got i32"
+  },
+  "diff:if-else-chain": {
+   "ok": true
+  },
+  "diff:incdec": {
+   "ok": true
+  },
+  "diff:incdec-float": {
+   "ok": false,
+   "message": "increment statement can only be applied to an integer scalar"
+  },
+  "diff:int-ops": {
+   "ok": true
+  },
+  "diff:let-infer-float": {
+   "ok": false,
+   "message": "cannot initialize 'let' of type 'i32' with value of type 'f32'"
+  },
+  "diff:let-infer-int": {
+   "ok": false,
+   "message": "cannot initialize 'let' of type 'f32' with value of type 'i32'"
+  },
+  "diff:let-no-init": {
+   "ok": false,
+   "message": "expected '=' for 'let' declaration"
+  },
+  "diff:lit-f32-max": {
+   "ok": true
+  },
+  "diff:lit-f32-overflow": {
+   "ok": false,
+   "message": "value 999999999999999939709166371603178586112.0 cannot be represented as 'f32'"
+  },
+  "diff:lit-float-to-int": {
+   "ok": false,
+   "message": "cannot convert value of type 'abstract-float' to type 'i32'"
+  },
+  "diff:lit-int-forms": {
+   "ok": true
+  },
+  "diff:lit-int-max-i32": {
+   "ok": true
+  },
+  "diff:lit-int-to-float": {
+   "ok": true
+  },
+  "diff:lit-int-too-big-i32": {
+   "ok": false,
+   "message": "value 2147483648 cannot be represented as 'i32'"
+  },
+  "diff:lit-leading-zero": {
+   "ok": false,
+   "message": "integer literal cannot have leading 0s"
+  },
+  "diff:lit-u32-max": {
+   "ok": true
+  },
+  "diff:logic-non-bool": {
+   "ok": false,
+   "message": "no matching overload for 'operator || (f32, bool)' 1 candidate operator: • 'operator || (bool ✗ , bool ✓ ) -> bool' "
+  },
+  "diff:logic-ok": {
+   "ok": true
+  },
+  "diff:logic-vec": {
+   "ok": false,
+   "message": "no matching overload for 'operator && (vec2<bool>, vec2<bool>)' 1 candidate operator: • 'operator && (bool ✗ , bool ✗ ) -> bool' "
+  },
+  "diff:mat-add": {
+   "ok": true
+  },
+  "diff:mat-ctor": {
+   "ok": true
+  },
+  "diff:mat-index": {
+   "ok": true
+  },
+  "diff:mat-int": {
+   "ok": false,
+   "message": "unresolved type 'mat2x2i'"
+  },
+  "diff:mat-mul": {
+   "ok": true
+  },
+  "diff:mat-mul-dims": {
+   "ok": false,
+   "message": "no matching overload for 'operator * (mat2x3<f32>, mat2x3<f32>)' 9 candidate operators: • 'operator * (T ✗ , T ✗ ) -> T' where: ✗ 'T' is 'ab"
+  },
+  "diff:mat-transpose": {
+   "ok": true
+  },
+  "diff:mat-vec-dims": {
+   "ok": false,
+   "message": "no matching overload for 'operator * (mat3x3<f32>, vec2<f32>)' 9 candidate operators: • 'operator * (vecN<T> ✗ , vecN<T> ✓ ) -> vecN<T>' whe"
+  },
+  "diff:mod-float": {
+   "ok": true
+  },
+  "diff:module-var-no-space": {
+   "ok": false,
+   "message": "module-scope 'var' declarations that are not of texture or sampler types must provide an address space"
+  },
+  "diff:neg-u32": {
+   "ok": false,
+   "message": "no matching overload for 'operator - (u32)' 2 candidate operators: • 'operator - (T ✗ ) -> T' where: ✗ 'T' is 'abstract-float', 'abstract-in"
+  },
+  "diff:not-int": {
+   "ok": false,
+   "message": "no matching overload for 'operator ! (i32)' 2 candidate operators: • 'operator ! (bool ✗ ) -> bool' • 'operator ! (vecN<bool> ✗ ) -> vecN<bo"
+  },
+  "diff:param-assign": {
+   "ok": false,
+   "message": "cannot assign to parameter 'a'"
+  },
+  "diff:param-redeclare": {
+   "ok": false,
+   "message": "redeclaration of 'a'"
+  },
+  "diff:param-shadow-nested": {
+   "ok": true
+  },
+  "diff:private-var": {
+   "ok": true
+  },
+  "diff:private-var-const-init": {
+   "ok": true
+  },
+  "diff:recursion": {
+   "ok": false,
+   "message": "cyclic dependency found: 'a' -> 'b' -> 'a'"
+  },
+  "diff:redeclare": {
+   "ok": false,
+   "message": "redeclaration of 'x'"
+  },
+  "diff:sample-nonuniform": {
+   "ok": false,
+   "message": "'textureSample' must only be called from uniform control flow"
+  },
+  "diff:self-recursion": {
+   "ok": false,
+   "message": "cyclic dependency found: 'a' -> 'a'"
+  },
+  "diff:shadow-ok": {
+   "ok": true
+  },
+  "diff:shift-float": {
+   "ok": false,
+   "message": "no matching overload for 'operator << (f32, u32)' 2 candidate operators: • 'operator << (T ✗ , u32 ✓ ) -> T' where: ✗ 'T' is 'abstract-int',"
+  },
+  "diff:shift-i32-rhs": {
+   "ok": false,
+   "message": "no matching overload for 'operator << (i32, i32)' 2 candidate operators: • 'operator << (T ✓ , u32 ✗ ) -> T' where: ✓ 'T' is 'abstract-int',"
+  },
+  "diff:shift-ok": {
+   "ok": true
+  },
+  "diff:struct-ctor": {
+   "ok": true
+  },
+  "diff:struct-ctor-count": {
+   "ok": false,
+   "message": "structure constructor has too many inputs: expected 1, found 2"
+  },
+  "diff:struct-dup-member": {
+   "ok": false,
+   "message": "redefinition of 'a'"
+  },
+  "diff:struct-nested": {
+   "ok": true
+  },
+  "diff:struct-no-member": {
+   "ok": false,
+   "message": "struct member q not found"
+  },
+  "diff:struct-ok": {
+   "ok": true
+  },
+  "diff:struct-recursive": {
+   "ok": false,
+   "message": "cyclic dependency found: 'S' -> 'S'"
+  },
+  "diff:switch-default-combined": {
+   "ok": true
+  },
+  "diff:switch-dup": {
+   "ok": false,
+   "message": "duplicate switch case '1'"
+  },
+  "diff:switch-float": {
+   "ok": false,
+   "message": "switch statement selector expression must be of a scalar integer type"
+  },
+  "diff:switch-no-default": {
+   "ok": false,
+   "message": "switch statement must have a default clause"
+  },
+  "diff:switch-ok": {
+   "ok": true
+  },
+  "diff:switch-type-mismatch": {
+   "ok": false,
+   "message": "value -1 cannot be represented as 'u32'"
+  },
+  "diff:swizzle-assign-many": {
+   "ok": false,
+   "message": "cannot assign to value of type 'swizzle<function, vec2<f32>, read_write, 4, 2>'"
+  },
+  "diff:swizzle-assign-one": {
+   "ok": true
+  },
+  "diff:swizzle-mixed-sets": {
+   "ok": false,
+   "message": "invalid mixing of vector swizzle characters rgba with xyzw"
+  },
+  "diff:swizzle-ok": {
+   "ok": true
+  },
+  "diff:swizzle-range": {
+   "ok": false,
+   "message": "invalid vector swizzle member"
+  },
+  "diff:swizzle-too-long": {
+   "ok": false,
+   "message": "invalid vector swizzle size"
+  },
+  "diff:texture-array": {
+   "ok": true
+  },
+  "diff:texture-depth": {
+   "ok": true
+  },
+  "diff:texture-dimensions": {
+   "ok": true
+  },
+  "diff:texture-load": {
+   "ok": true
+  },
+  "diff:texture-load-float-coords": {
+   "ok": false,
+   "message": "no matching call to 'textureLoad(texture_2d<f32>, vec2<f32>, abstract-int)' 39 candidate functions: • 'textureLoad(texture: texture_2d<T> ✓ "
+  },
+  "diff:texture-sample": {
+   "ok": true
+  },
+  "diff:texture-sample-coords": {
+   "ok": false,
+   "message": "no matching call to 'textureSample(texture_2d<f32>, sampler, vec3<f32>)' 15 candidate functions: • 'textureSample(texture: texture_2d<f32> ✓"
+  },
+  "diff:texture-sample-level-vertex": {
+   "ok": true
+  },
+  "diff:texture-sample-swapped": {
+   "ok": false,
+   "message": "no matching call to 'textureSample(sampler, texture_2d<f32>, vec2<f32>)' 15 candidate functions: • 'textureSample(texture: texture_2d<f32> ✗"
+  },
+  "diff:texture-sample-vertex": {
+   "ok": false,
+   "message": "built-in cannot be used by vertex pipeline stage"
+  },
+  "diff:uniform-array-f32": {
+   "ok": true
+  },
+  "diff:uniform-assign": {
+   "ok": false,
+   "message": "cannot store into a read-only type 'ref<uniform, f32, read>'"
+  },
+  "diff:uniform-bool": {
+   "ok": false,
+   "message": "type 'bool' cannot be used in address space 'uniform' as it is non-host-shareable"
+  },
+  "diff:uniform-no-binding": {
+   "ok": false,
+   "message": "resource variables require '@group' and '@binding' attributes"
+  },
+  "diff:uniform-ok": {
+   "ok": true
+  },
+  "diff:uniform-runtime-array": {
+   "ok": false,
+   "message": "runtime-sized arrays can only be used in the <storage> address space"
+  },
+  "diff:uniform-scalar": {
+   "ok": true
+  },
+  "diff:unreachable-after-return": {
+   "ok": true
+  },
+  "diff:unsupported-atomic": {
+   "ok": true
+  },
+  "diff:unsupported-const-assert": {
+   "ok": true
+  },
+  "diff:unsupported-diagnostic-attr": {
+   "ok": true
+  },
+  "diff:unsupported-f16": {
+   "ok": false,
+   "message": "extension 'f16' is not allowed in the current environment"
+  },
+  "diff:unsupported-loop": {
+   "ok": true
+  },
+  "diff:unsupported-loop-continuing": {
+   "ok": true
+  },
+  "diff:unsupported-override": {
+   "ok": true
+  },
+  "diff:unsupported-ptr": {
+   "ok": true
+  },
+  "diff:unsupported-storage": {
+   "ok": true
+  },
+  "diff:unsupported-workgroup": {
+   "ok": true
+  },
+  "diff:use-before-decl-local": {
+   "ok": false,
+   "message": "unresolved value 'b'"
+  },
+  "diff:use-before-decl-module": {
+   "ok": true
+  },
+  "diff:var-handle-f32": {
+   "ok": false,
+   "message": "module-scope 'var' declarations that are not of texture or sampler types must provide an address space"
+  },
+  "diff:var-no-init": {
+   "ok": true
+  },
+  "diff:var-no-type-no-init": {
+   "ok": false,
+   "message": "var declaration requires a type or initializer"
+  },
+  "diff:vec-add-mismatch": {
+   "ok": false,
+   "message": "no matching overload for 'operator + (vec2<f32>, vec3<f32>)' 5 candidate operators: • 'operator + (vecN<T> ✓ , vecN<T> ✗ ) -> vecN<T>' where"
+  },
+  "diff:vec-add-scalar": {
+   "ok": true
+  },
+  "diff:vec-ctor-forms": {
+   "ok": true
+  },
+  "diff:vec-ctor-mixed-types": {
+   "ok": false,
+   "message": "no matching constructor for 'vec2<f32>(abstract-float, i32)' 8 candidate constructors: • 'vec2<T ✓ >(x: T ✓ , y: T ✗ ) -> vec2<T>' where: ✓ "
+  },
+  "diff:vec-ctor-too-few": {
+   "ok": false,
+   "message": "no matching constructor for 'vec3<f32>(abstract-float, abstract-float)' 12 candidate constructors: • 'vec3<T ✓ >(xy: vec2<T> ✗ , z: T ✓ ) ->"
+  },
+  "diff:vec-ctor-too-many": {
+   "ok": false,
+   "message": "no matching constructor for 'vec2<f32>(abstract-float, abstract-float, abstract-float)' 8 candidate constructors: • 'vec2<T ✓ >(x: T ✓ , y: "
+  },
+  "diff:vec-int-float": {
+   "ok": false,
+   "message": "no matching overload for 'operator + (vec2<i32>, vec2<f32>)' 5 candidate operators: • 'operator + (vecN<T> ✓ , vecN<T> ✗ ) -> vecN<T>' where"
+  },
+  "diff:while-ok": {
+   "ok": true
+  },
+  "fixture:ui-box": {
+   "ok": true
+  },
+  "fixture:ui-image": {
+   "ok": true
+  },
+  "fixture:ui-text": {
+   "ok": true
+  },
+  "reject:0": {
+   "ok": false,
+   "message": "no matching overload for 'operator * (f32, u32)' 9 candidate operators: • 'operator * (T ✓ , T ✗ ) -> T' where: ✓ 'T' is 'abstract-float', '"
+  },
+  "reject:1": {
+   "ok": false,
+   "message": "cannot convert value of type 'abstract-float' to type 'i32'"
+  },
+  "reject:10": {
+   "ok": false,
+   "message": "unresolved value 'y'"
+  },
+  "reject:11": {
+   "ok": false,
+   "message": "cyclic dependency found: 'S' -> 'S'"
+  },
+  "reject:12": {
+   "ok": false,
+   "message": "no matching call to 'sqrt(i32)' 2 candidate functions: • 'sqrt(T ✗ ) -> T' where: ✗ 'T' is 'abstract-float', 'f32' or 'f16' • 'sqrt(vecN<T> "
+  },
+  "reject:13": {
+   "ok": false,
+   "message": "resource variables require '@group' and '@binding' attributes"
+  },
+  "reject:14": {
+   "ok": true
+  },
+  "reject:15": {
+   "ok": false,
+   "message": "entry point 'fs' references multiple variables that use the same resource binding '@group(0)', '@binding(0)'"
+  },
+  "reject:16": {
+   "ok": false,
+   "message": "a vertex shader must include the 'position' builtin in its return type"
+  },
+  "reject:17": {
+   "ok": false,
+   "message": "integral user-defined fragment inputs must have a '@interpolate(flat)' attribute"
+  },
+  "reject:18": {
+   "ok": false,
+   "message": "discard statement cannot be used in vertex pipeline stage"
+  },
+  "reject:19": {
+   "ok": false,
+   "message": "expected ')' for function declaration"
+  },
+  "reject:2": {
+   "ok": false,
+   "message": "value -1 cannot be represented as 'u32'"
+  },
+  "reject:20": {
+   "ok": false,
+   "message": "loop does not exit"
+  },
+  "reject:21": {
+   "ok": false,
+   "message": "value cannot be represented as 'u32'"
+  },
+  "reject:3": {
+   "ok": false,
+   "message": "invalid vector swizzle member"
+  },
+  "reject:4": {
+   "ok": false,
+   "message": "no matching overload for 'operator + (vec2<f32>, vec3<f32>)' 5 candidate operators: • 'operator + (vecN<T> ✓ , vecN<T> ✗ ) -> vecN<T>' where"
+  },
+  "reject:5": {
+   "ok": false,
+   "message": "cyclic dependency found: 'g' -> 'g'"
+  },
+  "reject:6": {
+   "ok": false,
+   "message": "missing return at end of function"
+  },
+  "reject:7": {
+   "ok": false,
+   "message": "cannot assign to 'let a'"
+  },
+  "reject:8": {
+   "ok": false,
+   "message": "break statement must be in a loop or switch case"
+  },
+  "reject:9": {
+   "ok": false,
+   "message": "if statement condition must be bool, got f32"
+  }
+ }
+}

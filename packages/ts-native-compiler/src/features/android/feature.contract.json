@@ -1,0 +1,31 @@
+{
+  "id": "android",
+  "slug": "android",
+  "registrySymbol": "androidFeature",
+  "requiresFeatures": [
+    "native:ffi",
+    "native:object"
+  ],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/android/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/android/android_other_system.ts",
+    "fixtures/checks/android/android_call.ts",
+    "fixtures/checks/android/android_lifetime.ts",
+    "fixtures/checks/android/android_kotlin.ts",
+    "fixtures/checks/android/android_kotlin_other_system.ts"
+  ],
+  "matrixIds": [
+    "android_other_system",
+    "android_kotlin_other_system"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/android/generate.test.ts",
+    "packages/ts-native-compiler/src/pipeline/system-types.test.ts"
+  ]
+}

@@ -1,0 +1,118 @@
+# Como usar
+
+## Preparar a máquina
+
+[Bun](https://bun.sh) 1.3 ou mais novo, sempre. Depois, só o do sistema para onde vai compilar:
+
+| Para | Precisa de |
+| --- | --- |
+| macOS | Xcode |
+| Android | JDK 17, Gradle e o NDK |
+| Windows, compilando de outro sistema | Zig |
+
+## Um programa
+
+```bash
+bunx @meedwire/ts-native@beta init meu-programa
+```
+
+`src/main.ts`:
+
+```ts
+import { console } from "native:console";
+import { createServer } from "native:http";
+
+const server = createServer((request, response) => { response.end(`você pediu ${request.url}\n`); });
+server.listen(8080, () => { console.log("em http://localhost:8080"); });
+```
+
+```bash
+bun run start    # compila e roda
+bun run build    # deixa o binário em dist/
+```
+
+O projeto tem só código, `package.json`, `tsconfig.json` e `ts-native.json`. Quem sabe compilar é o pacote `@meedwire/ts-native`; atualizar o pacote atualiza a forma de construir.
+
+O que lembrar:
+
+- **Importe o que usa.** `console`, `Map`, `Set`, `JSON`, temporizadores, `performance` vêm de `native:console`, `native:map`, `native:set`, `native:json`,
+  `native:timers`, `native:performance`. É isso que mantém o binário pequeno. Se faltar, o erro diz a linha a escrever.
+- **`await` fica dentro de função:** `async function main(): Promise<void> { … }` e `void main();`.
+- **`-O2` para entregar.** O padrão, `-O0`, compila mais depressa.
+- **É TypeScript de verdade, menos o que afrouxa os tipos.** Classes (com `implements`, `abstract` e genéricas), `enum`, `async`, desestruturação e `Map` em
+  pares (`for (const [chave, valor] of mapa)`) funcionam como você espera. `any`, cast de `unknown` e objeto com chave que muda são recusados: use `Map`.
+  Ainda faltam função geradora (`function*`), `[Symbol.iterator]` próprio e get/set em objeto literal; o compilador avisa e diz o que usar no lugar.
+- **Pacote do npm em JavaScript não entra.** O compilador lista, com arquivo e linha, o que o impede, e a saída é uma versão em TypeScript. `otpauth` já está em `packages/`.
+
+## Um app
+
+```bash
+bunx @meedwire/ts-native@beta init meu-app --template app --platform macos,android
+```
+
+```tsx
+import { signal, type UINode } from "@meedwire/ts-native-ui";
+import "./app.css";
+
+const total = signal(0);
+
+export default function App(): UINode {
+  return <button className="contar" onClick={() => total.set(total.get() + 1)}>{total}</button>;
+}
+```
+
+```bash
+bun run macos      # compila e abre
+bun run android    # compila, instala e abre no aparelho ligado
+bun run dev        # abre e troca o código a cada arquivo salvo
+```
+
+- Um sinal posto direto no JSX (`{total}`) refaz só aquele texto. Lido com `.get()` no corpo de um componente, refaz o componente.
+- Troque o valor, não o altere: `lista.set([...lista.get(), novo])`. Um `push` dentro do sinal não avisa a tela.
+- O CSS é CSS: flex, grid, `position: sticky`, transições, filtros, `@media`. Onde o resultado difere do Chrome, é defeito nosso.
+- `title`, `id`, `version`, `icon` e as permissões do Android ficam no `ts-native.json`: [TS_NATIVE_CLI.md](../reference/TS_NATIVE_CLI.md).
+
+## Falar com o sistema
+
+As classes da Apple e do Android são importadas no TypeScript, já com os tipos:
+
+```ts
+import { activity } from "android:app";
+import { Vibrator, VibrationEffect } from "android:android.os";
+
+export function avisar(): void {
+  activity.getSystemService(Vibrator)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
+}
+```
+
+Eventos do sistema, permissões, componentes nativos dentro da página e código que já existe em Swift ou Kotlin têm capítulo próprio:
+[Falar com o sistema e componentes nativos](native.md).
+
+## Tirar trabalho da tela
+
+```ts
+import { background, parallel } from "native:threads";
+
+const resumo = await background(() => resumir(pedidos));             // uma conta, em outro núcleo
+const linhas = await parallel(arquivos, (arquivo) => ler(arquivo));  // uma lista, em todos eles
+```
+
+Leve para outra thread o que passa de um ou dois milissegundos: abaixo disso, a cópia pode custar mais do que a conta.
+
+## Testar
+
+- **Programa:** `native:test` tem `describe`, `it` e `expect`; o teste é um programa compilado, que sai com 1 quando algo falha.
+- **Tela:** uma cena monta a página sem janela, toca, digita e confere posição, texto e cor: [SCENE_TEST_API.md](../reference/SCENE_TEST_API.md).
+- **Igual à web:** `bun run test:ui-chrome <exemplo>`, dentro do repositório, compara cada elemento com o Chrome.
+
+## Onde roda
+
+| | Programa | Tela |
+| --- | --- | --- |
+| macOS arm64 | sim | sim |
+| Android arm64 | sim | sim |
+| Windows x64 | sim | sim |
+| Linux arm64 e x64 | sim | não |
+| iOS arm64 | compila; não testado num aparelho | não |
+
+O que já se sabe que falta ou diverge: [os desafios](challenges.md) e [KNOWN_ISSUES.md](../reference/KNOWN_ISSUES.md).

@@ -1,0 +1,30 @@
+{
+  "id": "native:mem",
+  "slug": "mem",
+  "registrySymbol": "nativeMemFeature",
+  "requiresFeatures": [
+    "native:ts"
+  ],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/mem/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-mem/mem_width_roundtrip.ts",
+    "fixtures/checks/native-mem/mem_aliasing.ts",
+    "fixtures/checks/native-mem/mem_nested_operands.ts",
+    "fixtures/checks/native-mem/mem_word_bytes.ts"
+  ],
+  "matrixIds": [
+    "mem_width_roundtrip",
+    "mem_aliasing",
+    "mem_nested_operands",
+    "mem_word_bytes"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/mem/mem.test.ts"
+  ]
+}

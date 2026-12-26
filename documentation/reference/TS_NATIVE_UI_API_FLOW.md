@@ -1,0 +1,303 @@
+# TS Native UI: do TSX ao pixel, e do toque de volta ao TSX
+
+Documento de partida da interface. Diz qual é a cadeia de execução, o que cada etapa lê e escreve, quem chama quem e quanto deve custar.
+Arquivo por arquivo: [mapa dos módulos](TS_NATIVE_UI_MODULE_MAP.md). Partes com documento próprio: [rolagem e listas](TS_NATIVE_UI_SCROLL_FLOW.md),
+[texto e fontes](TS_NATIVE_UI_TEXT_FLOW.md), [imagens e SVG](TS_NATIVE_UI_IMAGE_FLOW.md), [campos e foco](TS_NATIVE_UI_INPUT_FLOW.md),
+[GPU](WEBGPU_BACKEND.md), [testes](SCENE_TEST_API.md).
+
+## 1. A ideia
+
+**A tela mora em tabelas de números fora do heap, e o custo de uma mudança é o do que mudou.** Não há objeto por elemento desenhado, não há
+árvore refeita a cada estado, não há lista de comandos guardada para remendar.
+
+| Pergunta | Resposta |
+| --- | --- |
+| Onde está a tela? | Na tabela de nós: 64 bytes por caixa, em ordem de documento |
+| Onde está a aparência? | Na tabela de estilos: 256 bytes por estilo distinto, dividido por todos os elementos iguais |
+| O que o coletor vê? | O que o app criou (JSX, sinais) e os lugares vivos da seção 4. Não as caixas, textos, linhas ou quads |
+| O que fica do quadro anterior? | Nada do desenho. Cada quadro é pintado inteiro a partir das tabelas, só na parte visível |
+| O que é incremental, então? | A composição (só o componente que leu o sinal) e o layout (só até onde a diferença chega) |
+
+Pintar tudo de novo é barato porque a pintura só lê números e pula o que está fora da vista; por isso não existe invalidação de pintura, e a
+classe de defeito "ficou um pedaço da tela antiga" não existe.
+
+## 2. A cadeia inteira
+
+```text
+COMPILAÇÃO (Bun, uma vez)
+ app.tsx ──► compilador ──► pede módulos ao provider ──► program.ts escreve o programa: páginas, CSS, fontes, ícones, funções do host
+                       └─► IR ─► assembly ─► biblioteca (Android .so, macOS .dylib) ou EXE (Windows)
+
+ABERTURA
+ host ──► QuadWindow.attach/resize ──► 1º frame ──► new Screen ──► new Tree.mount
+                                                                    ├─ compose.ts   JSX ─► nós
+                                                                    ├─ styles.ts    regras ─► estilos
+                                                                    └─ layout.ts    tamanhos e posições
+
+CADA QUADRO QUE O HOST PEDE
+ QuadWindow.frame(agora)
+   └─ Screen.frame     relógio do gesto, rolagem, piscar do cursor
+        ├─ Tree.update    sinais que mudaram ─► só os nós deles ─► só o layout alcançado
+        └─ Tree.tick      animações e transições deste instante
+   └─ Screen.paint ─► paint.ts     tabelas ─► quads (40 bytes cada)
+   └─ QuadRenderer.encode          quads ─► WebGPU ─► Metal | Vulkan | Direct3D 12
+   └─ devolve em quantos ms quer o próximo quadro (0 = já, -1 = só quando algo acontecer)
+
+ENTRADA
+ host ──► Screen.pointer/wheel/key/insert ──► nodeAt (quem está no ponto) ──► handler do app ──► sinal.set ──► próximo quadro
+```
+
+Escondida (painel fechado, janela coberta ou minimizada), a página não desenha: o host do macOS chama só `ntui_host_tick`. O app sabe por `isAppVisible()` e
+pode parar o que só serve para ser visto. O primeiro quadro da volta vai para a tela junto com a janela, para o desenho antigo não aparecer.
+
+Tudo o que está em "cada quadro" roda numa thread só, a da interface. Outras threads só esperam (relógio dos timers) ou decodificam imagem,
+e não criam valor de TypeScript.
+
+## 3. Compilação
+
+1. `cli.ts compile <entrada>` descobre o provider pelo `package.json` do `ts-native-ui-engine` (`nativeCompiler.virtualModuleProvider`). O
+   compilador não conhece o nome do framework; o contrato está em [ARCHITECTURE.md](ARCHITECTURE.md).
+2. `program.ts` (`ts-native-ui-app`) escreve UM módulo: importa as páginas de `app/` (ou o componente exportado), junta os CSS importados
+   e os LÊ ali mesmo (`write-sheet.ts`: o app leva tabelas, e não o texto; `ready-sheet.ts` as relê), assa as fontes de `@font-face`, embute os SVG citados e gera as funções que o host chama (`nativeRenderFrame` no Android,
+   `ntui_host_*` no macOS, `runWindow` no Windows).
+3. O JSX vira chamada de `jsx`/`jsxs`/`Fragment` de `ts-native-ui/jsx-runtime`, que o arquivo tem de importar. Uma expressão que lê estado e
+   está no texto ou em `value` é embrulhada em `reactive(() => ...)`: por isso um sinal lido ali atualiza só aquele texto.
+4. Atributo que não foi escrito chega como `undefined`. Não há valor padrão inventado pelo compilador.
+
+O que ficou depois de um `await` roda no fim de cada evento (`__ntui_jobs`, que o compilador preenche se o app tem promessas) e no começo e no
+fim de cada quadro. No Windows, depois de cada mensagem da janela. Ali mesmo se confere quem falhou: uma promise rejeitada que ninguém tratou vai para
+`__ntui_rejected`, que escreve no log `uncaught (in promise) Nome: mensagem, at src/api.ts:12` (`logRejection`, em `screen.ts`), e o app segue.
+
+O valor passado pelo host é sempre inteiro: medida em milésimos de px, tempo em ms e µs desde o início.
+
+## 4. As tabelas
+
+Todas saem de `reserveRegion` (`memory*.ts`): faixa grande de endereços reservada uma vez, cuja página só ocupa memória quando é escrita.
+Nenhuma tabela é copiada para crescer. Medida interna: 1 px = 64 unidades (`PX`), a do Chrome, com o
+resto cortado (`whole`); só o tamanho da fonte e o `letter-spacing` são mais finos (`FINE`, 1024). Sobra de `flex`, `fr`, `justify-content`, linhas e
+margens automáticas é repartida em unidades inteiras, sem perder nenhuma: por isso o que cabe exato no Chrome cabe aqui (régua `unit-*`).
+
+| Tabela | Arquivo | Registro | Quem escreve | Quem lê |
+| --- | --- | --- | --- | --- |
+| Nós | `tables.ts` | 64 B por caixa: estilo, texto, tamanho da subárvore, distância ao pai, posição, medidas | `compose`, `tree`, `layout` | `layout`, `paint`, `scroll`, `screen` |
+| Estilos | `tables.ts`, escrita em `styles.ts` | 256 B por estilo distinto | `styles`, `transitions`, `keyframes` | `layout`, `paint` |
+| Textos e pedaços | `text.ts` | 32 B por texto, 16 B por pedaço entre quebras possíveis | `text` | `layout`, `paint` |
+| Fragmentos | `fragments.ts` | uma linha de um texto ou parte de uma caixa em linha | `layout` | `paint`, `scroll` |
+| Glifos | `ink.ts` | onde está cada glifo no atlas e na folha | `ink` | `paint` |
+| Quads | `paint.ts` | 40 B por retângulo, glifo, sombra, imagem | `paint`, todo quadro | GPU |
+
+Os nós ficam em ordem de documento e uma subárvore é uma faixa contígua. O pai é guardado como distância, então mover uma faixa não obriga a
+consertar nada dentro dela.
+
+**Lugar** (`Place`, em `tree.ts`) é o único objeto do heap ligado à tela, e só existe para o que pode mudar ou precisa ser achado de novo: a
+página, um componente que leu sinal ou criou algo, um sinal no texto, uma lista e os elementos com handler, estado, rolagem ou animação. Um
+elemento comum não tem lugar.
+
+## 5. Abrir uma página
+
+`Tree.mount` → `Composer.page`:
+
+1. **Compor** (`compose.ts`). Percorre o JSX uma vez. Cada elemento escreve um nó; um componente roda quando a página chega nele (sempre
+   preguiçoso), e `watchSignals` anota nos sinais que ele leu o número do lugar dele.
+2. **Estilizar** (`styles.ts`, `cascade.ts`). `StyleBook` procura o *tipo* do elemento (`StyleKind`: tag, id que a folha usa, classe, estado,
+   dentro do tipo do pai). Se já existe, o nó recebe o número do estilo e pronto; seletor só é comparado uma vez por tipo, não por elemento.
+   Regra de posição (`:first-child`, `:nth-child`, `+`, `~`, `:empty`) tira a página do caminho simples (`composer.plain`): aí cada elemento
+   que pode casar guarda também com quais regras de posição casou. As declarações de uma regra só são lidas quando ela casa pela primeira
+   vez (`entriesFor`), e uma com `var()` é resolvida uma vez por ambiente de propriedades: o custo segue o que a tela usa, não a folha.
+3. **Medir texto** (`text.ts`). Uma vez por conteúdo e fonte, em unidades da fonte. Mudar largura, tamanho ou alinhamento não relê caracteres.
+4. **Layout** (`layout.ts`, `out-of-flow.ts`). Blocos, linhas e flex em uma passada; depois os absolutos e fixos. `F_PLAIN_LINE` e
+   `F_PLAIN_ITEM` marcam a linha flex comum e a levam pelo caminho curto (`plainFlex`).
+
+## 6. Mudar um estado
+
+```text
+sinal.set ─► fila ─► calculados e efeitos (fim da transação) ─► número dos lugares que leram fica em takeChangedWatchers
+próximo quadro: Tree.update
+  ├─ texto no lugar de texto   writeText: mede e marca o nó. Nada é composto
+  ├─ componente                roda de novo ─► replace: compõe só o conteúdo dele no lugar da faixa antiga
+  │                             e um componente filho com os mesmos atributos é copiado como está (keep), com estado, rolagem e foco
+  │                             se só mudou o que há em volta (uma classe acima), ele também é copiado e recebe os estilos novos (settleKinds)
+  └─ lista                     ver o documento de rolagem
+layoutTouched ─► layoutChange (update.ts)
+  refaz a caixa que mudou, na mesma largura. Se nada do que o pai leu dela mudou (altura, linha de base, margens, mínimos), para ali.
+  Senão sobe um nível. Mais de 4 mudanças no mesmo quadro: uma passada só pela página, que pula o que não está marcado
+```
+
+A fila e a tabela de números (`byId`, `tree.ts`) são uma só para o programa. O número de um lugar que saiu só volta ao uso depois que a fila foi lida: até lá, um
+aviso nela pode ser sobre o lugar que saiu (KNOWN_ISSUES §395).
+
+Regras que valem para quem escreve o app:
+- O corpo de um componente roda de novo quando muda um sinal que ele leu no corpo. Atributo (menos `value`) é lido no corpo.
+- Sinal criado dentro do corpo nasce de novo quando o corpo roda. Estado que precisa durar fica no módulo ou no pai.
+- Mudar um objeto no lugar (`pedido.status = "x"`) não avisa ninguém. Troque o valor do sinal.
+
+## 7. Estados, transições e animações
+
+- `:hover`, `:active`, `:focus`, `:checked`: `Screen.light`/`setFocus` → `Tree.setState` → `restyle.ts`, que dá ao elemento e ao que está dentro
+  o estilo do outro tipo. Se os dois estilos têm o mesmo layout, nada é medido de novo. Só elemento cujo tipo reage ao estado é visitado.
+- `transition`: `transitions.ts` guarda os registros de partida e de chegada e escreve, a cada instante, um registro próprio do elemento.
+  `transform` anda por números lidos uma vez de cada ponta (`transformWay`), sem texto por quadro. Vários elementos mudando de tamanho no
+  mesmo quadro são medidos juntos, também quando o destino é uma parte (%) da caixa de fora.
+- Quando um componente roda de novo, `carry` procura o elemento que continua cada um dos antigos: o de mesmo `id`; senão, dentro do que o pai
+  dele virou, o da mesma classe na mesma ordem, ou a mesma posição se só a classe mudou. É ele que segue a transição, a animação, a rolagem e o
+  foco. Com outra `key` é outro elemento: a animação começa do zero.
+- `@keyframes`: `keyframes.ts` troca os valores da cascata pelos do instante. `motion-timing.ts` e `motion-values.ts` são as contas puras.
+  Sem `0%` ou `100%`, a ponta é o que o elemento tem sem a animação. Só um nome por elemento em `animation`.
+  Quem só muda `opacity` e `transform` não recompõe o estilo a cada quadro: `repaint` escreve os dois números no registro do elemento. Vale também
+  para o estilo de imagem; `!important` só tira desse caminho se for sobre um dos dois. No `animation-delay` o estilo é calculado uma vez.
+- Animação de `opacity` ou `transform` faz do elemento um contexto de empilhamento enquanto corre ou espera, e depois só com `forwards` ou `both`,
+  como no Chrome: um fundo `absolute` dentro dele cobre o que não tem `position`.
+- `display: none` não anima; ao aparecer, a animação começa do zero.
+- `style` no elemento aceita função com parênteses fechados (`transform`, `cubic-bezier()`, `calc()`); `url(` e comentário são recusados.
+- `leaveClassName` (`leaving.ts`): o elemento `absolute` ou `fixed` que saiu da árvore, sem outro igual no lugar, ganha essa classe e fica na tela até a animação ou transição acabar. O lugar dele não tem elemento: não recebe toque, não é achado por `id` e os sinais já pararam. Se nada se move, ou se ele não aparece (`display: none`), sai na hora. Elemento no fluxo sai na hora, porque seguraria o lugar dos vizinhos.
+- A animação que um estado ou uma classe liga começa no próximo quadro, não no último que houve.
+- `onTransition*` e `onAnimation*` são avisados depois do quadro que mostra o valor.
+
+### Medida para o app (`onLayout`)
+
+O CSS resolve quase tudo sem o app saber tamanho nenhum. Quando ele precisa (o fim de uma lista que sobe a altura da barra que a cobre), o elemento declara
+`onLayout`: `{ type, x, y, width, height, target, currentTarget }`, em px, com `x` e `y` a partir do pai e sem rolagem, `sticky` nem `transform`.
+- Avisado ao aparecer e quando um dos quatro números muda, **depois do layout e antes de desenhar**: o que o app muda ali entra no mesmo quadro (`Screen.tellSizes`).
+- `display: none` é tudo zero. O elemento que a composição troca por outro igual não é avisado de novo com a mesma medida.
+- Duas caixas que se empurram param depois de quatro voltas por quadro e seguem no próximo; o app não trava.
+- Custo: só quem o declara ganha lugar e entra em `Tree.sized`; quadro sem layout novo não olha nada.
+
+## 8. Pintar
+
+`paintPage` anda pelos nós em ordem de pintura do CSS (grupo, z negativo, blocos, texto, posicionados por z) e escreve quads. Fora da vista,
+pula a subárvore inteira quando `staysInside` garante que nada dela escapa. Um pai com `overflow: hidden` só dispensa o recorte quando
+`cutsNothing` confirma que os filhos cabem **e** que nenhum pinta fora da própria caixa (sombra, contorno, sombra de texto: `B_INK`). Junto dos quads saem tabelas curtas: recortes (`SPACE`), matrizes,
+gradientes, grupos translúcidos (`GROUP`) e imagens (`CUT`).
+
+`QuadRenderer` envia essas tabelas como estão e faz um desenho por sequência de quads do mesmo programa. `quad-shader.ts` tem um programa que
+desenha tudo e outros mais baratos para o que cobre a maior parte da tela (retângulo, glifo, caixa comum, grupo, sombra).
+
+**`transform` que só desloca** (`onlySlides`) não usa matriz: a caixa é pintada onde vai parar, como o que rola, e segue nos programas baratos.
+No caminho anda de ponto em ponto do aparelho; parada entre dois pontos, fica com a matriz, como no Chrome. Escala e giro usam a matriz, que
+leva tudo ao programa que desenha tudo: em tela cheia isso custa mais de um quadro num celular barato. O grupo translúcido tem o tamanho do que
+está nele, já depois da matriz (`reachOf`).
+
+**Recorte de cantos redondos** custa um teste por pixel, então só vale para o que está perto de um canto: descendo a árvore, a primeira caixa
+longe de todos eles, com tudo o que tem dentro (`staysInside`), segue com o mesmo recorte sem os cantos (`awayFromCorners`). Sombra, contorno e
+o que é deslocado por `transform` voltam ao recorte redondo (`roundOf`).
+
+**`filter` e `backdrop-filter`** (`filters.ts`). O estilo guarda passos em números: funções de cor seguidas viram uma matriz, `blur` e `drop-shadow` são um passo cada. Uma cor
+só passa pela matriz no processador, e o quad sai já filtrado; uma imagem sozinha leva a matriz para o programa dela. O resto vira uma região
+(`PATCH`): o retângulo do aparelho que a caixa cobre depois dos recortes, com a folga do desfoque no caso de `filter`. `quad-filters.ts` pinta
+numa textura os quads do grupo, ou os que estão atrás da caixa, passa pelos passos e entrega a um quad só (`Q_PATCH`), que recorta e aplica
+`opacity`. O passe da tela não é interrompido. Região cujo conteúdo é o do quadro anterior não é refeita; sem filtro na tela não há textura,
+passe nem programa a mais. Qualquer valor diferente de `none` faz da caixa um contexto de empilhamento e o bloco que contém o que é `fixed` e
+`absolute`. Fora: `url()`. Por que assim, custos e limites: `UI_FILTERS_DECISION.md`.
+
+O que há de fixo por quadro: 64 regiões de filtro, 65.536 quads, 256 recortes, 128 matrizes, 256 grupos, 4.096 imagens.
+
+## 9. Entrada
+
+`QuadWindow.screen` recebe o que o host manda: `pointer`, `wheel`, `key`, `insert`/`compose`/`commit`, `cover` (altura do teclado). Coordenada em
+px da página. `Screen.at` usa `nodeAt`, que percorre a MESMA ordem e os mesmos recortes da pintura com um ponto no lugar da tela: o que se vê
+por cima é o que recebe o toque.
+
+- Toque que anda menos de 8 px é clique; acima disso o gesto é da caixa que rola, e o clique não acontece.
+- `callApp` roda o handler numa transação. Erro no handler não derruba o app: sai no log como `uncaught Nome: mensagem`. Erro ao COMPOR ou
+  pintar não é engolido.
+- `click` procura `onClick`/`onPress` do elemento para cima, e resolve `<label>`, caixa de marcar e campo.
+
+## 10. O que o host faz
+
+O host é só janela: tamanho e áreas cobertas, entrada, teclado, área de transferência e o relógio do vsync. Ele chama `frame`, e o retorno diz
+quando chamar de novo. Sem mudança, não há quadro: tela parada não usa CPU nem GPU.
+No Android o quadro seguinte é pedido ANTES de desenhar e retirado se não for preciso: pedido depois, um quadro que usa quase todo o seu tempo
+perde a próxima batida da tela, e a animação cai para a metade.
+
+| | Janela | Superfície | Fontes embutidas |
+| --- | --- | --- | --- |
+| Android | `ts-native-ui-android/host/.../MainActivity.kt` | `quad-surface.android.ts` (Vulkan) | `font_atlas_a8.S` na biblioteca |
+| macOS | `ts-native-ui-macos/host/main.swift` | `quad-surface.ts` (Metal) | arquivos do bundle |
+| Windows | `ts-native-ui-windows/src/window.ts` (dentro do EXE) | `quad-surface.windows.ts` (D3D12) | arquivos ao lado do EXE |
+
+No Android os módulos do programa rodam numa thread própria (`App.kt`), ao mesmo tempo que o sistema cria a Activity; `MainActivity` pede a biblioteca de
+novo e espera o que faltar. Nada mais do programa roda antes de os módulos terminarem. Consequência: no topo de um módulo não há Activity nem o laço da
+thread principal; objeto do Android que precisa deles nasce em função, componente ou `create`.
+
+`packages/ts-native-ui-app/src/hosts.ts` monta o app para cada sistema; `scripts/run-example.ts` e `ts-native build|run` usam o mesmo caminho.
+
+**Página parada** (`QuadWindow.rest`): primeiro o coletor; depois, um programa da GPU por vez dos que nenhum quadro pediu, guardados em arquivo no
+Android (`WEBGPU_BACKEND.md` §4). O que a pessoa faz passa na frente.
+
+**Coletor** (`quad-gc.ts`): cooperativo, em fatias de cerca de 1 ms, depois que o quadro já está com a GPU ou quando nada se move. No meio do
+movimento só começa uma coleta acima de 16 MB de lixo (`FRAME_BYTES`), para que uma animação inteira passe sem coleta. A marcação só anda em pedaços
+com a tela quieta (`QuadWindow.rest`); se algo rodar entre dois deles, ela recomeça.
+
+### A cor em volta da página
+
+A página fica entre as barras do sistema, e a janela vai até a borda. O que sobra (atrás das barras no Android, a beirada ao redimensionar no Mac e no
+Windows) tem a cor da caixa mais externa que cobre a página inteira (`Screen.backdrop`), como na web o fundo do `body` vai para a tela toda; sem uma,
+branco. `QuadWindow` limpa a superfície com ela, e `MainActivity` escreve os ícones das barras escuros ou claros (`nativeLight`). Nada a declarar no app.
+
+### Componentes do sistema (`nativeView`)
+
+`nativeView({ create, update, destroy })` (`ts-native-ui/native`) faz de uma vista do sistema um elemento: recebe `className`, rola, é cortado
+pelos cantos e fica sob menus da página. Um arquivo por sistema (`calendar.macos.ts`, `calendar.android.ts`, `calendar.windows.ts`), sem tocar
+em host. Exemplo completo: `examples/native-view`, com o dia escolhido no calendário escrito na página. `create` devolve o objeto do sistema (`apple:`,
+`android:`) ou o endereço dele (um `HWND`), e `update` e `destroy` o recebem de volta. O `nativeView` o segura enquanto o elemento existe,
+e o devolve ao sistema depois do `destroy`.
+
+```ts
+export const Calendar = nativeView({
+  create: (_props: { onPick: (day: string) => void }, now) => {
+    const view = new CalendarView(activity);
+    view.setOnDateChangeListener((_view, year, month, day) => { now().onPick(`${year}-${month + 1}-${day}`); });
+    return view;
+  },
+});
+```
+
+- **Evento do componente:** chega depois do `create`, quando o elemento pode ter outras props; `now()` responde as de agora. No Windows,
+  `onControl(view, (code, at) => ...)` de `native-app/win32` recebe o que o controle conta à janela (`WM_NOTIFY` e `WM_COMMAND`).
+- **Quem pede o quadro:** o evento muda um sinal fora do quadro. `onChangedWatchers` avisa o `QuadWindow` na primeira mudança que ninguém viu ainda, e ele
+  pede um quadro ao host (`NativeLayer.ask`). Só o app que tem componente liga isso.
+
+- **A vista fica SOB a página, e a página é pintada aberta ali.** O buraco é um quad com os cantos da caixa; por isso recorte, sombra e menu por
+  cima não precisam de nada especial. O toque segue a pintura: `Screen.nativeAt` diz se naquele ponto a página está aberta.
+- **`settleNatives`** roda depois da pintura: cria quando o elemento entra na vista, chama `update` só com props novas, move e tira.
+- **Página e componente têm que chegar à tela no mesmo quadro.** A superfície da GPU tem fila própria, então cada sistema junta os dois no que a
+  janela compõe:
+
+| | Como chegam juntos |
+| --- | --- |
+| macOS | A figura é uma IOSurface posta como conteúdo da camada, na mesma transação que move as vistas |
+| Android ≥ 29 | A figura é um HardwareBuffer que a árvore de vistas desenha; antes disso, `SurfaceView`, que pode ficar um quadro atrás |
+| Windows | GPU pronta, espera o monitor começar um quadro, move as janelas e apresenta (DirectComposition) |
+
+Só o app que usa `nativeView` paga por isso. Limites: um componente dentro de um grupo translúcido não é cortado; a linha que sai de uma lista
+virtual tem o componente destruído e refeito; `--shot` mostra o buraco, não o componente.
+
+## 11. Contratos que não se quebram
+
+1. **Tela alterada = tela feita do zero.** Depois de qualquer sequência de ações, nós, quads e alvos de toque são iguais aos da página montada
+   no mesmo estado. Conferido por `as-new.ts` (seção "Tela alterada" de [SCENE_TEST_API.md](SCENE_TEST_API.md)).
+2. **CSS é o do W3C, e o juiz é o Chrome.** Diferença é defeito do motor, registrada em `scripts/ui-chrome.known.json` só com motivo.
+3. **Medida do texto = desenho do texto.** Mesma tabela de avanços ([texto](TS_NATIVE_UI_TEXT_FLOW.md)).
+4. **O que se vê por cima recebe o toque.** Pintura e busca usam o mesmo percurso.
+5. **Trabalho segue a mudança.** Teste de custo conta nós escritos e caixas arrumadas (`expectWorkToRespect`), não tempo.
+6. **Nenhum nome de UI no compilador nem em `native-webgpu`.**
+7. **Uma página por processo.** As tabelas são do módulo; duas janelas pedem outro desenho.
+
+## 12. Onde procurar um defeito
+
+| O que se vê | Primeira pergunta | Onde |
+| --- | --- | --- |
+| Tamanho ou posição errada | Difere do Chrome? `bun run test:ui-chrome <exemplo>/<tela>` | `styles.ts` (valor) ou `layout.ts` (conta) |
+| Certo ao abrir, errado depois de mexer | `firstDifference` de `as-new.ts` acha a menor sequência | `tree.ts`, `restyle.ts`, `update.ts` |
+| Cor, sombra ou canto errado | O quad está certo (`scene.expectPaint`)? | `looks.ts`/`paint.ts`; se o quad está certo, `quad-shader.ts` |
+| Certo no Bun, errado no app | Compile a fixture: `bun run check:ui -- <parte do id>` | compilador |
+| Toque não chega | `scene.expectHitTest` | `nodeAt` em `paint.ts` |
+| Lento | Quantos nós escritos e caixas arrumadas? | seções 5 e 6 |
+
+## 13. De onde vêm as escolhas
+
+- Recalcular só o que depende da mudança, com corte quando o resultado é igual: Adapton (Hammer et al., PLDI 2014) e os sistemas de layout
+  incremental do Servo e do Chrome. Aqui o corte é `reaches`, em `update.ts`.
+- Dados em registros contíguos, com índice no lugar de ponteiro, em vez de objetos por elemento: é o que dá custo por elemento perto do de C.
+- Pintar tudo por quadro na GPU com instâncias, sem camadas guardadas: caminho de motores de jogo, WebRender e GPUI.
+- Curva de arremesso: a do `OverScroller` do Android.

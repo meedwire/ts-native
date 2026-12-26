@@ -1,0 +1,325 @@
+// Layouts and enum values of the Direct3D 12 / DXGI structures the backend writes, as pure data (no native import):
+// `layout.test.ts` checks every number against the real d3d12.h / dxgi1_4.h compiled for x86_64-windows-gnu.
+// Offsets are bytes inside the struct as Win64 (LLP64) lays it out.
+
+// ---- enums ---------------------------------------------------------------------------------------------------
+
+export const D3D_FEATURE_LEVEL_11_0 = 0xb000;
+export const D3D_ROOT_SIGNATURE_VERSION_1 = 1;
+
+export const D3D12_COMMAND_LIST_TYPE_DIRECT = 0;
+export const D3D12_DESCRIPTOR_HEAP_CBV_SRV_UAV = 0;
+export const D3D12_DESCRIPTOR_HEAP_SAMPLER = 1;
+export const D3D12_DESCRIPTOR_HEAP_RTV = 2;
+export const D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE = 1;
+
+export const D3D12_HEAP_TYPE_DEFAULT = 1;
+export const D3D12_HEAP_TYPE_UPLOAD = 2;
+export const D3D12_HEAP_TYPE_READBACK = 3;
+
+export const D3D12_RESOURCE_DIMENSION_BUFFER = 1;
+export const D3D12_RESOURCE_DIMENSION_TEXTURE1D = 2;
+export const D3D12_RESOURCE_DIMENSION_TEXTURE2D = 3;
+export const D3D12_RESOURCE_DIMENSION_TEXTURE3D = 4;
+export const D3D12_TEXTURE_LAYOUT_UNKNOWN = 0;
+export const D3D12_TEXTURE_LAYOUT_ROW_MAJOR = 1;
+export const D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET = 0x1;
+
+export const D3D12_RESOURCE_STATE_COMMON = 0;
+export const D3D12_RESOURCE_STATE_PRESENT = 0;
+export const D3D12_RESOURCE_STATE_RENDER_TARGET = 0x4;
+export const D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE = 0x80;
+export const D3D12_RESOURCE_STATE_COPY_DEST = 0x400;
+export const D3D12_RESOURCE_STATE_COPY_SOURCE = 0x800;
+export const D3D12_RESOURCE_STATE_GENERIC_READ = 0xac3;
+
+export const D3D12_RESOURCE_BARRIER_TRANSITION = 0;
+export const D3D12_ALL_SUBRESOURCES = 0xffffffff;
+export const D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX = 0;
+export const D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT = 1;
+
+export const D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE = 0;
+export const D3D12_ROOT_PARAMETER_TYPE_CBV = 2;
+export const D3D12_DESCRIPTOR_RANGE_TYPE_SRV = 0;
+export const D3D12_DESCRIPTOR_RANGE_TYPE_CBV = 2;
+export const D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER = 3;
+export const D3D12_SHADER_VISIBILITY_ALL = 0;
+export const D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER = 1;
+
+export const D3D12_SRV_DIMENSION_TEXTURE1D = 2;
+export const D3D12_SRV_DIMENSION_TEXTURE2D = 4;
+export const D3D12_SRV_DIMENSION_TEXTURE2DARRAY = 5;
+export const D3D12_SRV_DIMENSION_TEXTURE3D = 8;
+export const D3D12_SRV_DIMENSION_TEXTURECUBE = 9;
+export const D3D12_RTV_DIMENSION_TEXTURE2D = 4;
+// D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0,1,2,3): the identity swizzle.
+export const D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING = 0x1688;
+
+export const D3D12_BLEND_ZERO = 1;
+export const D3D12_BLEND_ONE = 2;
+export const D3D12_BLEND_SRC_COLOR = 3;
+export const D3D12_BLEND_INV_SRC_COLOR = 4;
+export const D3D12_BLEND_SRC_ALPHA = 5;
+export const D3D12_BLEND_INV_SRC_ALPHA = 6;
+export const D3D12_BLEND_DEST_ALPHA = 7;
+export const D3D12_BLEND_INV_DEST_ALPHA = 8;
+export const D3D12_BLEND_DEST_COLOR = 9;
+export const D3D12_BLEND_INV_DEST_COLOR = 10;
+export const D3D12_BLEND_SRC_ALPHA_SAT = 11;
+export const D3D12_BLEND_BLEND_FACTOR = 14;
+export const D3D12_BLEND_INV_BLEND_FACTOR = 15;
+export const D3D12_BLEND_OP_ADD = 1;
+export const D3D12_BLEND_OP_SUBTRACT = 2;
+export const D3D12_BLEND_OP_REV_SUBTRACT = 3;
+export const D3D12_BLEND_OP_MIN = 4;
+export const D3D12_BLEND_OP_MAX = 5;
+export const D3D12_LOGIC_OP_NOOP = 5;
+export const D3D12_FILL_MODE_SOLID = 3;
+export const D3D12_CULL_MODE_NONE = 1;
+export const D3D12_CULL_MODE_FRONT = 2;
+export const D3D12_CULL_MODE_BACK = 3;
+export const D3D12_INPUT_CLASSIFICATION_PER_VERTEX = 0;
+export const D3D12_INPUT_CLASSIFICATION_PER_INSTANCE = 1;
+export const D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT = 1;
+export const D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE = 2;
+export const D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE = 3;
+export const D3D_PRIMITIVE_TOPOLOGY_POINTLIST = 1;
+export const D3D_PRIMITIVE_TOPOLOGY_LINELIST = 2;
+export const D3D_PRIMITIVE_TOPOLOGY_LINESTRIP = 3;
+export const D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST = 4;
+export const D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP = 5;
+export const D3D12_COMPARISON_FUNC_NEVER = 1;
+export const D3D12_TEXTURE_ADDRESS_WRAP = 1;
+export const D3D12_TEXTURE_ADDRESS_MIRROR = 2;
+export const D3D12_TEXTURE_ADDRESS_CLAMP = 3;
+
+export const DXGI_USAGE_RENDER_TARGET_OUTPUT = 0x20;
+export const DXGI_SWAP_EFFECT_FLIP_DISCARD = 4;
+export const DXGI_SCALING_STRETCH = 0;
+export const DXGI_SCALING_NONE = 1;
+export const DXGI_ALPHA_MODE_PREMULTIPLIED = 1;
+export const DXGI_ALPHA_MODE_IGNORE = 3;
+export const DXGI_ERROR_DEVICE_REMOVED = -2005270523;
+export const DXGI_ADAPTER_FLAG_SOFTWARE = 2;
+
+// ---- struct sizes and offsets ---------------------------------------------------------------------------------
+
+export const D3D12_COMMAND_QUEUE_DESC_SIZE = 16;
+export const D3D12_DESCRIPTOR_HEAP_DESC_SIZE = 16;
+
+// D3D12_HEAP_PROPERTIES { Type, CPUPageProperty, MemoryPoolPreference, CreationNodeMask, VisibleNodeMask }
+export const D3D12_HEAP_PROPERTIES_SIZE = 20;
+
+export const D3D12_RESOURCE_DESC_SIZE = 56;
+export const D3D12_RESOURCE_DESC_DIMENSION = 0;
+export const D3D12_RESOURCE_DESC_ALIGNMENT = 8;
+export const D3D12_RESOURCE_DESC_WIDTH = 16;
+export const D3D12_RESOURCE_DESC_HEIGHT = 24;
+export const D3D12_RESOURCE_DESC_DEPTH = 28;
+export const D3D12_RESOURCE_DESC_MIPS = 30;
+export const D3D12_RESOURCE_DESC_FORMAT = 32;
+export const D3D12_RESOURCE_DESC_SAMPLE_COUNT = 36;
+export const D3D12_RESOURCE_DESC_LAYOUT = 44;
+export const D3D12_RESOURCE_DESC_FLAGS = 48;
+
+export const D3D12_TEXTURE_COPY_LOCATION_SIZE = 48;
+export const D3D12_TEXTURE_COPY_LOCATION_RESOURCE = 0;
+export const D3D12_TEXTURE_COPY_LOCATION_TYPE = 8;
+// The union: the placed footprint { Offset u64, Footprint { Format, Width, Height, Depth, RowPitch } } or a subresource index.
+export const D3D12_TEXTURE_COPY_LOCATION_FOOTPRINT = 16;
+export const D3D12_TEXTURE_COPY_LOCATION_SUBRESOURCE = 16;
+export const D3D12_TEXTURE_COPY_FOOTPRINT_FORMAT = 24;
+export const D3D12_TEXTURE_COPY_FOOTPRINT_WIDTH = 28;
+export const D3D12_TEXTURE_COPY_FOOTPRINT_HEIGHT = 32;
+export const D3D12_TEXTURE_COPY_FOOTPRINT_DEPTH = 36;
+export const D3D12_TEXTURE_COPY_FOOTPRINT_ROW_PITCH = 40;
+
+export const D3D12_RESOURCE_BARRIER_SIZE = 32;
+export const D3D12_RESOURCE_BARRIER_TYPE = 0;
+export const D3D12_RESOURCE_BARRIER_FLAGS = 4;
+export const D3D12_RESOURCE_BARRIER_RESOURCE = 8;
+export const D3D12_RESOURCE_BARRIER_SUBRESOURCE = 16;
+export const D3D12_RESOURCE_BARRIER_BEFORE = 20;
+export const D3D12_RESOURCE_BARRIER_AFTER = 24;
+
+export const D3D12_VIEWPORT_SIZE = 24;
+export const D3D12_RECT_SIZE = 16;
+export const D3D12_VERTEX_BUFFER_VIEW_SIZE = 16;
+export const D3D12_VERTEX_BUFFER_VIEW_BYTES = 8;
+export const D3D12_VERTEX_BUFFER_VIEW_STRIDE = 12;
+export const D3D12_INDEX_BUFFER_VIEW_SIZE = 16;
+export const D3D12_INDEX_BUFFER_VIEW_BYTES = 8;
+export const D3D12_INDEX_BUFFER_VIEW_FORMAT = 12;
+
+export const D3D12_SRV_DESC_SIZE = 40;
+export const D3D12_SRV_DESC_FORMAT = 0;
+export const D3D12_SRV_DESC_DIMENSION = 4;
+export const D3D12_SRV_DESC_MAPPING = 8;
+export const D3D12_SRV_DESC_MOST_DETAILED_MIP = 16;
+export const D3D12_SRV_DESC_MIP_LEVELS = 20;
+// Texture2DArray { MostDetailedMip, MipLevels, FirstArraySlice, ArraySize, PlaneSlice, ResourceMinLODClamp } follows the same start.
+export const D3D12_SRV_DESC_ARRAY_FIRST = 24;
+export const D3D12_SRV_DESC_ARRAY_SIZE = 28;
+
+export const D3D12_RTV_DESC_SIZE = 24;
+export const D3D12_RTV_DESC_FORMAT = 0;
+export const D3D12_RTV_DESC_DIMENSION = 4;
+export const D3D12_RTV_DESC_MIP_SLICE = 8;
+
+export const D3D12_CBV_DESC_SIZE = 16;
+export const D3D12_CBV_DESC_BYTES = 8;
+
+export const D3D12_SAMPLER_DESC_SIZE = 52;
+export const D3D12_SAMPLER_DESC_FILTER = 0;
+export const D3D12_SAMPLER_DESC_ADDRESS_U = 4;
+export const D3D12_SAMPLER_DESC_ADDRESS_V = 8;
+export const D3D12_SAMPLER_DESC_ADDRESS_W = 12;
+export const D3D12_SAMPLER_DESC_MAX_ANISOTROPY = 20;
+export const D3D12_SAMPLER_DESC_COMPARISON = 24;
+export const D3D12_SAMPLER_DESC_MIN_LOD = 44;
+export const D3D12_SAMPLER_DESC_MAX_LOD = 48;
+
+export const D3D12_ROOT_SIGNATURE_DESC_SIZE = 40;
+export const D3D12_ROOT_SIGNATURE_DESC_COUNT = 0;
+export const D3D12_ROOT_SIGNATURE_DESC_PARAMETERS = 8;
+export const D3D12_ROOT_SIGNATURE_DESC_FLAGS = 32;
+export const D3D12_ROOT_PARAMETER_SIZE = 32;
+export const D3D12_ROOT_PARAMETER_TYPE = 0;
+export const D3D12_ROOT_PARAMETER_RANGE_COUNT = 8;
+export const D3D12_ROOT_PARAMETER_RANGES = 16;
+export const D3D12_ROOT_PARAMETER_REGISTER = 8;
+export const D3D12_ROOT_PARAMETER_SPACE = 12;
+export const D3D12_ROOT_PARAMETER_VISIBILITY = 24;
+export const D3D12_DESCRIPTOR_RANGE_SIZE = 20;
+export const D3D12_DESCRIPTOR_RANGE_TYPE = 0;
+export const D3D12_DESCRIPTOR_RANGE_COUNT = 4;
+export const D3D12_DESCRIPTOR_RANGE_BASE = 8;
+export const D3D12_DESCRIPTOR_RANGE_SPACE = 12;
+export const D3D12_DESCRIPTOR_RANGE_OFFSET = 16;
+
+export const D3D12_INPUT_ELEMENT_DESC_SIZE = 32;
+export const D3D12_INPUT_ELEMENT_NAME = 0;
+export const D3D12_INPUT_ELEMENT_INDEX = 8;
+export const D3D12_INPUT_ELEMENT_FORMAT = 12;
+export const D3D12_INPUT_ELEMENT_SLOT = 16;
+export const D3D12_INPUT_ELEMENT_OFFSET = 20;
+export const D3D12_INPUT_ELEMENT_CLASS = 24;
+export const D3D12_INPUT_ELEMENT_RATE = 28;
+
+export const D3D12_PSO_DESC_SIZE = 656;
+export const D3D12_PSO_ROOT_SIGNATURE = 0;
+export const D3D12_PSO_VS = 8;
+export const D3D12_PSO_PS = 24;
+export const D3D12_PSO_BLEND_ALPHA_TO_COVERAGE = 120;
+export const D3D12_PSO_BLEND_TARGETS = 128;
+export const D3D12_RT_BLEND_DESC_SIZE = 40;
+export const D3D12_RT_BLEND_ENABLE = 0;
+export const D3D12_RT_BLEND_SRC = 8;
+export const D3D12_RT_BLEND_DST = 12;
+export const D3D12_RT_BLEND_OP = 16;
+export const D3D12_RT_BLEND_SRC_ALPHA = 20;
+export const D3D12_RT_BLEND_DST_ALPHA = 24;
+export const D3D12_RT_BLEND_OP_ALPHA = 28;
+export const D3D12_RT_BLEND_LOGIC_OP = 32;
+export const D3D12_RT_BLEND_WRITE_MASK = 36;
+export const D3D12_PSO_SAMPLE_MASK = 448;
+export const D3D12_PSO_RASTERIZER = 452;
+export const D3D12_RASTERIZER_FILL = 0;
+export const D3D12_RASTERIZER_CULL = 4;
+export const D3D12_RASTERIZER_FRONT_CCW = 8;
+export const D3D12_RASTERIZER_DEPTH_CLIP = 24;
+export const D3D12_PSO_DEPTH_STENCIL = 496;
+export const D3D12_PSO_INPUT_LAYOUT = 552;
+export const D3D12_PSO_STRIP_CUT = 568;
+export const D3D12_PSO_TOPOLOGY_TYPE = 572;
+export const D3D12_PSO_RENDER_TARGET_COUNT = 576;
+export const D3D12_PSO_RTV_FORMATS = 580;
+export const D3D12_PSO_DSV_FORMAT = 612;
+export const D3D12_PSO_SAMPLE_COUNT = 616;
+
+export const DXGI_SWAP_CHAIN_DESC1_SIZE = 48;
+export const DXGI_SWAP_CHAIN_WIDTH = 0;
+export const DXGI_SWAP_CHAIN_HEIGHT = 4;
+export const DXGI_SWAP_CHAIN_FORMAT = 8;
+export const DXGI_SWAP_CHAIN_SAMPLE_COUNT = 16;
+export const DXGI_SWAP_CHAIN_USAGE = 24;
+export const DXGI_SWAP_CHAIN_BUFFERS = 28;
+export const DXGI_SWAP_CHAIN_SCALING = 32;
+export const DXGI_SWAP_CHAIN_EFFECT = 36;
+export const DXGI_SWAP_CHAIN_ALPHA = 40;
+export const DXGI_SWAP_CHAIN_FLAGS = 44;
+
+// ---- vtable slots (index into the interface's function table; IUnknown 0-2, ID3D12Object 3-6, DeviceChild 7) -----------------
+
+export const COM_QUERY_INTERFACE = 0;
+export const COM_RELEASE = 2;
+export const D3D12_SLOT_DEVICE_CREATE_COMMAND_QUEUE = 8;
+export const D3D12_SLOT_DEVICE_CREATE_COMMAND_ALLOCATOR = 9;
+export const D3D12_SLOT_DEVICE_CREATE_GRAPHICS_PIPELINE_STATE = 10;
+export const D3D12_SLOT_DEVICE_CREATE_COMMAND_LIST = 12;
+export const D3D12_SLOT_DEVICE_CREATE_DESCRIPTOR_HEAP = 14;
+export const D3D12_SLOT_DEVICE_DESCRIPTOR_INCREMENT = 15;
+export const D3D12_SLOT_DEVICE_CREATE_ROOT_SIGNATURE = 16;
+export const D3D12_SLOT_DEVICE_CREATE_CBV = 17;
+export const D3D12_SLOT_DEVICE_CREATE_SRV = 18;
+export const D3D12_SLOT_DEVICE_CREATE_RTV = 20;
+export const D3D12_SLOT_DEVICE_CREATE_SAMPLER = 22;
+export const D3D12_SLOT_DEVICE_COPY_DESCRIPTORS_SIMPLE = 24;
+export const D3D12_SLOT_DEVICE_CREATE_COMMITTED_RESOURCE = 27;
+export const D3D12_SLOT_DEVICE_CREATE_FENCE = 36;
+export const D3D12_SLOT_DEVICE_REMOVED_REASON = 37;
+export const D3D12_SLOT_HEAP_CPU_START = 9;
+export const D3D12_SLOT_HEAP_GPU_START = 10;
+export const D3D12_SLOT_QUEUE_EXECUTE = 10;
+export const D3D12_SLOT_QUEUE_SIGNAL = 14;
+export const D3D12_SLOT_ALLOCATOR_RESET = 8;
+export const D3D12_SLOT_FENCE_COMPLETED = 8;
+export const D3D12_SLOT_FENCE_SET_EVENT = 9;
+export const D3D12_SLOT_RESOURCE_MAP = 8;
+export const D3D12_SLOT_RESOURCE_UNMAP = 9;
+export const D3D12_SLOT_RESOURCE_GPU_ADDRESS = 11;
+export const D3D12_SLOT_LIST_CLOSE = 9;
+export const D3D12_SLOT_LIST_RESET = 10;
+export const D3D12_SLOT_LIST_DRAW = 12;
+export const D3D12_SLOT_LIST_DRAW_INDEXED = 13;
+export const D3D12_SLOT_LIST_COPY_BUFFER = 15;
+export const D3D12_SLOT_LIST_COPY_TEXTURE = 16;
+export const D3D12_SLOT_LIST_SET_TOPOLOGY = 20;
+export const D3D12_SLOT_LIST_SET_VIEWPORTS = 21;
+export const D3D12_SLOT_LIST_SET_SCISSORS = 22;
+export const D3D12_SLOT_LIST_SET_BLEND_FACTOR = 23;
+export const D3D12_SLOT_LIST_SET_PIPELINE = 25;
+export const D3D12_SLOT_LIST_BARRIER = 26;
+export const D3D12_SLOT_LIST_SET_HEAPS = 28;
+export const D3D12_SLOT_LIST_SET_ROOT_SIGNATURE = 30;
+export const D3D12_SLOT_LIST_SET_ROOT_TABLE = 32;
+export const D3D12_SLOT_LIST_SET_ROOT_CBV = 38;
+export const D3D12_SLOT_LIST_SET_INDEX_BUFFER = 43;
+export const D3D12_SLOT_LIST_SET_VERTEX_BUFFERS = 44;
+export const D3D12_SLOT_LIST_SET_RENDER_TARGETS = 46;
+export const D3D12_SLOT_LIST_CLEAR_RTV = 48;
+export const D3D12_SLOT_BLOB_POINTER = 3;
+export const D3D12_SLOT_BLOB_SIZE = 4;
+export const D3D12_SLOT_DEBUG_ENABLE = 3;
+export const DXGI_SLOT_FACTORY_ENUM_ADAPTERS1 = 12;
+export const DXGI_SLOT_FACTORY2_CREATE_SWAP_CHAIN_FOR_HWND = 15;
+export const DXGI_SLOT_SWAP_CHAIN_PRESENT = 8;
+export const DXGI_SLOT_SWAP_CHAIN_GET_BUFFER = 9;
+export const DXGI_SLOT_SWAP_CHAIN_RESIZE_BUFFERS = 13;
+export const DXGI_SLOT_SWAP_CHAIN3_CURRENT_BACK_BUFFER = 36;
+
+// ---- interface ids ------------------------------------------------------------------------------------------------
+
+export const IID_ID3D12_DEVICE = "189819f1-1db6-4b57-be54-1821339b85f7";
+export const IID_ID3D12_COMMAND_QUEUE = "0ec870a6-5d7e-4c22-8cfc-5baae07616ed";
+export const IID_ID3D12_COMMAND_ALLOCATOR = "6102dee4-af59-4b09-b999-b44d73f09b24";
+export const IID_ID3D12_GRAPHICS_COMMAND_LIST = "5b160d0f-ac1b-4185-8ba8-b3ae42a5a455";
+export const IID_ID3D12_DESCRIPTOR_HEAP = "8efb471d-616c-4f49-90f7-127bb763fa51";
+export const IID_ID3D12_ROOT_SIGNATURE = "c54a6b66-72df-4ee8-8be5-a946a1429214";
+export const IID_ID3D12_PIPELINE_STATE = "765a30f3-f624-4c6f-a828-ace948622445";
+export const IID_ID3D12_FENCE = "0a753dcf-c4d8-4b91-adf6-be5a60d95a76";
+export const IID_ID3D12_RESOURCE = "696442be-a72e-4059-bc79-5b5c98040fad";
+export const IID_ID3D12_DEBUG = "344488b7-6846-474b-b989-f027448245e0";
+export const IID_IDCOMPOSITION_DEVICE = "c37ea93a-e7aa-450d-b16f-9746cb0407f3";
+export const IID_IDXGI_FACTORY2 = "50c83a1c-e072-4c48-87b0-3630fa36a6d0";
+export const IID_IDXGI_SWAP_CHAIN3 = "94d99bdb-f1f8-4ab0-b236-7da0170edab1";

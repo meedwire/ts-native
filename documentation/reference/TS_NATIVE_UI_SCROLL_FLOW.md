@@ -1,0 +1,114 @@
+# TS Native UI: rolagem e listas
+
+Visão geral em [TS_NATIVE_UI_API_FLOW.md](TS_NATIVE_UI_API_FLOW.md). Arquivos: `screen.ts` (gesto), `scroll.ts` (limites e encaixe),
+`momentum.ts` (arremesso), `lists.ts` e `list-heights.ts` (linhas), `paint.ts` (desenho e barras), todos em `packages/ts-native-ui-engine/src/box-tree/`.
+
+## 1. Rolar é mudar um número
+
+O lugar que rola guarda `x` e `y` em unidades de 1/1024 px. A pintura soma esse número ao entrar na caixa. **Rolar não compõe, não aplica CSS e
+não faz layout.** O quadro de rolagem custa o mesmo que qualquer outro: pintar o que está à vista.
+
+```text
+host: pointer(move) ─► Screen.drag ─► guarda a posição e a velocidade do dedo
+host: frame(agora)  ─► Screen.move ─► goTo ─► Tree.scrollTo (limita em scrollRoom) ─► se for lista: linhas que faltam
+                       tellScrolls ─► onScroll do app, no máximo uma vez por quadro
+                       Screen.paint
+```
+
+## 2. O gesto
+
+| Momento | O que acontece |
+| --- | --- |
+| Toca | O elemento fica pressionado depois de 80 ms (`PRESS_AFTER`), para não piscar em quem só quer rolar. Se algo voava, para ali, e esse toque não clica |
+| Anda mais de 8 px (`SLOP`) | Deixa de ser toque (`strayed`), mesmo que nada role e que o dedo volte. `scrollerFrom` procura, do ponto para cima, a primeira caixa que pode andar naquele sentido; sem nenhuma, a página. O eixo é o de maior movimento |
+| Segura e arrasta | A posição segue o dedo, descontados os 8 px |
+| Solta | `glide`: a velocidade vem da reta que melhor passa pelos últimos 100 ms. Abaixo de 50 px/s não há arremesso |
+| Voa | A posição é função só do tempo (`throwPart`): quadro atrasado cai no lugar certo, sem acumular erro. A curva é a do `OverScroller` do Android |
+| Roda ou trackpad | Anda na hora. 120 ms depois do último movimento (`QUIET`), encaixa em 250 ms (`GLIDE`) |
+
+O host manda o tempo de cada ponto e o do quadro. Nada no motor lê relógio.
+
+## 3. Limites e encaixe
+
+`scrollRoom` mede até onde o conteúdo vai e fica guardado até o próximo layout. Conta caixas absolutas dentro da que rola, o padding do fim e a
+margem dos filhos, e termina em px inteiro, como o `scrollHeight` do Chrome. O fim não conta deslocamento por `transform` (registrado em [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+`scroll-snap-type`, `scroll-snap-align`, `scroll-padding` e `scroll-margin`: `snapPoint` acha o destino, e o arremesso já nasce indo para ele.
+A página inteira (raiz) não encaixa.
+
+Uma caixa disposta do fim para o começo (`column-reverse`, `row-reverse`) abre no fim, com a posição em 0, e rola para posições negativas, até o
+começo do conteúdo, como `scrollTop` no navegador (`startsAtEnd`, `withinRoom`). É como se faz uma conversa que abre na última mensagem.
+
+Na pintura, a posição da rolagem é arredondada para pixels inteiros da tela (`snap` em `paint.ts`), como no Chrome: texto, imagem e SVG não mudam de
+tamanho nem de fase enquanto rolam. A posição guardada e a que o app recebe continuam com a fração.
+
+Rolagem dentro de rolagem em coluna flex pede `min-height: 0` no filho, como no navegador. `flex: 1` tem base `0%`, que em altura indefinida vale o
+conteúdo; `flex: N` do React Native é `N 1 0px`.
+
+## 4. Barras
+
+`paint.ts` anota a caixa que rola ao entrar no conteúdo e desenha a barra depois dele: ao sair do fluxo ou, quando há camadas dentro da caixa
+(`position`, `z-index`, `opacity`), depois da última delas (`endBars`). O que é de fora e fica sobre a caixa, como um menu, cobre a barra. `scrollbar-width` e `scrollbar-color` valem;
+`none` tira a barra. Ela não ocupa largura do conteúdo.
+
+Uma só aparência nos três sistemas, a de indicador de celular: 4 px de largura (`thin`: 3), pontas redondas, 2 px de folga da borda, comprimento mínimo
+de 32 px, cinza médio translúcido (`#808080a0`, visto no claro e no escuro) e sem trilho. O trilho só existe quando `scrollbar-color` lhe dá uma cor.
+Com as duas barras à vista, nenhuma chega ao canto da outra.
+
+A barra aparece quando a pessoa rola, fica 600 ms depois do último movimento (`BARS_STAY`) e some em 300 ms (`BARS_FADE`). `Screen.fadeBars` guarda
+a opacidade na linha da caixa na tabela de rolagem; com ela em zero a caixa não é anotada na pintura e nenhum quadro é pedido.
+
+## 5. Listas longas
+
+`FlatList` com `keyExtractor`, `estimatedItemSize` e um `nativeID`/`testID`, na vertical, vira um nó de lista: o motor recebe as chaves, uma altura
+estimada e uma função que faz a linha. Sem isso, todas as linhas existem.
+
+```text
+[ caixa vazia: altura das linhas de antes ]
+[ linha 120 ] ... [ linha 131 ]            só estas têm nós
+[ caixa vazia: altura das linhas de depois ]
+```
+
+- **Quais existem** (`rowsFor`): as que estão à vista entram no mesmo quadro. Meia tela à frente entra aos poucos, uma por quadro, para nenhum
+  quadro ter mais trabalho que o vizinho. O que passou de uma tela de distância sai.
+- **Alturas** (`list-heights.ts`): árvore de somas. Mudar uma altura ou achar a linha de um ponto custa log(n). Em 1.000 ou 100.000 linhas, rolar
+  custa o mesmo.
+- **Âncora**: quando uma altura medida difere da estimada, a primeira linha à vista fica onde está, e o resto se ajusta. O dedo nunca sente.
+- **Dados novos**: a altura medida acompanha a chave da linha. A linha que continua com os mesmos dados é copiada, não refeita.
+- **Regras de posição**: `:nth-child` e parentes contam as linhas todas, não só as que existem.
+- **Largura nova**: todas as alturas voltam a ser estimativa.
+
+## Rolagem e páginas
+
+`page-scroll.ts`. A janela e as caixas de um layout ficam quando a página troca. Antes da troca, `Screen.settle` guarda a posição de tudo que rola
+e contém a página, ou está nela, no lugar dela no histórico, e volta ao início; um arremesso em curso termina ali. O que rola ao lado da página,
+como um menu do layout, fica onde está.
+- `push` e `replace` para outro caminho: começa no início. O mesmo caminho com outra consulta (`?aba=2`) por `replace` não mexe na rolagem.
+- `back`: volta para onde a pessoa deixou. Se o conteúdo ainda não chegou, vai até onde dá e completa quando ele chegar, a não ser que a pessoa role antes.
+- Quem rola é reconhecido pelo `id`, ou pela tag e classe e a ordem entre os iguais. O que rola dentro das linhas de uma lista não é guardado.
+
+## 6. O que deixa a rolagem lenta
+
+| Causa | Como se vê | Correção |
+| --- | --- | --- |
+| Linha muito cara de compor | `nodesWritten` por passo alto em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
+| `onScroll` que muda um sinal lido por componente grande | quadro com composição durante o arrasto | ler o sinal só no texto ou em um componente pequeno |
+| Sombras grandes e transparências sobrepostas | tempo de GPU, não de CPU | menos camadas |
+| Lista sem `estimatedItemSize` | todas as linhas compostas ao abrir | informar |
+
+## 7. Medidas de referência (Redmi 720×1640, versão de release, 2026-12-22)
+
+| | Quadros perdidos | CPU por quadro |
+| --- | ---: | ---: |
+| 1.000 linhas | 0,0% | 6,4 ms |
+| Linhas profundas | 0,2% | 6,5 ms |
+| Linhas de alturas mistas | 0,0% | 5,8 ms |
+| Linhas ricas | 0,5% | 5,8 ms |
+
+App de paridade, a mesma tela em três tecnologias: perdidos 0,47 a 0,95% aqui, 0 a 0,24% no RecyclerView e 1,42 a 2,15% no Compose; CPU por
+quadro 3,9 ms contra 5,0 e 5,3 ms.
+
+## 8. Provas
+
+`screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `routes.test.ts` (páginas), as fixtures
+`ts_native_ui_*scroll*` e as páginas Scroll Lab, List Lab e Touch Lab do exemplo, pelo conferidor de tela alterada.

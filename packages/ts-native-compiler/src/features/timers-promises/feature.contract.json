@@ -1,0 +1,31 @@
+{
+  "id": "native:timers/promises",
+  "slug": "timers-promises",
+  "registrySymbol": "nativeTimersPromisesFeature",
+  "requiresFeatures": [
+    "native:timers",
+    "native:process",
+    "native:errors",
+    "native:stream"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeTimersPromises"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/timers-promises/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-timers/timers_promises.ts"
+  ],
+  "matrixIds": [
+    "native_timers_promises",
+    "native_timers_promises_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "native:dns",
+  "slug": "dns",
+  "registrySymbol": "nativeDnsFeature",
+  "requiresFeatures": [
+    "native:errors",
+    "native:process"
+  ],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeDns"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/dns/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-dns/dns_lookup.ts"
+  ],
+  "matrixIds": [
+    "native_dns_lookup",
+    "native_dns_lookup_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

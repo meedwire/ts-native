@@ -1,0 +1,5 @@
+/* Uma folha qualquer: so um provedor de modulos virtuais consome CSS. */
+.root {
+  background: #202020;
+  color: #ffffff;
+}

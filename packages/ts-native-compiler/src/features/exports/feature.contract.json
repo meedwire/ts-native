@@ -1,0 +1,25 @@
+{
+  "id": "exports",
+  "slug": "exports",
+  "registrySymbol": "exportsFeature",
+  "requiresFeatures": [
+    "native:ffi",
+    "android"
+  ],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/exports/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/exports/total.ts"
+  ],
+  "matrixIds": [
+    "exports_total"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/exports/exports.test.ts"
+  ]
+}

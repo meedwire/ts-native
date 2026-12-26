@@ -1,0 +1,8 @@
+{
+  "name": "ui-types",
+  "private": true,
+  "type": "module",
+  "description": "The project that `scripts/dev/ui-types.ts` gives the compiler: every UI program of the repository in one, so that their types are checked once.",
+  "workspaces": ["packages/*"],
+  "devDependencies": { "ui-types-programs": "workspace:*" }
+}

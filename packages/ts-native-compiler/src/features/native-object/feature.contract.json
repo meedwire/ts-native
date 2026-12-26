@@ -1,0 +1,33 @@
+{
+  "id": "native:object",
+  "slug": "native-object",
+  "registrySymbol": "nativeObjectFeature",
+  "requiresFeatures": [
+    "native:ffi",
+    "native:link"
+  ],
+  "runtimeEntries": [
+    "runtime/kept.ts",
+    "runtime/system.ts"
+  ],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/native-object/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-object/native_object_lifetime.ts",
+    "fixtures/checks/native-object/native_object_concurrent.ts",
+    "fixtures/checks/native-object/native_object_kept.ts",
+    "fixtures/checks/native-object/native_object_java.ts"
+  ],
+  "matrixIds": [
+    "native_object_lifetime",
+    "native_object_concurrent"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/native-object/ownership.test.ts",
+    "packages/ts-native-compiler/src/features/native-object/reference.test.ts"
+  ]
+}

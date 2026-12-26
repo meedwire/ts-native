@@ -1,0 +1,22 @@
+{
+  "id": "native:link",
+  "slug": "link",
+  "registrySymbol": "nativeLinkFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/link/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-link/native_link_declaration.ts"
+  ],
+  "matrixIds": [
+    "native_link_declaration"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}

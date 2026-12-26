@@ -1,0 +1,6 @@
+{
+  "name": "ui-types-programs",
+  "private": true,
+  "type": "module",
+  "nativeCompiler": { "virtualModuleProvider": "./index.ts", "virtualModuleAbiVersion": 1 }
+}

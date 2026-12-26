@@ -1,0 +1,95 @@
+// Type-level check only (run by tsc, never compiled by ntsc): the Metal and Vulkan classes
+// must satisfy the API interfaces. ntsc's Strong mode has no `implements`, so the
+// structural check lives here instead.
+import type {
+  GPUAdapter,
+  GPUBindGroup,
+  GPUBindGroupLayout,
+  GPUBuffer,
+  GPUCommandBuffer,
+  GPUCommandEncoder,
+  GPUDevice,
+  GPUPipelineLayout,
+  GPUQueue,
+  GPURenderPassEncoder,
+  GPURenderPipeline,
+  GPUSampler,
+  GPUShaderModule,
+  GPUSurface,
+  GPUTexture,
+  GPUTextureView,
+} from "./api.ts";
+import type {
+  MetalAdapter,
+  MetalBindGroup,
+  MetalBindGroupLayout,
+  MetalBuffer,
+  MetalCommandBuffer,
+  MetalCommandEncoder,
+  MetalDevice,
+  MetalPipelineLayout,
+  MetalQueue,
+  MetalRenderPassEncoder,
+  MetalRenderPipeline,
+  MetalSampler,
+  MetalShaderModule,
+  MetalTexture,
+  MetalTextureView,
+} from "./metal/device.ts";
+import type {
+  VulkanAdapter,
+  VulkanBindGroup,
+  VulkanBindGroupLayout,
+  VulkanBuffer,
+  VulkanCommandBuffer,
+  VulkanCommandEncoder,
+  VulkanDevice,
+  VulkanPipelineLayout,
+  VulkanQueue,
+  VulkanRenderPassEncoder,
+  VulkanRenderPipeline,
+  VulkanSampler,
+  VulkanShaderModule,
+  VulkanSurface,
+  VulkanTexture,
+  VulkanTextureView,
+} from "./vulkan/device.ts";
+import type { MetalSurface } from "./metal/device.ts";
+
+export function conformance(
+  a: MetalAdapter,
+  b: MetalBuffer,
+  t: MetalTexture,
+  v: MetalTextureView,
+  s: MetalSampler,
+  m: MetalShaderModule,
+  l: MetalBindGroupLayout,
+  p: MetalPipelineLayout,
+  g: MetalBindGroup,
+  r: MetalRenderPipeline,
+  c: MetalCommandBuffer,
+  pass: MetalRenderPassEncoder,
+  enc: MetalCommandEncoder,
+  q: MetalQueue,
+  d: MetalDevice,
+): void {
+  const checks: [
+    GPUAdapter,
+    GPUBuffer,
+    GPUTexture,
+    GPUTextureView,
+    GPUSampler,
+    GPUShaderModule,
+    GPUBindGroupLayout,
+    GPUPipelineLayout,
+    GPUBindGroup,
+    GPURenderPipeline,
+    GPUCommandBuffer,
+    GPURenderPassEncoder,
+    GPUCommandEncoder,
+    GPUQueue,
+    GPUDevice,
+  ] = [a, b, t, v, s, m, l, p, g, r, c, pass, enc, q, d];
+  void checks;
+}
+

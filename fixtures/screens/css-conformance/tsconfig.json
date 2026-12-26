@@ -1,0 +1,4 @@
+{
+  "extends": "../../../packages/ts-native-ui/app.tsconfig.json",
+  "include": ["./ui.tsx", "./app.css", "./runner.ts", "./cases.generated.ts", "./expected.ts", "./baseline.ts"]
+}

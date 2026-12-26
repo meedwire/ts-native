@@ -1,0 +1,56 @@
+// Port of test/parallel/test-http2-client-stream-destroy-before-connect.js (Node v22.22.2): requires are native:* imports and
+// the built-ins ts-native imports explicitly are imported; the test logic is unchanged.
+import "native:string";
+import type { AddressInfo } from "native:net";
+import * as common from "../common/index.ts";
+if (!common.hasCrypto)
+  common.skip('missing crypto');
+import assert from "native:assert";
+import h2 from "native:http2";
+const NGHTTP2_INTERNAL_ERROR = h2.constants.NGHTTP2_INTERNAL_ERROR;
+import Countdown from "../common/countdown.ts";
+
+const server = h2.createServer();
+
+// Do not mustCall the server side callbacks, they may or may not be called
+// depending on the OS. The determination is based largely on operating
+// system specific timings
+server.on('stream', (stream) => {
+  // Do not wrap in a must call or use common.expectsError (which now uses
+  // must call). The error may or may not be reported depending on operating
+  // system specific timings.
+  stream.on('error', (err: { code: unknown; message: unknown; }) => {
+    assert.strictEqual(err.code, 'ERR_HTTP2_STREAM_ERROR');
+    assert.strictEqual(err.message,
+                       'Stream closed with error code NGHTTP2_INTERNAL_ERROR');
+  });
+  stream.respond();
+  stream.end();
+});
+
+server.listen(0, common.mustCall(() => {
+  const client = h2.connect(`http://localhost:${(server.address() as AddressInfo).port}`);
+  const countdown = new Countdown(2, () => {
+    server.close();
+    client.close();
+  });
+  client.on('connect', () => countdown.dec());
+
+  const req = client.request();
+  req.destroy(new Error('test'));
+
+  req.on('error', common.expectsError({
+    name: 'Error',
+    message: 'test'
+  }));
+
+  req.on('close', common.mustCall(() => {
+    assert.strictEqual(req.rstCode, NGHTTP2_INTERNAL_ERROR);
+    assert.strictEqual(req.rstCode, NGHTTP2_INTERNAL_ERROR);
+    countdown.dec();
+  }));
+
+  req.on('response', common.mustNotCall());
+  req.resume();
+  req.on('end', common.mustNotCall());
+}));

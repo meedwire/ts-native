@@ -1,0 +1,9 @@
+{
+  "name": "threads",
+  "title": "Threads",
+  "id": "dev.nativets.example.threads",
+  "template": "app",
+  "entry": "ui.tsx",
+  "platforms": ["macos", "windows", "android"],
+  "icon": "icon.png"
+}

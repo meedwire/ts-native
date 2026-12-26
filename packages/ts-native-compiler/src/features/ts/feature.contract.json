@@ -1,0 +1,26 @@
+{
+  "id": "native:ts",
+  "slug": "ts",
+  "registrySymbol": "nativeTsFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/ts/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-string/native_string_hash_bytes.ts",
+    "fixtures/checks/native-ts/native_ts_intrinsics_contract.ts"
+  ],
+  "matrixIds": [
+    "native_string_hash_bytes",
+    "native_ts_intrinsics_contract"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/llvm/emitter/collection-hash.test.ts",
+    "tests/compiler.test.ts"
+  ]
+}
+

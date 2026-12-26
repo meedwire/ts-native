@@ -1,0 +1,34 @@
+{
+  "id": "native:set",
+  "slug": "set",
+  "registrySymbol": "nativeSetFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/index.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeSet"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/set/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/native-set/native_set_basic.ts",
+    "fixtures/checks/native-set/native_set_iterators.ts",
+    "fixtures/checks/native-set/native_set_alias.ts",
+    "fixtures/checks/native-set/native_set_canonical_compile.ts",
+    "fixtures/checks/native-set/set_unbounded_semantics.ts"
+  ],
+  "matrixIds": [
+    "native_set_basic",
+    "native_set_iterators",
+    "native_set_alias",
+    "native_set_canonical_compile",
+    "native_set_unbounded_semantics",
+    "native_set_unbounded_semantics_o2"
+  ],
+  "tests": [
+    "tests/compiler.test.ts"
+  ]
+}
