@@ -740,8 +740,7 @@ one. This was reproduced in the compiled Windows vault before the correction.
     `CET`); ECMA-262 pede o nome longo do CLDR ("Brasilia Standard Time"), que exige
     ICU. UTC é escrito por extenso pelo runtime, então `TZ=UTC` continua idêntico
     byte a byte. Listado em `KNOWN_DIVERGENCES` em `scripts/compiler/check-date-parity.ts`.
-  - `Date.parse` de número em string ("0" → ano 2000) segue a regra legada dos
-    motores apenas para número solto; outras formas legadas exóticas não são aceitas.
+  - `Date.parse` de texto fora do formato ISO segue as regras do V8 (§527).
 - Gate: `bun run check:date:parity` (277 casos x até 6 timezones = 1372 comparações,
   contra bun como baseline bloqueante e node como informativo) e os fixtures
   `date_parse_contract`, `date_time_value_contract`, `date_string_output_contract`,
@@ -789,8 +788,7 @@ one. This was reproduced in the compiled Windows vault before the correction.
   Mi 12 Lite): 33 dos 44 testes da amostra da régua que o Node passa rodam (http 17/18, net 15/15; tls e
   https esbarram em `native:fs` sem implementação Linux, §234). Canário:
   `packages/ts-native-compiler/src/features/timers/linux-host.test.ts` (só Linux, pulado fora).
-  AINDA ABERTO: o link CRUZADO (host != alvo) segue com `-nostdlib` e contornado no `ts-native build` com
-  `zig cc`; x86_64 e glibc não foram executados; `--artifact=shared` no Linux é o §64.
+  O link CRUZADO (host != alvo) foi corrigido em 2026-12-26: ver §510. `--artifact=shared` no Linux é o §64.
 
 ## 64) `--platform=linux --artifact=shared` não linka: `.hidden` só é emitido no Android
 
@@ -1245,9 +1243,8 @@ no `catch (...)` não é suportado.
   deixava `zero` "conhecido" como 0, e a leitura seguinte era dobrada para 0.
   Agora toda variável atribuída em ponto aninhado é esquecida antes de dobrar.
 
-**Limitação.** `Number("1.2345678901234567e-300")` e decimais com mais de 15
-dígitos significativos ou expoente acima de 22 podem diferir no último bit de
-uma conversão corretamente arredondada (o mesmo método do `JSON.parse`).
+**Limitação.** Decimais com mais de 15 dígitos significativos ou expoente acima
+de 22 podiam diferir do Node no último bit: corrigido no §525.
 
 ## 79) Módulos `native:process`, `native:assert`, `native:http` e o laço de eventos; `export default <expr>` (2026-10-02)
 
@@ -1366,7 +1363,7 @@ dos tipos: o ts-native não referencia módulos `node:`.
   os timers por fase: timer criado durante a fase fica para a volta seguinte e
   nextTick/promises rodam depois de cada callback, como no Node (dentro de um
   timer, `setImmediate` roda antes de um `setTimeout(0)` novo). Fixture
-  `native_timers_set_immediate_order`. A drenagem do host (`drain_ready`) não muda.
+  `native_timers_set_immediate_order`. A drenagem do host é outra (§557).
 - Exceção não capturada com `native:process`: a que escapa de um callback do
   laço (timer, imediato, nextTick, I/O) vai para os listeners de
   `'uncaughtException'` e o laço continua; sem listener, `Nome: mensagem` (e o
@@ -1402,8 +1399,9 @@ algoritmo do Node, `URL` e `URLSearchParams` WHATWG, `urlToHttpOptions`,
 `fileURLToPath`/`pathToFileURL`. Fixture `native_url_parse_format`.
 
 **Limitações.**
-- `Math.sin/cos/tan/...` existem desde 2026-12-23 (`runtime/math.ts`); faltam `sinh/cosh/tanh/asinh/acosh/atanh`,
-  `expm1`, `log1p` e `fround` (erro de compilação), e `sin/cos/tan` perdem dígitos acima de 2^20 quartos de volta.
+- `Math.sin/cos/tan/...` existem desde 2026-12-23 (`runtime/math.ts`) e
+  `sinh/cosh/tanh/asinh/acosh/atanh/expm1/log1p/fround` desde 2026-12-27 (`runtime/math-hyperbolic.ts`). Função de `Math` lida como valor
+  (`lista.map(Math.floor)`) é recusada na checagem: escreva `(x) => Math.floor(x)`. `sin/cos/tan` perdem dígitos acima de 2^20 quartos de volta.
 - `Math.exp`/`Math.log10` e `**` com expoente fracionário podem diferir do V8
   no último dígito (o V8 usa o fdlibm com acesso aos bits do double; aqui é
   aritmética de double; `exp(1)` dá `2.7182818284590455`). Expoente inteiro,
@@ -1468,8 +1466,8 @@ algoritmo do Node, `URL` e `URLSearchParams` WHATWG, `urlToHttpOptions`,
   com argumento `RegExp` vão ao runtime pelo tipo. `assert.match`,
   `assert.doesNotMatch` e validador RegExp em `throws/rejects`. Fixtures
   `language_regexp`, `native_assert_match`. Limitações: arrays de match sem
-  `index`/`input`/`groups`; índices em bytes (contrato de string); case folding
-  só ASCII/Latin-1; sem `\p{...}`.
+  `input`/`groups` (`index` e `indices`: §535); case folding só ASCII/Latin-1.
+  `\p{…}`: §524.
 - Interface que estende `Array` (`RegExpMatchArray`) não era vista como array
   pelo passo de métodos de array (`m.join` dava "attempted to call
   non-function").
@@ -2602,7 +2600,8 @@ Correção (`pipeline/lowering.ts`, `pipeline/diagnostics.ts`):
      `undefined` e "attempted to call non-function";
    - o mesmo nome para exports nativos diferentes é recusado (aviso, erro com
      `NTSC_STRICT_TOPLEVEL_SYMBOLS=1`), porque as features leem o nome local
-     do import.
+     do import. Desde o §533, só quando a feature lê mesmo esse nome; os outros
+     são renomeados por arquivo.
 
 ## 146) Keep-alive do servidor: dado não reseta o timeout (2026-10-03)
 
@@ -3129,11 +3128,23 @@ MPL-2.0 como o Node os distribui). O arquivo é gerado por
 
 Fixture: `fixtures/checks/native-tls/tls_ca_store.ts`.
 
-**Aberto:** o armazém do sistema (o keychain do macOS:
-`ReadMacOSKeychainCertificates` do Node, Security.framework e avaliação de
-confiança) ainda não é lido. `getCACertificates('system')` devolve `[]`, e
-`NODE_USE_SYSTEM_CA=1`/`--use-system-ca` não acrescentam nada. A fixture
-confere a soma do armazém padrão de forma independente do ambiente.
+**Armazém do sistema (2026-12-26, §498).** `getCACertificates('system')` e
+`NODE_USE_SYSTEM_CA=1` leem as autoridades do sistema:
+
+- no macOS, as do Keychain do usuário e do administrador, escolhidas pelas
+  regras de confiança como o Node faz (`ReadMacOSKeychainCertificates`). As
+  raízes da Apple ficam de fora, como no Node. Neste Mac as duas listas são
+  iguais, com 13 certificados;
+- no Linux, os arquivos PEM: `SSL_CERT_FILE` e `SSL_CERT_DIR` primeiro, depois
+  o arquivo de cada distribuição (`runtime/system-bundle.ts`). Um binário
+  arm64 leu 128 autoridades de `/etc/ssl/certs/ca-certificates.crt` em Linux.
+  Se uma das variáveis está posta e o arquivo não se lê, ninguém é confiável:
+  as embutidas não entram no lugar. A leitura não passa por `stat`
+  (`runtime/read-file.ts`), que o `native:fs` ainda recusa em Linux x86_64;
+- no Windows e no Android a lista continua vazia.
+
+Fixture: `fixtures/checks/native-tls/tls_system_authorities.ts`. A
+`tls_ca_store` confere a soma do armazém padrão em qualquer ambiente.
 
 Muitos testes de CA do Node comparam com `crypto.X509Certificate`, que
 depende de o `native:crypto` ter a API `crypto` do Node; hoje ele só tem os
@@ -3783,7 +3794,8 @@ como o `processCiphers` do Node separa) passa pelas regras do
 - nada ativo no fim é "no cipher match"; a lista vazia (só suites TLS 1.3) não
   é erro, como no `SetCiphers` do Node.
 
-A lista só é checada: a negociação continua só TLS 1.3 (§158).
+A lista só é checada, também depois do TLS 1.2 (§498): ela não restringe o que
+é negociado.
 
 Fixture: `fixtures/checks/native-tls/tls_cipher_list_rules.ts` (67 listas,
 igual ao Node). Teste portado que passou: `test-tls-set-ciphers-error`.
@@ -3811,9 +3823,9 @@ Agora seguem o `loadSNI` do Node e a ordem do OpenSSL:
   alert handshake failure".
 
 **Aberto:** o `test-tls-socket-snicallback-without-server` manda um ClientHello
-TLS 1.2 de um Chrome antigo (sem `supported_versions`). O Node negocia TLS 1.2
-e chama o callback; aqui o ClientHello é recusado antes, porque só há TLS 1.3
-(§158). Uns 40 testes de tls/https dependem de TLS 1.2.
+TLS 1.2 de um Chrome antigo (sem `supported_versions`). Desde o §498 há TLS 1.2
+no servidor; este teste e os outros de tls/https que dependem dele não foram
+rodados de novo.
 
 Fixture: `fixtures/checks/native-tls/tls_sni_callback.ts` (6 cenários, igual ao
 Node). Teste portado que passou: `test-tls-socket-failed-handshake-emits-error`.
@@ -5113,7 +5125,8 @@ partiam caracteres em bytes. Agora `length` e toda posição da API de string s�
 - **ATUALIZAÇÃO (§265): a recusa abaixo foi SUBSTITUÍDA pela autenticação de cliente de verdade (Fase 2 feita); `ERR_TLS_CLIENT_CERT_UNSUPPORTED` e `refuseClientCertificate` deixaram de existir.** O texto a seguir é o histórico da Fase 1.
 - **Corrigido (Fase 1).** `ServerHandshake.refuseClientCertificate` (`core/tls13/server-engine.ts`): com `requestCert` verdadeiro e `rejectUnauthorized !== false` (opções do servidor ou do socket feito à mão, `__ntsc_tls_requires_client_certificate`), a resposta ao ClientHello é o alerta `certificate_required` (116) e a falha `ERR_TLS_CLIENT_CERT_UNSUPPORTED` ("ts-native does not support client certificate authentication yet") em `tlsClientError`; nunca há `secureConnection`. Cobre `tls.Server`, `https.createServer` e `http2.createSecureServer` (todos passam as opções do usuário ao `ServerContext`) e `createSecurePair`. Com `requestCert` e `rejectUnauthorized: false` o socket conecta, `authorized` é sempre `false` e `authorizationError = 'UNABLE_TO_GET_ISSUER_CERT'` (igual ao Node para cliente sem certificado). Invariante: `authorized` do lado servidor nunca é `true` (nenhum certificado de cliente é verificado).
 - **Divergências do Node que ficam (de propósito, fail-closed).** (1) Cliente COM certificado (cenário C do Node: `authorized=true`, `peerCN=agent1`) também é recusado; com `rejectUnauthorized:false` ele conecta, mas `getPeerCertificate()` no servidor é sempre `{}` e `authorizationError` é `UNABLE_TO_GET_ISSUER_CERT` (Node: `DEPTH_ZERO_SELF_SIGNED_CERT`/subject real). (2) `key`/`cert` no `tls.connect` são aceitos e ignorados (nenhum Certificate de cliente é enviado); um servidor que os exija recusa pelo item acima. (3) A fixture não compara com o Node nestes cenários: `stdoutIncludes` fixa a recusa do nativo (matriz `native_tls_client_cert_request`/`_o2`); as linhas E/F/H da fixture imprimem o que ainda diverge e NÃO são fixadas.
-- **Aberto: `maxVersion`/`minVersion`/`secureProtocol` abaixo de TLSv1.3.** Aceitos e a conexão segue em TLS 1.3 (cenário E: Node negocia `TLSv1.2`, nativo `TLSv1.3`; cenário F: Node falha com `ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION`, nativo conecta). Não é buraco de autenticação (a versão negociada é a mais forte), mas `getProtocol()` mente. NÃO foi trocado por erro porque derrubaria testes que passam hoje e usam `maxVersion: 'TLSv1.2'` de forma legítima: test-tls-client-reject-12, test-tls-client-renegotiation-limit, test-tls-destroy-stream, test-tls-net-socket-keepalive-12 (e `secureProtocol: 'TLSv1_2_server_method'` em test-tls-alert e `tls_secure_context_checks`). Decisão do dono: aceitar o desvio, ou lançar erro e remover esses testes da lista de passando.
+- **ATUALIZAÇÃO (§498): os cenários E e F agora são iguais ao Node; TLS 1.2 é negociado.** O parágrafo a seguir é histórico.
+- **Aberto (até o §498): `maxVersion`/`minVersion`/`secureProtocol` abaixo de TLSv1.3.** Aceitos e a conexão segue em TLS 1.3 (cenário E: Node negocia `TLSv1.2`, nativo `TLSv1.3`; cenário F: Node falha com `ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION`, nativo conecta). Não é buraco de autenticação (a versão negociada é a mais forte), mas `getProtocol()` mente. NÃO foi trocado por erro porque derrubaria testes que passam hoje e usam `maxVersion: 'TLSv1.2'` de forma legítima: test-tls-client-reject-12, test-tls-client-renegotiation-limit, test-tls-destroy-stream, test-tls-net-socket-keepalive-12 (e `secureProtocol: 'TLSv1_2_server_method'` em test-tls-alert e `tls_secure_context_checks`). Decisão do dono: aceitar o desvio, ou lançar erro e remover esses testes da lista de passando.
 - **Fase 2 (autenticação de cliente RSA em TLS 1.3): FEITA no §265.** Desenho original: (a) `server-flight.ts` envia CertificateRequest (tipo 13, contexto vazio, extensão signature_algorithms `0x0804`) entre EncryptedExtensions e Certificate, ~40 linhas; (b) `server-engine.ts` passa a esperar Certificate (11), CertificateVerify (15) e Finished do cliente, com transcript hash estendido, ~120 linhas; (c) verificação da cadeia do cliente contra `ca` do servidor com `trust-chain.ts` e da assinatura RSA-PSS sobre o contexto "TLS 1.3, client CertificateVerify" (`core/tls/` já tem a verificação RSA), ~80 linhas; (d) `client-handshake.ts` responde Certificate/CertificateVerify com a chave RSA do `tls.connect` e Certificate vazio sem ela, ~100 linhas, mais `getPeerCertificate`/`authorized` no servidor (~40). Total ~380 linhas, mais a chave EC do cliente (sem assinatura ECDSA em `p256.ts`) que precisa de erro claro. `test-tls-client-auth` ainda exige TLS 1.2 e ec10, então não passaria só com isso.
 - **Achados da medição.** (1) `test-tls-server-verify` "passa" por `common.skip('node compiled without OpenSSL CLI.')` (exit 0): não há `openssl` no celular, nenhum assert roda; `test-tls-client-verify` passa de verdade mas só testa o cliente verificando o servidor (o servidor dele não liga `requestCert`). Nenhum teste da régua cobria `requestCert` no servidor. (2) `test-tls-cli-min-max-conflict` é bomba de fork no nativo (`execFile(process.argv[0], ...)` relança o próprio binário): nunca entrar em filtro de régua.
 - Não validado: macOS; `ts-native-types` deve revisar o d.ts de `requestCert`/`maxVersion` (documentar "ts-native recusa" ou remover), fora do escopo aqui.
@@ -5133,7 +5146,7 @@ Três itens do §259 que "aceitavam e ignoravam". Fixtures comparadas com o Node
 ## 264) Todo consumidor de iterável sobre `string` itera por code point (2026-12-11, CORRIGIDO)
 - **Causa.** O §262 só tratou `for...of`. `[...s]` / `f(...s)` (`lowerSpreadList`) liam a string por índice via `__ntsc_array_append`; `const [a, b] = s` lia `s[0]`, `s[1]` (sem elemento: `undefined`); `new Set<string>(s)` e `Array.from(s)` caíam no ramo de string do runtime, que andava por `charAt`.
 - **Correção (uma só decodificação).** `__ntsc_string_code_points(text): string[]` (`features/array/runtime/index.ts`, lead byte dá 1 a 4 bytes; independe de `length`, §260). O lowering (`parser/lower.ts`: `lowerIterationSource`) a aplica quando o tipo estático é `string` (`parser/string-iterable.ts`, o mesmo predicado usado pela varredura de capacidade): spread em array e em chamada, `new Set(s)` e padrão de array (`lowerPatternBinding`, com resto). `Array.from(s, fn)` usa o mesmo helper dentro do runtime (vale também para `any`). O `for...of` voltou a ser inline (§266 item 4).
-- **Custo.** `console.log("oi")` não tece nada novo (sem `__ntsc_string_code_points` no .s). Programa que usa a string como VALOR (padrão/`new Set`/spread) tece o runtime de array; `for...of` de string não aloca nem tece nada (inline, §266 item 4).
+- **Custo.** `console.log("oi")` não tece nada novo (sem `__ntsc_string_code_points` no .s). Programa que usa a string como VALOR (padrão/`new Set`/spread) tece o runtime de array; `for...of` de string não tece nada (inline, §266 item 4); até o §573, alocava um texto por letra.
 - **Medido** (celular, O0 e O2, contra o Node): `fixtures/checks/language/string_spread_destructure.ts` IGUAL (antes: `[...s]` e `[a,b]=s` vazios/`undefined`, `new Set("あいあ").size` 4, `f(...s)` `++`), `for_of_string.ts` IGUAL; 34 fixtures de `language/` (spread/destruct/array/for/iter/string/rest + `call_non_function_throws`, `tagged_template_basic`, `error_own_properties`) IGUAL em O0.
 - **Não alterado / relato.** Tipo `any`/união aberta: segue o comportamento dinâmico (só `Array.from` e o ramo de string de `Set` no runtime). Atribuição por padrão `[a, b] = s` (não declaração) continua por índice. `new Set(s)` agora é reconhecido por símbolo (§266 item 5). Os dois achados sem relação com string (`Math.max(...xs)` e `entries()`) foram corrigidos no §266.
 
@@ -5157,7 +5170,7 @@ Três itens do §259 que "aceitavam e ignoravam". Fixtures comparadas com o Node
 - **Regressão (celular, O0)**: 50 fixtures de `language/` (spread/destruct/array/for/iter/string/rest/class/getter/accessor/math + `call_non_function_throws`, `tagged_template_basic`, `error_own_properties`) 50/50 IGUAL. Régua: `http` `client-encoding`, `chunked-304`; `net` `blocklist`, `pingpong`; `tls` `client-verify`: ok.
 - **NÃO validado**: macOS; `console.log("oi")` antes/depois em bytes (sem como reconstruir o "antes"; hoje 74680 B e sem símbolo novo no `.s`); runtimes tecidos contra campo declarado.
 
-## 265) tls: autenticação de cliente por certificado RSA em TLS 1.3 (Fase 2 do §258, 2026-12-11, FEITO)
+## 265) tls: autenticação de cliente por certificado RSA em TLS 1.3 (Fase 2 do §258, 2026-12-11, FEITO; EC no §269, TLS 1.2 no §498)
 
 - **O que existe agora.** Servidor com `requestCert` envia CertificateRequest (`signature_algorithms` = só `rsa_pss_rsae_sha256`, `core/tls13/server-flight.ts`, entre EncryptedExtensions e Certificate; o voo passou a ter até 7 registros) e espera Certificate, CertificateVerify e Finished do cliente (`server-flight.ts` `consumeClientFinished`, máquina de estados em `core/tls13/server-client-auth.ts`, aceita as mensagens em um ou vários registros). Transcript: o CertificateVerify do cliente cobre até o Certificate do cliente; o Finished do cliente cobre também Certificate e CertificateVerify; as chaves de aplicação saem do transcript até o Finished do SERVIDOR (inalterado). Cliente (`client-handshake.ts`): ao receber CertificateRequest responde Certificate (o `cert`/`key` do `tls.connect` ou do contexto, carregados só nesse momento via `__ntsc_tls_client_identity`; vazio sem certificado) e CertificateVerify RSA-PSS, todos selados pelo MESMO `Tls13Traffic` do Finished (um objeto novo por mensagem reusaria o nonce 0); a retenção dos registros até o veredito de confiança do servidor permanece (um servidor não confiável nunca recebe o certificado). Chave EC no cliente: com o item 6 (abaixo) `tls.connect` já lança `ERR_OSSL_UNSUPPORTED` ao criar o contexto; `ERR_TLS_CLIENT_CERT_KEY_UNSUPPORTED` cobre o resto (chave que não carrega ou não casa com o certificado, ao chegar o CertificateRequest). Sem ECDSA não há assinatura; nunca se envia lixo.
 - **Semântica do Node (medida no celular, `tls_client_cert_request.ts`).** O Node NÃO aborta o handshake por cadeia inválida: `SSL_VERIFY_PEER` com callback que sempre continua; só a falta de certificado com `rejectUnauthorized` falha DENTRO do handshake (alerta `certificate_required`, servidor `ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE`, cliente `ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED`). Cadeia inválida com `rejectUnauthorized`: o handshake termina, o servidor `destroy()` sem erro (`onServerSocketSecure`) e `tlsClientError` é `ECONNRESET` ("socket hang up"); o cliente vê `secureConnect` e nada mais. `rejectUnauthorized:false`: `authorized=false`, `authorizationError` = código do OpenSSL (`UNABLE_TO_GET_ISSUER_CERT` sem certificado, `DEPTH_ZERO_SELF_SIGNED_CERT` autoassinado, `UNABLE_TO_VERIFY_LEAF_SIGNATURE` CA errada), `getPeerCertificate()` com subject real. O nativo faz o mesmo (`__ntsc_handshake_done`, ramo do servidor); o veredito da cadeia reusa `__ntsc_tls_verify_chain` (o do cliente) contra `ca`/loja padrão, sem nome de host, mais EKU: certificado com EKU sem `clientAuth` dá `INVALID_PURPOSE` (`ekuClientAuth` novo em `x509.ts`).
@@ -5191,7 +5204,7 @@ Três itens do §259 que "aceitavam e ignoravam". Fixtures comparadas com o Node
 
 - **Antes.** O cliente já verificava CertificateVerify/certificado ECDSA P-256 de servidor e cadeias de CA EC (`core/tls/p256.ts`, `trust-chain.ts`); NADA assinava com EC: chave `EC PRIVATE KEY`/PKCS#8 EC dava `error:1E08010C:DECODER routines::unsupported`. O servidor não aceitava cliente EC (`server-client-auth.ts` só `rsa`).
 - **Entrou (nada ficou desligado).** (1) `core/tls/p256.ts` ganhou `EcP256PrivateKey` (assina SHA-256, DER mínimo; `matchesSpki` = "key values mismatch"), `parseEcPrivateKeyDer` (SEC1 e PKCS#8 id-ecPublicKey, curva pelo OID, qualquer outra curva dá `P256_CURVE_UNSUPPORTED` → `ERR_TLS_EC_CURVE_UNSUPPORTED`), `isEcPkcs8`, `rfc6979NonceP256`; a MESMA aritmética de campo/pontos da verificação (nenhuma segunda curva). (2) `core/tls/signer.ts`: `CertificateSigner` (RSA-PSS ou ECDSA) escolhido pelo tipo da chave; o esquema precisa estar no `signature_algorithms` do par: servidor sem esquema em comum → alerta `handshake_failure` (`TLS13_SERVER_NO_CERTIFICATE`, `ParsedClientHello.signatures`), cliente sem esquema em comum manda Certificate vazio (como o OpenSSL); `prepareServerFlight` também recusa (`TLS13_SERVER_SIGNATURE_SCHEME`) e continua aceitando `RsaPrivateKeyCt` puro (native-http). (3) `server-client-auth.ts`: CertificateRequest anuncia `0x0403` e `0x0804`; o CertificateVerify do cliente é verificado com o verificador do TIPO da folha (ecdsa ↔ ec-p256, rsa-pss ↔ rsa), nunca pelo esquema recebido sozinho. (4) `index.ts`: `__ntsc_tls_private_key` devolve `CertificateSigner`; chave × certificado checados (`ERR_OSSL_X509_KEY_VALUES_MISMATCH`) também para EC. (5) `tls.connect` repassa `highWaterMark` ao `TLSSocket` (e ao `super` do construtor): `https.request({ highWaterMark })` chega ao `res.readableHighWaterMark` (fixture `native-https/https_highwatermark.ts`, matriz `native_https_highwatermark` + `_o2`). O lado servidor (`tls.Server` → socket aceito) NÃO repassa a opção (o Node tampouco a passa no `wrap`; não medido).
-- **Segurança.** Nonce `k` DETERMINÍSTICO da RFC 6979 (HMAC-DRBG SHA-256), sem `Math.random`; `r`/`s` fora de [1, n-1] rejeitados na verificação (já existia); ponto público validado na curva (já existia); `d` em [1, n-1] na carga. **Tempo constante: PARCIAL.** A escada de Montgomery roda sobre escalar de comprimento fixo (257 bits, `k+n`/`k+2n`) com troca por máscara: a sequência de operações de ponto não depende dos bits de `k`/`d`. A aritmética de CAMPO herdada NÃO é de tempo constante (subtração final condicional do Montgomery, `compare`/`isZero` com saída antecipada, ramos de caso excepcional em `addPoints`/`doublePoint`); `number[]` de `d`/`k` são zerados, mas o motor pode ter deixado cópias. Sem garantia contra canal lateral fino de temporização.
+- **Segurança.** Nonce `k` DETERMINÍSTICO da RFC 6979 (HMAC-DRBG SHA-256), sem `Math.random`; `r`/`s` fora de [1, n-1] rejeitados na verificação (já existia); ponto público validado na curva (já existia); `d` em [1, n-1] na carga. **Tempo constante: PARCIAL.** A escada de Montgomery roda sobre escalar de comprimento fixo (257 bits, `k+n`/`k+2n`) com troca por máscara: a sequência de operações de ponto não depende dos bits de `k`/`d`. A aritmética de CAMPO herdada NÃO é de tempo constante (o produto é, desde 2026-12-26; as somas e diferenças subtraem o módulo só quando preciso, `compare`/`isZero` com saída antecipada, ramos de caso excepcional em `addPoints`/`doublePoint`); `number[]` de `d`/`k` são zerados, mas o motor pode ter deixado cópias. Sem garantia contra canal lateral fino de temporização.
 - **Provas.** Vetores RFC 6979 A.2.5 (P-256/SHA-256, "sample" e "test"): `k`, DER (`r`,`s`), verificação e determinismo BATEM (`fixtures/checks/native-tls/tls_ecdsa_rfc6979_vectors.ts`, O0 e O2, `native_tls_ecdsa_rfc6979_vectors` + `_o2`; inclui 48 mensagens ida e volta com `r` com e sem prefixo `00`, `d=0`/`d=n` recusados, P-384 recusada). `tls_ec_server_and_client.ts` (servidor EC SEC1 e PKCS#8 × cliente RSA; servidor RSA `requestCert` × cliente EC; EC nos dois; cliente EC autoassinado com `rejectUnauthorized` true/false; chave EC que não casa) IGUAL ao Node em O0 e O2 (`https_highwatermark` também IGUAL em O0 e O2; `tls_client_cert_request` em O0 só difere nos cenários E/F de TLS 1.2, o limite conhecido do §258; vetores da RFC 6979 também batem em O2); regressão (celular, `--jobs=2`): `tls` 8/10 como ANTES (só `test-tls-client-auth` e `test-tls-client-default-ciphers` seguem falhando, mesmas mensagens), `https` `test-https-hwm`/`simple`/`strict`/`agent-sni`/`client-reject` 5/5 ok (`hwm` era falha), `http2` `createsecureserver-options` ok; matriz `native_tls_ec_server_and_client` + `_o2`. Interoperabilidade contra o Node/OpenSSL (celular, portas 47831-47834, `.cache/coord/tec/tec-run.sh`), CADA combinação 5 vezes, 5/5: nativo-servidor-EC ↔ Node-cliente; Node-servidor-EC ↔ nativo-cliente; nativo-cliente-com-cert-EC ↔ Node-servidor `requestCert` (`authorized=true`, `CN=ec2.example.test`); Node-cliente-com-cert-EC ↔ nativo-servidor `requestCert`.
 - **Fica de fora.** P-384/P-521 e Ed25519 (aritmética fixa em 16 limbs; erro claro `ERR_TLS_EC_CURVE_UNSUPPORTED`; chave P-384 do Node é aceita lá e recusada aqui), `ecdsa_secp384r1_sha384`, `getSharedSigalgs`, chave EC com `passphrase`/PKCS#12, TLS 1.2. Negociação de suíte: o Node escolhe `TLS_AES_256_GCM_SHA384`, aqui só há AES-128 (a fixture normaliza o nome). `getCipher()` do cliente (`test-tls-client-default-ciphers`: `undefined !== 'TLS_AES_128_GCM_SHA256'`) NÃO foi investigado nesta rodada (pausa pedida): relato, não correção. `test-tls-client-auth` seguia falhando antes (`Mismatched function calls`) e a nova primeira divergência não foi lida.
 - **ts-native-types (fora do escopo; o d.ts deve dizer).** `key`/`cert` de `tls.createServer`/`connect`/`createSecureContext`: RSA ou EC P-256 (SEC1/PKCS#8), outra curva `ERR_TLS_EC_CURVE_UNSUPPORTED`; `requestCert`/`rejectUnauthorized`: cliente RSA ou EC P-256; `highWaterMark` em `ConnectionOptions`.
@@ -5253,7 +5266,7 @@ Fixture `language_typed_float_element_lane`.
 ## 316) Compilador: escrita por chave no build shared e `campo = new C(<conta>)` (2026-12-12, CORRIGIDOS)
 
 - **Escrita por chave.** Num `--artifact=shared`, `const o: Record<string, V> = {}; o["a"] = v` lia `undefined`: o runtime de expando só entrava em executável. Agora
-  entra também no shared, e o coletor marca os valores e as chaves (`ntsc_gc_mark_expando`). Os descritores nunca são liberados. Fixtures `gc_shared_expando_*`.
+  entra também no shared, e o coletor marca os valores e as chaves (`ntsc_gc_mark_expando`). Os descritores não eram liberados; desde o §497 voltam quando o objeto morre. Fixtures `gc_shared_expando_*`.
 - **`campo = new C(m * 4)`.** O receptor era restaurado por cima do valor quando o pool dava a volta. `StoreField` recarrega o receptor em outro registrador.
   Fixture `codegen_computed_value_sink_matrix`.
 
@@ -5406,7 +5419,7 @@ O motor em tabelas (`packages/ts-native-ui-engine/src/box-tree/`) é o único. A
 - O limite de 64 MP na decodificação e a orientação EXIF variam por sistema: o limite só existe no Android, e o Windows ignora a orientação.
 
 **Interação**
-- Só `<input>` recebe foco; não há `<textarea>` nem `<select>`.
+- Não há `<select>` (`<textarea>`: §566).
 - Página nova abre na rolagem da anterior; Voltar não devolve a posição, nem fecha um menu aberto.
 - Dado alterado no lugar (sem `set`) não atualiza a tela e não avisa. Proposta no §417.
 - Android: exceção não capturada encerra o app em arrastes de 60 ms; a barra de status ficava branca sobre tela escura (corrigido em 2026-12-24: `Screen.backdrop`).
@@ -5526,7 +5539,7 @@ Todos davam valor errado sem aviso. A causa comum era o compilador adivinhar a i
 Uma sonda com um programa por membro da biblioteca, comparado ao Bun, achou cerca de 33 que compilavam e davam `undefined`, `NaN` ou queda.
 
 - **Membro que o runtime não tem agora é erro de compilação** (`strict/lib-members.ts`), com a saída quando existe uma: `fn.name` e `fn.length` de função
-  comum, `xs.entries().next()`, `xs.toLocaleString()`, `objeto.toString()`, `hasOwnProperty`, `match.index`, método de array lido sem chamar. O nome de uma
+  comum, `xs.entries().next()`, `xs.toLocaleString()`, `objeto.toString()`, `hasOwnProperty`, `match.input`, método de array lido sem chamar. O nome de uma
   classe (`Classe.name`, `erro.constructor.name`) funciona e continua aceito. Teste: `strict/lib-members.test.ts`.
 - **Métodos de array que faltavam**: `reduceRight`, `flat`, `flatMap`, `toReversed`, `toSorted`, `toSpliced`, `with`, `copyWithin`, `toString`, e
   espalhamento em qualquer um. `reduce` de lista vazia sem valor inicial lança `TypeError`. Teste: `language_array_library`.
@@ -5567,8 +5580,7 @@ definido (use `mem.addr`); `Math.imul` não existe; `null + 3` dá `NaN` em vez 
   (`--artifact=executable --no-link` no alvo Windows; o kit liga com o mingw), com o mesmo fim de `main` do Mac e do Linux.
 - **`native:process` no Windows e no iOS** caía no `platform.ts` genérico, que lança em cada operação, inclusive na de sair: uma exceção sem
   `catch` voltava a ele até estourar a pilha. Agora há `platform.windows.ts` e `platform.ios.ts`, e um erro lançado por um ouvinte de
-  `uncaughtException` encerra com 7, como no Node. Teste: `native_process_uncaught_in_listener`. No Windows, sem descritores no laço
-  (`native:net`/`native:http` não compilam lá).
+  `uncaughtException` encerra com 7, como no Node. Teste: `native_process_uncaught_in_listener`. No Windows o laço só vigia sockets (§530).
 - **`foreign.lib("c").fn("write")`** ligava ao `_write` interno, de outra convenção de chamada: nada saía em `stderr`.
 - **`Date` não ligava**: `strptime`, `localtime_r`, `timegm` e as outras não existem no mingw. Estão no runtime do Windows, com calendário próprio
   (vale antes de 1970) e fuso do sistema. Limite: o Windows só guarda as regras recentes de cada fuso; em datas antigas ele aplica a mais
@@ -5735,7 +5747,8 @@ numa tabela do processo pode ir para a folha escrita. Fixture `ts_native_ui_scen
 
 ## 368) `toUpperCase` e `toLowerCase` só mudavam ASCII · 2026-12-24 (CORRIGIDO)
 
-"são joão".toUpperCase() dava "SãO JOãO". As letras fora do ASCII seguem agora o mapeamento simples do Unicode. Fixture `language_string_case_letters`.
+"são joão".toUpperCase() dava "SãO JOãO". As letras fora do ASCII seguem agora o mapeamento simples do Unicode; o completo veio no §528. Fixture
+`language_string_case_letters`.
 
 ## 369) O objeto de um método era calculado duas vezes · 2026-12-24 (CORRIGIDO)
 
@@ -5898,7 +5911,9 @@ Agora a fila se esvazia ao fim de cada evento do host, como no navegador, e no c
 ## 386) Limites da troca com o programa aberto (`ts-native dev`) · 2026-12-24 (ABERTO)
 
 - `signal` criado dentro de um componente volta ao valor inicial a cada troca; os de topo de módulo ficam.
-- Um texto no JSX é código e leva de 350 a 750 ms no exemplo, não os 100 ms do CSS. No macOS, 260 a 300 ms disso são o sistema conferindo a biblioteca nova.
+- Um texto no JSX é código: precisa ser compilado, montado e ligado. No macOS o trecho já não passa pela conferência do sistema (`HOT_RELOAD.md` §4), que somava de 180 a 355 ms por troca; no Android passa.
+- Só o macOS guarda o aplicativo para o próximo `ts-native dev`; no Android cada `dev` compila tudo. Se havia trocas guardadas, a primeira mudança de código depois de abrir reabre o
+  aplicativo na mesma rota, e os `signal`s voltam ao valor inicial.
 - Só macOS e Android em arm64. O que falta no Windows, no Mac com Intel e no iPhone está em `HOT_RELOAD.md` §7.
 - App com `.kt` próprio no Android precisa de `NATIVE_KOTLIN_COMPILER` no ambiente. Se o cabo sair, o `adb reverse` se perde: rode `ts-native dev` de novo.
 
@@ -6220,7 +6235,7 @@ fora: escreva o objeto.
   função, dava "value is not a function". O emitter descobria a classe pelo que já sabia do registro de ambiente, e isso dependia da ordem em que as funções saem. Agora
   o lowering põe a chave da classe em quem a nomeia (`localClass`, `llvm/emitter/local-classes.ts`). Fixture `language_local_class_makes_itself`.
 - **CORRIGIDO: função com mais de 64 KB de valores no ARM64.** O montador recusava `mov` com uma distância maior que 16 bits (`arm64-frame.test.ts`).
-- **CORRIGIDO: `\p{…}` com a flag `u`** respondia `false` sem avisar. Agora não compila, e uma expressão montada em execução lança.
+- **CORRIGIDO: `\p{…}` com a flag `u`** respondia `false` sem avisar. Passou a não compilar; hoje funciona (§524).
 - **CORRIGIDO: sombra e contorno saíam de um pai com `overflow: hidden`** quando os filhos cabiam nele: o motor pulava o recorte sem contar com a tinta (`paint.test.ts`).
 - **CORRIGIDO: altura menor que o `padding`.** Com `box-sizing: border-box`, `height`, `max-height` ou `inline-block` menores que padding e borda deixavam a caixa menor que
   eles; o conteúdo não tem tamanho negativo (`overEnds`, `layout.ts`). Caso `box-sizing-border-box-less-than-edges` na régua de CSS.
@@ -6262,7 +6277,6 @@ O que nenhuma fonte do app tem é medido e desenhado pelo sistema (`box-tree/sys
 - **ARMv7** (fora de foco): `length` e as posições de texto montado durante a execução ainda contam bytes, a ordem é a dos bytes, e metade solta não se junta.
 - **Expressão regular** anda sempre por caractere inteiro, como o Node com a flag `u`. Sem a flag, o Node anda por unidade: lá `/^.$/` não casa com `"🙂"`, e
   aqui casa. As posições (`lastIndex`, `search`, o argumento do `replace`) são em unidades.
-- `"ẞ".toLowerCase()` fica `"ẞ"`; o Node devolve `"ß"`. É da tabela de maiúsculas, de antes.
 - Bytes que não são UTF-8 guardados numa string (corpo de rede, cripto) não têm unidades com sentido: runtime que faz isso usa só a pista de bytes
   (`string-byte-lane.test.ts`).
 - **Export JNI cru** (função TypeScript que o Java chama com `String`) recebe o texto em UTF-8 modificado: o emoji chega como as duas metades. O `length` é o do
@@ -6298,7 +6312,7 @@ uma mensagem interna, também funciona. Fixture `language_object_rest_runtime_ke
 ## 452) `process.on` com um nome que nada emite · 2026-12-26 (CORRIGIDO)
 
 `process.on("exti", f)` compilava e `f` nunca era chamada. Agora não compila, e a mensagem diz os eventos de `process`. O mesmo para `once`, `off`, `addListener`,
-`prependListener` e `removeListener`, e para os sinais (`SIGINT`…), que ainda não chegam ao programa: antes o ouvinte era aceito e o sinal tinha o efeito padrão. Continua aceito o
+`prependListener` e `removeListener`, e para os sinais que o sistema não entrega (os outros chegam desde a §511): antes o ouvinte era aceito e o sinal tinha o efeito padrão. Continua aceito o
 nome que o próprio programa emite com `process.emit`, e o que só se conhece ao rodar (tipo `string`). Fixtures `native_process_unknown_event` e `native_process_own_event` (+`_o2`).
 
 ## 453) Endereço cortado e texto nulo na fronteira com C · 2026-12-26 (CORRIGIDO)
@@ -6355,7 +6369,7 @@ Muda o que compila, em dois casos que antes passavam:
 
 - **`v[0]` de um valor que pode ser texto, lista ou array tipado** (`string | string[]`, `number[] | Uint8Array`) dava `undefined` e não escrevia quando o valor não era a lista. Não
   compila mais, como `v[i]` já não compilava, e a mensagem diz como separar. O programa que só passava a lista funcionava e também precisa separar.
-- **`T extends string` e `string & { ... }` seguem as regras de `string`:** pedem `import "native:string"`, e `s[0]` ou um método que falta (`normalize`) não compilam. Antes só `s.length`
+- **`T extends string` e `string & { ... }` seguem as regras de `string`:** pedem `import "native:string"`, e `s[0]` ou um método que falta não compilam. Antes só `s.length`
   sem o import funcionava; o resto falhava ao rodar.
 
 Dos 1.759 programas do repositório (fixtures, testes portados do Node e medições), nenhum que compilava deixou de compilar. Fixtures `language_value_by_limit` e
@@ -6587,8 +6601,7 @@ O tipo os recusa: aceitar e não fazer nada enganaria quem escreve.
   e Narrator, que é uma frente própria.
 - **`inputmode` e `enterkeyhint`**: o teclado do Android abre sempre o de texto (`TYPE_CLASS_TEXT` em `MainActivity.kt`). O host teria de receber o tipo do campo; só se prova num celular.
 - **`min`, `max`, `step`, `pattern`, `required` em `<input>`**: servem à validação e às setas do navegador, que não existem. Saída: conferir em `onInput`, que pode recusar o valor.
-- **`<textarea>` e `<select>` são caixas com texto, e não campos**: por isso não têm `rows`, `placeholder`, `maxlength`, `disabled` nem `multiple`. Um campo de várias linhas pede quebra,
-  cursor por linha e rolagem no editor; o `<select>`, uma lista do sistema.
+- **`<select>` é uma caixa com texto, e não um campo**: por isso não tem `disabled` nem `multiple`; pede uma lista do sistema. O `<textarea>` virou campo (§566).
 - **`<button>` não entra no Tab sem `tabIndex`**, e o clique não lhe dá o foco: era assim, e mudar daria a linha do foco a todos os botões dos apps que já existem.
 
 ## 492) Texto borrado nos tamanhos grandes · 2026-12-26 (CORRIGIDO)
@@ -6602,3 +6615,864 @@ O que fica:
 - Durante uma animação de escala a letra é esticada em até 9%, até o próximo desenho; parada, num tamanho que não é o do texto, também.
 - Sem hinting nem subpixel de LCD, como o Chrome no macOS e no Android. No Windows o Chrome usa os dois, e o texto pequeno de lá pode parecer mais pesado.
 - Onde dois contornos da fonte se cruzam dentro de um pixel (a cedilha do Roboto), a área dos dois é somada e o pixel sai um pouco mais escuro.
+
+## 493) Folha de estilo de um pacote instalado do npm não era achada · 2026-12-26 (CORRIGIDO depois da 0.0.2-beta)
+
+`import "@meedwire/ts-native-ui-react-native/style.css"` parava a compilação com "stylesheet not found" num projeto fora do repositório. O TypeScript só acha código, e a leitura do
+`exports` só valia para os pacotes do workspace do compilador, que é onde todos os nossos exemplos moram. Agora o `package.json` do pacote instalado também é lido
+(`installedStylesheet` em `workspace-modules.ts`). Prova: `workspace-modules.test.ts`. Na 0.0.2-beta publicada o defeito existe; o app de pedidos usa a correção como `patchedDependencies`.
+
+## 494) O build do Android fazia o Mac compilar tudo de novo · 2026-12-26 (CORRIGIDO)
+
+`ts-native build` e `ts-native dev` não refazem o Mac se nada de que ele veio mudou (`HOT_RELOAD.md` §5). Num projeto com Android, mudava sempre: o app lia as próprias fontes (`sourcesOf`, para saber se usa
+`<a>` ou um SVG) descendo também em `dist/`, onde o Gradle escreve. Um `.js` gerado ali também contava como texto do app. A regra do que é do app agora é uma só, `isOfApp` em `app-sources.ts`, a mesma que o
+servidor do `dev` usa. Prova: `app-sources.test.ts`. O que fica: a biblioteca do Windows é compilada em todo `ts-native build`.
+
+## 495) TLS: cadeia do certificado com raiz cruzada e intermediário que não é CA · 2026-12-26 (CORRIGIDO)
+
+Dois defeitos na conferência do certificado do servidor (`native:tls`, `native:https`), os dois na versão 0.0.2-beta:
+
+- **Segurança:** quem tivesse um certificado comum, de um domínio seu, podia assinar com ele um certificado para outro domínio, e o cliente aceitava. Faltava exigir que o
+  intermediário fosse uma CA (`basicConstraints`, `keyUsage`) e respeitasse o `pathlen`. Agora é recusado com o erro do Node.
+- **Conexão recusada sem motivo:** a raiz só era procurada no topo da cadeia que o servidor manda. O Google manda a raiz dele assinada também por uma antiga, que já saiu do
+  armazém, e toda conexão a `*.googleapis.com` dava `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. Agora ela é procurada em cada nível, como no OpenSSL.
+
+Prova: `fixtures/checks/native-tls/tls_chain_building.ts`, sete cadeias iguais ao Node.
+
+O que fica: `nameConstraints` num intermediário é recusado, não avaliado. O uso do certificado (`serverAuth`, `clientAuth`) passou a ser conferido no §499.
+
+## 496) O mesmo `import * as path from "native:path"` em dois módulos não compilava · 2026-12-26 (CORRIGIDO)
+
+Cada módulo declara no topo do programa um objeto com o que o módulo nativo exporta. O passo que junta as declarações iguais só reconhecia o nome solto
+(`import path from`), e o objeto parava a compilação em "duas declarações de topo com o mesmo nome". Agora dois objetos com as mesmas chaves e os mesmos nomes são um só;
+com conteúdo diferente continua sendo erro. Fixture `module_scope_native_namespace_two_modules`, em O0 e O2.
+
+## 497) Objeto que ganha chave depois de criado nunca devolvia a memória do descritor · 2026-12-26 (CORRIGIDO)
+
+`o[k] = v` e `Object.assign` numa chave que o objeto não tem trocam a forma dele por um descritor próprio, com `malloc`. Nada o devolvia. Um servidor `native:http` cria um
+objeto assim em cada pedido (os cabeçalhos): 576 bytes por pedido, de 1,6 para 89 MB em 120 mil pedidos. Hoje fica em 18 MB.
+
+A varredura tira o descritor do objeto morto, apaga a forma e o deixa numa lista; o runtime que cria descritores (`features/objects/runtime/expando.ts`) devolve até quatro
+objetos a cada descritor novo. Como o endereço volta a ser usado, a tabela de nomes conhecidos é zerada antes, e o descritor que um lugar do programa aprendeu
+(`emitPropertyProbe`) nunca é devolvido: no máximo um por lugar que lê ou escreve um nome constante. O que um descritor substituiu espera a morte do objeto.
+
+Achado junto: um erro com chave ganha que saía de uma tarefa (`native:threads`) levava o endereço do descritor da outra thread, e o programa caía ou lia lixo depois que ela
+coletava. Agora as chaves vão por nome, como nos outros objetos.
+
+Cada thread tem a sua lista e a sua tabela (a cópia das variáveis globais, THREADS.md). Custo no servidor mínimo, em `-O2`: 1% a 2% de instruções por pedido.
+
+O que fica: o texto de cada chave **diferente** é guardado para sempre, uma vez; e um objeto que vive muito e faz `delete` muitas vezes guarda os descritores trocados até
+morrer (`Map` não tem nada disso). Fixtures `gc_gained_keys_memory`, `gc_gained_keys_reuse`, `native_threads_error_fields` e
+`native_threads_gained_keys`, em O0 e O2.
+
+## 510) Executável Linux x86_64 não ligava com o musl, e nenhum executável Linux perdia o código morto · 2026-12-26 (CORRIGIDO)
+
+Três causas, todas em `packages/ts-native-asm`:
+
+- o `.s` de x86_64 trazia o próprio `_start`, que a libc também define (`duplicate symbol: _start`). Agora ele define só `main`, como o de arm64;
+- o texto de um número pedia `__snprintf_chk`, que só a glibc tem. No ELF pede `snprintf`;
+- um `.pushsection` impedia a divisão do `.s` em partes, e por isso nada era montado em paralelo nem saía o código morto. O servidor `native:http` mínimo caiu de 3,7 para
+  3,4 MB em x86_64 e de 3,3 para 3,0 MB em arm64 (270 funções a menos).
+
+Num Mac com `zig` no PATH (ou em `ZIG`), `compile --platform=linux --arch=x86_64|arm64` agora entrega o executável, estático, com o musl. Com `--no-link`, ou sem `zig`,
+continuam saindo o `.s` e o `.link.json`. O `ts-native build --platform linux` ainda usa a glibc e a arquitetura do host.
+
+Executado nos dois, com o musl: o servidor responde e para em `SIGTERM` sem cortar o pedido, e as fixtures `process_signals`, `process_usage`, `os_system` e
+`process_sigterm_http_server` saem iguais ao Node. O arm64 rodou direto; o x86_64, pelo **Rosetta sobre o kernel arm64 do Alpine (7.3.9)**, numa máquina virtual: falta uma
+máquina x86_64 de verdade. Sob o Rosetta, no Linux e no macOS, o `%` leva uns 2,5 µs, porque usa a instrução x87 `fprem`, que ele emula; não diz nada do custo num
+processador x86.
+
+## 511) `process.on("SIGTERM")` não compilava, e não havia `process.kill` · 2026-12-26 (FEITO em macOS e Linux)
+
+O sinal chega ao ouvinte como no Node: `(nome, número)`, no laço de eventos, um por vez, com os jobs de `nextTick` e as promises entre um e outro. Sem ouvinte vale o efeito
+do sistema, e ele volta quando o último ouvinte sai. Ouvir não segura o processo. `process.kill` tem os erros do Node (`kill ESRCH`, `kill EPERM`, `ERR_UNKNOWN_SIGNAL`).
+
+O tratador pode interromper qualquer instrução, a coleta inclusive: só faz um `write` num pipe e devolve o `errno`. Os programas que este inicia não herdam o pipe nem o
+tratador.
+
+O que fica:
+
+- `SIGKILL`, `SIGSTOP` e as falhas do próprio programa (`SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGTRAP`, `SIGABRT`, `SIGSYS`) não compilam. O Node aceita as falhas e fica preso;
+- Windows e Android: ouvir um sinal, ou usar `process.kill`, lança erro ao rodar;
+- com um ouvinte de sinal e um timer pendente, o laço acorda a cada 1 ms, como já fazia com uma conexão aberta e um timer: ele não sabe quando o próximo timer vence.
+
+Fixture `process_signals`, em O0 e O2, igual ao Node.
+
+## 512) `native:process` e `native:os` não diziam nada do processo nem da máquina · 2026-12-26 (FEITO em macOS e Linux)
+
+Entraram `process.ppid`, `process.cpuUsage([anterior])`, `process.resourceUsage()`, `os.uptime()`, `os.cpus()`, `os.loadavg()`, `os.totalmem()`, `os.freemem()` e
+`os.networkInterfaces()`, com os nomes, as unidades e a ordem dos campos do Node. Windows, Android e as demais plataformas lançam erro ao rodar.
+
+O que muda do Node:
+
+- `cpus()[n].speed` é 0 quando o sistema não informa a frequência: processadores da Apple e máquina virtual arm64. O Node escreve 2400 nos da Apple;
+- `cpus()[n].model` é `unknown` em Linux arm64, onde o `/proc/cpuinfo` não traz o nome;
+- `resourceUsage()` devolve o que o sistema preenche: o Linux deixa em 0 os tamanhos, as trocas, as mensagens e os sinais, como no Node;
+- num contêiner com limite, `totalmem()`, `freemem()` e `cpus()` são os da máquina, não os do contêiner, como no Node.
+
+Fixtures `process_usage`, `os_system` e `process_sigterm_http_server` (o servidor que para em `SIGTERM` sem cortar o pedido), em O0 e O2, iguais ao Node.
+
+## 513) `join` de lista grande levava segundos, e ignorava o `toString` da classe · 2026-12-26 (CORRIGIDO)
+
+- **Custo.** `join` anexava item por item, e cada anexo copia todo o texto já montado: o custo crescia com o quadrado da lista. Agora junta em metades (blocos de 16),
+  na mesma ordem de conversão. Listas de 100, 1.000, 10.000 e 40.000 itens de 10 letras, em O2: de 13,0 bilhões para 235 milhões de instruções, pico de memória de 66 para
+  22 MB, 72 bytes a mais de código. Vale também para os arrays tipados.
+- **Resposta errada calada.** `lista.join()` e `lista.toString()` de objetos davam `[object Object]` quando o programa não convertia objeto em texto de outro jeito: o
+  runtime do `toString` (`value-text.ts`) só entrava com `+`, template ou `String(x)`.
+
+Em aberto: um laço `texto += parte` continua copiando o texto inteiro a cada volta; para textos grandes, junte as partes numa lista e use `join`.
+
+Fixture `array_join_linear`, em O0 e O2, igual ao Bun.
+
+## 514) Compilações ao mesmo tempo passavam o tempo perguntando ao sistema quem ainda roda · 2026-12-26 (CORRIGIDO)
+
+Ao limpar as pastas de rascunho, o cache da máquina chamava o `ps` uma vez por PASTA dos outros processos; com vários processos juntos eram milhares de chamadas. Agora é uma
+vez por processo em cada limpeza. O teste de quatro processos ao mesmo tempo (`cache-root.test.ts`) foi de mais de 30 s para 1,1 s.
+
+## 521) `string.normalize` não existia · 2026-12-26 (FEITO)
+
+NFC, NFD, NFKC e NFKD em TypeScript puro, com o Unicode 17.0, iguais ao Node em todo code point, em sequências de marcas, em Hangul e em metades de par substituto. Forma
+inválida lança o mesmo `RangeError`. As tabelas saem do Bun e do Node instalados, que têm de concordar (`scripts/generate/gen-unicode-tables.ts`).
+
+- **Tamanho.** Só entra o que o programa usa: nada sem `normalize`; 38 KB com NFC ou NFD; 55 KB com NFKC, NFKD ou uma forma que só se sabe em execução.
+- **Tempo.** Texto ASCII, e Latin-1 em NFC, volta sem alocar em 0,04 µs. Uma frase com acentos, marcas, Hangul ou tailandês leva de 0,2 a 0,4 µs, em qualquer forma (Node:
+  0,15 a 0,8 µs).
+- **Memória.** Na primeira frase que precisa da tabela, ela ocupa 58 KB do heap; a da compatibilidade, mais 54 KB.
+
+Fixture `native_string_normalize`, em O0 e O2, igual ao Node.
+
+## 522) `string.localeCompare` não existia · 2026-12-26 (FEITO para português e inglês)
+
+A ordem é a raiz do CLDR, com os pesos do ICU 78, a mesma do `Intl.Collator("pt-BR")` do Bun e do Node: pontuação, espaço, número, acento, caixa, emoji, contrações, Han e
+Hangul. `sensitivity` tem os quatro níveis, e `numeric` compara os números pelo valor. O gerador lê os pesos do ICU do macOS e confere a ordem de 1.113.217 textos contra o
+`Intl.Collator` dos dois; o runtime deu a mesma resposta em 17,8 milhões de comparações de vizinhos, nos oito modos.
+
+- **O que não compila:** idioma fora de `pt-BR`, `pt-PT`, `pt`, `en-US`, `en-GB` e `en`, ou que só se sabe em execução; lista de idiomas; e as demais opções (`caseFirst`,
+  `ignorePunctuation`, `usage`, `localeMatcher`, `collation`). `Intl.Collator` continua fora.
+- **Sem idioma, a ordem é sempre esta**, e não a da máquina: num sistema em sueco, por exemplo, o Node usaria a ordem sueca.
+- **Tamanho.** 157 KB com `localeCompare`, dos quais 97 KB são tabelas; nada sem ele.
+- **Tempo.** Nomes em português: 0,07 µs, sem alocar (Node: 0,28 µs, e 13 µs com opções na chamada). Emoji, frações, texto decomposto e outras escritas: 0,3 a 0,5 µs (Node:
+  0,27 a 0,4 µs). A primeira comparação fora do Latin-1 monta as tabelas em 0,5 ms e 164 KB; a de dois ideogramas diferentes, mais 1 ms e 408 KB.
+
+Onde a resposta não é a do ICU:
+
+- com `numeric`, dois textos iguais até um algarismo de quatro bytes de um bloco sem marcas (`𝟎` a `𝟿`, `🯰` a `🯹`, U+1CCF0 a U+1CCF9): o ICU perde os algarismos de antes e diz que
+  `"1𝟘"` vem antes de `"1²"`. Aqui os dois números são comparados inteiros;
+- U+16D68 depois de U+16D67 (vogais do Kirat Rai): aqui o texto e a sua forma decomposta dão 0; o ICU os separa;
+- U+FDD1, que não é caractere, seguido de uma letra que se decompõe.
+
+Fixture `native_string_locale_compare`, em O0 e O2, igual ao Node.
+
+## 523) O texto de uma variável ia duas vezes para o programa · 2026-12-26 (CORRIGIDO)
+
+`const a = "texto"` escrevia também uma cópia entre aspas, que nada lia, nos dados do programa. Com uma tabela de 40 KB numa constante eram 40 KB a mais. Prova em
+`string-constant-once.test.ts`.
+
+## 524) `\p{…}` em expressão regular não compilava · 2026-12-27 (FEITO para as categorias gerais e Extended_Pictographic)
+
+Com a flag `u`, `\p{…}` e `\P{…}` aceitam as 30 categorias gerais do Unicode 17.0, os seus grupos (`L`, `LC`, `M`, `N`, `P`, `S`, `Z`, `C`), os nomes longos, `gc=` e
+`General_Category=`, e `Extended_Pictographic`; soltos ou em classe, também negada, e com a flag `i`. Igual ao Node em todo code point.
+
+- **O que não compila:** `Script=`, `Script_Extensions=` e as outras propriedades binárias (`Alphabetic`, `Emoji`…); e `\p{…}` com a flag `v`. Num padrão que só se sabe em
+  execução, essas lançam `SyntaxError`.
+- **Tamanho.** 35 KB com `\p{…}`, dos quais 9 KB são a tabela. Uma expressão sem ele não a leva, nem `new RegExp(texto)`; `new RegExp(texto, "u")` leva, porque o texto pode ter um.
+  Quem usa expressão regular sem `\p{…}` ficou com 2,3 KB a menos de código e 256 bytes a mais de arquivo; quem não usa expressão regular, igual.
+- **Memória.** 20 KB do heap, na primeira consulta.
+- **Tempo.** Uma letra custa até 50% mais que numa classe de faixas curta; o casador, que é o mesmo, continua sendo a maior parte (cerca de 0,15 µs por letra).
+- **ABERTO:** fora de `\p{…}`, a flag `i` só junta as letras ASCII e Latin-1.
+
+Fixture `language_regexp_unicode_properties`, em O0 e O2, igual ao Node.
+
+## 525) Texto lido como número podia errar o último algarismo · 2026-12-27 (CORRIGIDO)
+
+`Number`, `+texto`, `parseFloat`, `parseInt`, `0x`/`0o`/`0b` e `JSON.parse` (que tinha um leitor só dele, pior) arredondavam mais de uma vez: um número de 16 ou 17
+algarismos, que é o que `String(x)` escreve, podia voltar um passo ao lado. Agora todos dão o double mais próximo, com empate para o par, como o Node
+(`features/globals/runtime/number-read.ts`):
+
+- até 15 algarismos e expoente até 22: uma conta só, a mesma de antes;
+- acima disso: um produto de uns 100 bits com erro conhecido; quando ele não basta para decidir, a comparação exata com o meio entre os dois candidatos;
+- os literais do programa já estavam certos: quem os lê é o compilador.
+
+Prova: 1 milhão de doubles ao acaso escritos por `String` e lidos por `Number` e `JSON.parse`, em arm64: 1.478.888 leituras erradas em 2 milhões antes, nenhuma agora; e
+2,4 milhões de textos (meios exatos, subnormais, 800 algarismos, outras bases) iguais aos do JavaScriptCore.
+
+Custo por 100 mil leituras no Mac: número curto 18,1 ms com `Number` e 16,1 com `parseFloat` (antes 17,9 e
+15,9: é ruído da medida), 16,1 com `JSON.parse` (antes 18,0); inteiro 12 ms (antes 13); número de 17 algarismos 46 ms (antes 35, com o
+resultado errado) e, em `JSON.parse`, 41 ms (antes 40). Programa que só imprime: os mesmos 81 KB; que chama `parseFloat`: 153 para 171 KB.
+
+Fixture `language_number_text_rounding`, em O0 e O2, igual ao Node.
+
+## 526) Byte que não é UTF-8 num endereço ficava solto no texto · 2026-12-27 (CORRIGIDO)
+
+- `URLSearchParams` (e `URL.searchParams`) devolvia o byte de `%E9` como estava, um texto que não é texto: `length` errado, comparação errada e byte inválido na saída.
+  Agora segue o "UTF-8 decode without BOM" do padrão, como o Node: um U+FFFD para cada pedaço inválido (`%E2%82` é um, `%ED%A0%80` são três), e o BOM fica.
+- Host com esses bytes, ou com U+FFFD, é `Invalid URL`; `fileURLToPath` lança `URIError`. `decodeURIComponent` já lançava em todos esses casos.
+- **Leitura fora do texto.** Num texto com bytes soltos, `slice`, `substring`, `at` e `split` podiam copiar até três bytes depois do fim (ou um antes do começo): a busca da
+  posição confiava no primeiro byte do caractere. Chegava a isso quem fizesse `params.get("k").slice(0, 2)` com `?k=%F0x`. A posição agora fica dentro do texto,
+  venham os bytes de onde vierem; e a cópia que troca meio par por U+FFFD na saída não escreve mais sobre o fim de um texto cortado em `ED A0`.
+- **Custo.** Decodificar e escrever juntavam o texto byte a byte, com custo que crescia com o quadrado do tamanho. `URLSearchParams`, `decodeURIComponent`, `decodeURI`,
+  `querystring.unescape` e `URLSearchParams.toString` escrevem agora numa cópia só. Um valor de 32 mil escapes: 1.110 ms para 2,3 ms; `decodeURIComponent` do mesmo tamanho: 65 ms para 2 ms.
+- **Contagem.** `é` seguido de `%FF` tinha tantas unidades quanto bytes, e a troca por U+FFFD tomava o texto por ASCII: `length` saía maior. As fatias são contadas de novo.
+
+O que fica: `new URLSearchParams("k=é%C3")`, com letra acentuada crua ao lado de um byte inválido, dá `é` e U+FFFD, como pede o padrão; o Node dá dois U+FFFD.
+
+Fixture `url_search_params_utf8`, em O0 e O2, igual ao Node.
+
+## 527) `Date.parse` aceitava texto que o Node recusa, e recusava o que ele aceita · 2026-12-27 (CORRIGIDO)
+
+`new Date("2026-11-08-03:00")` dava uma data; no Node é inválida. O leitor do que passa do formato ISO tinha regras próprias: dia sem hora ignorava o fuso, palavra desconhecida
+passava, `EST` e `PDT` não contavam, `10:20` com espaço estreito antes de `PM` (o que o `toLocaleString` do Node escreve) falhava. O leitor é outro
+(`features/date/runtime/parse.ts`): um só, símbolo por símbolo, com as regras do V8 nos dois formatos.
+
+Prova contra o Node 22, em três fusos: 225.624 combinações de dia, separador, hora e fuso, 1,5 milhão de textos ao acaso e 500 mil datas estragadas ao acaso, sem diferença.
+
+O que fica: fuso com mais de quatro algarismos antes de `:` (`10:20-123456789:00`), em que o V8 estoura um inteiro de 32 bits. O texto de data difere entre motores fora do
+formato ISO: o Bun recusa ou aceita outros casos. Custo de 90 mil leituras: formato ISO 58 para 47 ms, os outros 148 para 108 ms.
+
+Fixture `date_parse_grammar`, em O0 e O2, igual ao Node.
+
+## 528) `toLowerCase` e `toUpperCase` não eram os do Node em toda letra, e `toLocaleLowerCase` não compilava · 2026-12-27 (CORRIGIDO)
+
+Só havia o mapeamento de uma letra em outra do mesmo tamanho, nas escritas mais comuns: `"ŉ"`, `"İ"`, `"ẞ"`, `"ﬃ"`, `"ᾀ"`, `"𐐀"` e as letras georgianas ficavam como estavam, e o
+sigma do fim da palavra saía `σ`. Agora é o do Unicode 17.0, igual ao Node em todo code point, também com uma letra que vira duas ou três e com o sigma final (`ΟΔΥΣΣΕΥΣ` dá
+`οδυσσευς`). `toLocaleLowerCase` e `toLocaleUpperCase` são os mesmos, sem idioma ou com os do `localeCompare` (§522).
+
+- **O que não compila:** outro idioma (turco, azeri e lituano têm letras próprias), ou um que só se sabe em execução. Sem idioma, a resposta é a comum em qualquer máquina; o Node
+  usa o idioma dela.
+- **Sigma perto de uso privado.** Um code point de uso privado não é letra nem se ignora, como no Node; o Bun do macOS ignora 40 deles, da Apple.
+- **Tamanho.** 6 KB de tabelas, e de 5 a 8 KB de código a menos. O arquivo de um programa pequeno no macOS pode crescer até 17 KB, porque os dados passam para outra página de 16 KB. Só
+  entra no programa que muda a caixa de um texto; nos outros, 0 byte a mais.
+- **Tempo** (arm64, O2). Um texto ASCII curto que não muda custa o mesmo (0,05 µs); os outros caem: 48 letras ASCII de 0,32 para 0,13 µs, 64 KB de 346 para 69 µs, um nome em português
+  de 0,30 para 0,25 µs, grego de 0,95 para 0,41 µs. Um texto só em japonês sobe de 0,20 para 0,25 µs.
+
+O `normalize` de um texto com metade de um emoji devolvia uma metade que `+` não juntava mais à outra; também foi corrigido. Fixture `native_string_case`, em O0 e O2, igual ao Node.
+
+## 529) `console.warn` e `console.error` saíam na saída padrão, com prefixo e cor · 2026-12-27 (CORRIGIDO)
+
+`console.error("x")` escrevia `[ERROR] x` em vermelho na saída padrão, mesmo num arquivo ou num cano: quem lia a saída do programa recebia os erros no meio, e quem lia a de
+erros não recebia nada. `info` e `debug` também tinham prefixo. Agora o texto é o do Node, sem prefixo nem cor, com ou sem terminal: `warn`, `error`, `exception`, `trace` e
+`assert` na saída de erros; `log`, `info` e `debug` na padrão. Vale nas três arquiteturas.
+
+O que fica:
+
+- `console.trace` diz o lugar da chamada, e não a pilha; `console.assert` com mensagem que não é um texto literal escreve só `Assertion failed`;
+- uma exceção que ninguém pega, num programa sem `native:process`, ainda é escrita na saída padrão (`[runtime] uncaught exception`).
+
+Teste `llvm/emitter/runtime-console.test.ts` (as duas saídas, em arm64 e x86_64, O0 e O2, iguais às do Node) e fixture `native_console_streams`.
+
+## 530) `native:net` não compilava para Windows · 2026-12-27 (compila e liga; NÃO FOI EXECUTADO no Windows)
+
+Um app com `Socket` de `native:net` parava em `integer variadic FFI is supported only on POSIX LP64 and ARMv7 targets`: a camada de sockets era só POSIX, e o `fcntl`
+era a primeira chamada dela que o alvo recusa. Agora as chamadas estão em `process/runtime/tcp-calls.ts`, com a versão do Winsock em `tcp-calls.windows.ts`, e o laço
+espera pelos sockets com `select`. Cliente e servidor são o mesmo código, então `native:http`, `native:https`, `native:tls`, `native:http2` e `native:dns` também passaram
+a compilar e a ligar. FFI variádica com inteiros continua recusada no Win64.
+
+Provado no Mac: `windows-net.test.ts` compila `net_client_life.ts` em O0 e O2, confere os 19 símbolos importados de `ws2_32` e liga com zig sem símbolo faltando. A execução
+espera um PC:
+
+```sh
+NTSC_WINDOWS_SSH=win NTSC_WINDOWS_DIR='C:\rnw088\ntsc-net' bun run scripts/windows/net-prove.ts [<ip da impressora> 9100]
+```
+
+Limites no Windows, a conferir ou a fazer:
+
+- **Recusados ao compilar:** `process.stdin` e `native:child_process` (com sockets eles passariam a compilar e falhariam ao rodar) e `native:dgram`, ainda pelo `fcntl`.
+- **Pipes** (`path` em `connect`/`listen`): no Node são named pipes; aqui dão erro ao rodar.
+- **`connect()` por nome com `lookup` próprio** recebe `hints: 1024`; no Node do Windows é 0. Sem `lookup`, só `localhost` o tira, para existir sem rede.
+- **Nome de host fora do ASCII** vai ao `getaddrinfo` estreito, na página de código do sistema, e não em Unicode.
+- **Recusa em `127.0.0.1`** pode levar uns 2 s: o Windows tenta de novo antes de desistir, e o libuv encurta isso com `SIO_TCP_INITIAL_RTO`, que aqui não é usado.
+- **`setKeepAlive` com tempo** pede Windows 10 1709; antes dele ficam os tempos do sistema.
+
+Em todos os sistemas, e não só no Windows:
+
+- **App de interface não atendia sockets.** Corrigido: §541.
+- **`EHOSTUNREACH` e `ENETUNREACH` saem como `EIO`** no macOS, no Linux e no Android: `net/runtime/errno.ts` não os conhece. No Windows saem com o nome certo.
+
+## 531) Escrever um endereço custava o quadrado do tamanho · 2026-12-27 (CORRIGIDO)
+
+`encodeURIComponent`, `encodeURI`, `querystring.escape`, `url.parse`, `url.format` e a retirada de tabs do `new URL` juntavam o texto pedaço a pedaço. Agora contam o
+tamanho e escrevem uma vez só. Textos iguais aos de antes e aos do Node.
+
+| 128 KB, em ms | antes | agora |
+|---|---|---|
+| `encodeURIComponent` | 1.628 | 7 |
+| `encodeURI` | 1.397 | 9 |
+| `url.parse` | 1.609 | 9 |
+| `url.parse` com credencial | 10.096 | 22 |
+| `new URL` com um tab | 643 | 8 |
+
+Os textos curtos ficaram iguais ou mais rápidos: `encodeURIComponent` com acentos 1,3 para 0,6 µs, `url.parse` 4,9 para 4,3 µs. Um programa com `URLSearchParams` cresceu 320 bytes.
+
+Fixture `native_url_write_linear`, em O0 e O2, igual ao Node.
+
+## 532) `readFile` com callback segurava o laço durante a leitura · 2026-12-27 (CORRIGIDO)
+
+O arquivo era lido na hora da chamada, e só o callback vinha depois. Um arquivo de 512 MB parava o programa por 0,4 s, e um pipe em que ninguém escreveu ainda o parava para sempre.
+Agora o que passa de 64 KB, e o que não é arquivo comum, é lido numa thread do sistema, direto no `Buffer` do programa; até quatro de cada vez. Até 64 KB a leitura é feita na
+hora: acordar a thread demora mais do que ler.
+
+| maior parada do laço, ms (macOS arm64) | antes | agora |
+|---|---|---|
+| 64 MB | 36 a 92 | 13 a 16 |
+| 512 MB | 409 a 684 | 91 a 131 |
+
+O que resta da parada é o alocador, que registra página por página o bloco grande (uns 0,17 ms por MB). Um arquivo pequeno custa um `stat` a mais: 7% de
+instruções, 19 µs antes e 19 a 20 agora.
+A thread não é uma das de `native:threads`: aquelas têm cada uma uma cópia do código do programa e recebem valores copiados. É solta, como as de rede de `features/web`, e acorda
+o laço pelo timer (`ntsc_timer_signal`). Só entra no programa que diz `readFile`: 21 KB num que já usa timers, 78 KB num que não os usa. Os que usam só o resto de `native:fs`
+cresceram 224 bytes.
+
+O que fica: `fs.promises` não existe, e as outras formas com callback (`writeFile`, `stat`, `readdir`…) ainda fazem a chamada na hora. Com `encoding`, o texto é montado no
+laço, depois da leitura. No Linux só foi emitido, não executado; no Android `native:fs` continua sem ler arquivos.
+
+Fixture `native_fs_read_file_thread`, em O0 e O2, arm64 e x86_64, igual ao Node.
+
+## 533) Um módulo importado como default num arquivo e como namespace em outro não ligava · 2026-12-27 (CORRIGIDO)
+
+`import http from "native:http"` num arquivo e `import * as http from "native:http"` em outro davam duas declarações de topo com o mesmo nome. Não era só o `native:http`:
+qualquer par em que o mesmo nome liga coisas diferentes de módulos `native:` (`{ join as x }` e `{ basename as x }`) dava no mesmo, porque só uma declaração do
+programa sabia mudar de nome, e um import não.
+
+Agora o import cede, com um nome por arquivo, quando ele é um `const` do que o runtime exporta (`collectNativeBindingCollisions`). Continua com o aviso de sempre
+o nome que a feature lê do próprio import (o que ela baixa sozinha, sem `const`), quando dois arquivos o usam para coisas diferentes.
+
+Fixture `module_scope_native_import_two_ways`, em O0 e O2, igual ao Node.
+
+## 534) `listen({ reusePort: true })` de `native:http` não estava nos tipos · 2026-12-27 (CORRIGIDO)
+
+O servidor de `native:http` é o de `native:net` por baixo e já ligava `SO_REUSEPORT`; só faltava declarar a opção em `ListenOptions`. Com ela dois servidores escutam na mesma
+porta, e a porta responde quando um dos dois fecha; se um deles não a pede, `EADDRINUSE`.
+
+No macOS o Node recusa a opção (`ENOTSUP`, da libuv, porque lá o sistema não divide as conexões entre os que escutam). Aqui ela funciona, e quem recebe cada conexão é o sistema
+que decide. Por isso as linhas da fixture `native_http_listen_reuse_port` não vieram do Node: foram provadas no macOS, arm64 e x86_64, em O0 e O2. No Linux não foi executada.
+
+## 535) `index` e `indices` do resultado de uma RegExp · 2026-12-27 (FEITO; `input` e `groups` seguem recusados)
+
+`match.index` era erro de compilação. Agora `exec`, `match` e `matchAll` dão `index`, em unidades UTF-16, e, com a flag `d`, `indices`. Servem `m.index`, `m["index"]`, `m?.index` e
+`const { index } = m`. O `match` com a flag `g` dá uma lista comum, e nela `index` é `undefined`, como no Node.
+
+O resultado é uma lista de textos, que não tem lugar para outra propriedade. O runtime guarda o que falta na palavra `flags` do cabeçalho dela, que nas outras listas é 0
+(`documentation/reference/VALUE_ABI.md`), e a leitura é decidida pelo tipo (`features/regexp/match-members.ts`). O coletor passou a olhar essa palavra.
+
+Custo, em instruções, no macOS arm64: num programa que só cria e coleta listas, 0,1%, dentro do ruído; `exec`, 0,3%; o tamanho de um programa sem RegExp é o mesmo.
+
+O que fica:
+
+- só se lê: `m.index = 3` é recusado;
+- um resultado visto como outro tipo (`{ index: number }`) não tem as propriedades, e a leitura dá `undefined`; ler `index` de uma união de um resultado com outro tipo é recusado;
+- `input`, `groups` e `indices.groups` são recusados, também como `m["groups"]`;
+- numa atribuição com padrão dentro de padrão, a chave entre aspas (`({ m: { "index": i } } = o)`) ainda dá `undefined`; sem aspas funciona, e agora também com um getter.
+
+Fixture `language_regexp_match_index`, em O0 e O2, igual ao Node; e com o coletor a cada 13 alocações.
+
+## 536) Uma tarefa de `native:threads` alcançava o `readFile` pelo objeto do módulo · 2026-12-27 (CORRIGIDO)
+
+Uma tarefa só pode usar de `native:fs` o que termina em `Sync`: o callback do resto espera o laço do programa. `import { readFile }` já era recusado, mas `fs.readFile`, com `fs` importado
+como default, passava calado; e com `import * as fs`, até `fs.readFileSync` derrubava o compilador (`undefined is not an object`). Agora os três jeitos de importar valem o mesmo, por nome ou por chave
+(`fs["readFile"]`), em `native:fs` e nos outros módulos do laço. O módulo inteiro como valor (`const { readFile } = fs`) é recusado, com o que escrever no lugar.
+
+Assim não há leitura com callback começada numa thread de `native:threads`: o timer que `ntsc_timer_signal` acorda, a conta de leituras em curso e o `Buffer` que a thread enche são sempre os
+do programa. Provado com leituras do programa e `readFileSync` em tarefas ao mesmo tempo, sobre os mesmos arquivos (128 respostas certas por rodada; O0 e O2, arm64 e x86_64, e com o coletor
+a cada 997 alocações), e com `process.exit` durante a leitura: 200 saídas, em oito momentos, todas com o código pedido, e também com a thread presa num pipe sem escritor.
+
+Fixture `native_threads_read_file` (sem Node: ele não tem `native:threads`) e `features/threads/threads.test.ts`.
+
+## 537) O app não tinha como receber a resposta de outra Activity · 2026-12-27 (FEITO para Android)
+
+`activity.startActivityForResult` abria a outra tela, e a resposta se perdia: o Android a entrega a um método da Activity, que é do host. Agora `startForResult`, de
+`android:app`, recebe a função que a espera; ver `features/android/README.md`. É por ele que `native-file-picker` devolve o arquivo escolhido.
+
+- **Processo encerrado.** Se o Android encerrar o app enquanto a outra tela está aberta, a promessa que esperava morre com ele, e a resposta que chega ao processo novo é
+  ignorada. O programa pede de novo.
+- **Host tirado antes.** Um projeto que fez `ts-native eject` antes desta data não tem `onActivityResult`: o pedido lança e diz a função que falta em `MainActivity.kt`.
+- **ABERTO:** a resposta de `activity.requestPermissions` continua sem chegar como evento.
+- **ABERTO:** `native-file-picker` não existe no iOS.
+
+## 538) `const { 0: primeiro } = lista` dava `undefined` · 2026-12-27 (CORRIGIDO)
+
+Um número como chave num padrão de objeto virava a leitura de uma propriedade chamada "0", que uma lista não tem: `undefined` numa lista, numa tupla ou no resultado de um `exec`, na declaração e na
+atribuição. O tipo dizia `string`, e a compilação passava calada. Quando o tipo é de lista, a leitura agora é a de um elemento; num objeto com a chave `0`, segue como era.
+
+Na mesma volta (§535): um getter dentro de um padrão aninhado de atribuição (`({ box: { twice } } = { box })`) também dava `undefined`. Linhas novas na fixture `destructuring`, iguais às do Node.
+
+## 539) Um padrão aninhado de atribuição lia pelo nome o que tinha outro jeito de ler · 2026-12-27 (CORRIGIDO)
+
+`({ box: { "full-name": name } } = value)` dava `undefined` quando `full-name` é um getter, `({ row: { 1: x } } = value)` também, e `({ box: { size } = { size: 0 } } = value)` consultava o tipo do
+valor padrão em vez do tipo de `value.box`. Só na atribuição: a declaração (`const { ... }`) estava certa. O tipo de cada parte agora se calcula do padrão de fora para dentro
+(`parser/pattern-type.ts`), em qualquer profundidade e no `for...of`. Fixture `language_destructuring_nested_key`, igual ao Node em O0 e O2 nas duas arquiteturas.
+
+## 540) O retorno `i32` de uma função C perdia o sinal num módulo `"use raw"` · 2026-12-27 (CORRIGIDO)
+
+C preenche só a metade baixa do registrador. Num módulo `"use raw"` a palavra inteira ia adiante, e `-2` virava `4294967294`: `resposta < 0` dava falso para um erro. O valor agora se ajusta à largura
+do tipo do retorno (`i32`, `u32`, `u16`, `u8` e os com sinal) antes de sair do wrapper; `isize`, `usize` e `ptr` não ganham instrução nenhuma. Fixture `native_ffi_raw_return_width`.
+
+## 541) App de interface não recebia evento de socket · 2026-12-27 (CORRIGIDO no macOS e no Android; no Windows compila e NÃO FOI EXECUTADO)
+
+Num programa montado como biblioteca (`--artifact=shared`, o de todo app com janela) o `main` volta ao host e ninguém dava as voltas do laço do `native:process`. Provado com
+janela de verdade: o app dizia `connecting` e o servidor não via nem a conexão, porque o `connect` do Node começa num `nextTick`, e aquela fila também era do laço.
+
+Agora `features/process/runtime/host-loop.ts` dá as voltas, na thread do programa, como callback de um timer que uma thread do runtime sinaliza quando um descritor fica
+pronto (kqueue no macOS e no iOS, epoll no Android, `WSAEventSelect` no Windows). Quem serve timers serve sockets, e o host não tem código para eles. Como funciona:
+`packages/ts-native-compiler/src/features/process/README.md`. O compilador gera, para um programa sem socket, o assembly byte a byte igual ao de antes.
+
+Provas: `host-loop.test.ts` (um host em C que só espera por timers: conversa, 3 MB de uma vez seguidos de `destroy`, máquina desligada; O0 e O2) e um app com janela,
+`fixtures/labs/net-app`. Medido nele, em O2, num Mac e no emulador Pixel 9:
+
+| | macOS, janela | macOS, escondido | Android, na frente | Android, atrás de outro app (`127.0.0.1`) |
+| --- | --- | --- | --- | --- |
+| atraso do evento (mediana de 19) | 15 ms | 14 ms | 15 ms | 38 ms (uma chamada) |
+| CPU com o socket aberto e parado | até 10 ms em 20 s | não medido | 0 em 20 s, 7 despertares | 0 em 3 s |
+| CPU sem socket | 0 em 20 s | não medido | 0 em 4 s | até 10 ms em 4 s |
+
+No Mac parado, 44 trocas de contexto em 20 s com o socket aberto e 43 sem ele. O atraso é quase todo a espera pelo quadro. Falta o Windows, com um PC na rede:
+
+```sh
+NTSC_WINDOWS_SSH=win NTSC_WINDOWS_DIR='C:\rnw088\ntsc-net' bun run scripts/windows/net-app-prove.ts
+```
+
+Limites:
+
+- **`connect` por nome** consulta o DNS na thread da interface (`getaddrinfo`), que espera a resposta. Por IP não há consulta.
+- **O evento espera o quadro seguinte** do host, onde rodam os timers: até um intervalo de quadro a mais.
+- **`nextTick` e `setImmediate` sem socket** continuam sem rodar numa biblioteca: nada ali vigia descritores e `host-loop.ts` não entra.
+- **Processo filho** (`native:child_process`) num app não foi provado; onde o kernel não avisa do fim dele (Android), nada acorda o laço para o `'exit'`.
+- **Erro sem `catch` num callback de socket** encerra o processo, como no Node, em vez de ir para o tratamento de erro da interface.
+
+**Android com o app atrás de outro.** Sem quadro, um timer vencido não era atendido e a thread que espera por ele pedia de novo a cada 4 ms (medido: 650 despertares por
+segundo) até o app voltar. Agora o host chama `nativeTick`, como o do macOS já fazia: timers e sockets são atendidos também ali.
+
+O defeito era dos timers e existia sem socket; por isso todo app Android leva a função `nativeTick`. Medido no emulador; o teste sem aparelho só confere que a biblioteca tem
+toda função que a `MainActivity` declara.
+
+**A rede do app Android que sai da frente.** Visto no emulador (API 36), nas quatro voltas contra um endereço de fora do aparelho (`10.0.2.2`): 6 a 7 segundos depois de o app sair
+da frente o sistema destrói os sockets TCP dele (`InetDiagMessage: Destroyed live tcp sockets for uids=...`). O processo continua vivo e uma impressão em curso sai cortada. Conexão com o
+próprio aparelho (`127.0.0.1`, a coluna da tabela) não é cortada. Um serviço em primeiro plano provavelmente evita isso; não foi provado, e o ts-native-ui não o oferece.
+
+**Conexão derrubada no meio do envio.** O retorno de `end(bytes, retorno)` é chamado também quando o envio falha, com o erro no argumento, como no Node: quem o ignora toma o corte por
+sucesso. ABERTO, em `native:stream`/`native:net`, também em programa de terminal: se esse retorno chama `destroy()`, o `'error'` não sai e o `'close'` diz `false`; no Node 22 o `'error'` sai.
+
+**Voltas perdidas no emulador.** Com as portas por `adb reverse`, a ligação do `adb` caiu em três de quatro aparelhos recém-ligados e levou as conexões junto; o app continuou vivo. Na
+primeira prova o processo morreu nessa hora: o app de teste abria um socket sem ouvinte de `'error'`, o que encerra o processo. É a explicação provável; o registro não foi guardado.
+
+## 542) Hash e HMAC paravam em 1 MB · 2026-12-27 (CORRIGIDO)
+
+`createHash` e `createHmac` guardavam a entrada em `Bytes`, cujo teto de 1 MB é o do protocolo HTTP/TLS: um `update` maior dava `HTTP_BYTES_CAPACITY` e pedaços que
+somavam mais, em SHA-256, `HTTP_BODY_LIMIT`. Um servidor que resume uma foto de 2 MB respondia 500.
+
+Agora há um digest só, em pedaços, para os cinco algoritmos e para o HMAC (`crypto/runtime/digests.ts`): estado e um bloco parcial, em memória do coletor. Os blocos inteiros são lidos
+onde a entrada já está, sem cópia. SHA-1, MD5 e SHA-384/512 saíram de listas de números para palavras cruas (`digest-raw.ts`). Fixture: `native-crypto/hash_large_input.ts`.
+
+Medido no M1, -O2, em milhares de instruções por operação (antes -> depois):
+
+| | 64 B | 1 KB | 64 KB | vazão (Node) |
+| --- | --- | --- | --- | --- |
+| sha256 | 47 -> 39 | 52 -> 43 | 256 -> 163 | 2299 MB/s (2289) |
+| hmac sha256 | 131 -> 62 | 137 -> 63 | 346 -> 183 | |
+| sha1 | 458 -> 63 | 3057 -> 113 | 177532 -> 3443 | 179 MB/s (2268) |
+| md5 | 304 -> 52 | 1855 -> 69 | 105446 -> 1201 | 281 MB/s (658) |
+| sha512 | 2299 -> 138 | 19350 -> 293 | 1101105 -> 9903 | 124 MB/s (1321) |
+
+O processo fica em 6,5 MB com 1 ou com 400 `update` de 1 MB. Programa sem crypto não mudou de tamanho; um que só faz hash perdeu 119 KB.
+
+Limites:
+
+- **SHA-1, MD5 e SHA-512 são mais lentos que no Node**: só o SHA-256 usa a instrução do processador.
+- **ARMv7**: a versão do SHA-512 em pares de 32 bits foi conferida no Mac, forçada; no alvo só foi compilada.
+- **ABERTO**: `createSign`/`createVerify`, `timingSafeEqual` e `randomBytes` ainda passam por `Bytes` e continuam no teto de 1 MB.
+
+## 543) App de interface no iOS: o que ainda falta · 2026-12-27 (ABERTO)
+
+No simulador (iPhone 17 e 17 Pro, iOS 26.5) os seis exemplos abrem, com toque, rolagem, teclado, componentes do sistema, timers, threads e edição ao vivo. O host
+é TypeScript (`packages/ts-native-ui-ios`). Falta:
+
+- **Aparelho** (`ts-native build --platform=ios --device`): o app é montado (iOS 15.1 ou mais novo, sem assinatura), e nenhum foi aberto num iPhone. Tempo de quadro,
+  120 Hz e memória só foram medidos no simulador.
+- **Composição** (japonês, chinês, coreano): `setMarkedText` tem o teste `text-input.test.ts`, sem janela; não foi vista com um teclado desses na tela.
+- **Leitor de tela**: a página é um elemento só para o VoiceOver, o mesmo limite dos outros três sistemas.
+- **Filtros no simulador**: a primeira página com `filter` ou `backdrop-filter` demora cerca de 1,5 s para aparecer, enquanto o simulador prepara os programas da GPU
+  (0,3 s da segunda vez). Quem trabalha é o compilador do Metal, fora do app (`MTLCompilerService`, 0,6 s de processador contra 0,09 s do app);
+  o custo num aparelho não foi medido.
+
+## 544) `apple:` entregava ao sistema outra cópia de uma constante de texto · 2026-12-27 (CORRIGIDO)
+
+`NSRunLoopCommonModes` era lida como `string` e, ao voltar, virava um `NSString` novo com o mesmo texto. O Core Animation do iOS compara o endereço: um `CADisplayLink` somado ao
+laço com a cópia nunca chamava o programa, sem erro nenhum (o mesmo acontece em Objective-C com uma cópia). Agora o texto de uma constante que o programa cita volta como o objeto
+do sistema. Fixture: `apple_call`.
+
+## 545) `prefers-color-scheme` valia sempre `light` · 2026-12-27 (CORRIGIDO no motor e no iOS; ABERTO nos outros hosts)
+
+O motor avaliava `@media` com o esquema escrito no código, e `scene.env({ colorScheme })` era aceito e ignorado. `Screen.showDark` refaz a página só quando o esquema muda, e a janela do
+iOS o chama com o que o sistema diz. macOS, Android e Windows ainda não dizem: neles continua `light`, como era. Fixture: `ts_native_ui_scene_selectors_media`.
+
+## 546) O que o campo pede ao teclado só vale no iOS · 2026-12-27 (ABERTO nos outros sistemas)
+
+`inputMode`, `enterKeyHint`, `autoCapitalize`, `autoComplete`, `autoCorrect` e `spellCheck` são aceitos em `<input>` e `<textarea>` (e `returnKeyType` e companhia no `<TextInput>`).
+Só o host do iOS os lê. O Android pede sempre um teclado de texto com a tecla de concluir (`MainActivity.kt`, `onCreateInputConnection`), também para `type="email"` e senha; macOS e
+Windows não têm teclado na tela.
+
+## 547) Tocar num `<textarea>` com a página levantada pelo teclado escolhia outra linha · 2026-12-27 (CORRIGIDO)
+
+O cálculo da linha tocada não descontava o quanto a página subiu para o campo continuar à vista (`panned`). Valia para todo host com teclado na tela. Prova: `box-tree/text-input.test.ts`.
+
+## 548) `apple:` não deixava escrever `copy:` nem outro método que começa por `new` ou `copy` e não responde nada · 2026-12-27 (CORRIGIDO)
+
+O leitor de cabeçalhos marcava o retorno como do chamador só pelo nome do método, e um método assim ficava fora de `X.implement`. A regra do Objective-C só vale para quem devolve objeto.
+Prova: `features/apple/generate.test.ts`.
+
+## 549) Com o teclado aberto, a página sobe só até o campo em foco · 2026-12-27 (LIMITE no Android e no iOS)
+
+`Screen.cover` levanta a página o necessário para o cursor continuar à vista. Arrastar com o dedo não leva aos campos que o teclado cobre, como o Chrome do Android faz ao rolar a área
+visível: tocar fora do campo fecha o teclado e mostra o resto. Numa página que rola (`overflow-y: auto`) vale a rolagem dela, até o fim do conteúdo.
+
+## 560) Elemento de array tipado inteiro custava uma chamada de runtime · 2026-12-27 (CORRIGIDO; achado pelo `native-image`)
+
+`a[i]` e `a[i] = v` de `Int8Array` a `Uint32Array` chamavam `__ntsc_typed_get`/`__ntsc_typed_set`, que leem `length`, o tipo e o endereço por propriedade e, na
+escrita, fazem `Math.floor` e `%`. O primeiro objeto que passava fixava o cache de forma, e um `Buffer` depois de um `Uint8Array` pagava a busca por nome.
+
+Agora, com o tipo estático de elemento conhecido, o emitter faz o acesso no lugar (`llvm/emitter/typed-element.ts`, arm64 e x86_64): confere que o objeto é um
+array tipado daquele tipo (o campo `__ntsc_kind` é uma constante que não se confunde com um número comum), que o índice é inteiro e menor que `length`, e lê ou
+grava na largura do elemento. O resto (outro objeto, índice ou valor que não é palavra inteira, ARMv7) segue pela chamada, como antes. `a[i] op= v` e `a[i]++` de
+todo array tipado avaliam o objeto e o índice uma vez; nos inteiros o elemento é lido ANTES de avaliar `v`, como o Node (nos de ponto flutuante, `+= -= *= /=`
+seguem a ordem do §312); `??=`, `||=`, `&&=` e `**=` em elemento, que não
+compilavam ou gravavam por fora do array, passam por aí.
+
+Medido em `-O2`, laço sobre 1 MB, por elemento, antes e depois (Mac arm64; x86_64 por Rosetta):
+
+| Operação | arm64 | x86_64 |
+| --- | ---: | ---: |
+| `a[i] = i` em `Uint8Array` | 34 -> 3,4 ns | 228 -> 3,5 ns |
+| somar `a[i] ?? 0` | 18 -> 9,2 ns | 26 -> 12,6 ns |
+| a mesma soma recebendo um `Buffer` | 29 -> 9,4 ns | 42 -> 14 ns |
+| `a[i] += i` e somar, `Int32Array` | 81 -> 15 ns | 225 -> 21 ns |
+
+No `native-image` (4000x3000, arm64): JPEG 3,3 -> 2,3 s, progressivo 4,6 -> 2,6 s, PNG 5,3 -> 2,4 s, redução 1,1 -> 0,85 s, `encodeJpeg` 2,8 -> 2,3 s,
+`encodePng` 10,3 -> 6,7 s. Custo: o acesso em linha fica em cada lugar do programa; o binário do `native-image` com todas as funções passou de +628 KB para
++661 KB. Programa vazio, `number[]`, `Float64Array` e hash: mesmo tamanho. `number[]` e `Int32Array` agora custam o mesmo. Fixtures
+`language_typed_int_element_lane` e `typed-element.test.ts` (canário do que o emitter gera).
+
+## 561) `%=` e outras atribuições compostas não compilavam · 2026-12-27 (CORRIGIDO; achado pelo `native-image`)
+
+`a %= 7` e `a **= 2` paravam em `[lower] Unsupported expression` (local, módulo, captura, campo, elemento). Também `a[i]! += v` e `(a.x) ||= v`. E
+`lista[i++] ||= v` (ou `f().x ??= v`) avaliava o receptor e a chave duas vezes, gravando no lugar errado sem erro. Agora todas as compostas compilam e o receptor
+e a chave são avaliados uma vez (`llvm/emitter/logical-member.ts` para as três lógicas). Fixture `language_compound_assign_operators`.
+
+## 566) `<textarea>` é um campo de várias linhas · 2026-12-27 (FEITO)
+
+Antes era só uma caixa. Agora é o campo do motor com várias linhas, e `<TextInput multiline>` do pacote compatível com React Native o usa (fluxo em
+`TS_NATIVE_UI_INPUT_FLOW.md` §2). Provas: `box-tree/textarea.test.ts`, `ts_native_ui_textarea_lines` (no Bun e compilada) e `fixtures/screens/textarea` contra o Chrome.
+Cada tecla mede só o parágrafo que mudou, mas o texto do campo ainda é percorrido e dividido inteiro, e as linhas vistas são pintadas. No Bun, inserir e apagar
+uma letra, com os dois quadros, custou 43 µs com 1 linha, 118 µs com 20 (mais linhas à vista para pintar) e 200 µs com 200. O campo de uma linha não mudou: 15 µs por tecla,
+antes e depois.
+
+Limites: sem puxador de `resize`, PageUp/PageDown nem Shift+clique. Divergências do Chrome: §568 e §569.
+
+## 567) Setas para cima e para baixo não chegavam ao `<textarea>` no macOS nem no Android · 2026-12-27 (CORRIGIDO nos hosts; falta ver em aparelho)
+
+O motor tem os códigos 11 (cima) e 12 (baixo), e o host do Windows já os mandava. O do macOS mandava as setas verticais como Home (5) e End (6), e o do Android não
+mapeava `DPAD_UP`/`DPAD_DOWN` (teclado físico). Agora os três mandam 11 e 12; no campo de uma linha o motor os trata como começo e fim (`screen.ts`), como antes.
+No Android o Enter do teclado já insere a linha; o ícone da tecla continua o de concluir.
+
+## 568) `<textarea>` vazio com `field-sizing: content` fica 2,3 px mais largo que no Chrome · 2026-12-27 (ABERTO)
+
+A linha vazia mostra um espaço, para ter altura, e a caixa tem a largura dele; no Chrome o conteúdo vazio tem 1 px, o do cursor. A diferença está anotada em
+`scripts/ui-chrome.known.json` (`textarea/...`, `#bare-grows`). Com texto escrito o tamanho é igual.
+
+## 569) O motor não tem fonte monoespaçada: `<textarea>` sem `font-family` difere do Chrome · 2026-12-27 (ABERTO)
+
+O padrão do navegador, que a folha das tags segue, é `font-family: monospace`; o motor não tem essa face e usa a fonte comum, e a largura por `cols` e a quebra das
+linhas saem diferentes. A tela `fixtures/screens/textarea` fixa `sans-serif`. Saída no app: dar `font-family` ao campo.
+
+## 576) A CLI não lia o esquema de endereços do app · 2026-12-27 (CORRIGIDO)
+
+`"scheme": "meuapp"` no `ts-native.json` chega ao build como `AppBuild.scheme`. Esquema do sistema ou da web, com maiúscula ou espaço é recusado pelo nome.
+
+## 577) macOS: o endereço que abre o app fechado não é entregue · 2026-12-27 (ABERTO)
+
+O sistema entrega o Apple event `GURL` ao terminar de abrir o aplicativo, antes de `applicationDidFinishLaunching`, onde o host chama `ntui_host_start`; a
+biblioteca do programa só roda o topo dos módulos nessa chamada, então `native-app/links` assume o evento tarde demais (medido: `currentAppleEvent` é nulo ali).
+Os que chegam com o app aberto são entregues. Saída: `application(_:open:)` no `Delegate` de `ts-native-ui-macos/host/main.swift` guardando o endereço para o
+programa; exige Swift novo no host.
+
+## 578) Android: com o app aberto, o endereço novo não chega · 2026-12-27 (ABERTO)
+
+O link que abre o app é lido de `activity.getIntent()`. Com o app aberto, o sistema entrega o `Intent` a `onNewIntent`, que `MainActivity`
+(`ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/MainActivity.kt`, linha 61) não sobrescreve: `getIntent()` continua o antigo e o app só vem à frente
+(visto no emulador). Saída, uma linha de Kotlin no host: `override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent) }`; o módulo já
+relê o `Intent` a cada volta à frente.
+
+## 579) `native-app/storage` grava na thread do programa · 2026-12-27 (ABERTO)
+
+`native:fs` não tem gravação fora da thread nem existe no Android e no Windows; o armazenamento usa libc e kernel32 e grava, sincroniza e renomeia na própria thread,
+uma vez por volta. No macOS é `fsync`, sem `F_FULLFSYNC`: numa queda de energia a última gravação pode se perder (o arquivo anterior fica inteiro). Um processo
+morto à força entre `write` e a volta seguinte perde o que não foi escrito.
+
+## 580) `native-app` no Windows não foi executado · 2026-12-27 (ABERTO)
+
+Pasta, armazenamento, primeiro plano e links só foram compilados. Além disso, abrir um endereço com o app aberto inicia outro processo (não há instância única), e
+o registro em `HKCU\Software\Classes` só é feito quando o app roda uma vez.
+
+## 581) Android: `native-app/storage` e `activity` só depois da janela · 2026-12-27 (LIMITE)
+
+Como o resto de `android:`, o `Context` chega com a Activity: chamar no topo de um módulo lança. Use em componentes e eventos.
+
+
+## 582) Windows: programa com `get`/`set` em literal de objeto não liga · 2026-12-27 (ABERTO; achado pelo `native-app`)
+
+`lld-link: undefined symbol: ntsc_object_accessor_pair`. No assembly a função de `features/objects/runtime/accessor-pair.ts` sai como `_ntsc_object_accessor_pair`
+e a chamada por `foreign.lib("c")` de `accessors.ts` pede o nome sem o `_`. Repro (app de UI, `buildWindowsApp`):
+
+```tsx
+const o = { get size(): number { return 1; } };
+export default function App() { return <a>{String(o.size)}</a>; }
+```
+
+macOS e Android ligam. `native-app` não usa acessor por isso.
+
+## 570) Elemento de `Float64Array`/`Float32Array` ainda chama `__ntsc_typed_element_address` · 2026-12-27 (ABERTO)
+
+O caminho do §312 não aloca, mas pede o endereço a uma função do runtime que lê `length` e o endereço por propriedade: cerca de 20 ns por leitura em arm64 `-O2`,
+o dobro de um elemento inteiro depois do §560. A guarda de `typed-element.ts` serve para os dois tipos de ponto flutuante; falta usá-la em `number-lane.ts`.
+
+## 571) `lista[i++] ||= await f()` avalia `i++` duas vezes · 2026-12-27 (ABERTO)
+
+Quando o valor de `??=`, `||=` ou `&&=` tem `await`, a atribuição é escrita como a leitura seguida da gravação, para o `await` não rodar quando a leitura decide que
+não há o que gravar. Um receptor ou uma chave que faz algo (`i++`, `f().x`) é então avaliado duas vezes, como era antes do §561. Saída: guardar a chave num local.
+Também fica de fora um acessor cujo receptor é calculado (`f().x ||= v`), que grava a propriedade sem chamar o `set`.
+
+## 553) Expressão regular global e `replaceAll` ficavam lentos com o quadrado do texto · 2026-12-27 (CORRIGIDO)
+
+- **RegExp.** `exec` decodificava o texto inteiro a cada ocorrência. `replace`, `match`, `matchAll` e `split` agora leem o texto uma vez e casam sobre essa leitura; o laço
+  `while (m = re.exec(texto))` do programa reaproveita a leitura anterior enquanto o texto é o mesmo (só uma fica guardada, e sai quando a busca acaba). `replace` global
+  com 1.000 palavras levava 337 ms; com 8.000 leva 50 ms. `split(regex)` com 1.000 levava 2,8 s; com 8.000 leva 65 ms.
+- **`replaceAll` com texto.** Cada troca copiava todo o resultado já montado. Agora junta em metades: 16.000 partes levavam 285 ms, 128.000 levam 87 ms.
+
+Régua: `library-growth.test.ts` (mede com N e com 4N e falha se o custo crescer mais que os dados). O que ainda cresce errado está na lista `KNOWN` do teste, com a causa.
+
+## 554) App com socket não compilava uma tarefa que usa `randomBytes` · 2026-12-27 (CORRIGIDO)
+
+`randomBytes(n, callback?)` enfileira o callback, e num programa montado como biblioteca com socket (§541) enfileirar acorda o laço do host. A análise das threads seguia esse
+caminho e recusava a tarefa, com uma variável do motor de interface na mensagem, mesmo sem callback. Na cópia que a thread roda, acordar o laço agora é um erro com o motivo
+(`TASK_FUNCTIONS` em `features/threads/index.ts`), que só acontece se a tarefa enfileirar. Num programa de terminal o callback de uma tarefa continua sem ser chamado e sem aviso
+(ABERTO). Prova: `host-loop.test.ts`.
+
+## 555) `native:os` lançava erro no Windows e no Android, e um app não abria · 2026-12-27 (FEITO, menos as interfaces de rede)
+
+`platform()` respondia `unknown` e `release()`, `hostname()`, `arch()` e o resto lançavam erro ao rodar. Um app que manda a versão do sistema num pedido compilava, e no Windows
+caía depois do login. Agora os dois sistemas respondem; no Windows a saída é a do Node do próprio PC (`scripts/windows/os-prove.ts`, O0 e O2).
+
+- `release()` no Windows vem de `RtlGetVersion`: `GetVersionEx` mente para programa sem manifesto;
+- `EOL`, `devNull`, `tmpdir()` e `homedir()` do Windows são os do Node de lá;
+- falta: `networkInterfaces()` no Windows e no Android e `loadavg()` no Android (só no Android 10 em diante) lançam erro. No Android, `cpus()` é vazio onde o sistema fecha o `/proc/stat`;
+- falta: recusar ao COMPILAR a operação que o sistema de destino não tem, em vez de lançar erro ao rodar. `process.ppid`, `cpuUsage()` e `resourceUsage()` estão no mesmo caso (§512).
+
+## 590) Pointer Events: o que ainda difere do navegador · 2026-12-27 (LIMITE)
+
+- `setPointerCapture`/`releasePointerCapture` ficam no evento (`event.setPointerCapture(id)`, pelo `currentTarget`), não no elemento: `UIElement` é dado sem métodos.
+- Não há `gotpointercapture`, `lostpointercapture`, `pointerenter`/`leave`/`over`/`out`, `pressure`, `width`/`height`, modificadores nem `getCoalescedEvents`.
+- `target` é o elemento mais próximo com `Place` (com algum handler), não o mais fundo sob o ponto, como no `click`.
+- Os hosts mandam só o botão esquerdo e a caneta chega como toque.
+- A folga antes de um dedo virar rolagem ou arrasto é 8 px (`SLOP`); o Chrome headless mediu perto de 15.
+- O arrasto do mouse que solta noutro elemento não clica o ancestral comum (já era assim sem `onPointer*`); com `setPointerCapture` o clique é de quem capturou.
+- `user-select: none` não muda nada: o motor não tem seleção de texto da página. Num campo, só `preventDefault` no `pointerdown` impede a seleção (no Chrome o
+  `user-select: none` também não a impede).
+- O pan de um segundo dedo manda `pointercancel` a todos, mas só o primeiro rola a página: o primeiro, se ficou parado, ainda clica ao soltar.
+- No Android o movimento do mouse chega como toque (`mouse` = 0): sem botão apertado não há `pointermove`.
+- macOS manda `CANCEL` quando o ponteiro sai da janela; se isso acontecer com o botão apertado, o mouse recebe `pointercancel`. Não verificado em janela.
+
+## 591) `touch-action`: `pan-left`/`right`/`up`/`down` valem o eixo inteiro · 2026-12-27 (LIMITE)
+
+A direção dentro do eixo não é distinguida (`pan-down` deixa arrastar também para cima). `pinch-zoom` é lido e não faz nada: não há zoom.
+
+## 556) Trocar uma lista grande por outra comparava cada linha nova com cada linha antiga · 2026-12-27 (CORRIGIDO)
+
+Ao trocar conteúdo, o motor procura no que sai o componente igual ao que entra. A marca que separava os candidatos contava objeto e função como
+zero, então linhas que recebem um registro e um `onPress` tinham todas a mesma marca: 5.150 comparações para 50 linhas e 321.200 para 400. No app
+real, 1.500 clientes no Windows levavam 155 s. Agora a marca usa a identidade de cada valor e o que não serve sai do índice
+(`box-tree/tree.ts`, `find`/`among`). Teste: `tree.test.ts`, "the same for a list in place of another" (conta comparações, não tempo).
+
+## 562) `JSON.parse` e `JSON.stringify` de texto grande com aspas levavam segundos · 2026-12-27 (CORRIGIDO)
+
+- **Causa.** Os dois montavam o resultado com `+`, e cada pedaço copia todo o texto já montado: um pedaço por escape ao ler e ao escrever um texto, e um por item ao escrever
+  lista e objeto. O custo crescia com o quadrado do tamanho, quase todo em cópia e coleta. Um texto JSON guardado dentro de outro (é o que a loja de textos do `native-app` faz)
+  tem um escape em cada aspa: com 280 KB, escrever levava 6,3 s e ler 7,5 s, na thread da tela.
+- **Correção.** Ao ler, o texto com escapes é escrito uma vez num espaço do tamanho que ele tem no JSON, que nunca é menor. Ao escrever, tudo vai para um texto só, que dobra
+  quando falta espaço; a propriedade que não tem o que escrever devolve o nome e a vírgula. O mesmo dado: 14 ms e 16 ms, pico de memória de 71 para 14 MB, 17 KB a mais de código.
+
+Fixture `native_json_large_escaped_text`: o tempo, e 3.000 textos ao acaso com a mesma saída do Bun em arm64 (O0 e O2) e x86_64.
+## 498) TLS 1.2, certificado de cliente nas duas versões e autoridades do sistema · 2026-12-26 (IMPLEMENTADO)
+
+O `native:tls` só falava TLS 1.3. Agora cliente e servidor negociam 1.2 ou 1.3 por `minVersion`, `maxVersion` e `secureProtocol`, com os padrões do Node.
+
+**O que o TLS 1.2 aceita:** `ECDHE-RSA-AES128-GCM-SHA256` e `ECDHE-ECDSA-AES128-GCM-SHA256`, sobre X25519 ou P-256, com `extended_master_secret`. O servidor marca o
+rebaixamento no `random` e recusa `TLS_FALLBACK_SCSV`; o cliente confere a marca. O cliente atende também o HelloRetryRequest do 1.3.
+
+**Certificado de cliente:** `key` e `cert` em PEM no `tls.connect` e no `https`, RSA ou EC P-256, nas duas versões. O servidor pede com `requestCert`.
+
+Código: `runtime/core/tls12/` ao lado de `tls13/`; o que os dois usam está em `core/tls/`. Quem abre é sempre o ClientHello do `tls13/client-handshake.ts`, que passa a
+conversa adiante se o servidor escolhe 1.2.
+
+Custo: conferir uma cadeia EC de dois certificados e a assinatura do servidor levava 1,3 s de CPU por conexão, e agora leva 0,2 s (Mac M1, `-O2`). O produto modular
+de `prime-curve.ts` e a verificação RSA de `rsa.ts` passaram para palavras cruas, com o mesmo código que já assinava RSA (`rsa-montgomery-raw.ts`). Ainda é muito acima
+do OpenSSL e trava o laço enquanto dura: reaproveite conexões. O que sobra está nas somas e subtrações de `prime-curve.ts`, ainda em listas.
+
+Prova: `fixtures/checks/native-tls/tls_12.ts` e `tls_12_attacks.ts` iguais ao Node; `tls_client_cert_request.ts` agora é igual também em TLS 1.2; `core/tls12/handshake.test.ts` conversa com o
+OpenSSL local nos dois papéis.
+
+O que fica:
+- **Fora, de propósito:** troca de chave por RSA, CBC e SHA-1. Quem só fala isso não conecta.
+- **Renegociação não existe.** Um servidor que pede o certificado de cliente só depois do primeiro pedido, como um IIS antigo, não é atendido. Se a SEFAZ faz isso não foi medido.
+- Sem AES-256-GCM, ChaCha20, Ed25519 e chave `rsa_pss_pss`; P-384 e P-521 só na conferência de assinaturas. Um servidor que exija AES-256 recusa a conexão.
+- `ciphers` é validado e não restringe a escolha. Sem retomada de sessão. O servidor não pede outro ClientHello (HelloRetryRequest).
+- Cadeia de até 4 certificados no 1.3 e 10 no 1.2. `exportKeyingMaterial` no 1.2, até 512 bytes.
+- Não há limite para um par que peça troca de chaves (`KeyUpdate`) sem parar.
+- Depois que o 1.3 começa a cifrar, o cliente que acha uma falha fecha a conexão sem mandar alerta; antes disso, e no 1.2, manda.
+- Dois erros têm código diferente do Node: assinatura ruim no ServerKeyExchange (`ERR_SSL_BAD_SIGNATURE`) e Finished estragado. Nos dois a conexão é recusada, como lá.
+- Tempo constante só em parte, como já era (§269), e sem auditoria externa.
+
+## 499) TLS: ataques contra o OpenSSL local, e o que eles acharam · 2026-12-26 (CORRIGIDO)
+
+`fixtures/checks/native-tls/tls_attacks.ts` põe o cliente diante de servidores que não são quem dizem: nome errado, vencido, ainda não válido, autoridade falsa com os mesmos
+nomes, cadeia incompleta, assinatura mexida, certificado de cliente usado por servidor, e resposta em TLS 1.1, 1.0 e SSL 3.0. O resultado é igual ao do Node, com o mesmo erro, e
+o servidor recusado não lê um byte do que o programa escreveu.
+
+`fixtures/checks/native-tls/tls_attack_curves.ts` faz o mesmo com uma cadeia assinada em P-384 e P-521, como as das autoridades reais. Ela funciona e custa uns 0,5 s a mais
+por conexão que uma toda em P-256 (Mac M1, `-O2`).
+
+`core/tls13/handshake-attacks.test.ts` e `core/tls12/handshake.test.ts` mexem no meio da conversa: um bit trocado em cada mensagem, mensagens tiradas, repetidas ou fora de ordem,
+versão rebaixada. `core/tls/chain-verdict.test.ts` compara o veredito de cada cadeia com o do Node.
+
+Corrigido por causa deles:
+- o uso do certificado não era conferido: um certificado só de cliente servia a um servidor (`INVALID_PURPOSE` agora);
+- cadeias com P-384, P-521, SHA-384 ou SHA-512, comuns nas autoridades reais, não eram verificadas;
+- um certificado com número de série negativo não era lido, e autoridades reais têm um (RFC 5280, 4.1.2.2);
+- um nome que nenhum host pode ter na lista do certificado fazia o certificado inteiro ser recusado;
+- o cliente fechava sem alerta ao recusar o ServerHello.
+
+O que é mais rígido que o OpenSSL: `nameConstraints` é recusado sem avaliar, e o emissor precisa de `basicConstraints` (um certificado versão 1 só serve como raiz confiável).
+## 520) Custo de um pedido no `native:http` · 2026-12-26 (BAIXOU; ABERTO frente ao Bun)
+
+Instruções por pedido, Mac arm64, `-O2`, `GET` com cinco cabeçalhos, resposta de dois bytes, oito conexões reaproveitadas: 455 mil antes, 206 mil agora
+(`native:net` com resposta fixa: 84 e 58 mil). O `Bun.serve` gasta 38 mil, e responder direto do laço de eventos do ts-native, 34 mil.
+
+- Dois campos de um caminho quente que caíam na mesma casa da tabela de nomes conhecidos se expulsavam sempre, e cada acesso procurava o nome por texto. Agora o lugar
+  aprende na primeira busca.
+- As funções do runtime feitas só de números e bytes entram na pista numérica (`emitter/README.md`).
+- O cabeçalho simples e inteiro numa leitura é lido de uma vez. O que foge disso (em pedaços, dobrado, modo tolerante, resposta) segue pela máquina de estados do llhttp.
+  Endereço e cabeçalhos iguais aos do pedido anterior da conexão reaproveitam o texto.
+- Os bytes vão do socket ao analisador sem `Buffer`, enquanto só o servidor lê o socket. Um segundo ouvinte de 'data', 'readable', `pipe` ou `setEncoding` traz o caminho normal.
+- `end(texto)` numa resposta em que nada foi escrito é uma escrita só. Com `Buffer` ainda são duas partes.
+- `setTimeout` de um socket reaproveita o temporizador quando o tempo pedido é o mesmo.
+
+`features/http/request-cost.test.ts` mede e tem o teto. Fixture `native_http_whole_messages`, igual ao Node.
+
+O que fica: com a API do Node cada pedido cria `IncomingMessage`, `ServerResponse`, os dois estados de stream e quatro tarefas de `nextTick`, e é aí que está a diferença.
+Diferença antiga para o Node: um cabeçalho com letra acima de U+007F, numa resposta de `end(texto)` em UTF-8, sai em latin1; o Node o codifica com o corpo, em UTF-8.
+
+## 550) iOS: a tela parada usava um núcleo inteiro · 2026-12-27 (CORRIGIDO)
+
+A coleta em pedaços recomeça quando o programa foi chamado entre um pedaço e outro, e cada pedaço diz quantas entradas são da própria coleta. O pedaço vinha de um
+bloco de `NSTimer`, que entra no programa duas vezes: a coleta recomeçava para sempre. Agora cada pedaço vem por `dispatch_async_f` direto a uma função de `abi.c`,
+uma entrada só. Medido parado: 100% de um núcleo antes, 0 em 10 s depois.
+
+## 551) iOS: a edição ao vivo não chegava ao simulador · 2026-12-27 (CORRIGIDO)
+
+O programa lê o endereço da sessão num arquivo do app, e `ts-native dev --platform=ios` o passava de outro jeito. `iosPlace` agora guarda o mesmo que `macPlace`.
+Teste: `packages/ts-native-ui-app/src/hosts.test.ts`.
+
+## 552) iOS: um componente do sistema mudava de forma ao rolar sob o relógio · 2026-12-27 (CORRIGIDO)
+
+O UIKit diz a cada vista quanto dela está sob as barras, e um `UIDatePicker` que rolava para lá empurrava e espremia o calendário para fora delas. Quem cuida das
+barras é a página. A camada dos componentes responde agora que não tem área coberta (`safeAreaInsets`) e não a soma às margens que os filhos herdam. Visto no
+simulador com `examples/native-view`: depende do UIKit, e não há teste sem janela.
+
+## 563) Imagem da internet nunca aparecia · 2026-12-27 (CORRIGIDO)
+
+- **Sintoma.** `<Image source={{ uri: "https://…" }} />` ficava em branco: a política aceitava o endereço, e o host o abria como arquivo do app.
+- **Correção.** `quad-pictures.ts` decide o que trazer e `far-pictures.ts` baixa; o leitor de ImageIO em TypeScript que era do iOS serve os dois sistemas e
+  aceita o que foi baixado (`TS_NATIVE_UI_IMAGE_FLOW.md` §1). O leitor em Swift do macOS saiu. No Windows e no Android o leitor aceita os bytes, decodifica no tamanho
+  pedido e respeita a orientação da foto (`quad-picture-file.windows.ts`, `quad-picture-file.android.ts`); a do app também, que antes era lida inteira.
+- **Falta.** Guardar em disco: cada abertura do app baixa de novo. Soltar a textura da imagem que saiu da tela. No macOS e no iOS a imagem do app ainda é
+  decodificada inteira. Um `transform` que aumenta a caixa não conta no tamanho pedido.
+
+## 557) Trabalho cortado em fatias rodava todo num quadro só, e a janela parava · 2026-12-27 (CORRIGIDO)
+
+- **Sintoma.** Um app que corta um trabalho longo com `setTimeout(proxima, 0)` parava a janela do mesmo jeito. No Windows, ao chegar uma lista grande do banco: um
+  quadro de 672 ms com as fatias de 6 ms todas dentro.
+- **Causa.** O tique do host drenava até não haver timer pronto. Com duas correntes de fatias, quando uma acabava a outra já estava pronta, e o tique não terminava.
+- **Correção.** O tique roda ao menos um timer e para quando passaram 8 ms; o que sobra fica na fila, na ordem, e acorda o host de novo
+  (`features/timers/README.md`, "The host tick"). O laço de programa de terminal não mudou.
+- **Limite.** Um callback longo sozinho ainda para a janela: só o programa pode cortá-lo.
+- Teste: `packages/ts-native-compiler/src/features/process/host-loop.test.ts`.
+
+## 558) Dados chegando em rajada deixavam o heap da UI muitas vezes maior do que o que vive · 2026-12-27 (CORRIGIDO)
+
+- **Sintoma.** Um app com uns 27 MB vivos ficava com 5.900 blocos de 32 KiB (189 MB) depois de ler a lista do banco; 3.600 deles tinham menos de 2 KB em uso.
+- **Causa.** A coleta entre quadros andava um passo fixo (16.384 objetos) por quadro. Enquanto ela não termina, o que é criado abre blocos novos, e uma
+  rajada criava lixo mais depressa do que o passo recolhia. O pouco que fica de cada quadro prendia um bloco inteiro.
+- **Correção.** Cada 8 bytes criados durante uma coleta devem a ela um objeto a mais do que o passo, e um quadro paga até 524.288. A coleta seguinte espera
+  16 MB, ou tanto quanto o que vive, se for mais.
+- **Medido no Mac**, 12.000 textos JSON de 50 linhas lidos em 300 quadros, pico do processo: 375 -> 165 MB com 8 MB vivos no fim, 702 -> 378 com 94, 1.327
+  -> 1.088 com 378, em 2 a 24% menos tempo e com parada menor. Recolher tudo de uma vez a cada 16 MB chegava a 30 MB com pouco vivo, mas com 94 MB vivos
+  levava 2,8 vezes o tempo: recusado.
+- **Limite.** A marcação ainda é inteira dentro de um quadro (uns 20 ms com 94 MB vivos no Mac, e com 28 MB num PC barato).
+- Teste: `packages/ts-native-ui-gpu/src/quad-gc.native.test.ts`.
+
+## 559) Windows: a interface rodava na placa mais forte, e não na que tem a tela · 2026-12-27 (CORRIGIDO)
+
+- **Sintoma.** Num notebook com Intel UHD 620 e NVIDIA MX130, o app de pedidos tinha 248 MB privados na NVIDIA, a escolhida, e 162 na Intel, com os mesmos tempos.
+- **Causa.** O backend Direct3D 12 ordenava as placas pela memória própria. O driver da NVIDIA ocupa uns 85 MB do processo e leva uns 390 ms para criar o
+  aparelho (a Intel, 26), e o quadro ainda é copiado para a placa que tem a tela.
+- **Correção.** As placas são tentadas na ordem do DXGI, que começa pela que tem a área de trabalho; a de software fica por último.
+  `NTWG_D3D12_ADAPTER` continua forçando uma. Teste no PC: `scripts/windows/d3d12-prove.ts` ("default").
+
+## 564) `Object.keys/values/entries` procurava cada chave de novo no objeto · 2026-12-27 (CORRIGIDO)
+
+- **Sintoma.** Ler um campo de um objeto de 45 campos por `Object.entries` custava 13 µs, e o custo de listar crescia ao quadrado do número de campos. Num
+  aplicativo com o catálogo inteiro lido assim, era a maior parte de uma parada de 100 ms ao abrir.
+- **Causa.** As chaves saíam numa passada, mas a presença e o valor de cada uma eram buscados pelo nome (`ntsc_get_property`), do começo do descritor.
+- **Correção.** `__ntsc_object_list_slots` (`features/globals/runtime/index.ts`) anda uma vez pelos slots, por posição, e troca a lista de chaves pela resposta no
+  próprio lugar. Instância de classe, acessor, membro privado e índice de lista fora de ordem continuam pelo nome, assim como tudo em 32 bits.
+- **Limite.** Escrever e ler uma chave num objeto muito largo ainda procura uma a uma (`object.fromEntries`, `object.spread-wide` em `library-growth.test.ts`).
+- Teste: `fixtures/checks/language/object_lists_by_position.ts` e os casos `object.*` de `library-growth.test.ts`.
+
+## 565) Procurar uma expressão num texto alocava em cada posição, e `search` ignorava a flag `y` · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Tirar o acento de 2.000 textos de 85 letras (`texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "")`) levava 108 ms. Num aplicativo com 2.000 produtos,
+  cada letra digitada na busca parava a tela por 360 ms.
+- **Causa.** `__ntsc_match_at` criava um casador, a lista de capturas e duas funções para cada posição do texto, também onde nenhum casamento podia começar. O `split`
+  ainda repetia isso com uma busca inteira por posição.
+- **Correção.** Ao criar a expressão, `__ntsc_re_first` guarda os caracteres com que um casamento pode começar; a procura anda até o primeiro deles sem alocar nada, e o casador é
+  um só por busca. Quando o começo não se sabe (âncora, `a*`, olhar em volta, alternativa vazia), cada posição é tentada como antes. O `split` procura o próximo
+  casamento, em vez de tentar posição por posição. Um `replace` que não acha nada devolve o próprio texto.
+- **Medido** (macOS arm64, `-O2`, os 2.000 textos): acentos 108 → 28 a 57 ms; `split(/\s+/)` 119 → 50 a 57 ms; `/catupiry|bacon/i.test` 47 → 18 ms; `/[^0-9]/g`, que casa em quase
+  toda letra, ficou igual (128 → 130 ms).
+- **Defeito achado pela prova.** `texto.search(/a/y)` procurava no texto todo; com `y` só vale o começo, como no Node.
+- Teste: `fixtures/checks/language/language_regexp_first_character.ts`, 36 expressões contra textos ao acaso, igual ao Node.
+
+## 572) Montar um texto num laço copiava, a cada parte, tudo o que já estava pronto · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `texto += parte` em laço custava o quadrado do tamanho do texto: 20.000 linhas levavam 84 ms, e o dobro de linhas, quatro vezes isso. O mesmo dentro da biblioteca:
+  `URL`, `querystring`, `util.format`, `list.toString()`, streams com codificação.
+- **Causa.** Um texto não muda depois de feito, então cada `+` fazia outro e copiava os dois lados.
+- **Correção.** `optimizer/text-append-pass.ts` acha o texto local que só a sua variável segura; nele, `ntsc_string_append` escreve a parte no fim, num bloco que dobra quando enche. Antes
+  de o texto ir para outro lugar (argumento, `return`, lista, outra variável), `ntsc_string_settle` o fecha e devolve o que sobrou. Ver IR_SPEC (`Assignment.text`) e ABI_SYMBOLS.
+- **Medido** (macOS arm64, `-O2`): 20.000 linhas, 84 → 3,9 ms; 200.000 textos de quatro partes, 33 → 20 ms; tamanho do binário igual. Nove casos saíram da lista de
+  `library-growth.test.ts`.
+- **O que continua como era.** O texto capturado por uma função, o campo de um objeto, a variável do topo do módulo, funções `async` e geradoras, e o texto com metade solta de um caractere
+  de duas unidades: nesses, cada `+` copia. Quem monta texto grande ali usa uma lista e `join`.
+- Teste: `fixtures/checks/language/language_text_append.ts` (igual ao Bun em O0, O2 e x86_64) e `optimizer/text-append-pass.test.ts`.
+
+## 573) Andar por um texto e procurar nele deixavam quilobytes de lixo · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Abrir uma lista de 2.000 produtos no Windows criava uns 46 MB de lixo: cada nome passava por `normalize`, `replace(/[\u0300-\u036f]/g, "")` e `for...of`, 23 KB por nome.
+- **Causa.** `for...of` fazia um texto novo por letra (uns 150 bytes). A expressão regular copiava o texto para duas listas de números antes de saber se havia o que achar, e um literal
+  dentro de função relia o padrão a cada vez.
+- **Correção.** A letra ASCII vem da tabela pronta que `charAt` já usava (`lowerStringCodePointLoop` e `__ntsc_string_code_points`). Na expressão regular (`features/regexp/runtime/index.ts`):
+  `__ntsc_misses` lê o texto no lugar e responde quando nada nele começa um casamento; `replace` global de um caractere só, com texto sem `$`, troca direto (`__ntsc_re_swap`); e os
+  últimos 32 padrões lidos ficam guardados (`__ntsc_re_program`), cada RegExp com o seu `lastIndex`.
+- **Medido** (macOS arm64, `-O2`, texto de 50 letras): `for...of` 8.800 → 0 bytes; `test` e `replace` que não acham nada 3.700 → 0; `replace` de acentos em NFD 13.000 → 1.650; literal em
+  função 6.100 → 290. O nome do produto inteiro, 23 → uns 2,4 KB.
+- **O que continua como era.** Letra fora do ASCII é um texto novo por volta. Padrão de mais de um caractere que acha algo ainda copia o texto para as listas. Sem a flag `u`, um caractere
+  de duas unidades (`🍔`) vale por um, e no Node por dois.
+- **Custo.** Um programa que usa RegExp cresce uns 35 KB (o de busca, 781 → 816 KB em `-O2`); o programa mínimo, 16 bytes.
+- Teste: `fixtures/checks/language/regexp_one_character.ts` (igual ao Node em O0, O2 e x86_64) e `fixtures/checks/native-gc/text_without_garbage.ts`.

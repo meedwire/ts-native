@@ -82,10 +82,10 @@ export interface ThreadProgram {
   tasks: readonly string[];
   /** Of each one, the file where it is written and whether what it makes stays in its thread (a worker). */
   sentFrom: ReadonlyMap<string, { readonly file: string; readonly keeps: boolean }>;
-  /** Functions that in the copy are others, by name: only of a program that is changed while it runs. */
+  /** Functions that in the copy are others, by name. */
   instead?: ReadonlyMap<string, string>;
-  /** Module variables a thread may not read, and why. */
-  refusedVariables: ReadonlyMap<string, string>;
+  /** Module variables a thread may not read, and why; null when it may. */
+  refusedVariables: ReadonlyMap<string, () => string | null>;
   /** Functions over the C ABI that a thread calls in the program itself (`ntsc_timer_signal`). */
   shared: ReadonlySet<string>;
   /** Why no thread may run this function (`ntsc_timer_arm`); null when it may. */
@@ -238,7 +238,7 @@ function emitThreadEntries(ctx: EmitterContext): void {
 
 /** What the copy of the program that other threads run is made with. */
 function threadIsolation(ctx: EmitterContext, options: EmitOptions, threads: ThreadProgram): ThreadIsolationOptions {
-  const refused = new Map<string, string>();
+  const refused = new Map<string, () => string | null>();
   /** A module variable is its slot and, when the numeric lane publishes it, its raw copy; the ELF of x86_64 writes them without the first `_`. */
   const symbolsOf = (name: string): string[] => [ctx.scope.get(name), numericRawSymbol(name)]
     .filter((symbol) => symbol !== undefined).flatMap((symbol) => [symbol, symbol.replace(/^_/, "")]);
@@ -258,7 +258,7 @@ function threadIsolation(ctx: EmitterContext, options: EmitOptions, threads: Thr
     statements: ctx.mainStmts.map((stmt) => ({ symbols: madeBy(stmt) })),
     shared: threads.shared,
     fatal: new Set(["ntsc_trap_uncaught_exception"]),
-    refuse: (symbol) => refused.get(symbol) ?? threads.refusedFunction(symbol),
+    refuse: (symbol) => refused.get(symbol)?.() ?? threads.refusedFunction(symbol),
     instead: new Map([...threads.instead ?? []].map(([from, to]) => [ctx.functionSymbol(from), ctx.functionSymbol(to)])),
   };
 }

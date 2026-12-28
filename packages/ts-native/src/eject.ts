@@ -3,7 +3,7 @@
  *
  * O host e o mesmo do compilador, copiado sem reescrever: o que e do app chega por fora (`-P` no Gradle, argumentos no macOS). No Android a
  * copia ganha esses valores no `gradle.properties`, para abrir no Android Studio e construir sem o `ts-native`.
- * No Windows a janela e codigo do motor, dentro do mesmo programa: nao ha o que copiar.
+ * No Windows e no iOS a janela e codigo do motor, dentro do mesmo programa: nao ha o que copiar.
  */
 import { appendFileSync, cpSync, existsSync, realpathSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
@@ -17,7 +17,7 @@ const LEFT_OUT = new Set([".cxx", ".gradle", ".idea", ".kotlin", "build", ".DS_S
 export function ejectHost(ctx: ProjectContext, platform: Platform): string {
   const target = resolve(ctx.root, platform), source = canonicalHostDir(platform);
   if (hostDirFor(ctx, platform).ejected) throw new Error(`eject: ${platform} ja existe em ${target}; remova a pasta antes (copiar por cima apagaria o que voce mudou)`);
-  if (!existsSync(source)) throw new Error(`eject: ${platform} nao tem host para copiar`);
+  if (source === "" || !existsSync(source)) throw new Error(`eject: ${platform} nao tem host para copiar: a janela e codigo do proprio programa`);
   cpSync(source, target, { recursive: true, filter: (from) => !LEFT_OUT.has(basename(from)) });
   if (platform === "android") {
     const { ntuiCompiler } = androidTools(), from = realpathSync(target);

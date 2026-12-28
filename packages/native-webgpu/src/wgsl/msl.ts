@@ -17,7 +17,7 @@ import type {
 } from "./ast.ts";
 import type { BindingSlot, EntryPointInfo, IoInfo, ResourceInfo } from "./reflect.ts";
 import { formatF32 } from "./f32.ts";
-import { alignOf, roundUp, scalarKindOf, sizeOf, typeEquals, typeToString } from "./types.ts";
+import { alignOf, roundUp, scalarKindOf, wgslSizeOf, typeEquals, typeToString } from "./types.ts";
 import type { ScalarKind, StructType, Type } from "./types.ts";
 
 export interface MslOptions {
@@ -163,7 +163,7 @@ function memberLayout(t: Type, direct: boolean): MemberLayout {
   if (t.kind === "vector" && t.size === 3 && direct) {
     return { text: "packed_" + scalarMsl(t.scalar) + "3", size: 12, align: 4 };
   }
-  return { text: mslType(t), size: sizeOf(t), align: alignOf(t) };
+  return { text: mslType(t), size: wgslSizeOf(t), align: alignOf(t) };
 }
 
 function collectHostStructs(t: Type, out: StructType[]): void {
@@ -905,7 +905,7 @@ function writeEntryPoint(w: Writer, f: FnDecl, infos: EntryPointInfo[]): void {
       kind,
       type: g.ty!,
       slot: kind === "texture" ? slot.texture : kind === "uniform-buffer" ? slot.buffer : slot.sampler,
-      byteSize: kind === "uniform-buffer" ? sizeOf(g.ty!) : 0,
+      byteSize: kind === "uniform-buffer" ? wgslSizeOf(g.ty!) : 0,
     });
   }
 

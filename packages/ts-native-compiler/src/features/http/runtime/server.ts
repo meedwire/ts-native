@@ -589,6 +589,9 @@ export function __ntsc_http_connection_listener(server: __ntsc_http_Server, sock
     __ntsc_http_socket_on_timeout(server, connection);
   };
   socket.on("data", connection.onData);
+  socket.__ntsc_consume(connection.onData, (bytes: string): void => {
+    __ntsc_http_socket_on_bytes(server, connection, bytes);
+  });
   socket.on("error", connection.onError);
   socket.on("end", connection.onEnd);
   socket.on("close", connection.onClose);
@@ -759,17 +762,21 @@ function __ntsc_http_clear_incoming(connection: __NtscHttpConnection, req: __nts
 }
 
 function __ntsc_http_socket_on_data(server: __ntsc_http_Server, connection: __NtscHttpConnection, chunk: unknown): void {
-  const parser = connection.parser;
-  if (parser === null) return;
   // Annotated: native:buffer's raw functions are untyped from this runtime (a `.slice` on them was a dynamic read).
   const bytes: string = typeof chunk === "string" ? chunk : __ntsc_buffer_byte_string(chunk as Uint8Array);
+  __ntsc_http_socket_on_bytes(server, connection, bytes);
+}
+
+function __ntsc_http_socket_on_bytes(server: __ntsc_http_Server, connection: __NtscHttpConnection, bytes: string): void {
+  const parser = connection.parser;
+  if (parser === null) return;
   const used = parser.execute(bytes);
   // Data does not reset the keep-alive timeout: Node resets it only in
   // parserOnIncoming, when a new request's head is complete. An empty line
   // after a request (Node #58140) and the body of a request being dumped after
   // its response finished leave it armed, so the idle connection still closes.
   if (used < 0) {
-    const error = __ntsc_http_parse_error(parser.errorCode, parser.errorReason, parser.errorBytes, chunk);
+    const error = __ntsc_http_parse_error(parser.errorCode, parser.errorReason, parser.errorBytes, __ntsc_buffer_from_byte_string(bytes));
     __ntsc_http_socket_on_error(server, connection, error);
     return;
   }

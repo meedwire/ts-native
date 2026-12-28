@@ -1,20 +1,31 @@
 # TS Native UI: imagens e SVG
 
-Visão geral em [TS_NATIVE_UI_API_FLOW.md](TS_NATIVE_UI_API_FLOW.md). O estado de tudo está em `box-tree/pictures.ts`; quem lê arquivo é a superfície de cada
-sistema (`quad-surface*.ts`).
+Visão geral em [TS_NATIVE_UI_API_FLOW.md](TS_NATIVE_UI_API_FLOW.md). O estado de tudo está em `box-tree/pictures.ts`; quem decide o que pedir e
+quando é `quad-pictures.ts`; quem lê arquivo é a superfície de cada sistema (`quad-surface*.ts`).
 
 ## 1. Do atributo ao pixel
 
 ```text
 <img src srcset> ou <picture> ─► compose: escolhe o arquivo pela densidade ─► filePicture ─► número da imagem, em wantedPictures
 QuadWindow.frame, depois do layout:
-  openPictures   só a que ocupa lugar na página ─► openPicture: o TAMANHO vem na hora ─► layout já com o lugar certo
-                                                               a decodificação segue em outra thread
-  takePictures   olha a cada 4 ms ─► pronta ─► textura ─► onLoad; falhou ─► alt no lugar ─► onError
+PictureReader.look (`quad-pictures.ts`), a cada quadro com imagem pendente:
+  do app      a que ocupa lugar na página ─► openPicture: o TAMANHO vem na hora ─► layout já com o lugar certo
+                                                          a decodificação segue em outra thread
+  da rede     só a que foi PINTADA ─► fetch (`far-pictures.ts`), seis por vez, a pintada por último primeiro ─► openPicture com os bytes
+  olha a cada 4 ms ─► pronta ─► textura ─► onLoad; falhou ─► alt no lugar ─► onError
 <svg> ou arquivo .svg ─► documento lido uma vez ─► marcas no tamanho em que aparece (coverOf) ─► quads, com as máscaras na folha dos glifos
 ```
 
-Sem mudança de lugar quando a imagem chega: o tamanho do arquivo é lido antes de decodificar.
+Sem mudança de lugar quando a imagem chega: o tamanho do arquivo é lido antes de decodificar. Da rede isso só vale se a caixa tem tamanho no CSS,
+como na web.
+
+**Da rede** (KNOWN_ISSUES §563):
+- Pintar marca a imagem como vista (`seePicture`). Numa lista de mil linhas são baixadas as fotos das linhas que passaram pela tela.
+- É decodificada no tamanho em que aparece (`sideFor`: potência de dois a partir de 64 px), não no do arquivo. Se depois aparece maior, é pedida de
+  novo e a textura antiga fica até a nova chegar.
+- Sem resposta, 408, 429 e 5xx são tentados de novo depois de 2 s, dobrando até 60 s; o `alt` sai quando ela chega. Outro 4xx ou arquivo que não é
+  imagem é final. O motivo do `onError` nunca leva o endereço, que pode ter uma chave.
+- O código que baixa só entra no programa de um app que pode mostrar uma (`showsFarPictures`, `ts-native-ui-app/src/app-sources.ts`).
 
 ## 2. Escolha do arquivo
 
@@ -22,8 +33,8 @@ Sem mudança de lugar quando a imagem chega: o tamanho do arquivo é lido antes 
   dividido pela densidade escolhida.
 - `<picture>`: a primeira `<source>` cujo `type` é png, jpeg, webp, gif ou svg e cujo `media` casa. `media` aceita `min-width`, `max-width` e `and`.
 - Origem (`image-policy.ts`): arquivo do app e `https:` permitidos; `data:` até 4 MiB; `http:` só em desenvolvimento; `file:` só em pastas declaradas,
-  nunca com `..`. Recusa vira `onError` com o motivo. **Os hosts só leem arquivos do app**: endereço de rede passa pela política e falha ao abrir.
-- Tamanho: mais de 64 megapixels é recusado antes de decodificar. Hoje só o Android aplica esse limite.
+  nunca com `..`. Recusa vira `onError` com o motivo.
+- Tamanho: mais de 64 megapixels é recusado antes de decodificar. Da rede, mais de 32 MiB também é recusado.
 
 ## 3. Caixa
 
@@ -57,17 +68,24 @@ pintado só até a borda, não debaixo dela.
 
 | Sistema | Tamanho | Decodificação |
 | --- | --- | --- |
-| Android | cabeçalho, `AImageDecoder` (API 30 ou maior; antes disso não há imagem) | thread nativa |
-| macOS | ImageIO | thread do host |
-| Windows | WIC | thread de `quad-picture-thread.windows.ts` |
+| Android | cabeçalho, `AImageDecoder` (API 30 ou maior; antes disso não há imagem), `quad-picture-file.android.ts` | thread nativa |
+| macOS, iOS | ImageIO, do arquivo ou do que foi baixado (`ts-native-ui-macos/src/pictures.ts`) | `picture-thread.ts` |
+| Windows | WIC, `quad-picture-file.windows.ts` | thread de `quad-picture-thread.windows.ts` |
+
+No Windows a primeira foto de cada formato carrega quem lê aquele formato (medido num PC: de 40 a 350 ms). Por isso o que foi baixado é aberto
+por uma thread: o `open` devolve um arquivo sem tamanho, e o `state` diz `2`, uma vez, quando o tamanho chega. Até lá a página espera como
+espera o download. O arquivo do app continua a ter o tamanho na hora, para a página não se mexer.
+
+Os três leem o arquivo do app e o que foi baixado, já no tamanho que a tela pede, e na posição que o EXIF da foto diz.
 
 No Android as funções do `AImageDecoder` são procuradas por nome, porque o app também abre em versões sem elas. Essa busca só enxerga as
 bibliotecas às quais a do app está ligada: `jnigraphics` fica em `target_link_libraries` do host. Sem ela nenhuma imagem de arquivo aparece.
 
-O resultado é rgba de 8 bits, cor não multiplicada pela transparência, numa memória liberada assim que a textura existe. O Windows não aplica
-orientação EXIF.
+O resultado é rgba de 8 bits, cor não multiplicada pela transparência, numa memória liberada assim que a textura existe. Ao diminuir uma
+imagem com transparência a conta é feita com a cor multiplicada, e desfeita depois: senão apareceria a cor do que não se vê.
 
 ## 6. Provas
 
-Fixtures `ts_native_ui_image_*` (escolha, política, caixa, eventos), `ts-native-ui-app/src/program.test.ts` (ligação do host Android e registro dos SVG), `svg/*.test.ts`, `box-tree/drawings.test.ts`, e as páginas de imagem do exemplo contra o Chrome. Na cena,
+`quad-pictures.test.ts` (quais, quantas, de que tamanho, de novo) e `far-pictures.test.ts` (respostas de um servidor local), sem janela. O leitor de
+cada sistema lê os mesmos arquivos (`tools/picture-cases.ts`): `quad-picture-file.native.test.ts` no Android e `scripts/windows/pictures-prove.ts` num PC. Fixtures `ts_native_ui_image_*` (escolha, política, caixa, eventos), `ts-native-ui-app/src/program.test.ts` (ligação do host Android e registro dos SVG), `svg/*.test.ts`, `box-tree/drawings.test.ts`, e as páginas de imagem do exemplo contra o Chrome. Na cena,
 `fixture.image` é um arquivo que chega e `fixture.brokenImage`, um que falha; `src` não declarado fica pendente.

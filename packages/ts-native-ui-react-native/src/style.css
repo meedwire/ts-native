@@ -15,3 +15,5 @@
 }
 .ntui-rn-scroll-x { overflow-x: auto; overflow-y: hidden; }
 .ntui-rn-scroll-y { overflow-x: hidden; overflow-y: auto; }
+/* A multiline TextInput without numberOfLines is as high as what it has. */
+.ntui-rn-grows { field-sizing: content; }

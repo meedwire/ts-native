@@ -1,5 +1,5 @@
 // Written by scripts/generate/gen-quad-spirv.ts.
-import type { ReadyStage } from "@meedwire/native-webgpu/vulkan/ready-shader";
+import type { ReadyStage } from "@meedwire/native-webgpu/ready-shader";
 
 export const QUAD_STAGES: ReadyStage[] = [
   {

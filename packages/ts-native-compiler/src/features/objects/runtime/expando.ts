@@ -6,20 +6,29 @@
  * replaced by a descriptor of its own, in the shape descriptor format, that lists
  * the inline keys and then the added ones:
  *
+ *   descriptor - 32  not 0 once a place of the program learned this address (llvm/emitter/runtime-core.ts, emitPropertyProbe)
+ *   descriptor - 24  the block of the descriptor this one replaced, or 0
  *   descriptor - 16  magic word (__NTSC_EXPANDO_MAGIC), the mark of an own descriptor
- *   descriptor - 8   external values (one Value word per added key)
+ *   descriptor - 8   external values (one Value word per added key); the word before them is the buffer they outgrew, or 0
  *   descriptor + 0   key count
  *   descriptor + 8   (keyPtr, keyObject) per key
  *   after the keys   presence table pointer, then the table: (wordOffset, bit)
  *                    per key, -1 for keys without a presence bit
  *
  * A key whose index is at least the header's slot count lives in the external
- * values; the property helpers read and write it there. Descriptors are never
- * reused (a new key builds a new one), so a cached (shape, key) -> index never
- * goes stale. They are malloc blocks, so the collector of a shared build does
- * not sweep them; it finds them by the magic word at descriptor - 16 and, for
- * each live object that owns one, marks the key strings and the external values
- * (runtime/gc/kernel.ts, ntsc_gc_mark_expando).
+ * values; the property helpers read and write it there. The blocks are malloc
+ * memory. The collector finds a descriptor by the magic word: it marks the key
+ * strings and the external values of a live object (runtime/gc/kernel.ts,
+ * ntsc_gc_mark_expando) and, when the object dies, leaves its descriptor in a
+ * list, from which the next descriptors to be built give the memory back.
+ *
+ * What was replaced waits for the death of the object: a loop over the keys may
+ * still be reading it. While a descriptor lives, a (shape, key) -> index that
+ * was remembered stays right, because a new key either goes after the others or
+ * builds another descriptor. Before the first address goes back, the table of
+ * known names is emptied. A place that reads or writes a constant name learns
+ * one address and keeps it, so a descriptor that was learned never goes back:
+ * at most one for each such place.
  */
 import { abi, foreign } from "native:ffi";
 import type { usize } from "native:ffi";
@@ -29,6 +38,8 @@ import { __ntsc_array_is_array, __ntsc_array_push_native, __ntsc_json_plain_set_
 
 const __ntsc_expando_libc = foreign.lib("c");
 const __ntsc_expando_malloc = __ntsc_expando_libc.fn<(size: usize) => usize>("malloc");
+const __ntsc_expando_free = __ntsc_expando_libc.fn<(address: usize) => void>("free");
+const __ntsc_expando_take_dead = __ntsc_expando_libc.fn<() => usize>("ntsc_gc_expando_take");
 
 const __NTSC_EXPANDO_UNDEFINED_WORD = 2;
 
@@ -37,6 +48,61 @@ const __NTSC_EXPANDO_UNDEFINED_WORD = 2;
 // before it marks the key strings and the external values the descriptor holds
 // (runtime/gc/kernel.ts, ntsc_gc_mark_expando; keep both numbers equal).
 const __NTSC_EXPANDO_MAGIC = 87395438548312;
+
+/** The size of the table of known names of the property helpers (llvm/emitter/runtime-core.ts, GETPROP_IC_TABLE_BYTES). */
+const __NTSC_EXPANDO_KNOWN_NAMES_BYTES = 65536;
+
+// Descriptors of dead objects, linked by the word where their magic was.
+let __ntsc_expando_dead = 0;
+let __ntsc_expando_has_dead = false;
+
+/** Gives back the memory of a few dead objects: a new descriptor pays for more than one, and never for all of them. */
+function __ntsc_expando_give_back(): void {
+  const word = mem.wordBytes();
+  if (!__ntsc_expando_has_dead) {
+    __ntsc_expando_dead = __ntsc_expando_take_dead();
+    if (__ntsc_expando_dead === 0) return;
+    __ntsc_expando_has_dead = true;
+    // From here on an address may come back as another object's.
+    mem.fill(foreign.symbolAddress("_ntsc_getprop_ic"), 0, __NTSC_EXPANDO_KNOWN_NAMES_BYTES);
+  }
+  let budget = 4;
+  while (__ntsc_expando_dead !== 0 && budget > 0) {
+    const descriptor = __ntsc_expando_dead;
+    __ntsc_expando_dead = mem.readUsize(descriptor - 2 * word, 0);
+    let values = mem.readUsize(descriptor - word, 0);
+    while (values !== 0) {
+      const outgrown = mem.readUsize(values - word, 0);
+      __ntsc_expando_free(values - word);
+      values = outgrown;
+    }
+    let block = descriptor - 4 * word;
+    while (block !== 0) {
+      const replaced = mem.readUsize(block, word);
+      if (mem.readUsize(block, 0) === 0) __ntsc_expando_free(block);
+      block = replaced;
+    }
+    budget -= 1;
+  }
+  __ntsc_expando_has_dead = __ntsc_expando_dead !== 0;
+}
+
+/** Room for a descriptor of `capacity` keys that takes the place of `replaced` (0: a static shape or none). */
+function __ntsc_expando_new_descriptor(capacity: number, replaced: number): number {
+  __ntsc_expando_give_back();
+  const word = mem.wordBytes();
+  const entriesBytes = capacity * 2 * word;
+  const block = __ntsc_expando_malloc(5 * word + entriesBytes + word + entriesBytes);
+  mem.writeUsize(block, 0, 0);
+  mem.writeUsize(block, word, replaced === 0 ? 0 : replaced - 4 * word);
+  mem.writeUsize(block, 2 * word, __NTSC_EXPANDO_MAGIC);
+  mem.writeUsize(block, 3 * word, replaced === 0 ? 0 : mem.readUsize(replaced - word, 0));
+  return block + 4 * word;
+}
+
+function __ntsc_expando_is_own(shape: number): boolean {
+  return shape !== 0 && mem.readUsize(shape - 2 * mem.wordBytes(), 0) === __NTSC_EXPANDO_MAGIC;
+}
 
 function __ntsc_expando_key_length(keyAddress: number): number {
   let length = 0;
@@ -144,7 +210,9 @@ function __ntsc_expando_grow_externals(descriptor: number, external: number): vo
   const word = mem.wordBytes();
   let values = mem.readUsize(descriptor - word, 0);
   if (values === 0 || external >= __ntsc_expando_capacity(external)) {
-    const grown = __ntsc_expando_malloc(__ntsc_expando_capacity(external + 1) * word);
+    const block = __ntsc_expando_malloc((__ntsc_expando_capacity(external + 1) + 1) * word);
+    mem.writeUsize(block, 0, values);
+    const grown = block + word;
     if (values !== 0 && external > 0) mem.copy(grown, values, external * word);
     values = grown;
     mem.writeUsize(descriptor - word, 0, values);
@@ -171,7 +239,8 @@ function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number):
   const keyCopy = __ntsc_expando_key_copies[keyIndex]!;
   const keyObject = __ntsc_mem_value_address_native(__ntsc_expando_key_texts[keyIndex]!);
 
-  if (shape !== 0 && mem.readUsize(shape - 2 * word, 0) === __NTSC_EXPANDO_MAGIC && oldPresence === 0 && count < __ntsc_expando_capacity(count)) {
+  const own = __ntsc_expando_is_own(shape);
+  if (own && oldPresence === 0 && count < __ntsc_expando_capacity(count)) {
     mem.writeUsize(shape, word + count * 2 * word, keyCopy);
     mem.writeUsize(shape, word + count * 2 * word + word, keyObject);
     mem.writeUsize(shape, word + (count + 1) * 2 * word, 0);
@@ -183,9 +252,7 @@ function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number):
   const nextCount = count + 1;
   const capacity = __ntsc_expando_capacity(nextCount);
   const entriesBytes = capacity * 2 * word;
-  const block = __ntsc_expando_malloc(word + word + word + entriesBytes + word + entriesBytes);
-  mem.writeUsize(block, 0, __NTSC_EXPANDO_MAGIC);
-  const descriptor = block + 2 * word;
+  const descriptor = __ntsc_expando_new_descriptor(capacity, own ? shape : 0);
   mem.writeUsize(descriptor, 0, nextCount);
   if (count > 0) mem.copy(descriptor + word, shape + word, count * 2 * word);
   mem.writeUsize(descriptor, word + count * 2 * word, keyCopy);
@@ -206,37 +273,10 @@ function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number):
   // External values: the existing ones, then the new key's, undefined. With
   // fewer keys than inline slots the new key takes the next inline slot and
   // there are no external values yet. A static shape has none to carry over.
-  const ownOld = shape !== 0 && mem.readUsize(shape - 2 * word, 0) === __NTSC_EXPANDO_MAGIC;
-  mem.writeUsize(block, word, ownOld ? mem.readUsize(shape - word, 0) : 0);
   if (count >= inline) __ntsc_expando_grow_externals(descriptor, count - inline);
 
   mem.writeUsize(objectAddress, 2 * word, descriptor);
-  __ntsc_expando_remember(descriptor);
   return count;
-}
-
-// The descriptors this runtime built (an object's own, never shared): only
-// their objects can lose a key by compaction. Static shapes are compiled into
-// the code that reads them.
-let __ntsc_expando_owned: number[] = [];
-let __ntsc_expando_owned_ready = false;
-
-function __ntsc_expando_remember(descriptor: number): void {
-  if (!__ntsc_expando_owned_ready) {
-    __ntsc_expando_owned = [];
-    __ntsc_expando_owned_ready = true;
-  }
-  __ntsc_array_push_native(__ntsc_expando_owned, descriptor);
-}
-
-function __ntsc_expando_is_owned(descriptor: number): boolean {
-  if (!__ntsc_expando_owned_ready) return false;
-  let index = __ntsc_expando_owned.length - 1;
-  while (index >= 0) {
-    if (__ntsc_expando_owned[index] === descriptor) return true;
-    index -= 1;
-  }
-  return false;
 }
 
 /** The NUL-terminated key at `keyAddress` equals the `length` bytes at `bytes`. */
@@ -302,7 +342,7 @@ function __ntsc_object_delete_key(objectAddress: number, keyAddress: number, key
   }
   // An inline key keeps its slot: code compiled against the object's first
   // shape may read it by position. Only added (external) keys are compacted.
-  if (found < mem.readUsize(objectAddress, 3 * word) || !__ntsc_expando_is_owned(shape)) {
+  if (found < mem.readUsize(objectAddress, 3 * word) || !__ntsc_expando_is_own(shape)) {
     mem.writeUsize(__ntsc_expando_value_address(objectAddress, shape, found), 0, __NTSC_EXPANDO_UNDEFINED_WORD);
     return 0;
   }
@@ -316,10 +356,9 @@ function __ntsc_object_delete_key(objectAddress: number, keyAddress: number, key
   }
   mem.writeUsize(__ntsc_expando_value_address(objectAddress, shape, count - 1), 0, __NTSC_EXPANDO_UNDEFINED_WORD);
   const nextCount = count - 1;
-  const entriesBytes = __ntsc_expando_capacity(nextCount) * 2 * word;
-  const block = __ntsc_expando_malloc(word + word + word + entriesBytes + word + entriesBytes);
-  mem.writeUsize(block, 0, __NTSC_EXPANDO_MAGIC);
-  const descriptor = block + 2 * word;
+  const capacity = __ntsc_expando_capacity(nextCount);
+  const entriesBytes = capacity * 2 * word;
+  const descriptor = __ntsc_expando_new_descriptor(capacity, shape);
   mem.writeUsize(descriptor, 0, nextCount);
   if (found > 0) mem.copy(descriptor + word, shape + word, found * 2 * word);
   if (found < nextCount) mem.copy(descriptor + word + found * 2 * word, shape + word + (found + 1) * 2 * word, (nextCount - found) * 2 * word);
@@ -332,9 +371,7 @@ function __ntsc_object_delete_key(objectAddress: number, keyAddress: number, key
     if (found < nextCount) mem.copy(table + found * 2 * word, presence + (found + 1) * 2 * word, (nextCount - found) * 2 * word);
     mem.writeUsize(descriptor, presenceSlot, table);
   }
-  mem.writeUsize(block, word, mem.readUsize(shape - word, 0));
   mem.writeUsize(objectAddress, 2 * word, descriptor);
-  __ntsc_expando_remember(descriptor);
   return 1;
 }
 

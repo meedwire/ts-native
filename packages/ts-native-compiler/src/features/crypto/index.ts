@@ -3,6 +3,8 @@
  * lowered to local assembly helpers, no runtime module) and Node's API
  * (createHash, createHmac, randomBytes...), whose `runtime/index.ts` is woven
  * only when a source imports any other name, the default or the namespace.
+ * `scryptSync` and the default object, which refers to every name, have entries
+ * of their own: a program that does not import them does not carry them.
  */
 import ts from "typescript";
 import { resolve } from "path";
@@ -14,18 +16,26 @@ import type { FeatureModule } from "../contracts.ts";
 interface NativeCryptoBindings {
   /** Local names of the kernel singleton (`crypto`, or its rename). */
   names: Set<string>;
-  /** Some source imports the Node API (anything but the kernel singleton). */
-  nodeApi: boolean;
+  /** What the sources import of the Node API (anything but the kernel singleton). */
+  used: NativeCryptoRuntimeCapabilities;
 }
 
-/** The import reaches the Node API: a default, a namespace or a named import other than `crypto`. */
-function importsNodeApi(clause: ts.ImportClause | undefined): boolean {
-  if (!clause || clause.isTypeOnly) return false;
-  if (clause.name) return true;
+/** What the import reaches of the Node API; a namespace reaches all of it. */
+function importedNames(clause: ts.ImportClause | undefined): string[] {
+  if (!clause || clause.isTypeOnly) return [];
+  const names = clause.name ? ["default"] : [];
   const named = clause.namedBindings;
-  if (!named) return false;
-  if (ts.isNamespaceImport(named)) return true;
-  return named.elements.some((entry) => !entry.isTypeOnly && (entry.propertyName?.text ?? entry.name.text) !== "crypto");
+  if (!named) return names;
+  if (ts.isNamespaceImport(named)) return ["default", "scryptSync"];
+  for (const entry of named.elements) if (!entry.isTypeOnly) names.push(entry.propertyName?.text ?? entry.name.text);
+  return names;
+}
+
+function markUsed(used: NativeCryptoRuntimeCapabilities, name: string): void {
+  if (name === "crypto") return;
+  used.nodeApi = true;
+  if (name === "scryptSync") used.scrypt = true;
+  if (name === "default") used.defaultObject = true;
 }
 
 export const nativeCryptoFeature: FeatureModule<NativeCryptoBindings, NativeCryptoRuntimeCapabilities> = {
@@ -33,13 +43,13 @@ export const nativeCryptoFeature: FeatureModule<NativeCryptoBindings, NativeCryp
   importsLoweredBySymbol: ["crypto"],
   collectBindings(program: ts.Program): NativeCryptoBindings {
     const names = new Set<string>();
-    let nodeApi = false;
+    const used: NativeCryptoRuntimeCapabilities = { nodeApi: false, scrypt: false, defaultObject: false };
     for (const source of program.getSourceFiles()) {
       if (source.isDeclarationFile) continue;
       for (const stmt of source.statements) {
         if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier) ||
           stmt.moduleSpecifier.text !== "native:crypto") continue;
-        if (importsNodeApi(stmt.importClause)) nodeApi = true;
+        for (const name of importedNames(stmt.importClause)) markUsed(used, name);
         const named = stmt.importClause?.namedBindings;
         if (!named || !ts.isNamedImports(named)) continue;
         for (const entry of named.elements) {
@@ -47,22 +57,26 @@ export const nativeCryptoFeature: FeatureModule<NativeCryptoBindings, NativeCryp
         }
       }
     }
-    return { names, nodeApi };
+    return { names, used };
   },
   collectRuntimeCapabilities(params): void {
-    if (params.bindings.nodeApi) params.manifest.nativeCrypto.nodeApi = true;
+    const { used } = params.bindings;
+    if (used.nodeApi) params.manifest.nativeCrypto.nodeApi = true;
+    if (used.scrypt) params.manifest.nativeCrypto.scrypt = true;
+    if (used.defaultObject) params.manifest.nativeCrypto.defaultObject = true;
   },
   collectRuntimeCapabilitiesFromRuntimeImports(params): void {
-    for (const name of params.importedNames) {
-      if (name !== "crypto") params.manifest.nativeCrypto.nodeApi = true;
-    }
+    for (const name of params.importedNames) markUsed(params.manifest.nativeCrypto, name);
   },
   runtimeCapabilitiesFromManifest(params): NativeCryptoRuntimeCapabilities {
     return params.manifest.nativeCrypto;
   },
   runtimeModules(params) {
-    if (!params.capabilities.nodeApi) return [];
-    return [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
+    const { nodeApi, scrypt, defaultObject } = params.capabilities;
+    const entries = nodeApi ? ["runtime/index.ts"] : [];
+    if (scrypt) entries.push("runtime/scrypt.ts");
+    if (defaultObject) entries.push("runtime/default.ts");
+    return entries.map((entry) => ({ entryPath: resolve(import.meta.dir, entry) }));
   },
   transformStatements(params) {
     return resolveNativeSingletonPass({ statements: params.statements, checker: params.checker, checkerByFile: params.checkerByFile,

@@ -174,10 +174,11 @@ function buildNativeImportAliasPrelude(
             `[compile] [feature] ${featureId} não tem default export; use named imports (${sourceFile.fileName})`,
           );
         }
-        if (runtimeName !== clause.name.text) push(`const ${clause.name.text} = ${runtimeName};`);
+        const localName = renamedDeclarations?.get(clause.name) ?? clause.name.text;
+        if (runtimeName !== localName) push(`const ${localName} = ${runtimeName};`);
       }
       if (named && ts.isNamespaceImport(named)) {
-        push(`const ${named.name.text} = ${nativeNamespaceLiteral(exportMap)};`);
+        push(`const ${renamedDeclarations?.get(named.name) ?? named.name.text} = ${nativeNamespaceLiteral(exportMap)};`);
       }
     }
     if (!named || !ts.isNamedImports(named)) continue;

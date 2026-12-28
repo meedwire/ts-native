@@ -38,7 +38,7 @@ import { astLit } from "./ast.ts";
 import type { Attr, CallExpr, ConstDecl, Expr, FnDecl, GlobalVarDecl, Stmt, Sym } from "./ast.ts";
 import type { BindingSlot, EntryPointInfo, IoInfo, ResourceInfo } from "./reflect.ts";
 import { formatF32 } from "./f32.ts";
-import { arrayStride, roundUp, scalarKindOf, scalarType, sizeOf, TY_VOID } from "./types.ts";
+import { arrayStride, roundUp, scalarKindOf, scalarType, wgslSizeOf, TY_VOID } from "./types.ts";
 import type { ScalarKind, StructType, TextureType, Type } from "./types.ts";
 
 export interface HlslOptions {
@@ -1401,7 +1401,7 @@ export function writeHlsl(checked: CheckedModule, entryName: string, options?: H
       kind,
       type: g.ty,
       slot: hlslRegister(w, g, kind),
-      byteSize: kind === "uniform-buffer" ? sizeOf(g.ty) : 0,
+      byteSize: kind === "uniform-buffer" ? wgslSizeOf(g.ty) : 0,
     };
     resources.push(info);
   }

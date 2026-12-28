@@ -1,8 +1,8 @@
 /**
- * Event-driven TLS 1.3 server handshake, without I/O: feed() takes the
+ * Event-driven TLS server handshake, without I/O: feed() takes the
  * client's bytes as they arrive, takeOutput() hands back the server's flight.
- * The ClientHello, flight and Finished checks are the ones of the polling
- * server (server-intake, server-flight).
+ * After the ClientHello, TLS 1.3 goes on in ServerFlight and TLS 1.2 in
+ * ServerHandshake12.
  *
  * With `certificateCallback`, a ClientHello with an SNI pauses the handshake
  * (`awaitingCertificate`) until the caller picks the certificate for that name
@@ -13,12 +13,15 @@
  */
 import { Bytes } from "../bytes";
 import { copyBytes, wipe } from "../tls/crypto";
+import { TLS12, TLS13, type RecordTraffic, type VersionRange } from "../tls/record-traffic";
 import { CertificateSigner, listOffers } from "../tls/signer";
+import { plaintextAlert } from "../tls12/messages";
+import { ServerHandshake12 } from "../tls12/server";
 import { HandshakeInput } from "./handshake-input";
 import { checkRecordHeader } from "./record-header";
-import { TLS13_CIPHERTEXT_LIMIT, TLS13_PLAINTEXT_LIMIT, Tls13Traffic } from "./records";
+import { TLS13_CIPHERTEXT_LIMIT, TLS13_PLAINTEXT_LIMIT } from "./records";
 import { type ParsedClientHello, parseClientHello } from "./server-handshake";
-import type { ClientAuthPolicy } from "./server-client-auth";
+import type { ClientAuth, ClientAuthPolicy } from "./server-client-auth";
 import { ServerFlight, prepareServerFlight } from "./server-flight";
 import type { Tls13Keylog } from "./key-schedule";
 
@@ -31,20 +34,14 @@ function releaseClientHello(client: ParsedClientHello): void {
   wipe(client.keyShare);
 }
 
-/** A plaintext fatal no_application_protocol (120) alert record. */
-function noApplicationProtocolAlert(): Bytes {
-  const record = new Bytes(7);
-  const bytes = [21, 3, 3, 0, 2, 2, 120];
-  for (let index = 0; index < bytes.length; index++) record.push(bytes[index]!);
-  return record;
-}
-
-/** A plaintext fatal handshake_failure (40) alert record. */
-function handshakeFailureAlert(): Bytes {
-  const record = new Bytes(7);
-  const bytes = [21, 3, 3, 0, 2, 2, 40];
-  for (let index = 0; index < bytes.length; index++) record.push(bytes[index]!);
-  return record;
+/** The alert a ClientHello is refused with, 0 for none. */
+function refusal(reason: string): number {
+  if (reason === "TLS_UNSUPPORTED_PROTOCOL" || reason === "TLS_NO_PROTOCOLS") return 70;
+  if (reason === "TLS_INAPPROPRIATE_FALLBACK") return 86;
+  // handshake_failure: OpenSSL's "no shared cipher" and "no suitable signature algorithm".
+  if (reason === "TLS_NO_SHARED_CIPHER" || reason === "TLS13_SERVER_NO_CERTIFICATE") return 40;
+  if (reason === "TLS13_SERVER_NO_APPLICATION_PROTOCOL") return 120;
+  return 0;
 }
 
 export class ServerHandshake {
@@ -70,12 +67,16 @@ export class ServerHandshake {
   /** Whether ALPN was negotiated (the client offered it and the server has protocols). */
   alpnOffered: boolean;
   /** Reads the client's records once done. */
-  appClient: Tls13Traffic | null;
+  /** The cipher suite, once done. */
+  suite: number;
+  appClient: RecordTraffic | null;
   /** Seals the server's records once done. */
-  appServer: Tls13Traffic | null;
-  /** exporter_master_secret once done (exportKeyingMaterial). */
+  appServer: RecordTraffic | null;
+  /** Once done, what exportKeyingMaterial derives from: exporter_master_secret, or TLS 1.2's exporterOf. */
   exporterSecret: Bytes | null;
   residual: Bytes | null;
+  /** The versions this server takes (set before the first feed). */
+  versions: VersionRange;
   /** Certificates sent after the leaf (borrowed, like the leaf). */
   certificateChain: Bytes[];
   /**
@@ -102,6 +103,8 @@ export class ServerHandshake {
   private received: Bytes;
   private handshake: HandshakeInput;
   private flight: ServerFlight | null;
+  /** The handshake of a client that speaks TLS 1.2. */
+  private twelve: ServerHandshake12 | null;
   private ccsCount: number;
   private output: Bytes[];
 
@@ -134,6 +137,9 @@ export class ServerHandshake {
     this.received = new Bytes(8192);
     this.handshake = new HandshakeInput();
     this.flight = null;
+    this.twelve = null;
+    this.versions = { min: TLS12, max: TLS13 };
+    this.suite = 0x1301;
     this.ccsCount = 0;
     this.output = [];
   }
@@ -181,14 +187,21 @@ export class ServerHandshake {
   private process(): boolean {
     let offset = 0;
     while (this.received.length - offset >= 5) {
-      checkRecordHeader(this.received, offset, this.flight !== null, this.firstRecord);
+      checkRecordHeader(this.received, offset, this.flight !== null || this.twelve !== null, this.firstRecord);
       const recordLength = this.received.at(offset + 3) * 256 + this.received.at(offset + 4);
       if (this.received.length - offset < recordLength + 5) break;
       this.firstRecord = false;
       const record = copyBytes(this.received, offset, recordLength + 5);
       offset += recordLength + 5;
       try {
-        if (this.flight === null) {
+        if (this.twelve !== null) {
+          if (this.advance12(this.twelve, record)) {
+            this.residual = copyBytes(this.received, offset);
+            this.done = true;
+            this.received.close();
+            return true;
+          }
+        } else if (this.flight === null) {
           this.hello(record);
           if (this.awaitingCertificate) {
             const rest = copyBytes(this.received, offset);
@@ -205,7 +218,7 @@ export class ServerHandshake {
           this.appServer = this.flight.serverApp;
           this.exporterSecret = this.flight.exporterSecret;
           this.flight.exporterSecret = null;
-          this.takeClientAuth(this.flight);
+          this.takeClientAuth(this.flight.auth);
           this.alpn = this.alpnOffered ? this.flight.protocol : "";
           this.residual = copyBytes(this.received, offset);
           this.done = true;
@@ -233,9 +246,32 @@ export class ServerHandshake {
     }
   }
 
-  /** Moves the verdict and the presented chain out of the flight (which is closed next). */
-  private takeClientAuth(flight: ServerFlight): void {
-    const auth = flight.auth;
+  /** One record of a TLS 1.2 handshake, with what it sends (an alert, if it fails). True once complete. */
+  private advance12(twelve: ServerHandshake12, record: Bytes): boolean {
+    const session = twelve.session;
+    try { twelve.record(record); }
+    catch (error) {
+      session.alert(error instanceof Error ? error.message : "");
+      throw error;
+    } finally { this.takeRecords(twelve); }
+    if (!twelve.complete) return false;
+    const keys = session.transfer();
+    this.appClient = keys.client;
+    this.appServer = keys.server;
+    this.exporterSecret = keys.exporter;
+    this.takeClientAuth(twelve.auth);
+    twelve.close();
+    this.twelve = null;
+    return true;
+  }
+
+  private takeRecords(twelve: ServerHandshake12): void {
+    for (const record of twelve.session.output) this.output.push(record);
+    twelve.session.output = [];
+  }
+
+  /** Moves the verdict and the presented chain out of a finished handshake (which is closed next). */
+  private takeClientAuth(auth: ClientAuth | null): void {
     if (auth === null) return;
     this.clientAuthenticated = auth.authenticated;
     this.clientVerifyError = auth.verifyError;
@@ -259,7 +295,7 @@ export class ServerHandshake {
     let client: ParsedClientHello | null = null;
     try {
       if (this.handshake.buffered.length !== 0) throw new Error("TLS13_SERVER_EXTRA_HELLO");
-      client = parseClientHello(hello, this.protocols, this.selectProtocol !== null);
+      client = parseClientHello(hello, this.protocols, this.selectProtocol !== null, this.versions);
       this.serverName = client.serverName;
       this.alpnOffered = client.alpnOffered;
       const chosen = this.selectCertificate !== null ? this.selectCertificate(client.serverName) : null;
@@ -271,6 +307,7 @@ export class ServerHandshake {
     } catch (error) {
       hello.close();
       if (client !== null) releaseClientHello(client);
+      this.refuse(error);
       throw error;
     }
     this.handshake.close();
@@ -289,41 +326,54 @@ export class ServerHandshake {
     try {
       const certificateDer = this.certificateDer;
       const key = this.key;
-      if (certificateDer === null || key === null) {
-        // OpenSSL: no certificate to sign with; a fatal handshake_failure alert goes to the client.
-        this.output.push(handshakeFailureAlert());
-        throw new Error("TLS13_SERVER_NO_CERTIFICATE");
-      }
-      // RFC 8446 4.2.3: the key's scheme must be in the client's list; otherwise handshake_failure (OpenSSL: no suitable
-      // signature algorithm). Never sign with a scheme the peer did not offer.
-      if (!listOffers(client.signatures, key.scheme)) {
-        this.output.push(handshakeFailureAlert());
-        throw new Error("TLS13_SERVER_NO_CERTIFICATE");
-      }
+      // OpenSSL: no certificate to sign with.
+      if (certificateDer === null || key === null) throw new Error("TLS13_SERVER_NO_CERTIFICATE");
+      // RFC 8446 4.2.3: the key's scheme must be in the client's list (OpenSSL: no suitable signature algorithm).
+      // Never sign with a scheme the peer did not offer.
+      if (client.version === TLS13 && !listOffers(client.signatures, key.scheme)) throw new Error("TLS13_SERVER_NO_CERTIFICATE");
       // Invariant: the callback runs once, after SNI/certificate selection, and only when the client offered ALPN.
       if (this.selectProtocol !== null && client.alpnOffered) {
         const chosen = this.selectProtocol(client.serverName, client.offered);
-        if (chosen === undefined) {
-          this.output.push(noApplicationProtocolAlert());
-          throw new Error("TLS13_SERVER_NO_APPLICATION_PROTOCOL");
-        }
+        if (chosen === undefined) throw new Error("TLS13_SERVER_NO_APPLICATION_PROTOCOL");
         client.protocol = chosen;
+      }
+      if (client.version === TLS12) {
+        const twelve = new ServerHandshake12(hello, client, [certificateDer, ...this.certificateChain], key, this.versions.max >= TLS13, this.clientAuth);
+        twelve.session.keylog = this.keylog;
+        this.twelve = twelve;
+        this.suite = twelve.suite;
+        this.alpn = client.alpnOffered ? client.protocol : "";
+        this.takeRecords(twelve);
+        return;
       }
       this.flight = prepareServerFlight(hello, client, certificateDer, key, this.ccsCount, this.certificateChain, this.keylog, this.clientAuth);
       // The flight's records go to the caller, which sends and closes them.
       for (let i = 0; i < this.flight.records.length; i++) this.output.push(this.flight.records[i]);
       this.flight.records = [];
+    } catch (error) {
+      this.refuse(error);
+      throw error;
     } finally {
       releaseClientHello(client);
       hello.close();
     }
   }
 
+  /** The alert that answers a refused ClientHello. */
+  private refuse(error: unknown): void {
+    const alert = refusal(error instanceof Error ? error.message : "");
+    if (alert !== 0) this.output.push(plaintextAlert(alert));
+  }
+
   close(): void {
     if (this.pendingHello !== null) { this.pendingHello.close(); this.pendingHello = null; }
     if (this.pendingClient !== null) { releaseClientHello(this.pendingClient); this.pendingClient = null; }
     if (this.flight !== null) { this.flight.close(); this.flight = null; }
-    if (!this.done) this.received.close();
+    if (this.twelve !== null) { this.twelve.close(); this.twelve = null; }
+    this.received.close();
+    this.handshake.close();
+    for (let i = 0; i < this.output.length; i++) this.output[i].close();
+    this.output = [];
     if (this.appClient !== null) { this.appClient.close(); this.appClient = null; }
     if (this.appServer !== null) { this.appServer.close(); this.appServer = null; }
     if (this.exporterSecret !== null) { wipe(this.exporterSecret); this.exporterSecret = null; }

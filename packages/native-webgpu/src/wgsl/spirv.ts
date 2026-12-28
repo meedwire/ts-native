@@ -19,7 +19,7 @@ import type { Diagnostic } from "./diagnostic.ts";
 import type { CheckedModule } from "./check.ts";
 import type { CallExpr, Expr, FnDecl, GlobalVarDecl, Stmt } from "./ast.ts";
 import type { EntryPointInfo, IoInfo, ResourceInfo } from "./reflect.ts";
-import { alignOf, arrayStride, roundUp, scalarKindOf, scalarType, sizeOf, typeToString, vectorType } from "./types.ts";
+import { alignOf, arrayStride, roundUp, scalarKindOf, scalarType, wgslSizeOf, typeToString, vectorType } from "./types.ts";
 import type { ScalarKind, StructType, Type } from "./types.ts";
 import {
   CAP_DERIVATIVE_CONTROL,
@@ -1650,7 +1650,7 @@ export function writeSpirv(checked: CheckedModule, entryName: string): SpirvResu
       kind,
       type: g.ty!,
       slot: g.binding,
-      byteSize: kind === "uniform-buffer" ? sizeOf(g.ty!) : 0,
+      byteSize: kind === "uniform-buffer" ? wgslSizeOf(g.ty!) : 0,
     };
     resources.push(r);
   }

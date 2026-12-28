@@ -31,6 +31,7 @@ numa biblioteca (`--artifact=shared`); noutro alvo é erro de compilação.
 | `long` | `number`. O que passa de 2^53 lança `RangeError`; `int`, `short` e `byte` fora do limite também |
 | Tempo de vida | `features/native-object`: o bloco que criou devolve |
 | A Activity do app | `import { activity } from "android:app"`; quem monta o app a entrega com `provideActivity`, de `android:host` |
+| A resposta de outra Activity | `startForResult(intent, (resultado, dados) => ...)`, de `android:app`: ver abaixo |
 | O mesmo objeto | `a.equals(b)`: `===` compara as caixas, não o objeto do Java |
 
 ## Quando o Java chama o programa
@@ -49,6 +50,21 @@ const names = Iterator.implement({ hasNext: () => at < all.length, next: () => a
   uma exceção no Java, porque ele não pode esperar.
 - `ptr` não passa por função guardada em valor: perde o byte alto, onde o Android marca o `JNIEnv` da thread principal. Por isso cada função pede o dela.
 - Erro que a função não trata volta para o Java como exceção, com o texto dela.
+
+## A resposta de outra Activity
+
+O Android entrega `onActivityResult` a um método da classe da Activity, que é de quem monta o app. O contrato com ele é uma função:
+
+```kotlin
+private external fun nativeActivityResult(request: Int, result: Int, data: Intent?)
+override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+    try { nativeActivityResult(request, result, data) } catch (_: UnsatisfiedLinkError) { return }
+}
+```
+
+`runtime/answers.ts` a entrega ao Java com `RegisterNatives` no primeiro `startForResult`, e guarda a função de cada pedido. Só entra no programa que cita o nome. Vale
+para a Activity que o Android refaz com a outra aberta; se ele encerrar o processo, a resposta não tem a quem chegar e é ignorada. Sem a função no host, o pedido lança e
+diz qual falta.
 
 ## Um `.kt` do projeto
 

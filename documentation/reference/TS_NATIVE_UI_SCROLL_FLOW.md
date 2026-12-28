@@ -15,12 +15,18 @@ host: frame(agora)  ─► Screen.move ─► goTo ─► Tree.scrollTo (limita 
                        Screen.paint
 ```
 
+O que está fora da tela não entra nessa conta, em qualquer lista, também em uma que não seja `FlatList`. Cada nó guarda **quanto o que ele tem sai
+dele** (`goesPast` em `scroll.ts`): a pintura e a busca do toque (`nodeAt`) pulam a subárvore inteira quando a caixa, crescida dessa distância, está
+fora da vista. Só escapa disso o que é posicionado por uma caixa de fora (`B_LETS_OUT`, marcado em `out-of-flow.ts`), não toda caixa `absolute`.
+Quando os filhos vêm um abaixo do outro (`goesDown`), a pintura vai direto ao primeiro que está à vista (`firstBelow`) e para depois do último.
+
 ## 2. O gesto
 
 | Momento | O que acontece |
 | --- | --- |
 | Toca | O elemento fica pressionado depois de 80 ms (`PRESS_AFTER`), para não piscar em quem só quer rolar. Se algo voava, para ali, e esse toque não clica |
 | Anda mais de 8 px (`SLOP`) | Deixa de ser toque (`strayed`), mesmo que nada role e que o dedo volte. `scrollerFrom` procura, do ponto para cima, a primeira caixa que pode andar naquele sentido; sem nenhuma, a página. O eixo é o de maior movimento |
+| `touch-action` | O eixo que o CSS não deixa não rola, e aquele gesto não passa a rolar depois ([TS_NATIVE_UI_INPUT_FLOW.md](TS_NATIVE_UI_INPUT_FLOW.md) §7). Quem ouve `onPointer*` recebe `pointercancel` quando a rolagem leva o dedo |
 | Segura e arrasta | A posição segue o dedo, descontados os 8 px |
 | Solta | `glide`: a velocidade vem da reta que melhor passa pelos últimos 100 ms. Abaixo de 50 px/s não há arremesso |
 | Voa | A posição é função só do tempo (`throwPart`): quadro atrasado cai no lugar certo, sem acumular erro. A curva é a do `OverScroller` do Android |
@@ -58,10 +64,23 @@ Com as duas barras à vista, nenhuma chega ao canto da outra.
 A barra aparece quando a pessoa rola, fica 600 ms depois do último movimento (`BARS_STAY`) e some em 300 ms (`BARS_FADE`). `Screen.fadeBars` guarda
 a opacidade na linha da caixa na tabela de rolagem; com ela em zero a caixa não é anotada na pintura e nenhum quadro é pedido.
 
+**Com o mouse, a barra se pega.** Ela aparece e cresce para 8 px (`WIDE`) quando o mouse chega à faixa dela, fica enquanto ele estiver ali e some
+como as outras depois. Arrastar o polegar leva o conteúdo, também com o mouse longe da barra, até soltar. Clicar na faixa fora do polegar traz o
+meio dele para o ponto, e dali se arrasta. Enquanto a barra tem o mouse, a página não ouve nada: nem `onPointerDown`, nem clique, nem `:hover` ou
+`:active` do que está embaixo. O dedo não pega a barra: o toque ali é da página. Uma caixa que não é da lista e está sobre a barra fica com o
+mouse, e `scrollbar-width: none` não tem o que pegar.
+
+`placeBar` é a única conta do lugar do polegar: a pintura (`paintBars`), a busca (`touchBar`, na mesma passada de `nodeAt`) e o arrasto (`intoThumb`,
+`scrollOfThumb`) usam a mesma.
+
 ## 5. Listas longas
 
 `FlatList` com `keyExtractor`, `estimatedItemSize` e um `nativeID`/`testID`, na vertical, vira um nó de lista: o motor recebe as chaves, uma altura
 estimada e uma função que faz a linha. Sem isso, todas as linhas existem.
+
+Com `scrollEnabled={false}` a lista não rola: ela tem a altura das linhas e quem rola é a caixa em volta, com o que houver antes e depois dela
+(busca, filtros, avisos). As linhas que existem continuam sendo só as que estão à vista, contadas a partir dessa caixa. Uma lista em grupos é
+uma lista só, com o título do grupo como mais uma linha.
 
 ```text
 [ caixa vazia: altura das linhas de antes ]
@@ -94,6 +113,7 @@ como um menu do layout, fica onde está.
 | Linha muito cara de compor | `nodesWritten` por passo alto em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
 | `onScroll` que muda um sinal lido por componente grande | quadro com composição durante o arrasto | ler o sinal só no texto ou em um componente pequeno |
 | Sombras grandes e transparências sobrepostas | tempo de GPU, não de CPU | menos camadas |
+| Linhas que deixam uma caixa sair para outra de fora (`absolute` sem um `position: relative` na linha) | `nodesWalked` cresce com a lista (`culling.test.ts`) | `position: relative` na linha |
 | Lista sem `estimatedItemSize` | todas as linhas compostas ao abrir | informar |
 
 ## 7. Medidas de referência (Redmi 720×1640, versão de release, 2026-12-22)
@@ -110,5 +130,6 @@ quadro 3,9 ms contra 5,0 e 5,3 ms.
 
 ## 8. Provas
 
-`screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `routes.test.ts` (páginas), as fixtures
+`screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `culling.test.ts` (nós visitados com 300 e 6.000 linhas, e a
+página igual à de uma janela sem corte), `scroll-bars.test.ts` (mouse na barra), `routes.test.ts` (páginas), as fixtures
 `ts_native_ui_*scroll*` e as páginas Scroll Lab, List Lab e Touch Lab do exemplo, pelo conferidor de tela alterada.

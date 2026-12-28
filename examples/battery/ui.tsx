@@ -1,4 +1,4 @@
-// The battery of the machine, asked to the system in TypeScript: IOKit on macOS, an Intent on Android. A file for each system, with the types of its SDK.
+// The battery of the machine, asked to the system in TypeScript: IOKit on macOS, UIDevice on iOS, an Intent on Android. A file for each system, with the types of its SDK.
 import { signal, type UINode } from "@meedwire/ts-native-ui";
 import { readBattery } from "./battery.ts";
 import "./app.css";

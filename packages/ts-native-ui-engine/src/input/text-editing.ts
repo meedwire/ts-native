@@ -38,6 +38,9 @@ export const NTUI_INPUT_KEY_ENTER = 7;
 export const NTUI_INPUT_KEY_TAB = 8;
 export const NTUI_INPUT_KEY_ESCAPE = 9;
 export const NTUI_INPUT_KEY_SELECT_ALL = 10;
+// Up and down a line: only a field of several lines has where to go.
+export const NTUI_INPUT_KEY_UP = 11;
+export const NTUI_INPUT_KEY_DOWN = 12;
 
 // Modificadores, em mascara de bits. SHIFT ESTENDE a selecao em vez de mover o
 // cursor — e a unica diferenca entre navegar e selecionar.
@@ -567,8 +570,9 @@ export function ntuiInputSelectWordAt(index: number): void {
   // Clique fora de qualquer palavra (num espaco): seleciona o trecho de
   // separadores, como o navegador faz — nao colapsa em nada.
   if (start === end) {
-    while (start > 0 && !__ntui_input_is_word_unit(value.charCodeAt(start - 1))) start -= 1;
-    while (end < value.length && !__ntui_input_is_word_unit(value.charCodeAt(end))) end += 1;
+    // A break is not part of them: a word is chosen inside its paragraph.
+    while (start > 0 && value.charCodeAt(start - 1) !== 10 && !__ntui_input_is_word_unit(value.charCodeAt(start - 1))) start -= 1;
+    while (end < value.length && value.charCodeAt(end) !== 10 && !__ntui_input_is_word_unit(value.charCodeAt(end))) end += 1;
   }
   ntuiInputSetSelection(start, end);
 }
@@ -594,14 +598,14 @@ function __ntui_input_granularity(modifiers: number): number {
 }
 
 function __ntui_input_target_left(value: string, caret: number, granularity: number): number {
-  if (granularity === __NTUI_INPUT_GRANULARITY_LINE) return 0;
+  if (granularity === __NTUI_INPUT_GRANULARITY_LINE) return caret > 0 ? value.lastIndexOf("\n", caret - 1) + 1 : 0;
   if (granularity === __NTUI_INPUT_GRANULARITY_CHAR) return ntuiInputPrevBoundary(value, caret);
   // Para tras as duas convencoes coincidem: inicio da palavra anterior.
   return ntuiInputPrevWordBoundary(value, caret);
 }
 
 function __ntui_input_target_right(value: string, caret: number, granularity: number): number {
-  if (granularity === __NTUI_INPUT_GRANULARITY_LINE) return value.length;
+  if (granularity === __NTUI_INPUT_GRANULARITY_LINE) { const end = value.indexOf("\n", caret); return end < 0 ? value.length : end; }
   if (granularity === __NTUI_INPUT_GRANULARITY_CHAR) return ntuiInputNextBoundary(value, caret);
   if (granularity === __NTUI_INPUT_GRANULARITY_WORD_START) return ntuiInputNextWordStart(value, caret);
   return ntuiInputNextWordEnd(value, caret);

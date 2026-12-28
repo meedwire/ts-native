@@ -210,6 +210,8 @@ export type AssignOp =
   | "subAssign"
   | "mulAssign"
   | "divAssign"
+  | "modAssign"
+  | "powAssign"
   | "bandAssign"
   | "borAssign"
   | "bxorAssign"
@@ -222,6 +224,11 @@ export interface IRAssignment {
   op: AssignOp;
   target: IRIdentifier | IRMemberAccess;
   value: IRNode;
+  /**
+   * Of a local that holds a text a loop puts together (`optimizer/text-append-pass.ts`). `append`: `target += value` may write at
+   * the end of the text in place. `seal`: `target = target`, after which the text is one that anybody may hold.
+   */
+  text?: "append" | "seal";
   loc?: SourceLoc;
 }
 
@@ -335,6 +342,8 @@ export interface IRNullishCoalescing {
 
 // --- Call expression ---
 
+export type TypedElementKind = "i8" | "u8" | "u8c" | "i16" | "u16" | "i32" | "u32" | "any";
+
 export interface IRCall {
   kind: "Call";
   /** Guard the resolved callable before evaluating arguments (fn?.()). */
@@ -354,6 +363,11 @@ export interface IRCall {
    */
   spreadArgs?: boolean;
   isNew?: boolean;
+  /**
+   * An element function of a typed array, and the element type the static type proves (`any`: none). The emitter
+   * reads and writes an integer element in place (llvm/emitter/typed-element.ts); the call is what it does otherwise.
+   */
+  typedElement?: TypedElementKind;
   /** The function branch of a `new` whose class the emitter could not see: called as before. */
   dynamicNew?: boolean;
   /** `new` of a value that is not a class's name (an option, a return value): classes keep `__construct` for it. */

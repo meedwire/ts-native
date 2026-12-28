@@ -11,9 +11,10 @@ export const TLS13_CERTIFICATE_VERIFY_SIGNATURE_LIMIT = 8192;
 
 export type CertificateExtension = { type: number; data: Bytes };
 export type CertificateEntry = { der: Bytes; extensions: CertificateExtension[] };
-export type SignatureSchemeName = "ecdsa_secp256r1_sha256" | "rsa_pss_rsae_sha256" | "ed25519";
-export type SignatureKeyType = "ec-p256" | "rsa" | "ed25519";
-export type SignatureScheme = { code: number; name: SignatureSchemeName; keyType: SignatureKeyType; hash: "sha256" | "intrinsic" };
+export type SignatureSchemeName = "ecdsa_secp256r1_sha256" | "ecdsa_secp384r1_sha384" | "ecdsa_secp521r1_sha512" |
+  "rsa_pss_rsae_sha256" | "rsa_pss_rsae_sha384" | "rsa_pss_rsae_sha512" | "ed25519";
+export type SignatureKeyType = "ec-p256" | "ec-p384" | "ec-p521" | "rsa" | "ed25519";
+export type SignatureScheme = { code: number; name: SignatureSchemeName; keyType: SignatureKeyType; hash: "sha256" | "sha384" | "sha512" | "intrinsic" };
 
 function read16(input: Bytes, offset: number, end: number): number {
   if (offset < 0 || offset + 2 > end) throw new Error("TLS13_CERTIFICATE_LENGTH");
@@ -98,7 +99,11 @@ export function isEmptyCertificate(message: Bytes): boolean {
  * not a claim that a signature or certificate chain has been verified. */
 export function certificateVerifyScheme(code: number): SignatureScheme | null {
   if (code === 0x0403) return { code, name: "ecdsa_secp256r1_sha256", keyType: "ec-p256", hash: "sha256" };
+  if (code === 0x0503) return { code, name: "ecdsa_secp384r1_sha384", keyType: "ec-p384", hash: "sha384" };
+  if (code === 0x0603) return { code, name: "ecdsa_secp521r1_sha512", keyType: "ec-p521", hash: "sha512" };
   if (code === 0x0804) return { code, name: "rsa_pss_rsae_sha256", keyType: "rsa", hash: "sha256" };
+  if (code === 0x0805) return { code, name: "rsa_pss_rsae_sha384", keyType: "rsa", hash: "sha384" };
+  if (code === 0x0806) return { code, name: "rsa_pss_rsae_sha512", keyType: "rsa", hash: "sha512" };
   if (code === 0x0807) return { code, name: "ed25519", keyType: "ed25519", hash: "intrinsic" };
   return null;
 }

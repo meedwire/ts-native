@@ -1,4 +1,4 @@
-/** Systems without a wire here: features/web/index.ts refuses the program before this is reached. */
+/** What a system without a wire.<system>.ts would get. Every one the compiler builds for has its own. */
 export function __ntsc_web_wire_open(_box: number, _host: string, _port: string, _secure: boolean): void {
   throw new TypeError("WebSocket is not available on this system");
 }

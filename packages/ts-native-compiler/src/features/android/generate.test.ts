@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compileToAssembly } from "../../index.ts";
 import { generateAndroid, simpleName } from "./generate.ts";
+import { androidFeature } from "./index.ts";
 import { readKotlin } from "./kotlin.ts";
 import { androidJar, androidSdk, joinLibraries } from "./sdk.ts";
 
@@ -54,6 +55,16 @@ describe.skipIf(!hasSdk)("android:", () => {
     expect(errorsOf(`${list}Comparator.implement({ compares: () => 1 });\n`)).toContain("'compares' does not exist");
     expect(errorsOf(`${list}Iterator.implement({ hasNext: () => true });\n`)).toContain("Property 'next' is missing");
   }, 240000);
+
+  test("the answer of another Activity goes to a function, and only a program that asks for one has what waits for it", () => {
+    const ask = 'import { startForResult } from "android:app";\nimport { Intent } from "android:android.content";\nconst intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n';
+    expect(errorsOf(`${ask}startForResult(intent, (result, data) => { const text: string | null | undefined = data?.getType(); if (result === -1 && text === "a") intent.getType(); });\n`)).toBe("");
+    expect(errorsOf(`${ask}startForResult(intent, (_result, data) => { data.getType(); });\n`)).toContain("possibly 'null'");
+    expect(errorsOf(`${ask}startForResult("a", () => {});\n`)).toContain("not assignable to parameter of type 'Intent'");
+    const appOf = (...words: string[]): string => androidFeature.systemModules?.generate({ names: ["app"], code: [], words: new Set(words), platform: "android", arch: "arm64", iosDeploymentTarget: "", artifactMode: "shared", path: (name) => `/${name}.ts` }).files.get("/app.ts") ?? "";
+    expect(appOf("startForResult")).toContain("answers.ts");
+    expect(appOf("activity")).not.toMatch(/answers|Intent|mem/);
+  }, 120000);
 
   test("a program without Java, another system and a package that does not exist are errors", () => {
     const uri = 'import { Uri } from "android:android.net";\nUri.parse("a:b");\n';

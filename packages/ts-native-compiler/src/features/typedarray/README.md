@@ -10,9 +10,11 @@ only when a source of the program or of another runtime names one of them.
 - Lowering (`parser/lower.ts`): the globals become the runtime classes
   (`__ntsc_Uint8Array`...); `a[i]`, `a[i] = v`, `a[i] op= v` and `a[i]++` on a
   value whose static type is a typed array (or extends one, as Node's `Buffer`)
-  become `__ntsc_typed_get/set/update/incdec`, with the element type's
+  become `__ntsc_typed_get/set/update/incdec` calls, with the element type's
   conversion (ToUint8, ToInt16, clamping, f32 rounding); `for...of` iterates
-  `values()`.
+  `values()`. Integer elements are read and written in place by
+  `llvm/emitter/typed-element.ts`, which relies on the order of the fields of
+  `__ntsc_TypedArray` and on the values of the kind constants.
 
 Not yet: BigInt64Array/BigUint64Array, resizable and shared buffers, iterator
 objects (`entries`/`keys`/`values` return arrays), element access through a

@@ -11,5 +11,6 @@ import "./ts_native_ui_scene_components.tsx";
 import "./ts_native_ui_scene_input_typing.tsx";
 import "./ts_native_ui_scene_motion_transition.tsx";
 import "./ts_native_ui_scene_reactive_capture.tsx";
+import "./ts_native_ui_textarea_lines.tsx";
 
 console.log("COMPILED_LIKE_BUN_DONE");

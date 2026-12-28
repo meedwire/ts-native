@@ -1,10 +1,10 @@
 // The program that puts an app in a window: the pages of `app/` (or the component the entry exports), its CSS, fonts and icons, and what
 // the host calls. Everything a host passes is a whole number: lengths in thousandths of a px, times in ms and us since the host started.
-import { dirname, resolve } from "path";
+import { dirname, isAbsolute, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
-import { sourcesOf, writesLinks } from "./app-sources.ts";
+import { showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, fontDeclarations, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
 import type { VirtualModule, VirtualModuleContext } from "./index.ts";
@@ -75,7 +75,7 @@ function __ntui_frame(ms: number, us: number): number {
   const wait = shown.frame(ms + us / 1000);
   __ntui_jobs();
   // What the frame started and waited for may have changed the page that was just drawn.
-  return hasChangedWatchers() ? 0 : wait;
+  return hasChangedWatchers() || shown.pictures.news ? 0 : wait;
 }
 function __ntui_pointer(what: number, id: number, x: number, y: number, ms: number, mouse: number): void {
   shown.screen?.pointer(what, id, x / 1000, y / 1000, ms, mouse !== 0);
@@ -118,11 +118,12 @@ function __ntui_back(): number {
 const ANDROID = `
 const __ntui_log = foreign.lib("log").fn<(priority: i32, tag: string, text: string) => i32>("__android_log_write");
 // The console of an app goes nowhere on Android: what ends it is said in the log of the system first.
+function __ntui_said(error: unknown): void { __ntui_log(6, "NTUI", "uncaught: " + (error instanceof Error ? error.message : String(error))); }
 function __ntui_said_frame(ms: number, us: number): number {
-  try { return __ntui_frame(ms, us); } catch (error) {
-    __ntui_log(6, "NTUI", "uncaught: " + (error instanceof Error ? error.message : String(error)));
-    throw error;
-  }
+  try { return __ntui_frame(ms, us); } catch (error) { __ntui_said(error); throw error; }
+}
+function __ntui_said_tick(): void {
+  try { ntui_tick(); } catch (error) { __ntui_said(error); throw error; }
 }
 const __ntui_wait_timers = foreign.lib("c").fn<() => i32>("ntsc_timer_wait_ready_host");
 @jni.class("__NTUI_CLASS__")
@@ -151,6 +152,7 @@ export class __NtuiHost {
   @jni.method() static nativeSurfaceLost(): void { shown.detach(); }
   @jni.method() static nativeResize(width: number, height: number, scale: number, left: number, top: number, right: number, bottom: number): void { shown.resize(width, height, scale / 1000, left, top, right, bottom); }
   @jni.method() static nativeRenderFrame(ms: number, us: number): JInt { return __ntui_said_frame(ms, us) as JInt; }
+  @jni.method() static nativeTick(): void { __ntui_said_tick(); }
   @jni.method() static nativeFrameGc(): void { collectAfterFrame(); }
   @jni.method() static nativeIdleGc(rested: number): JInt {
     if (shown.rest(rested !== 0, 1)) return 1 as JInt;
@@ -177,7 +179,7 @@ abi.c(__NTUI_JNI__nativeTimersWaitReady);
 const LIVE = `
 function __ntsc_live_applied(): void {}
 startLive({
-  port: __NTUI_PORT__, says: "__NTUI_SAYS__", hears: "__NTUI_HEARS__",
+  channel: __NTUI_CHANNEL__,
   applied: (): void => { __ntsc_live_applied(); shown.screen?.again(); },
   sheet: (sheet: string, rules: string, words: string[], numbers: number[]): void => {
     shown.sheet = readSheet(sheet, rules, words, numbers);
@@ -192,8 +194,8 @@ startLive({
 const MACOS = `
 const __ntui_encoder = new TextEncoder();
 let __ntui_copied = __ntui_encoder.encode("");
-function ntui_host_start(layer: usize, pictures: usize): i32 {
-  setPictureReader(pictures);
+function ntui_host_start(layer: usize): i32 {
+  setPictureReader({ open: readPicture, state: readState, close: leavePicture });
   setSystemLetters(macLetters());
   __ntui_ready();
   return shown.attach(layer) ? 1 : 0;
@@ -252,6 +254,12 @@ const WINDOWS = `
 runWindow(shown, (ms: number, us: number): number => __ntui_frame(ms, us), __ntui_jobs);
 `;
 
+// The window of iOS is in the same program too (`ts-native-ui-ios/src/window.ts`), and never comes back either.
+const IOS = `
+setSystemLetters(macLetters());
+runWindow(shown, { frame: __ntui_frame, tick: ntui_tick, jobs: __ntui_jobs, visible: __ntui_set_visible });
+`;
+
 export interface AppProgram { module: VirtualModule; css: string }
 
 export function createProgram(context: VirtualModuleContext): VirtualModule[] {
@@ -281,6 +289,10 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   for (const font of baked.registerCalls === "" ? [] : fonts) setup += `  __ntui_app_face(${JSON.stringify(font.family)}, ${font.weight}, ${JSON.stringify(font.style)}, ${JSON.stringify(font.assetPath)});\n`;
   setup += pages.setup;
 
+  // What downloads a picture goes in only for an app that may show one.
+  const far = showsFarPictures(css, sources);
+  if (far) setup += "  shown.pictures.net = farPictures;\n";
+
   // What opens a link goes in only for an app that has one.
   const links = writesLinks(sources);
   if (links) setup += "  setLinks((address: string): void => { if (isInternalHref(address)) push(address); else openLink(address); });\n";
@@ -298,6 +310,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     ...pages.imports, baked.importLines, icons.importLines,
   ];
   if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, push } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
+  if (far) imports.push(`import { farPictures } from ${gpu("far-pictures.ts")};`);
   if (baked.registerCalls !== "") imports.push(`import { appFontBakeForPath, registerAppFontFace } from ${engine("text/app-fonts.ts")};`);
   if (android) {
     imports.push(
@@ -317,6 +330,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     imports.push(
       'import { abi, type i32, type usize } from "native:ffi";',
       `import { setPictureReader } from ${gpu("quad-surface.ts")};`,
+      `import { leavePicture, readPicture, readState } from ${of("@meedwire/ts-native-ui-macos", "pictures.ts")};`,
       'import { usesNativeViews } from "@meedwire/ts-native-ui/native";',
       `import { macNatives } from ${of("@meedwire/ts-native-ui-macos", "native-layer.ts")};`,
       `import { macLetters } from ${of("@meedwire/ts-native-ui-macos", "system-letters.ts")};`,
@@ -326,21 +340,29 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   }
   const windows = context.platform === "windows";
   if (windows) imports.push(`import { runWindow } from ${of("@meedwire/ts-native-ui-windows", "window.ts")};`);
+  const ios = context.platform === "ios" || context.platform === "ios-simulator";
+  if (ios) {
+    imports.push(
+      `import { runWindow } from ${of("@meedwire/ts-native-ui-ios", "window.ts")};`,
+      `import { macLetters } from ${of("@meedwire/ts-native-ui-macos", "system-letters.ts")};`,
+      `import { setSystemLetters } from ${engine("box-tree/system-letters.ts")};`,
+    );
+  }
   const faces = baked.registerCalls === "" ? "" : `function __ntui_app_face(family: string, weight: number, style: string, path: string): void {
   const bake = appFontBakeForPath(path);
   if (bake !== undefined) registerAppFontFace(family, weight, style, bake);
 }\n`;
   let live = "";
   if (context.live !== undefined) {
-    const [port = "", says = "", hears = ""] = context.live.channel.split(":");
-    if (!/^\d+$/.test(port) || !/^[0-9a-f]{32}$/.test(says) || !/^[0-9a-f]{32}$/.test(hears)) refuseEntry("the channel of a live app is port:key:key");
+    const { channel } = context.live;
+    if (!isAbsolute(channel) && !/^\d+:[0-9a-f]{32}:[0-9a-f]{32}$/.test(channel)) refuseEntry("the channel of a live app is port:key:key, or a file with it");
     imports.push(`import { LivePage, startLive } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/ts-native-ui-app", "src/live/client.ts")))};`);
-    live = LIVE.replace("__NTUI_PORT__", port).replace("__NTUI_SAYS__", says).replace("__NTUI_HEARS__", hears);
+    live = LIVE.replace("__NTUI_CHANNEL__", () => JSON.stringify(channel));
   }
   const root = context.live === undefined ? pages.root : `jsx(LivePage, { page: ${pages.root} })`;
   const common = COMMON.replace("__NTUI_ROOT__", () => root).replace("__NTUI_SETUP__", () => setup);
-  const host = android ? ANDROID.replace("__NTUI_CLASS__", () => owner!).replaceAll("__NTUI_JNI__", () => `Java_${owner!.replaceAll("_", "_1").replaceAll(".", "_")}_`) : macos ? MACOS : windows ? WINDOWS : "";
-  // `runWindow` of Windows does not come back: what an app that is being developed starts is before it.
+  const host = android ? ANDROID.replace("__NTUI_CLASS__", () => owner!).replaceAll("__NTUI_JNI__", () => `Java_${owner!.replaceAll("_", "_1").replaceAll(".", "_")}_`) : macos ? MACOS : windows ? WINDOWS : ios ? IOS : "";
+  // `runWindow` does not come back: what an app that is being developed starts is before it.
   const source = [...imports, baked.declarations, faces, common, ...(live === "" ? [] : [live]), host].join("\n");
   return { css, module: { virtualPath: from, source, excludeFromJniMetadata: android, providesSyntheticJniHost: android } };
 }

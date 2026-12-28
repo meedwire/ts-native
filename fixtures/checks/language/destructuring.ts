@@ -73,4 +73,23 @@ console.log("captured " + made);
 
 const { x: px, ...others } = { x: 1, y: 2, z: 3 };
 console.log("object rest " + px + " " + others.y + " " + others.z);
+
+// A number as the key: of a list, a tuple, a match and an object; and a getter in a nested pattern of an assignment.
+function numbered(list: string[], tuple: [string, number], byNumber: { 0: string; 1: string }): string {
+  const { 0: head, length, 9: absent = "none" } = list, { 1: count } = tuple, { 1: named } = byNumber;
+  let later = "", again = "";
+  ({ 1: later } = list);
+  ({ 0: again } = byNumber);
+  return [head, length, absent, count + 1, named, later, again].join(" ");
+}
+console.log("numbers " + numbered(["a", "b"], ["t", 7], { 0: "p", 1: "q" }));
+const found = /b(c)/.exec("abc");
+if (found !== null) {
+  const { 0: all, 1: one } = found;
+  console.log("match " + all + " " + one);
+}
+class Box { #size = 3; get twice(): number { return this.#size * 2; } }
+let twice = 0;
+({ box: { twice } } = { box: new Box() });
+console.log("nested getter " + twice);
 console.log("DESTRUCTURING_DONE");

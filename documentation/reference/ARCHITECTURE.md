@@ -103,7 +103,7 @@ C++, com smoke executável e limites de validação.
 8. `packages/ts-native-compiler/src/llvm/emit.ts` converte IR em assembly textual usando `AssemblyBuilder`.
 9. `packages/ts-native-asm/src/index.ts` delega instruções para backend (`arm64`/`x86_64`) e aplica LIR+linear-scan no caminho de loop otimizado.
 10. `cli.ts` chama `clang` para montar/linkar o binário final no target do host.
-  - `.s` acima de 2 MB é montado em partes, em paralelo, e o link recebe os `.o`; `NTSC_ASM_JOBS=1` volta ao caminho original (o `.s` inteiro, sem divisão nem remoção). O número de partes é a menor potência de dois que as deixa com até ~2 MB, e só depende do programa; quantas montam ao mesmo tempo são os núcleos livres (`núcleos - loadavg`, de 1 a 8, ou `NTSC_ASM_JOBS`). O `.o` de cada parte fica no cache da máquina (`pipeline/assemble.ts`; tipo `object`): a chave é o texto da parte mais o que o próprio driver diz que vai rodar (`-###`: assembler com caminho e versão, alvo, SDK e flags). Para uma mudança só mexer na parte dela, a função vai para a parte que o seu nome escolhe, o rótulo que atravessa partes tem o nome do que ele guarda (não o número global do emissor) e os outros são contados dentro da parte. No app de pedidos (`.s` de 111 MB, 64 partes), mudar uma tela ou o CSS monta 2 partes. O Android não passa por aqui: o CMake monta o `.s` inteiro. A divisão (`packages/ts-native-asm/src/parallel-assemble.ts`) mantém função inteira por parte e junta quem cai na seguinte ou usa desvio condicional; referência entre partes só por forma relocável (`bl`/`b`, `adrp`+`@PAGEOFF`/`:lo12:`, `.quad`). Rótulo local usado por outra parte vira global oculto (`.private_extern`/`.hidden`, fora dos exports), dado fica na parte 0 e literal coalescível do Mach-O vai para cada parte. Diretiva desconhecida ou falha numa parte volta ao `.s` inteiro. Medido no `test-http-outgoing-finish` (`.s` de 32 MB): `clang -c` de 6,25 s para 1,47 s; exports da dylib e símbolos externos iguais. Em executável sem fonte C linkada, a divisão também deixa de fora a função que nada alcança a partir de `_start`/`_main` (ou `main` no ELF) e do dado: nenhum `bl`, `adrp`, `.quad` nem queda de função viva cita o rótulo dela. No http isso tira 184 funções (8% do `.s`), e o binário cai de 9,7 MB para 8,9 MB. Abaixo de 2 MB a remoção vale sozinha (uma parte, o link recebe um `.s` menor): nos fixtures de 0,5 a 7 MB, de 40% a 84% do `.s` era runtime tecido e nunca chamado (`constructor_overload_native`: binário de 226 KB para 70 KB). Biblioteca não passa raízes: o host procura símbolos por nome.
+  - `.s` acima de 2 MB é montado em partes, em paralelo, e o link recebe os `.o`; `NTSC_ASM_JOBS=1` volta ao caminho original (o `.s` inteiro, sem divisão nem remoção). O número de partes é a menor potência de dois que as deixa com até ~2 MB, e só depende do programa; quantas montam ao mesmo tempo são os núcleos livres (`núcleos - loadavg`, até 8) e nunca menos que metade deles (`assemblyJobs`), ou `NTSC_ASM_JOBS`: numa máquina ocupada, uma por vez levava o dobro. O módulo de Swift (`--module`) é compilado enquanto as partes são montadas. O `.o` de cada parte fica no cache da máquina (`pipeline/assemble.ts`; tipo `object`): a chave é o texto da parte mais o que o próprio driver diz que vai rodar (`-###`: assembler com caminho e versão, alvo, SDK e flags). Para uma mudança só mexer na parte dela, a função vai para a parte que o seu nome escolhe, o rótulo que atravessa partes tem o nome do que ele guarda (não o número global do emissor) e os outros são contados dentro da parte. No app de pedidos (`.s` de 111 MB, 64 partes), mudar uma tela ou o CSS monta 2 partes. O Android não passa por aqui: o CMake monta o `.s` inteiro. A divisão (`packages/ts-native-asm/src/parallel-assemble.ts`) mantém função inteira por parte e junta quem cai na seguinte ou usa desvio condicional; referência entre partes só por forma relocável (`bl`/`b`, `adrp`+`@PAGEOFF`/`:lo12:`, `.quad`). Rótulo local usado por outra parte vira global oculto (`.private_extern`/`.hidden`, fora dos exports), dado fica na parte 0 e literal coalescível do Mach-O vai para cada parte. Diretiva desconhecida ou falha numa parte volta ao `.s` inteiro. Medido no `test-http-outgoing-finish` (`.s` de 32 MB): `clang -c` de 6,25 s para 1,47 s; exports da dylib e símbolos externos iguais. Em executável sem fonte C linkada, a divisão também deixa de fora a função que nada alcança a partir de `_start`/`_main` (ou `main` no ELF) e do dado: nenhum `bl`, `adrp`, `.quad` nem queda de função viva cita o rótulo dela. No http isso tira 184 funções (8% do `.s`), e o binário cai de 9,7 MB para 8,9 MB. Abaixo de 2 MB a remoção vale sozinha (uma parte, o link recebe um `.s` menor): nos fixtures de 0,5 a 7 MB, de 40% a 84% do `.s` era runtime tecido e nunca chamado (`constructor_overload_native`: binário de 226 KB para 70 KB). Biblioteca não passa raízes: o host procura símbolos por nome.
   - `--artifact=shared` pode receber `--platform=darwin|linux|android|ios|ios-simulator` e `--format=macho|elf`.
   - iOS ARM64 shared usa `--platform=ios|ios-simulator --ios-deployment-target=15.1` (default 15.1). O backend emite `.build_version` específico; no macOS o CLI usa `xcrun`, SDK iphoneos/iphonesimulator e triple correspondente para link real. `--no-link` preserva o assembly para integrar em outra biblioteca/host. O host chama `main` uma vez para inicializar módulos antes dos exports C.
   - Para targets não-host sem linker integrado (ex.: `--platform=android`), o CLI escreve o `.s` no formato solicitado e encerra sem link local; o link final fica a cargo do host/toolchain externo (ex.: Gradle/CMake + NDK).
@@ -201,9 +201,16 @@ módulo virtual algum.
 
 ### Programa que muda enquanto roda (`--live`)
 
-`ntsc compile … --live=<pasta>` emite o programa com uma porta em cada função dos arquivos do projeto e continua vivo: a cada lista de arquivos mudados devolve uma biblioteca só
+`ntsc compile … --live=<pasta>` emite o programa com uma porta em cada função dos arquivos do projeto e continua vivo: a cada lista de arquivos mudados devolve uma biblioteca (no Mac, uma imagem) só
 com o que mudou, os erros, ou o motivo para recomeçar. Vale para macOS e Android em arm64. O compilador só faz a biblioteca: quem a leva ao processo e a carrega é o provider, que recebe o canal em
 `context.live`. `src/live/` decide e corta; `llvm/emitter/live.ts` guarda o que o emissor sabia do programa. Sem `--live` o `.s` é o mesmo de antes. Ver `HOT_RELOAD.md`.
+
+### Não fazer de novo o que já está feito (`src/reuse/`)
+
+Quem compila (o app da UI, a CLI, o check) pode guardar, ao lado do que foi feito, **de que** aquilo foi feito: `traceBuild` roda o compilador com o rastreador e devolve cada arquivo lido, nome
+procurado e pasta listada; `record.ts` escreve isso com a chave do pedido, e `currentRecord` só o devolve se tudo continua igual. O compilador não decide nada: `ts-native-compiler/reuse` é uma
+biblioteca. Na dúvida (algo mudou durante a compilação, um arquivo feito foi mexido) não há registro. Com `--live`, `NTSC_LIVE_HAS=<resumo do .s>` diz que programa já está feito: se é o mesmo,
+o compilador fica vivo sem montar nem ligar.
 
 ### Módulos do sistema (`apple:`, `android:`, `c:`)
 
@@ -405,6 +412,9 @@ resposta foi um REGISTRO, nao um nome escrito no compilador:
 | qual funcao o host chama no fim de cada evento (onde roda o que ficou depois de um `await`) | `registerHostJobsFunction(jobs, rejected?)` em `packages/ts-native-compiler/src/features/async/index.ts`; `rejected(error, place)` recebe a promise que ninguém tratou |
 | quais aliases de tipo viajam como ponteiro na fronteira FFI | `registerFfiPointerTypeAlias(name)` em `packages/ts-native-compiler/src/features/ffi/index.ts` |
 
+Sockets não precisam de outro: num programa que um host roda, a volta do laço de E/S é o callback de um timer, e quem serve timers já os serve
+(`packages/ts-native-compiler/src/features/process/runtime/host-loop.ts`).
+
 Quem chama é o provider do projeto. Em qualquer caso novo o padrão é o mesmo: o compilador expõe a CAPACIDADE, o projeto declara o
 VALOR. `TS_NATIVE_UI_DEBT`, em `scripts/check-architecture.ts`, está vazio e assim fica.
 
@@ -441,7 +451,8 @@ validação estão em [RN_MODULES.md](RN_MODULES.md).
 
 `packages/ts-native-compiler/src/features/web/` dá `fetch`, `ReadableStream`, `WebSocket` e `EventSource` como globais. HTTP e TLS são do sistema
 (`NSURLSession`, `HttpURLConnection`/`SSLSocket`, WinHTTP), em threads que não tocam no heap: deixam bytes numa caixa fora dele e acordam o
-programa por um timer (`features/timers/runtime/signal.ts`), que todo laço e todo host já esperam. Decisão, tamanhos e limites: `WEB_NETWORK.md`.
+programa por um timer (`features/timers/runtime/signal.ts`), que todo laço e todo host já esperam. No Linux o cliente é do programa (`runtime/own-*.ts`, sobre
+`native:net` e `native:tls`): roda na thread dele e usa a mesma caixa. Decisão, tamanhos e limites: `WEB_NETWORK.md`.
 As DLLs que um runtime chama entram em `importLibraries` junto com as do programa.
 
 ## `native:http2` (2026-10-04)

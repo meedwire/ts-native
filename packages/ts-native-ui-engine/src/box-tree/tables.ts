@@ -22,11 +22,15 @@ export const N_W = 32, N_H = 36, N_BASE = 40, N_LAST = 44, N_EXTRA = 48, N_CONTA
 // Node bits. STALE: the subtree must be laid out. SIZES: min/max-content are valid. USED: the parent read them. FORCED: the
 // height was given, not natural. THROUGH: the margins of an empty block meet. ESCAPES: margins of children leave the box.
 // FREE: nothing inside depends on the height. PERCENT: a child depends on it. OUTSIDE: the subtree has absolute or fixed boxes. ELEMENT: not a bare text.
-// SHARED: the text record belongs to an image of a block. KNOWN: INSIDE is valid, and it says that nothing in the subtree is painted
-// outside the box, but for the INK of a shadow or an outline, that something in it has. SCROLLS: the contents are moved by a scroller. LEAVING: the app no longer has it, and it is there until its animation ends.
+// SHARED: the text record belongs to an image of a block. KNOWN: PAST is valid, the px that something in the subtree is painted out of
+// the box, but for the INK of a shadow or an outline, that something in it has. SCROLLS: the contents are moved by a scroller. LEAVING: the app no longer has it, and it is there until its animation ends.
 // MOVED: it was kept from another place, and does not have the style of where it is yet.
+// LETS_OUT: something in it is placed by a box around it, so it neither moves nor is cut with this one. ROWS: COLUMN is valid, and it says that
+// the children go down one after the other, with little out of any of them: those in view are together. LEARNED: what is kept until the layout changes.
 export const B_STALE = 1, B_SIZES = 2, B_USED = 4, B_FORCED = 8, B_FREE = 16, B_THROUGH = 32, B_ESCAPES = 64;
-export const B_BREAK = 128, B_PERCENT = 256, B_OUTSIDE = 512, B_ELEMENT = 1024, B_SHARED = 2048, B_KNOWN = 4096, B_INSIDE = 8192, B_SCROLLS = 16384, B_LEAVING = 32768, B_MOVED = 65536, B_INK = 131072;
+export const B_BREAK = 128, B_PERCENT = 256, B_OUTSIDE = 512, B_ELEMENT = 1024, B_SHARED = 2048, B_KNOWN = 4096, B_SCROLLS = 16384, B_LEAVING = 32768, B_MOVED = 65536, B_INK = 131072;
+export const B_LETS_OUT = 262144, B_ROWS = 524288, B_COLUMN = 1048576, B_LEARNED = B_KNOWN | B_ROWS;
+export const PAST_SHIFT = 21, PAST_MOST = 1023;
 
 export const STYLE = 264;
 export const S_FLAGS = 0, S_ALIGN = 4, S_W = 8, S_H = 12, S_MIN_W = 16, S_MAX_W = 20, S_MIN_H = 24, S_MAX_H = 28, S_BASIS = 32;
@@ -53,6 +57,8 @@ export const S_RARE = 252;
 export const S_GLOW = 256, S_FILTER = 260;
 export const RARE_WIDTH = 0, RARE_OFFSET = 4, RARE_LINE = 8, RARE_AUTO = 12, RARE_CARET = 16, RARE_AT_X = 20, RARE_AT_Y = 24, RARE_THUMB = 28, RARE_TRACK = 32, RARE_BAR = 36;
 export const RARE_SNAP = 40, RARE_ALIGN = 44, RARE_PADS = 48, RARE_MARGINS = 64, RARE_HAS = 80, RARE_GRID = 84, RARE_PLACE_X = 88, RARE_PLACE_Y = 92, RARE_CLAMP = 96, RARE_NATURAL = 100;
+// TOUCH: the axes `touch-action` keeps a finger from scrolling (`pointers.ts`).
+export const RARE_TOUCH = 104;
 export const PLACE_LINE = 1, PLACE_BACK = 2, PLACE_SPAN = 3, PLACE_PAST = 4, PLACE_SHIFT = 13;
 export const CLAMP_WIDE = 65536, CLAMP_LINES = 65535;
 export const HAS_CARET = 1, HAS_AT = 2, HAS_BAR = 4;
@@ -60,7 +66,7 @@ export const HAS_CARET = 1, HAS_AT = 2, HAS_BAR = 4;
 // Above them, the shape of `clip-path` (`shapes.ts`).
 export const HAS_SHAPE_AT = 16;
 export const HAS_PAIRS_AT = 8, PAIR_DOUBLE = 0, PAIR_GROOVE = 1, PAIR_RIDGE = 2;
-export const RARE = 104, RARES = 4096;
+export const RARE = 108, RARES = 4096;
 export const FIT_FILL = 0, FIT_CONTAIN = 1, FIT_COVER = 2, FIT_NONE = 3, FIT_DOWN = 4;
 
 // Bits of S_PAINT. FILL, BORDER, SIDES (of different colors), ROUND, SHADOW and GRADIENT are painted by the box; UNDERLINE to

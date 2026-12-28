@@ -11,12 +11,16 @@
     "packages/ts-native-compiler/src/features/console/README.md"
   ],
   "fixtures": [
-    "fixtures/checks/native-console/console-basic.ts"
+    "fixtures/checks/native-console/console-basic.ts",
+    "fixtures/checks/native-console/console_streams.ts"
   ],
   "matrixIds": [
-    "console_basic"
+    "console_basic",
+    "native_console_streams",
+    "native_console_streams_o2"
   ],
   "tests": [
-    "tests/compiler.test.ts"
+    "tests/compiler.test.ts",
+    "packages/ts-native-compiler/src/llvm/emitter/runtime-console.test.ts"
   ]
 }

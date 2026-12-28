@@ -8,7 +8,8 @@
   "runtimeEntries": [
     "runtime/index.ts",
     "runtime/tcp.ts",
-    "runtime/stdin.ts"
+    "runtime/stdin.ts",
+    "runtime/host-loop.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -25,7 +26,10 @@
     "fixtures/checks/native-process/process_stdout_pipe.ts",
     "fixtures/checks/native-process/process_ids_hrtime_memory.ts",
     "fixtures/checks/native-process/process_unknown_event.ts",
-    "fixtures/checks/native-process/process_own_event.ts"
+    "fixtures/checks/native-process/process_own_event.ts",
+    "fixtures/checks/native-process/process_signals.ts",
+    "fixtures/checks/native-process/process_usage.ts",
+    "fixtures/checks/native-process/process_sigterm_http_server.ts"
   ],
   "matrixIds": [
     "native_process_basics",
@@ -42,7 +46,13 @@
     "native_process_unknown_event",
     "native_process_unknown_event_o2",
     "native_process_own_event",
-    "native_process_own_event_o2"
+    "native_process_own_event_o2",
+    "native_process_signals",
+    "native_process_signals_o2",
+    "native_process_usage",
+    "native_process_usage_o2",
+    "native_process_sigterm_http_server",
+    "native_process_sigterm_http_server_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

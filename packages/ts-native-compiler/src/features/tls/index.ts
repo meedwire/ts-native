@@ -3,7 +3,7 @@
  *
  * Weaves `runtime/index.ts` (TLSSocket over a net.Socket transport, Server over
  * net.Server, connect/createServer, checkServerIdentity) when a source imports
- * native:tls; the TLS 1.3 handshake and records come from `runtime/core`,
+ * native:tls; the TLS 1.2 and 1.3 handshakes and records come from `runtime/core`,
  * written in TS without I/O. The default export is a plain object of the
  * functions and classes; the named exports are the same.
  */

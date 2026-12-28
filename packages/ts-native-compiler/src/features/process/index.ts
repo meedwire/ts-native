@@ -5,7 +5,8 @@
  * source imports native:process or a runtime needs the loop. In an executable,
  * `main` ends the way Node's process does: the loop runs until nothing keeps the
  * process alive (it takes the place of the timers' run-until-idle), then 'exit'
- * runs and the process ends with process.exitCode.
+ * runs and the process ends with process.exitCode. In a library `main` comes back
+ * to a host: with descriptors to watch, runtime/host-loop.ts runs the turns.
  */
 import ts from "typescript";
 import { resolve } from "path";
@@ -111,6 +112,27 @@ function fillWeakHooks(statements: TopLevelStmt[], artifactMode: "executable" | 
   });
 }
 
+/** What queues work for a turn of the loop, and what runtime/host-loop.ts has to hear of it. */
+const HOST_LOOP_HEARS: ReadonlyMap<string, string> = new Map([
+  ["__ntsc_process_queue_tick", "__ntsc_host_loop_ask"],
+  ["__ntsc_process_set_immediate", "__ntsc_host_loop_ask"],
+  ["__ntsc_process_on_close", "__ntsc_host_loop_ask"],
+  ["__ntsc_loop_watch", "__ntsc_host_loop_watch"],
+  ["__ntsc_loop_unwatch", "__ntsc_host_loop_unwatch"],
+]);
+
+/** Where that file was woven, each of those functions starts by calling it with the first of its own arguments; other programs keep them as they are. */
+function askHostLoop(statements: TopLevelStmt[]): TopLevelStmt[] {
+  const arity = new Map<string, number>();
+  for (const stmt of statements) if (stmt.kind === "function") arity.set(stmt.name, stmt.params.length);
+  return statements.map((stmt) => {
+    const name = stmt.kind === "function" ? HOST_LOOP_HEARS.get(stmt.name) : undefined, takes = name === undefined ? undefined : arity.get(name);
+    if (stmt.kind !== "function" || name === undefined || takes === undefined) return stmt;
+    const args = stmt.params.slice(0, takes).map((param): IRNode => ({ kind: "Identifier", name: param }));
+    return { ...stmt, body: [{ kind: "expr", ir: { kind: "Call", callee: { kind: "Identifier", name }, args } }, ...stmt.body] };
+  });
+}
+
 /**
  * `main` ends with the loop and then 'exit': the loop replaces the timers'
  * run-until-idle (it serves the timers itself) and runs before the
@@ -153,16 +175,23 @@ export const nativeProcessFeature: FeatureModule<ProcessBindings, NativeProcessR
     // The TCP layer (runtime/tcp.ts) is woven for the runtimes that use it.
     for (const name of params.importedNames) {
       if (name.startsWith("__ntsc_tcp_") || name.startsWith("__NTSC_TCP_")) params.manifest.nativeProcess.tcp = true;
+      if (name === "__ntsc_loop_watch") params.manifest.nativeProcess.watches = true;
     }
   },
   runtimeCapabilitiesFromManifest(params): NativeProcessRuntimeCapabilities {
     return params.manifest.nativeProcess;
+  },
+  validatePrerequisites(params): string[] {
+    // The console, a pipe and a file are not sockets there: reading one takes another wait (KNOWN_ISSUES §530).
+    if (params.platform !== "windows" || !params.bindings.usesStdin) return [];
+    return ["process.stdin: ainda não existe no Windows (documentation/reference/KNOWN_ISSUES.md §530)"];
   },
   runtimeModules(params) {
     if (!params.capabilities.used) return [];
     const modules = [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
     if (params.capabilities.tcp || params.bindings.usesStdin) modules.push({ entryPath: resolve(import.meta.dir, "runtime/tcp.ts") });
     if (params.bindings.usesStdin) modules.push({ entryPath: resolve(import.meta.dir, "runtime/stdin.ts") });
+    if (params.capabilities.hosted && params.capabilities.watches) modules.push({ entryPath: resolve(import.meta.dir, "runtime/host-loop.ts") });
     return modules;
   },
   transformStatements(params): TopLevelStmt[] {
@@ -175,7 +204,7 @@ export const nativeProcessFeature: FeatureModule<ProcessBindings, NativeProcessR
       topLevelRenames: params.topLevelRenames,
     });
     statements = fillWeakHooks(statements, params.artifactMode);
-    if (params.artifactMode === "shared") return statements;
+    if (params.artifactMode === "shared") return askHostLoop(statements);
     return insertProcessEnd(statements);
   },
   extendSkipNames(): void {},

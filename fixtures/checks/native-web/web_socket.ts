@@ -39,6 +39,10 @@ const server = net.createServer((socket) => {
       const key = Buffer.from(header("sec-websocket-key"), "base64").length;
       socket.write(frame(0x81, Buffer.from(`${header("sec-websocket-version")} ${asked} ${key} ${header("upgrade")}`)));
     }
+    if (path === "headers") {
+      const names = ["origin", "x-loja", "x-lista", "cookie", "sec-websocket-protocol", "sec-websocket-version", "upgrade"];
+      socket.write(frame(0x81, Buffer.from(names.map((name) => `${name}=${header(name)}`).join("; "))));
+    }
     if (path === "server") socket.write(Buffer.concat([frame(0x81, Buffer.from("antes")), goodbye(4001, "até já")]));
     if (path === "nocode") socket.write(frame(0x88, Buffer.alloc(0)));
     if (path === "drop") socket.destroy();
@@ -92,8 +96,8 @@ const show = (event: MessageEvent<string | ArrayBuffer | Blob>): string => {
 };
 
 /** Opens a socket and tells its events until it closes. */
-const talk = (name: string, address: string, protocols: string[], act: (socket: WebSocket) => void): Promise<void> => new Promise((resolve) => {
-  const socket = protocols.length > 0 ? new WebSocket(address, protocols) : new WebSocket(address);
+const talk = (name: string, address: string, options: string[] | WebSocketInit, act: (socket: WebSocket) => void): Promise<void> => new Promise((resolve) => {
+  const socket = Array.isArray(options) && options.length === 0 ? new WebSocket(address) : new WebSocket(address, options);
   console.log(name, "state", socket.readyState, socket.binaryType, socket.bufferedAmount);
   socket.addEventListener("open", (event) => {
     console.log(name, event.type, socket.readyState, `[${socket.protocol}]`, `[${socket.extensions}]`);
@@ -149,6 +153,18 @@ server.listen(0, "127.0.0.1", async () => {
       if (heard === 2) socket.close(3001, "tchau é");
     });
   });
+  // The second argument as an object, as in Node: what a program sends beyond what the handshake needs.
+  const once = (socket: WebSocket): void => { socket.addEventListener("message", (event) => {
+    console.log(event.data);
+    socket.close(1000);
+  }); };
+  await talk("record", `${base}/headers`, { headers: { Origin: "https://exemplo.com", "X-Loja": " um " } }, once);
+  await talk("list", `${base}/headers`, { protocols: ["um", "dois"], headers: new Headers([["x-lista", "a"], ["X-Lista", "b"], ["Cookie", "c=1"]]) }, once);
+  await talk("one", `${base}/headers`, { protocols: "dois" }, once);
+  await talk("none", `${base}/headers`, {}, once);
+  fails("broken line", () => { new WebSocket(`${base}/headers`, { headers: { "x-loja": "a\r\nHost: outro" } }); });
+  fails("broken name", () => { new WebSocket(`${base}/headers`, { headers: { "x loja": "a" } }); });
+  fails("broken protocol", () => { new WebSocket(`${base}/headers`, { protocols: ["a", "a"] }); });
   await talk("sizes", `${base}/sizes`, [], (socket) => {
     const sizes = [0, 1, 125, 126, 65535, 65536, 300000];
     let next = 0;

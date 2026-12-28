@@ -19,11 +19,14 @@
     "packages/ts-native-compiler/src/features/querystring/README.md"
   ],
   "fixtures": [
-    "fixtures/checks/native-querystring/querystring_parse_stringify.ts"
+    "fixtures/checks/native-querystring/querystring_parse_stringify.ts",
+    "fixtures/checks/native-url/url_search_params_utf8.ts"
   ],
   "matrixIds": [
     "native_querystring_parse_stringify",
-    "native_querystring_parse_stringify_o2"
+    "native_querystring_parse_stringify_o2",
+    "native_url_search_params_utf8",
+    "native_url_search_params_utf8_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

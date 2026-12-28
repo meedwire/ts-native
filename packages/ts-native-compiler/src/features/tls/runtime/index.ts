@@ -1,13 +1,13 @@
 /**
- * native:tls runtime: Node's tls over the TLS 1.3 core in ./core. A TLSSocket is a
+ * native:tls runtime: Node's tls over the TLS core in ./core. A TLSSocket is a
  * net.Socket whose bytes go through a transport net.Socket: the handshake runs
  * on the transport's 'data' (core/tls13/client-handshake, server-engine), then
  * application records are sealed on _write and opened into push(). Trust is
  * judged the way Node's _tls_wrap does: the chain against `ca` (OpenSSL's
  * verify error codes), then checkServerIdentity; rejectUnauthorized decides.
  *
- * TLS 1.3 only (TLS_AES_128_GCM_SHA256, X25519, RSA-PSS / ECDSA P-256 server
- * certificates, RSA server keys). Top-level names carry the __ntsc_tls_ prefix.
+ * TLS 1.3 and 1.2, with AES-128-GCM over X25519 or P-256; this end's keys are RSA or
+ * ECDSA P-256. Top-level names carry the __ntsc_tls_ prefix.
  */
 import { EventEmitter } from "native:events";
 import { __ntsc_net_Server, __ntsc_net_Socket, __ntsc_net_bind_signal } from "native:net";
@@ -21,26 +21,33 @@ import { stringFromByte as __ntsc_tls_byte } from "native:string";
 import { Bytes } from "./core/bytes";
 import { randomBytes } from "./core/random";
 import { __ntsc_tls_bundled_roots } from "./root-certificates";
+import { __ntsc_tls_system_ders } from "./system-certificates.platform";
 import { __ntsc_tls_openssl_cipher_aliases, __ntsc_tls_openssl_ciphers } from "./openssl-ciphers";
-import { __ntsc_fs_readFileSync } from "native:fs";
+import { __ntsc_tls_read_file } from "./read-file";
+import { systemReplaced } from "./system-bundle";
 import { wipe } from "./core/tls/crypto";
 import { EcP256PrivateKey, isEcPkcs8, parseEcPrivateKeyDer } from "./core/tls/p256";
 import { RsaPrivateKeyCt } from "./core/tls/rsa-sign-ct";
 import { CertificateSigner } from "./core/tls/signer";
-import { ParsedX509Certificate, parseIpv4, parseIpv6, parseX509Certificate, x509ValidAt } from "./core/tls/x509";
+import type { ClientIdentity } from "./core/tls/signer";
+import { GROUP_X25519 } from "./core/tls/ecdhe";
+import { TLS12, TLS13, type RecordTraffic, type VersionRange } from "./core/tls/record-traffic";
+import { ECDHE_RSA_AES128_GCM, plaintextAlert } from "./core/tls12/messages";
+import { exportMaterial as __ntsc_tls12_export_material } from "./core/tls12/key-schedule";
+import { ParsedX509Certificate, parseIpv4, parseIpv6, parseX509Certificate } from "./core/tls/x509";
 import { __ntsc_crypto_bytes, __ntsc_crypto_text } from "../../crypto/runtime/byte-string";
 import {
   __ntsc_crypto_X509Certificate, __ntsc_x509_canonical_ip, __ntsc_x509_certificate_of_der, __ntsc_x509_issued_by,
-  __ntsc_x509_issuer_name, __ntsc_x509_legacy_object, __ntsc_x509_pem_blocks, __ntsc_x509_pem_of_der, __ntsc_x509_self_issued,
+  __ntsc_x509_issuer_name, __ntsc_x509_legacy_object, __ntsc_x509_pem_blocks, __ntsc_x509_pem_of_der, __ntsc_x509_pkcs1_to_pkcs8,
+  __ntsc_x509_self_issued,
 } from "../../crypto/runtime/x509";
 import { ClientHandshake } from "./core/tls13/client-handshake";
-import type { ClientIdentity } from "./core/tls13/client-handshake";
 import { ServerHandshake } from "./core/tls13/server-engine";
 import type { ClientAuthPolicy } from "./core/tls13/server-client-auth";
 import { Tls13Traffic, TLS13_CIPHERTEXT_LIMIT, TLS13_KEY_UPDATE_AFTER_RECORDS } from "./core/tls13/records";
 import { nextApplicationTraffic } from "./core/tls13/traffic-factory";
 import { exportKeyingMaterial as __ntsc_tls_export_keying_material, keylogHex } from "./core/tls13/key-schedule";
-import { verifyLink } from "./core/tls13/trust-chain";
+import { chainVerdict } from "./core/tls/chain-verdict";
 
 type __NtscTlsListener = (...args: unknown[]) => void;
 
@@ -114,21 +121,6 @@ function __ntsc_tls_byte_string(values: number[]): string {
   return out;
 }
 
-function __ntsc_tls_der_length(length: number): string {
-  if (length < 128) return __ntsc_tls_byte(length);
-  if (length < 256) return __ntsc_tls_byte(129) + __ntsc_tls_byte(length);
-  return __ntsc_tls_byte(130) + __ntsc_tls_byte((length >>> 8) & 255) + __ntsc_tls_byte(length & 255);
-}
-
-/** RSA PRIVATE KEY (PKCS#1) inside a PKCS#8 PrivateKeyInfo, which the signer takes. */
-function __ntsc_tls_pkcs1_to_pkcs8(pkcs1: string): string {
-  // version 0, AlgorithmIdentifier { rsaEncryption, NULL }, OCTET STRING { pkcs1 }
-  const algorithm = __ntsc_tls_byte_string([0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00]);
-  const octets = __ntsc_tls_byte(0x04) + __ntsc_tls_der_length(pkcs1.byteLength) + pkcs1;
-  const body = __ntsc_tls_byte_string([0x02, 0x01, 0x00]) + algorithm + octets;
-  return __ntsc_tls_byte(0x30) + __ntsc_tls_der_length(body.byteLength) + body;
-}
-
 /** The scalar of an EC key's DER: P-256 only, any other curve is refused with ERR_TLS_EC_CURVE_UNSUPPORTED. */
 function __ntsc_tls_ec_scalar(der: Bytes): Bytes {
   try { return parseEcPrivateKeyDer(der); } catch (error) {
@@ -161,7 +153,7 @@ function __ntsc_tls_private_key(value: unknown): CertificateSigner {
     if (sec1.length > 0) return __ntsc_tls_ec_signer(sec1[0]!);
     const pkcs1 = __ntsc_x509_pem_blocks(inputs[index]!, "RSA PRIVATE KEY");
     if (pkcs1.length > 0) {
-      const wrapped = __ntsc_crypto_bytes(__ntsc_tls_pkcs1_to_pkcs8(__ntsc_crypto_text(pkcs1[0]!)));
+      const wrapped = __ntsc_crypto_bytes(__ntsc_x509_pkcs1_to_pkcs8(__ntsc_crypto_text(pkcs1[0]!)));
       wipe(pkcs1[0]!);
       return CertificateSigner.ofRsa(new RsaPrivateKeyCt(wrapped));
     }
@@ -196,73 +188,15 @@ function __ntsc_tls_verify_error(code: string): Error {
   else if (code === "UNABLE_TO_GET_ISSUER_CERT_LOCALLY") message = "unable to get local issuer certificate";
   else if (code === "CERT_HAS_EXPIRED") message = "certificate has expired";
   else if (code === "CERT_NOT_YET_VALID") message = "certificate is not yet valid";
+  else if (code === "PATH_LENGTH_EXCEEDED") message = "path length constraint exceeded";
+  else if (code === "UNABLE_TO_GET_ISSUER_CERT") message = "unable to get issuer certificate";
+  else if (code === "CERT_SIGNATURE_FAILURE") message = "certificate signature failure";
+  else if (code === "CERT_CHAIN_TOO_LONG") message = "certificate chain too long";
+  else if (code === "INVALID_PURPOSE") message = "unsuitable certificate purpose";
+  // Node has no name for these two and calls both UNSPECIFIED.
+  else if (code === "KEYUSAGE_NO_CERTSIGN") return __ntsc_tls_error("UNSPECIFIED", "key usage does not include certificate signing");
+  else if (code === "PERMITTED_VIOLATION") return __ntsc_tls_error("UNSPECIFIED", "permitted subtree violation");
   return __ntsc_tls_error(code, message);
-}
-
-/** OpenSSL's chain verification against `anchors`: the error's code, or "" when it verifies. */
-function __ntsc_tls_verify_chain(chain: Bytes[], anchors: Bytes[]): string {
-  if (chain.length === 0) return "UNABLE_TO_GET_ISSUER_CERT_LOCALLY";
-  const parsed: ParsedX509Certificate[] = [];
-  try {
-    let index = 0;
-    while (index < chain.length) {
-      __ntsc_array_push_native(parsed, parseX509Certificate(chain[index]!));
-      index += 1;
-    }
-    const leaf = parsed[0]!;
-    // Walk the presented chain, then look for an anchor that signed its top;
-    // dates are checked once the chain is built, as OpenSSL's internal_verify does.
-    let child = leaf;
-    let depth = 1;
-    index = 1;
-    while (index < parsed.length && verifyLink(child, parsed[index]!)) {
-      child = parsed[index]!;
-      depth = index + 1;
-      index += 1;
-    }
-    let anchorIndex = 0;
-    while (anchorIndex < anchors.length) {
-      const anchor = parseX509Certificate(anchors[anchorIndex]!);
-      try {
-        let trusted = false;
-        try {
-          trusted = verifyLink(child, anchor);
-        } catch (error) {
-          // An unusable anchor cannot vouch for the chain; the next one may.
-          trusted = false;
-        }
-        if (trusted) {
-          const now = Date.now();
-          if (now < anchor.notBeforeMs) return "CERT_NOT_YET_VALID";
-          if (!x509ValidAt(anchor, now)) return "CERT_HAS_EXPIRED";
-          let at = depth - 1;
-          while (at >= 0) {
-            const cert = parsed[at]!;
-            if (now < cert.notBeforeMs) return "CERT_NOT_YET_VALID";
-            if (!x509ValidAt(cert, now)) return "CERT_HAS_EXPIRED";
-            at -= 1;
-          }
-          return "";
-        }
-      } finally { anchor.close(); }
-      anchorIndex += 1;
-    }
-    let selfSigned = false;
-    try {
-      selfSigned = verifyLink(child, child);
-    } catch (error) {
-      selfSigned = false;
-    }
-    if (selfSigned) return child === leaf ? "DEPTH_ZERO_SELF_SIGNED_CERT" : "SELF_SIGNED_CERT_IN_CHAIN";
-    // OpenSSL: a chain that stops at the leaf cannot verify its first certificate.
-    return depth === 1 ? "UNABLE_TO_VERIFY_LEAF_SIGNATURE" : "UNABLE_TO_GET_ISSUER_CERT_LOCALLY";
-  } finally {
-    let index = 0;
-    while (index < parsed.length) {
-      parsed[index]!.close();
-      index += 1;
-    }
-  }
 }
 
 /** Splits on every occurrence of `separator` (String#split, which runtimes do not use). */
@@ -422,12 +356,24 @@ function __ntsc_tls_der_texts(value: unknown): string[] {
 }
 
 let __ntsc_tls_extra_cache: string[] | null = null;
+let __ntsc_tls_system_cache: string[] | null = null;
 let __ntsc_tls_default_cache: string[] | null = null;
 /** setDefaultCACertificates: the DER of the store that replaces the default (Node's resetRootCertStore). */
 let __ntsc_tls_user_roots: string[] | null = null;
-/** The default store's DER and subject DER, parsed once (verification compares subjects first). */
-let __ntsc_tls_default_der: string[] | null = null;
-let __ntsc_tls_default_subjects: string[] | null = null;
+/** The DER of a store's certificates and of their names, parsed once (verification compares subjects first). */
+interface __NtscTlsStore {
+  ders: string[];
+  subjects: string[];
+  issuers: string[];
+}
+let __ntsc_tls_default_store: __NtscTlsStore | null = null;
+/** What the global `fetch` and `WebSocket` trust where their client is this one (features/web, own-line.ts). */
+let __ntsc_tls_network_store: __NtscTlsStore | null = null;
+
+function __ntsc_tls_variable(name: string): string {
+  const value = __ntsc_process_env_value(name);
+  return value === undefined ? "" : value;
+}
 
 /** NODE_EXTRA_CA_CERTS, read once (Node reads it at startup; a file it cannot load is ignored). */
 function __ntsc_tls_extra_certificates(): string[] {
@@ -437,7 +383,7 @@ function __ntsc_tls_extra_certificates(): string[] {
   const file = __ntsc_process_env_value("NODE_EXTRA_CA_CERTS");
   if (file !== undefined && file.length > 0) {
     try {
-      const ders = __ntsc_tls_der_texts(__ntsc_fs_readFileSync(file));
+      const ders = __ntsc_tls_der_texts(__ntsc_tls_read_file(file));
       let index = 0;
       while (index < ders.length) {
         __ntsc_array_push_native(out, __ntsc_x509_pem_of_der(ders[index]!));
@@ -451,7 +397,24 @@ function __ntsc_tls_extra_certificates(): string[] {
   return out;
 }
 
-/** Node's cacheDefaultCACertificates: the bundled roots and NODE_EXTRA_CA_CERTS, or the store set. */
+/** What the system trusts (the macOS Keychain, Linux's PEM files), read on the first use. */
+function __ntsc_tls_system_certificates(): string[] {
+  const cached = __ntsc_tls_system_cache;
+  if (cached !== null) return cached;
+  const out: string[] = [];
+  const ders = __ntsc_tls_system_ders();
+  let index = 0;
+  while (index < ders.length) {
+    const pem = __ntsc_x509_pem_of_der(__ntsc_crypto_text(ders[index]!));
+    ders[index]!.close();
+    if (out.indexOf(pem) < 0) __ntsc_array_push_native(out, pem);
+    index += 1;
+  }
+  __ntsc_tls_system_cache = out;
+  return out;
+}
+
+/** Node's cacheDefaultCACertificates: the bundled roots, the system's with NODE_USE_SYSTEM_CA=1 and NODE_EXTRA_CA_CERTS, or the store set. */
 function __ntsc_tls_default_certificates(): string[] {
   const cached = __ntsc_tls_default_cache;
   if (cached !== null) return cached;
@@ -468,6 +431,14 @@ function __ntsc_tls_default_certificates(): string[] {
     while (index < __ntsc_tls_bundled_roots.length) {
       __ntsc_array_push_native(out, __ntsc_tls_bundled_roots[index]!);
       index += 1;
+    }
+    if (__ntsc_process_env_value("NODE_USE_SYSTEM_CA") === "1") {
+      const system = __ntsc_tls_system_certificates();
+      index = 0;
+      while (index < system.length) {
+        __ntsc_array_push_native(out, system[index]!);
+        index += 1;
+      }
     }
     const extra = __ntsc_tls_extra_certificates();
     index = 0;
@@ -490,8 +461,7 @@ function __ntsc_tls_getCACertificates(type?: unknown): string[] {
   if (kind === "default") return __ntsc_tls_default_certificates();
   if (kind === "bundled") return __ntsc_tls_bundled_roots;
   if (kind === "extra") return __ntsc_tls_extra_certificates();
-  // The system store (the macOS keychain) is not read here (KNOWN_ISSUES §173).
-  if (kind === "system") return [];
+  if (kind === "system") return __ntsc_tls_system_certificates();
   const error = new TypeError("The argument 'type' is invalid. Received " + __ntsc_errors_inspect_string(kind));
   __ntsc_tls_set(error, "code", "ERR_INVALID_ARG_VALUE");
   throw error;
@@ -523,19 +493,19 @@ function __ntsc_tls_setDefaultCACertificates(certs: unknown): void {
   }
   __ntsc_tls_user_roots = __ntsc_tls_der_texts(list);
   __ntsc_tls_default_cache = null;
-  __ntsc_tls_default_der = null;
-  __ntsc_tls_default_subjects = null;
+  __ntsc_tls_default_store = null;
+  __ntsc_tls_network_store = null;
 }
 
-/** The default store's DER, with the subject of each (parsed once until the store changes). */
-function __ntsc_tls_default_anchor_der(): string[] {
-  const cached = __ntsc_tls_default_der;
-  if (cached !== null) return cached;
-  const ders = __ntsc_tls_der_texts(__ntsc_tls_default_certificates());
+/** The certificates of `pems` with the name of each and of who signed it. */
+function __ntsc_tls_store_of(pems: string[]): __NtscTlsStore {
+  const ders = __ntsc_tls_der_texts(pems);
   const subjects: string[] = [];
+  const issuers: string[] = [];
   let index = 0;
   while (index < ders.length) {
     let subject = "";
+    let issuer = "";
     const bytes = __ntsc_crypto_bytes(ders[index]!);
     try {
       const parsed = parseX509Certificate(bytes);
@@ -543,16 +513,40 @@ function __ntsc_tls_default_anchor_der(): string[] {
         const name = parsed.subjectDer();
         subject = __ntsc_crypto_text(name);
         name.close();
+        const above = parsed.issuerDer();
+        issuer = __ntsc_crypto_text(above);
+        above.close();
       } finally { parsed.close(); }
     } catch (error) {
       subject = "";
     } finally { bytes.close(); }
     __ntsc_array_push_native(subjects, subject);
+    __ntsc_array_push_native(issuers, issuer);
     index += 1;
   }
-  __ntsc_tls_default_der = ders;
-  __ntsc_tls_default_subjects = subjects;
-  return ders;
+  return { ders, subjects, issuers };
+}
+
+/**
+ * The store a connection is checked against, parsed once until it changes. A
+ * connection of `fetch` trusts what the system does, as on the other systems,
+ * and NODE_EXTRA_CA_CERTS; the default store when the system has none (a
+ * container without certificates) or the program set its own.
+ */
+function __ntsc_tls_store(options: unknown): __NtscTlsStore {
+  if (__ntsc_tls_option(options, "__ntsc_store") === "network") {
+    if (__ntsc_tls_network_store !== null) return __ntsc_tls_network_store;
+    const system = __ntsc_tls_user_roots === null ? __ntsc_tls_system_certificates() : [];
+    // Without authorities in the system, the bundled ones; not when the variables named others, even if none of those can be read.
+    const named = __ntsc_tls_user_roots === null && systemReplaced(__ntsc_tls_variable);
+    const store = __ntsc_tls_store_of(system.length > 0 || named ? system.concat(__ntsc_tls_extra_certificates()) : __ntsc_tls_default_certificates());
+    __ntsc_tls_network_store = store;
+    return store;
+  }
+  if (__ntsc_tls_default_store !== null) return __ntsc_tls_default_store;
+  const store = __ntsc_tls_store_of(__ntsc_tls_default_certificates());
+  __ntsc_tls_default_store = store;
+  return store;
 }
 
 /** The options a secure context was made from (createSecureContext keeps them), else the options themselves. */
@@ -565,37 +559,58 @@ function __ntsc_tls_context_options(options: unknown): unknown {
 /**
  * Node: `options.secureContext || createSecureContext(options)`; the CA
  * certificates it trusts. A `ca` replaces the default store; without one the
- * default store's certificates whose subject is `issuer` (the top of the
- * presented chain) are the candidates.
+ * default store's certificates whose subject is one of `issuers` (who signed
+ * each presented certificate) are the candidates, and those above them when the
+ * store has an intermediate.
  */
-function __ntsc_tls_anchors(options: unknown, issuer: string): Bytes[] {
+function __ntsc_tls_anchors(options: unknown, issuers: string[]): Bytes[] {
   const ca = __ntsc_tls_option(__ntsc_tls_context_options(options), "ca");
   if (ca !== undefined && ca !== null) return __ntsc_tls_certificates(ca);
   const out: Bytes[] = [];
-  const ders = __ntsc_tls_default_anchor_der();
-  const subjects = __ntsc_tls_default_subjects!;
+  const store = __ntsc_tls_store(options);
+  const ders = store.ders;
+  const subjects = store.subjects;
+  const wanted: string[] = [];
   let index = 0;
-  while (index < ders.length) {
-    if (subjects[index] === issuer) __ntsc_array_push_native(out, __ntsc_crypto_bytes(ders[index]!));
+  while (index < issuers.length) {
+    __ntsc_array_push_native(wanted, issuers[index]!);
     index += 1;
+  }
+  let at = 0;
+  while (at < wanted.length) {
+    if (wanted.indexOf(wanted[at]!) === at) {
+      index = 0;
+      while (index < ders.length) {
+        if (subjects[index]! === wanted[at]!) {
+          __ntsc_array_push_native(out, __ntsc_crypto_bytes(ders[index]!));
+          __ntsc_array_push_native(wanted, store.issuers[index]!);
+        }
+        index += 1;
+      }
+    }
+    at += 1;
   }
   return out;
 }
 
-/** The issuer name DER of the top of a presented chain (its last certificate). */
-function __ntsc_tls_chain_issuer(chain: Bytes[]): string {
-  if (chain.length === 0) return "";
-  try {
-    const parsed = parseX509Certificate(chain[chain.length - 1]!);
+/** The issuer name DER of each certificate of a presented chain. */
+function __ntsc_tls_chain_issuers(chain: Bytes[]): string[] {
+  const out: string[] = [];
+  let index = 0;
+  while (index < chain.length) {
     try {
-      const name = parsed.issuerDer();
-      const text = __ntsc_crypto_text(name);
-      name.close();
-      return text;
-    } finally { parsed.close(); }
-  } catch (error) {
-    return "";
+      const parsed = parseX509Certificate(chain[index]!);
+      try {
+        const name = parsed.issuerDer();
+        __ntsc_array_push_native(out, __ntsc_crypto_text(name));
+        name.close();
+      } finally { parsed.close(); }
+    } catch (error) {
+      // Not a certificate this parser takes: the verification itself refuses the chain.
+    }
+    index += 1;
   }
+  return out;
 }
 
 /** Node's `verifyError.code || verifyError.message`. */
@@ -632,8 +647,14 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
   __ntsc_sni_context: __ntsc_tls_ServerContext | null;
   /** The SNICallback was called (once per handshake). */
   __ntsc_sni_requested: boolean;
-  __ntsc_read_traffic: Tls13Traffic | null;
-  __ntsc_write_traffic: Tls13Traffic | null;
+  __ntsc_read_traffic: RecordTraffic | null;
+  __ntsc_write_traffic: RecordTraffic | null;
+  /** What the handshake agreed: the version, the suite and the group of the key exchange; 0 before it. */
+  __ntsc_version: number;
+  __ntsc_suite: number;
+  __ntsc_group: number;
+  /** Handshakes a TLS 1.2 peer asked for after the first; none is given. */
+  __ntsc_renegotiations: number;
   __ntsc_input: string;
   __ntsc_secure: boolean;
   __ntsc_pending: { bytes: string; callback: (error?: unknown) => void }[];
@@ -693,6 +714,10 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     this.__ntsc_sni_requested = false;
     this.__ntsc_read_traffic = null;
     this.__ntsc_write_traffic = null;
+    this.__ntsc_version = 0;
+    this.__ntsc_suite = 0;
+    this.__ntsc_group = 0;
+    this.__ntsc_renegotiations = 0;
     this.__ntsc_input = "";
     this.__ntsc_secure = false;
     this.__ntsc_pending = [];
@@ -828,7 +853,13 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     if (this.connecting) return;
     const protocols = __ntsc_tls_protocols(__ntsc_tls_option(this.__ntsc_options, "ALPNProtocols"));
     try {
-      this.__ntsc_client = new ClientHandshake(this.__ntsc_sni, protocols);
+      const versions = __ntsc_tls_versions(this.__ntsc_connect_options ?? this.__ntsc_options);
+      if (versions.min > versions.max) {
+        // OpenSSL tells the server, with the alert protocol_version.
+        this.__ntsc_send_records([plaintextAlert(70)]);
+        throw __ntsc_tls_openssl_failure("TLS_NO_PROTOCOLS")!;
+      }
+      this.__ntsc_client = new ClientHandshake(this.__ntsc_sni, protocols, versions);
       this.__ntsc_client.keylog = (label: string, random: string, secret: Bytes): void => { this.__ntsc_keylog(label, random, secret); };
       this.__ntsc_client.identity = (): ClientIdentity | null => __ntsc_tls_client_identity(this.__ntsc_connect_options ?? this.__ntsc_options);
     } catch (error) {
@@ -849,6 +880,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     if (context === null) return;
     const handshake = new ServerHandshake(context.certificate, context.key, context.protocols);
     handshake.keylog = (label: string, random: string, secret: Bytes): void => { this.__ntsc_keylog(label, random, secret); };
+    handshake.versions = __ntsc_tls_versions(context.options);
     handshake.certificateChain = context.chain;
     handshake.clientAuth = __ntsc_tls_client_auth(context.options, this.__ntsc_options);
     handshake.certificateCallback = this.__ntsc_sni_callback !== undefined;
@@ -922,7 +954,11 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
   __ntsc_flush_handshake(): void {
     const client = this.__ntsc_client;
     const server = this.__ntsc_server_hs;
-    const records = client !== null ? client.takeOutput() : server !== null ? server.takeOutput() : [];
+    this.__ntsc_send_records(client !== null ? client.takeOutput() : server !== null ? server.takeOutput() : []);
+  }
+
+  /** Sends and closes them. */
+  __ntsc_send_records(records: Bytes[]): void {
     let index = 0;
     while (index < records.length) {
       const record = records[index]!;
@@ -1047,6 +1083,8 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       this.__ntsc_read_traffic = client.appServer;
       this.__ntsc_write_traffic = client.appClient;
       this.__ntsc_exporter = client.exporterSecret;
+      this.__ntsc_suite = client.suite;
+      this.__ntsc_group = client.group;
       client.appServer = null;
       client.appClient = null;
       client.exporterSecret = null;
@@ -1061,6 +1099,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       this.__ntsc_read_traffic = server.appClient;
       this.__ntsc_write_traffic = server.appServer;
       this.__ntsc_exporter = server.exporterSecret;
+      this.__ntsc_suite = server.suite;
       server.appClient = null;
       server.appServer = null;
       server.exporterSecret = null;
@@ -1087,13 +1126,14 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       return;
     }
     this.__ntsc_secure = true;
+    if (this.__ntsc_read_traffic !== null) this.__ntsc_version = this.__ntsc_read_traffic.version;
     const connectOptions = this.__ntsc_connect_options;
     // OpenSSL's verification runs inside the handshake: with rejectUnauthorized a
     // chain it cannot verify aborts before the client's Finished goes out.
     let chainError: Error | undefined = undefined;
     if (connectOptions !== null) {
-      const anchors = __ntsc_tls_anchors(connectOptions, __ntsc_tls_chain_issuer(this.__ntsc_peer_chain));
-      const code = __ntsc_tls_verify_chain(this.__ntsc_peer_chain, anchors);
+      const anchors = __ntsc_tls_anchors(connectOptions, __ntsc_tls_chain_issuers(this.__ntsc_peer_chain));
+      const code = chainVerdict(this.__ntsc_peer_chain, anchors, Date.now(), "server");
       let anchor = 0;
       while (anchor < anchors.length) {
         anchors[anchor]!.close();
@@ -1193,6 +1233,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
 
   /** Node's server sends tickets after the client's Finished (OpenSSL: two in TLS 1.3); resumption is not offered here. */
   __ntsc_send_session_tickets(): void {
+    if (this.__ntsc_version !== TLS13) return;
     let index = 0;
     while (index < 2) {
       const ticket = randomBytes(32);
@@ -1221,8 +1262,8 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       this.__ntsc_input = this.__ntsc_input.byteSlice(length + 5);
       const traffic = this.__ntsc_read_traffic;
       if (traffic === null) return;
-      // A ChangeCipherSpec may still arrive (middlebox compatibility): ignored.
-      if (wire.byteAt(0) === 20) continue;
+      // In TLS 1.3 a ChangeCipherSpec may still arrive (middlebox compatibility): ignored.
+      if (wire.byteAt(0) === 20 && traffic.version === TLS13) continue;
       const record = __ntsc_crypto_bytes(wire);
       let type = 0;
       let content = "";
@@ -1251,7 +1292,11 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
           }
         }
       } else if (type === 22) {
-        this.__ntsc_post_handshake(content);
+        if (traffic instanceof Tls13Traffic) this.__ntsc_post_handshake(content, traffic);
+        else this.__ntsc_refuse_renegotiation(content);
+      } else {
+        this.destroy(__ntsc_tls_openssl_failure("TLS13_RECORD_UNEXPECTED")!);
+        return;
       }
     }
   }
@@ -1261,7 +1306,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
    * kPendingSession; the bytes are opaque, resumption is not offered here).
    * KeyUpdate moves to the next read key.
    */
-  __ntsc_post_handshake(content: string): void {
+  __ntsc_post_handshake(content: string, current: Tls13Traffic): void {
     if (content.byteLength >= 4 && content.byteAt(0) === 4 && !this.__ntsc_is_server) {
       const session = __ntsc_buffer_from_byte_string(content);
       this.__ntsc_last_session = session;
@@ -1276,16 +1321,30 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
         this.destroy(__ntsc_tls_error("ERR_SSL_BAD_KEY_UPDATE", "bad key update"));
         return;
       }
-      const current = this.__ntsc_read_traffic;
-      if (current !== null) {
-        this.__ntsc_read_traffic = nextApplicationTraffic(current);
-        current.close();
-      }
+      this.__ntsc_read_traffic = nextApplicationTraffic(current);
+      current.close();
       if (content.byteAt(4) === 1) {
         const write = this.__ntsc_write_traffic;
-        if (write !== null) this.__ntsc_transport.write(__ntsc_buffer_from_byte_string(this.__ntsc_update_write_key(write)));
+        if (write instanceof Tls13Traffic) this.__ntsc_transport.write(__ntsc_buffer_from_byte_string(this.__ntsc_update_write_key(write)));
       }
     }
+  }
+
+  /**
+   * TLS 1.2: a peer that asks for another handshake (a server's HelloRequest, a client's ClientHello) hears no_renegotiation, a
+   * warning, and goes on or leaves (RFC 5746 section 4.5). One that insists is Node's ERR_TLS_SESSION_ATTACK.
+   */
+  __ntsc_refuse_renegotiation(content: string): void {
+    if (content.byteLength < 4 || content.byteAt(0) !== (this.__ntsc_is_server ? 1 : 0)) {
+      this.destroy(__ntsc_tls_openssl_failure("TLS13_RECORD_UNEXPECTED")!);
+      return;
+    }
+    this.__ntsc_renegotiations += 1;
+    if (this.__ntsc_renegotiations > __ntsc_tls_CLIENT_RENEG_LIMIT) {
+      this.destroy(__ntsc_tls_error("ERR_TLS_SESSION_ATTACK", "TLS session renegotiation attack detected"));
+      return;
+    }
+    this.__ntsc_seal_and_send_type(21, __ntsc_tls_byte_string([1, 100]), null);
   }
 
   /** Seals a KeyUpdate under the current write key, moves to the next one and returns the sealed record. */
@@ -1309,7 +1368,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     let wire = "";
     let at = 0;
     do {
-      if (type === 23 && traffic.sequence >= TLS13_KEY_UPDATE_AFTER_RECORDS) {
+      if (type === 23 && traffic instanceof Tls13Traffic && traffic.sequence >= TLS13_KEY_UPDATE_AFTER_RECORDS) {
         wire += this.__ntsc_update_write_key(traffic);
         traffic = this.__ntsc_write_traffic!;
       }
@@ -1453,7 +1512,7 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       }
     }
     // The trust store completes the chain (the anchors this connection trusts).
-    const anchors = __ntsc_tls_anchors(this.__ntsc_connect_options ?? (this.__ntsc_context !== null ? this.__ntsc_context.options : {}), __ntsc_x509_issuer_name(currentDer));
+    const anchors = __ntsc_tls_anchors(this.__ntsc_connect_options ?? (this.__ntsc_context !== null ? this.__ntsc_context.options : {}), [__ntsc_x509_issuer_name(currentDer)]);
     let depth = 0;
     while (!__ntsc_x509_self_issued(currentDer) && depth < 10) {
       let issuerDer: Bytes | null = null;
@@ -1479,10 +1538,15 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
   }
 
   getProtocol(): string | null {
-    return this.__ntsc_secure ? "TLSv1.3" : null;
+    if (!this.__ntsc_secure) return null;
+    return this.__ntsc_version === TLS12 ? "TLSv1.2" : "TLSv1.3";
   }
 
   getCipher(): { name: string; standardName: string; version: string } {
+    if (this.__ntsc_version === TLS12) {
+      const kind = this.__ntsc_suite === ECDHE_RSA_AES128_GCM ? "RSA" : "ECDSA";
+      return { name: "ECDHE-" + kind + "-AES128-GCM-SHA256", standardName: "TLS_ECDHE_" + kind + "_WITH_AES_128_GCM_SHA256", version: "TLSv1.2" };
+    }
     return { name: "TLS_AES_128_GCM_SHA256", standardName: "TLS_AES_128_GCM_SHA256", version: "TLSv1.3" };
   }
 
@@ -1499,20 +1563,22 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     return undefined;
   }
 
-  /** X25519, as Node reports it for ECDHE with that curve; {} on a server socket, as in Node. */
+  /** The group of the key exchange, as Node reports it; {} on a server socket, as in Node. */
   getEphemeralKeyInfo(): Record<string, unknown> | null {
     if (this.__ntsc_is_server) return {};
     if (!this._secureEstablished) return null;
+    if (this.__ntsc_group !== GROUP_X25519) return { type: "ECDH", name: "prime256v1", size: 256 };
     return { type: "ECDH", name: "X25519", size: 253 };
   }
 
-  /** TLS 1.3 has no renegotiation. */
+  /** There is no renegotiation to disable: TLS 1.3 has none, and in TLS 1.2 it is always refused. */
   disableRenegotiation(): void {}
 
   /**
    * Node's renegotiate(options, callback): TLS 1.3 has none, so the handle's
    * renegotiate fails as OpenSSL's does ('wrong ssl version'): false, and the
-   * error to the callback on the next tick.
+   * error to the callback on the next tick. In TLS 1.2 this end never
+   * renegotiates, and says so ('no renegotiation').
    */
   renegotiate(options: unknown, callback?: unknown): boolean | undefined {
     if (options === null || typeof options !== "object" || Array.isArray(options)) {
@@ -1522,16 +1588,16 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
       throw __ntsc_tls_type_error("ERR_INVALID_ARG_TYPE", "The \"callback\" argument must be of type function. Received " + __ntsc_errors_received(callback));
     }
     if (this.destroyed) return undefined;
-    const error = __ntsc_tls_error("ERR_SSL_WRONG_SSL_VERSION", "error:0A00010A:SSL routines::wrong ssl version");
-    __ntsc_tls_set(error, "library", "SSL routines");
-    __ntsc_tls_set(error, "reason", "wrong ssl version");
+    const error = this.__ntsc_version === TLS12
+      ? __ntsc_tls_openssl_error("ERR_SSL_NO_RENEGOTIATION", "0A000153", "SSL routines", "no renegotiation")
+      : __ntsc_tls_openssl_error("ERR_SSL_WRONG_SSL_VERSION", "0A00010A", "SSL routines", "wrong ssl version");
     if (callback !== undefined) __ntsc_process_queue_tick(callback as (...args: unknown[]) => void, [error]);
     return false;
   }
 
   /**
    * Node's exportKeyingMaterial(length, label, context?): RFC 8446's
-   * TLS-Exporter over this connection's exporter_master_secret.
+   * TLS-Exporter over this connection's exporter_master_secret, or in TLS 1.2 RFC 5705's over its master secret.
    */
   exportKeyingMaterial(length: unknown, label: unknown, context?: unknown): unknown {
     if (typeof length !== "number") {
@@ -1554,7 +1620,9 @@ class __ntsc_tls_TLSSocket extends __ntsc_net_Socket {
     }
     const contextBytes = context === undefined ? null : __ntsc_crypto_bytes(__ntsc_buffer_byte_string(context as Uint8Array));
     try {
-      const material = __ntsc_tls_export_keying_material(this.__ntsc_exporter, label, contextBytes, length);
+      const material = this.__ntsc_version === TLS12
+        ? __ntsc_tls12_export_material(this.__ntsc_exporter, label, contextBytes, length)
+        : __ntsc_tls_export_keying_material(this.__ntsc_exporter, label, contextBytes, length);
       try { return __ntsc_buffer_from_byte_string(__ntsc_crypto_text(material)); }
       finally { wipe(material); }
     } finally {
@@ -1970,16 +2038,11 @@ function __ntsc_tls_client_auth(contextOptions: unknown, socketOptions: unknown)
 
 /** The verify code of a client's chain against the server's `ca` (or the default store): "" only when it verifies for client use. */
 function __ntsc_tls_judge_client_chain(chain: Bytes[], options: unknown): string {
-  const anchors = __ntsc_tls_anchors(options, __ntsc_tls_chain_issuer(chain));
+  const anchors = __ntsc_tls_anchors(options, __ntsc_tls_chain_issuers(chain));
   let code = "";
   try {
-    code = __ntsc_tls_verify_chain(chain, anchors);
-    if (code.byteLength === 0) {
-      // OpenSSL's purpose check for a client certificate (X509_PURPOSE_SSL_CLIENT): an EKU that omits clientAuth is refused.
-      const leaf = parseX509Certificate(chain[0]!);
-      try { if (!leaf.ekuClientAuth) code = "INVALID_PURPOSE"; }
-      finally { leaf.close(); }
-    }
+    code = chainVerdict(chain, anchors, Date.now(), "client");
+    if (code.byteLength > 0) code = __ntsc_tls_code_of(__ntsc_tls_verify_error(code));
   } finally {
     let index = 0;
     while (index < anchors.length) {
@@ -2017,30 +2080,43 @@ function __ntsc_tls_client_identity(options: unknown): ClientIdentity | null {
   return { chain: material.certificates, key: material.key };
 }
 
+/** OpenSSL's error for each failure of the core that has one: where it is raised and its reason, which also names the code. */
+const __ntsc_tls_FAILURES: { core: string; hex: string; where: string; reason: string }[] = [
+  { core: "TLS13_RECORD_PACKET_LENGTH", hex: "0A0000C6", where: "tls_get_more_records", reason: "packet length too long" },
+  { core: "TLS13_RECORD_DATA_LENGTH", hex: "0A000092", where: "tls_validate_record_header", reason: "data length too long" },
+  { core: "TLS13_RECORD_ENCRYPTED_LENGTH", hex: "0A000096", where: "tls_validate_record_header", reason: "encrypted length too long" },
+  { core: "TLS13_RECORD_VERSION", hex: "0A00010B", where: "tls_validate_record_header", reason: "wrong version number" },
+  { core: "TLS13_RECORD_HTTP_REQUEST", hex: "0A00009C", where: "tls_validate_record_header", reason: "http request" },
+  { core: "TLS13_RECORD_HTTPS_PROXY", hex: "0A00009B", where: "tls_validate_record_header", reason: "https proxy request" },
+  { core: "TLS13_RECORD_UNEXPECTED", hex: "0A0000F4", where: "ssl3_read_bytes", reason: "unexpected message" },
+  { core: "TLS13_SERVER_NO_CERTIFICATE", hex: "0A000076", where: "tls_choose_sigalg", reason: "no suitable signature algorithm" },
+  { core: "TLS13_SERVER_CLIENT_CERT_REQUIRED", hex: "0A0000C7", where: "tls_process_client_certificate", reason: "peer did not return a certificate" },
+  { core: "TLS13_SERVER_NO_APPLICATION_PROTOCOL", hex: "0A0000EB", where: "tls_handle_alpn", reason: "no application protocol" },
+  { core: "TLS13_RECORD_ALERT_LENGTH", hex: "0A0000CD", where: "ssl3_read_bytes", reason: "invalid alert" },
+  { core: "TLS13_CLIENT_SERVER_HELLO", hex: "0A0000F4", where: "ossl_statem_client_read_transition", reason: "unexpected message" },
+  { core: "TLS_NO_PROTOCOLS", hex: "0A0000BF", where: "tls_setup_handshake", reason: "no protocols available" },
+  { core: "TLS_UNSUPPORTED_PROTOCOL", hex: "0A000102", where: "tls_early_post_process_client_hello", reason: "unsupported protocol" },
+  { core: "TLS_INAPPROPRIATE_FALLBACK", hex: "0A000175", where: "tls_early_post_process_client_hello", reason: "inappropriate fallback" },
+  { core: "TLS_NO_SHARED_CIPHER", hex: "0A0000C1", where: "tls_post_process_client_hello", reason: "no shared cipher" },
+  { core: "TLS_BAD_RECORD_MAC", hex: "0A000119", where: "tls_get_more_records", reason: "decryption failed or bad record mac" },
+  { core: "TLS12_DOWNGRADE", hex: "0A000175", where: "ssl_choose_client_version", reason: "inappropriate fallback" },
+  { core: "TLS12_LEGACY_RENEGOTIATION", hex: "0A000152", where: "final_renegotiate", reason: "unsafe legacy renegotiation disabled" },
+  { core: "TLS12_MESSAGE_ORDER", hex: "0A0000F4", where: "ossl_statem_client_read_transition", reason: "unexpected message" },
+  { core: "TLS12_SIGNATURE", hex: "0A00007B", where: "tls_process_key_exchange", reason: "bad signature" },
+  { core: "TLS12_FINISHED", hex: "0A000095", where: "tls_process_finished", reason: "digest check failed" },
+];
+
 function __ntsc_tls_openssl_failure(core: string): Error | null {
   if (core.startsWith("TLS13_ALERT_")) return __ntsc_tls_alert_error(Number(core.byteSlice(12)));
-  let code = "";
-  let hex = "";
-  let where = "tls_validate_record_header";
-  let reason = "";
-  if (core === "TLS13_RECORD_PACKET_LENGTH") { code = "PACKET_LENGTH_TOO_LONG"; hex = "0A0000C6"; where = "tls_get_more_records"; reason = "packet length too long"; }
-  else if (core === "TLS13_RECORD_DATA_LENGTH") { code = "DATA_LENGTH_TOO_LONG"; hex = "0A000092"; reason = "data length too long"; }
-  else if (core === "TLS13_RECORD_ENCRYPTED_LENGTH") { code = "ENCRYPTED_LENGTH_TOO_LONG"; hex = "0A000096"; reason = "encrypted length too long"; }
-  else if (core === "TLS13_RECORD_VERSION") { code = "WRONG_VERSION_NUMBER"; hex = "0A00010B"; reason = "wrong version number"; }
-  else if (core === "TLS13_RECORD_HTTP_REQUEST") { code = "HTTP_REQUEST"; hex = "0A00009C"; reason = "http request"; }
-  else if (core === "TLS13_RECORD_HTTPS_PROXY") { code = "HTTPS_PROXY_REQUEST"; hex = "0A00009B"; reason = "https proxy request"; }
-  else if (core === "TLS13_RECORD_UNEXPECTED") { code = "UNEXPECTED_MESSAGE"; hex = "0A0000F4"; where = "ssl3_read_bytes"; reason = "unexpected message"; }
-  else if (core === "TLS13_SERVER_NO_CERTIFICATE") { code = "NO_SUITABLE_SIGNATURE_ALGORITHM"; hex = "0A000076"; where = "tls_choose_sigalg"; reason = "no suitable signature algorithm"; }
-  else if (core === "TLS13_SERVER_CLIENT_CERT_REQUIRED") { code = "PEER_DID_NOT_RETURN_A_CERTIFICATE"; hex = "0A0000C7"; where = "tls_process_client_certificate"; reason = "peer did not return a certificate"; }
-  else if (core === "TLS13_SERVER_NO_APPLICATION_PROTOCOL") { code = "NO_APPLICATION_PROTOCOL"; hex = "0A0000EB"; where = "tls_handle_alpn"; reason = "no application protocol"; }
-  else if (core === "TLS13_RECORD_ALERT_LENGTH") { code = "INVALID_ALERT"; hex = "0A0000CD"; where = "ssl3_read_bytes"; reason = "invalid alert"; }
-  else if (core === "TLS13_CLIENT_SERVER_HELLO") { code = "UNEXPECTED_MESSAGE"; hex = "0A0000F4"; where = "ossl_statem_client_read_transition"; reason = "unexpected message"; }
-  else return null;
-  const error = new Error("error:" + hex + ":SSL routines:" + where + ":" + reason);
-  __ntsc_tls_set(error, "library", "SSL routines");
-  __ntsc_tls_set(error, "reason", reason);
-  __ntsc_tls_set(error, "code", "ERR_SSL_" + code);
-  return error;
+  for (const failure of __ntsc_tls_FAILURES) {
+    if (failure.core !== core) continue;
+    const error = new Error("error:" + failure.hex + ":SSL routines:" + failure.where + ":" + failure.reason);
+    __ntsc_tls_set(error, "library", "SSL routines");
+    __ntsc_tls_set(error, "reason", failure.reason);
+    __ntsc_tls_set(error, "code", "ERR_SSL_" + __ntsc_tls_split(failure.reason.toUpperCase(), " ", 16).join("_"));
+    return error;
+  }
+  return null;
 }
 
 // --- secure context: Node's SecureContext + configSecureContext --------------------------
@@ -2115,6 +2191,32 @@ function __ntsc_tls_validate_version(which: string, value: unknown, fallback: un
   const version = value === undefined || value === null ? fallback : value;
   if (version === "TLSv1" || version === "TLSv1.1" || version === "TLSv1.2" || version === "TLSv1.3") return;
   throw __ntsc_tls_type_error("ERR_TLS_INVALID_PROTOCOL_VERSION", __ntsc_tls_json(version) + " is not a valid " + which + " TLS protocol version");
+}
+
+/**
+ * The versions a secure context takes (Node's SecureContext::Init): `secureProtocol` alone, or `minVersion` to `maxVersion`, less the
+ * ones `secureOptions` turns off. TLS 1.0 and 1.1 are not spoken: a range that ends there comes out empty (`min` above `max`).
+ */
+function __ntsc_tls_versions(options: unknown): VersionRange {
+  const versions: VersionRange = { min: TLS12, max: TLS13 };
+  const method = __ntsc_tls_option(options, "secureProtocol");
+  if (typeof method === "string" && method.byteLength > 0) {
+    if (method.startsWith("TLSv1_2_") || method.startsWith("SSLv23_")) versions.max = TLS12;
+    else if (method.startsWith("TLSv1_")) versions.max = 0;
+  } else {
+    const least = __ntsc_tls_option(options, "minVersion") ?? __ntsc_tls_option(__ntsc_tls, "DEFAULT_MIN_VERSION");
+    const most = __ntsc_tls_option(options, "maxVersion") ?? __ntsc_tls_option(__ntsc_tls, "DEFAULT_MAX_VERSION");
+    if (least === "TLSv1.3") versions.min = TLS13;
+    if (most === "TLSv1.2") versions.max = TLS12;
+    else if (most !== "TLSv1.3") versions.max = 0;
+  }
+  const off = __ntsc_tls_option(options, "secureOptions");
+  if (typeof off === "number") {
+    // SSL_OP_NO_TLSv1_3 and SSL_OP_NO_TLSv1_2.
+    if ((off & 0x20000000) !== 0 && versions.max === TLS13) versions.max = TLS12;
+    if ((off & 0x08000000) !== 0 && versions.min === TLS12) versions.min = TLS13;
+  }
+  return versions;
 }
 
 const __ntsc_tls_PROTOCOL_METHODS = [
@@ -2712,11 +2814,11 @@ function __ntsc_tls_createSecureContext(options?: unknown): { context: unknown }
   return { context: options === undefined ? {} : options };
 }
 
-/** Node's defaults (the settings; only TLS 1.3 is negotiated here, KNOWN_ISSUES §158). */
+/** Node's defaults, less the suites not spoken here. */
 const __ntsc_tls_DEFAULT_MIN_VERSION = "TLSv1.2";
 const __ntsc_tls_DEFAULT_MAX_VERSION = "TLSv1.3";
 const __ntsc_tls_DEFAULT_ECDH_CURVE = "auto";
-const __ntsc_tls_DEFAULT_CIPHERS = "TLS_AES_128_GCM_SHA256";
+const __ntsc_tls_DEFAULT_CIPHERS = "TLS_AES_128_GCM_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256";
 const __ntsc_tls_CLIENT_RENEG_LIMIT = 3;
 const __ntsc_tls_CLIENT_RENEG_WINDOW = 600;
 

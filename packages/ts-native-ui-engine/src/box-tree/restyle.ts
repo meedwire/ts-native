@@ -3,9 +3,9 @@ import { mem } from "native:mem";
 import { isMadeName } from "./cascade";
 import { cased, madeTextStyle, nodeKinds, releaseExtra } from "./compose";
 import { pictures } from "./pictures";
-import { bareTextStyle, hintTextStyle, kindList, pictureStyle, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
+import { AREA, bareTextStyle, hintTextStyle, kindList, lineHintTextStyle, lineTextStyle, pictureStyle, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
-  F_CUTS, F_YIELDS, RARE_CLAMP, RARE_NATURAL, rareOf, AUTO, N_H, N_W, N_X, N_Y, A_WHITE, B_ELEMENT, B_ESCAPES, B_KNOWN, B_MOVED, B_SHARED, B_SIZES, B_STALE, B_USED, F_ATOMIC, F_INLINE, N_BITS, N_EXTRA, N_SPAN, N_STYLE, N_TEXT, N_UP, NODE, S_FACE, S_FLAGS, S_INDENT, S_ORDER, STYLE,
+  F_CUTS, F_YIELDS, RARE_CLAMP, RARE_NATURAL, rareOf, AUTO, N_H, N_W, N_X, N_Y, A_WHITE, B_ELEMENT, B_ESCAPES, B_LEARNED, B_MOVED, B_SHARED, B_SIZES, B_STALE, B_USED, F_ATOMIC, F_INLINE, N_BITS, N_EXTRA, N_SPAN, N_STYLE, N_TEXT, N_UP, NODE, S_FACE, S_FLAGS, S_INDENT, S_ORDER, STYLE,
   field, nodeTable, styleTable,
 } from "./tables";
 import { measureText, newText, textContent } from "./text";
@@ -24,6 +24,7 @@ export function sameLayout(s: number, t: number): boolean {
 export function samePicture(from: ComputedStyle, was: number, to: ComputedStyle): number {
   for (const known of from.pictures) {
     if (known.id !== was) continue;
+    if (known.picture === AREA) return pictureStyle(to, AREA, 0, 0, known.hintW, known.hintH);
     const picture = pictures[known.picture]!;
     return pictureStyle(to, known.picture, picture.width, picture.height, known.hintW, known.hintH);
   }
@@ -49,8 +50,8 @@ export function writeStyle(n: number, style: number): boolean {
     unplace(n);
   }
   mem.writeI32(n, N_STYLE, style);
-  if (!moves) { mem.writeI32(n, N_BITS, mem.readI32(n, N_BITS) & ~B_KNOWN); return false; }
-  mem.writeI32(n, N_BITS, (mem.readI32(n, N_BITS) | B_STALE) & ~(B_SIZES | B_USED | B_KNOWN));
+  if (!moves) { mem.writeI32(n, N_BITS, mem.readI32(n, N_BITS) & ~B_LEARNED); return false; }
+  mem.writeI32(n, N_BITS, (mem.readI32(n, N_BITS) | B_STALE) & ~(B_SIZES | B_USED | B_LEARNED));
   if (text !== 0 && (mem.readI32(s, S_FACE) !== mem.readI32(t, S_FACE) || field(s, A_WHITE) !== field(t, A_WHITE))) {
     let own = text;
     if ((mem.readI32(n, N_BITS) & B_SHARED) !== 0) {
@@ -64,12 +65,12 @@ export function writeStyle(n: number, style: number): boolean {
 }
 // Marks the boxes from `n` up to `top`, that has it inside: something in them is laid out in another way.
 export function staleUpTo(n: number, top: number): void {
-  for (let p = n; p > top; p -= mem.readI32(p, N_UP) * NODE) mem.writeI32(p, N_BITS, (mem.readI32(p, N_BITS) | B_STALE) & ~(B_SIZES | B_USED | B_KNOWN));
+  for (let p = n; p > top; p -= mem.readI32(p, N_UP) * NODE) mem.writeI32(p, N_BITS, (mem.readI32(p, N_BITS) | B_STALE) & ~(B_SIZES | B_USED | B_LEARNED));
 }
 // What these boxes paint may go further than it did.
 export function forgetInk(n: number, root: number): void {
   for (let p = n; ; p -= mem.readI32(p, N_UP) * NODE) {
-    mem.writeI32(p, N_BITS, mem.readI32(p, N_BITS) & ~B_KNOWN);
+    mem.writeI32(p, N_BITS, mem.readI32(p, N_BITS) & ~B_LEARNED);
     if (p <= root) return;
   }
 }
@@ -96,13 +97,15 @@ function restyleMade(book: StyleBook, c: number, to: StyleKind, moved: number[])
   if (textContent[mem.readI32(c, N_TEXT)] === shown) { if (moves) moved.push(c); return; }
   let own = mem.readI32(c, N_TEXT);
   if ((mem.readI32(c, N_BITS) & B_SHARED) !== 0) { own = newText(); mem.writeI32(c, N_TEXT, own); }
-  mem.writeI32(c, N_BITS, (mem.readI32(c, N_BITS) | B_STALE) & ~(B_SHARED | B_SIZES | B_USED | B_KNOWN));
+  mem.writeI32(c, N_BITS, (mem.readI32(c, N_BITS) | B_STALE) & ~(B_SHARED | B_SIZES | B_USED | B_LEARNED));
   measureText(own, shown, to.style.face, to.style.white);
   moved.push(c);
 }
 // The same for a text directly in it. What is neither only takes room, and has a style of its own.
 export function restyleText(c: number, from: ComputedStyle, to: ComputedStyle, moved: number[]): void {
   const style = mem.readI32(c, N_STYLE);
-  if (style === from.textStyle) { if (writeStyle(c, bareTextStyle(to))) moved.push(c); }
+  if (style === from.lineStyle) { if (writeStyle(c, lineTextStyle(to))) moved.push(c); }
+  else if (style === from.lineHintStyle) { if (writeStyle(c, lineHintTextStyle(to))) moved.push(c); }
+  else if (style === from.textStyle) { if (writeStyle(c, bareTextStyle(to))) moved.push(c); }
   else if (style === from.hintStyle && writeStyle(c, hintTextStyle(to))) moved.push(c);
 }

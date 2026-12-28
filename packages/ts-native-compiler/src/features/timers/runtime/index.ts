@@ -3,6 +3,7 @@ import {
   __ntsc_timer_active_count_native,
   __ntsc_timer_arm_native,
   __ntsc_timer_cancel_native,
+  __ntsc_timer_clock_native,
   __ntsc_timer_pop_ready_native,
   __ntsc_timer_refresh_native,
   __ntsc_timer_reserve_native,
@@ -255,11 +256,33 @@ export function __ntsc_timers_drain_ready(): number {
   return drained;
 }
 
+// How long a turn of a host goes on running timers: half of a frame of 60 Hz, the other half is for the frame itself.
+const __NTSC_TIMERS_TURN_MS = 8;
+
+// The turn of a host that also draws. A callback that arms the next one can always find it due, and would keep the screen still until the
+// work ends: past the time of a turn the rest stays in the ready ring, where the thread of the host (`ntsc_timer_wait_ready_host`) sees it
+// at once and asks for another turn. At least one runs, and what is due runs in the same order.
+export function __ntsc_timers_drain_turn(): number {
+  let id = __ntsc_timer_pop_ready_native();
+  if (id <= 0) return 0;
+  const began = __ntsc_timer_clock_native();
+  let drained = 0;
+  while (id > 0) {
+    if (__ntsc_timers_run_id(id) > 0) {
+      drained += 1;
+      __ntsc_timers_hook_microtasks();
+      if (((__ntsc_timer_clock_native() - began) & 0x3fffffff) >= __NTSC_TIMERS_TURN_MS) return drained;
+    }
+    id = __ntsc_timer_pop_ready_native();
+  }
+  return drained;
+}
+
 // Timers phase of the native:process loop (Node/libuv): a timer created while
 // the phase runs waits for the next turn, after the poll and check phases, even
 // when its delay already elapsed; the loop drains nextTick/promise jobs after
 // each callback. Ids grow, so the last id stored when the phase begins bounds
-// it. The host-tick drain above drains everything.
+// it. The turn of a host, above, is bounded by time.
 let __ntsc_timers_deferred!: number[];
 let __ntsc_timers_deferred_head = 0;
 let __ntsc_timers_deferred_ready = false;

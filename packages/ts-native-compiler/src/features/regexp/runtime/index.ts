@@ -10,12 +10,14 @@
  * that the lowering sends here when the argument's type is RegExp.
  *
  * Strings are UTF-8 bytes (the ts-native contract): the subject is decoded to
- * code points for matching and every index the API reports is a byte offset.
- * Not yet: `index`/`input`/`groups` on match arrays (arrays carry no extra
- * properties; `__ntsc_regexp_last_match_index` and RegExp#lastIndex give the
- * position), Unicode property escapes, case folding beyond Latin-1, v flag.
+ * code points for matching and every index the API reports is in UTF-16 units.
+ * `index` and `indices` of a match are in the head of its list. Not yet: `input`
+ * and `groups` (arrays carry no other property), case folding beyond Latin-1
+ * (except in `\p{…}`), v flag, and of the Unicode properties only the ones of
+ * `properties.ts`.
  */
-import { __ntsc_array_push_native } from "native:ts";
+import { mem } from "native:mem";
+import { __ntsc_array_push_native, __ntsc_mem_value_address_native, __ntsc_string_slice_native } from "native:ts";
 
 // --- nodes ------------------------------------------------------------------------------
 
@@ -32,9 +34,10 @@ const __NTSC_RE_BACKREF = 9;
 const __NTSC_RE_LOOKAHEAD = 10;
 const __NTSC_RE_LOOKBEHIND = 11;
 
-class __NtscRegExpNode {
+export class __NtscRegExpNode {
   kind: number;
   code: number;
+  /** Pairs of first and last; one with a negative last is a `\p{…}`, which only `properties.ts` reads. */
   ranges: number[];
   negated: boolean;
   capture: number;
@@ -58,8 +61,54 @@ class __NtscRegExpNode {
   }
 }
 
-function __ntsc_re_syntax_error(source: string, message: string): SyntaxError {
+/** Reads a `\p{…}`, and looks a character up in the ones of a class; both are null in a program that cannot have one, which has no table either. */
+let __ntsc_re_property_reader: ((parser: __NtscRegExpParser, ranges: number[], negated: boolean, inClass: boolean) => void) | null = null;
+let __ntsc_re_property_lookup: ((ranges: number[], code: number, ignoreCase: boolean) => boolean) | null = null;
+
+export function __ntsc_re_use_properties(reader: (parser: __NtscRegExpParser, ranges: number[], negated: boolean, inClass: boolean) => void, lookup: (ranges: number[], code: number, ignoreCase: boolean) => boolean): void {
+  __ntsc_re_property_reader = reader;
+  __ntsc_re_property_lookup = lookup;
+}
+
+export function __ntsc_re_syntax_error(source: string, message: string): SyntaxError {
   return new SyntaxError("Invalid regular expression: /" + source + "/: " + message);
+}
+
+/** A text ready to be matched: its code points, and the position (`length` units) of each one. Read once by who goes through the text. */
+interface __NtscRegExpSubject {
+  text: string;
+  codes: number[];
+  offsets: number[];
+}
+
+function __ntsc_re_subject(text: string): __NtscRegExpSubject {
+  const codes: number[] = [], offsets: number[] = [];
+  __ntsc_re_decode(text, codes, offsets);
+  return { text, codes, offsets };
+}
+
+/** The subject of the last `exec` that has where to go on from, for the loop of a program over one text. */
+let __ntsc_re_kept: __NtscRegExpSubject | undefined;
+
+/** The first of OFFSETS, which grow, that is at UNIT or after it. */
+function __ntsc_re_code_at(offsets: number[], unit: number): number {
+  let low = 0, high = offsets.length - 1;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (offsets[middle]! < unit) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The code point of more than one byte that starts with BYTE at INDEX, times 8, plus how many bytes it takes. */
+function __ntsc_re_wide(text: string, index: number, byte: number): number {
+  if (byte >= 0xf0 && index + 3 < text.byteLength) {
+    return (((byte & 7) << 18) | ((text.byteAt(index + 1) & 63) << 12) | ((text.byteAt(index + 2) & 63) << 6) | (text.byteAt(index + 3) & 63)) * 8 + 4;
+  }
+  if (byte >= 0xe0 && index + 2 < text.byteLength) return (((byte & 15) << 12) | ((text.byteAt(index + 1) & 63) << 6) | (text.byteAt(index + 2) & 63)) * 8 + 3;
+  if (byte >= 0xc0 && index + 1 < text.byteLength) return (((byte & 31) << 6) | (text.byteAt(index + 1) & 63)) * 8 + 2;
+  return byte * 8 + 1;
 }
 
 /** The code points of a string, with the position (`length` units) of each one. */
@@ -70,15 +119,10 @@ function __ntsc_re_decode(text: string, codes: number[], offsets: number[]): voi
     const byte = text.byteAt(index);
     let code = byte;
     let size = 1;
-    if (byte >= 0xf0 && index + 3 < text.byteLength) {
-      code = ((byte & 7) << 18) | ((text.byteAt(index + 1) & 63) << 12) | ((text.byteAt(index + 2) & 63) << 6) | (text.byteAt(index + 3) & 63);
-      size = 4;
-    } else if (byte >= 0xe0 && index + 2 < text.byteLength) {
-      code = ((byte & 15) << 12) | ((text.byteAt(index + 1) & 63) << 6) | (text.byteAt(index + 2) & 63);
-      size = 3;
-    } else if (byte >= 0xc0 && index + 1 < text.byteLength) {
-      code = ((byte & 31) << 6) | (text.byteAt(index + 1) & 63);
-      size = 2;
+    if (byte >= 0x80) {
+      const wide = __ntsc_re_wide(text, index, byte);
+      code = wide >> 3;
+      size = wide & 7;
     }
     __ntsc_array_push_native(codes, code);
     index += size;
@@ -161,7 +205,7 @@ function __ntsc_re_sort_ranges(ranges: number[]): number[] {
 
 // --- parser -----------------------------------------------------------------------------
 
-class __NtscRegExpParser {
+export class __NtscRegExpParser {
   codes: number[];
   position: number;
   source: string;
@@ -190,6 +234,17 @@ class __NtscRegExpParser {
 
   peek(): number {
     return this.position < this.codes.length ? this.codes[this.position]! : -1;
+  }
+
+  /** The text from here to the character `end`, which it also takes. */
+  textUntil(end: number): string {
+    let text = "";
+    while (!this.done() && this.peek() !== end) {
+      text = text + __ntsc_string_from_point(this.peek());
+      this.position += 1;
+    }
+    this.position += 1;
+    return text;
   }
 
   /** Alternatives separated by | up to `)` or the end. */
@@ -320,12 +375,7 @@ class __NtscRegExpParser {
         negated = this.peek() === 33;
         this.position += 1;
       } else if (next === 60) {
-        let name = "";
-        while (!this.done() && this.peek() !== 62) {
-          name = name + __ntsc_string_from_point(this.peek());
-          this.position += 1;
-        }
-        this.position += 1;
+        const name = this.textUntil(62);
         this.captureCount += 1;
         capture = this.captureCount;
         __ntsc_array_push_native(this.names, name);
@@ -351,8 +401,12 @@ class __NtscRegExpParser {
     if (this.done()) throw __ntsc_re_syntax_error(this.source, "\\ at end of pattern");
     const code = this.codes[this.position]!;
     this.position += 1;
-    if (this.unicode && (code === 112 || code === 80)) throw __ntsc_re_syntax_error(this.source, "\\p{...} is not supported");
     const node = new __NtscRegExpNode(__NTSC_RE_CLASS);
+    if (this.unicode && (code === 112 || code === 80)) {
+      if (__ntsc_re_property_reader === null) throw __ntsc_re_syntax_error(this.source, "\\p{...} is not supported");
+      __ntsc_re_property_reader(this, node.ranges, code === 80, inClass);
+      return node;
+    }
     if (code === 100 || code === 68) {
       __ntsc_re_digit_ranges(node.ranges);
       node.negated = code === 68;
@@ -378,12 +432,7 @@ class __NtscRegExpParser {
     }
     if (!inClass && code === 107 && this.peek() === 60) {
       this.position += 1;
-      let name = "";
-      while (!this.done() && this.peek() !== 62) {
-        name = name + __ntsc_string_from_point(this.peek());
-        this.position += 1;
-      }
-      this.position += 1;
+      const name = this.textUntil(62);
       const reference = new __NtscRegExpNode(__NTSC_RE_BACKREF);
       reference.capture = -1;
       reference.alternatives = [];
@@ -460,12 +509,13 @@ class __NtscRegExpParser {
       this.position += 1;
     }
     while (!this.done() && this.peek() !== 93) {
-      let low = this.classAtom(node.ranges);
+      const low = this.classAtom(node.ranges);
       if (low < 0) continue;
       if (this.peek() === 45 && this.position + 1 < this.codes.length && this.codes[this.position + 1] !== 93) {
         this.position += 1;
         const high = this.classAtom(node.ranges);
         if (high < 0) {
+          if (this.unicode) throw __ntsc_re_syntax_error(this.source, "Invalid character class");
           __ntsc_re_push_range(node.ranges, low, low);
           __ntsc_re_push_range(node.ranges, 45, 45);
           continue;
@@ -475,7 +525,6 @@ class __NtscRegExpParser {
       } else {
         __ntsc_re_push_range(node.ranges, low, low);
       }
-      low = 0;
     }
     if (this.done()) throw __ntsc_re_syntax_error(this.source, "Unterminated character class");
     this.position += 1;
@@ -524,12 +573,53 @@ function __ntsc_re_is_line_terminator(code: number): boolean {
   return code === 10 || code === 13 || code === 0x2028 || code === 0x2029;
 }
 
+function __ntsc_re_class_has(node: __NtscRegExpNode, code: number, ignoreCase: boolean): boolean {
+  const ranges = node.ranges;
+  let found = false;
+  let index = 0;
+  while (index < ranges.length) {
+    const low = ranges[index]!;
+    const high = ranges[index + 1]!;
+    if (code >= low && code <= high) {
+      found = true;
+      break;
+    }
+    if (ignoreCase) {
+      const folded = __ntsc_re_fold(code), first = __ntsc_re_fold(low), last = __ntsc_re_fold(high);
+      // An upper-case member range matches the lower-case input too.
+      if (folded >= first && folded <= last || code >= 97 && code <= 122 && code - 32 >= low && code - 32 <= high) {
+        found = true;
+        break;
+      }
+    }
+    index += 2;
+  }
+  if (!found && __ntsc_re_property_lookup !== null) found = __ntsc_re_property_lookup(ranges, code, ignoreCase);
+  return found !== node.negated;
+}
+
+/** Whether the single-character node takes `code`. */
+function __ntsc_re_takes(node: __NtscRegExpNode, code: number, ignoreCase: boolean): boolean {
+  if (node.kind === __NTSC_RE_CHAR) return code === node.code || ignoreCase && __ntsc_re_fold(code) === __ntsc_re_fold(node.code);
+  if (node.kind === __NTSC_RE_ANY) return node.negated || !__ntsc_re_is_line_terminator(code);
+  return __ntsc_re_class_has(node, code, ignoreCase);
+}
+
+/** Whether one of the nodes takes `code`. */
+function __ntsc_re_begins(first: __NtscRegExpNode[], code: number, ignoreCase: boolean): boolean {
+  let at = 0;
+  while (at < first.length) {
+    if (__ntsc_re_takes(first[at]!, code, ignoreCase)) return true;
+    at += 1;
+  }
+  return false;
+}
+
 class __NtscRegExpMatcher {
   codes: number[];
   ignoreCase: boolean;
   multiline: boolean;
   captures: number[];
-  steps: number;
 
   constructor(codes: number[], captureCount: number, ignoreCase: boolean, multiline: boolean) {
     this.codes = codes;
@@ -541,45 +631,30 @@ class __NtscRegExpMatcher {
       __ntsc_array_push_native(this.captures, -1);
       index += 1;
     }
-    this.steps = 0;
   }
 
-  classHas(node: __NtscRegExpNode, code: number): boolean {
-    let found = false;
+  /** As it was made: no group has taken part yet. */
+  clear(): void {
     let index = 0;
-    while (index < node.ranges.length) {
-      const low = node.ranges[index]!;
-      const high = node.ranges[index + 1]!;
-      if (code >= low && code <= high) {
-        found = true;
-        break;
-      }
-      if (this.ignoreCase) {
-        const folded = __ntsc_re_fold(code);
-        if (folded >= __ntsc_re_fold(low) && folded <= __ntsc_re_fold(high) && __ntsc_re_fold(low) <= __ntsc_re_fold(high)) {
-          found = true;
-          break;
-        }
-        // An upper-case member range matches the lower-case input too.
-        if (code >= 97 && code <= 122 && code - 32 >= low && code - 32 <= high) {
-          found = true;
-          break;
-        }
-      }
-      index += 2;
+    while (index < this.captures.length) {
+      this.captures[index] = -1;
+      index += 1;
     }
-    return found !== node.negated;
+  }
+
+  /** The first position at or after `from` whose character one of `first` takes, or -1. */
+  firstFrom(first: __NtscRegExpNode[], from: number): number {
+    let position = from;
+    while (position < this.codes.length) {
+      if (__ntsc_re_begins(first, this.codes[position]!, this.ignoreCase)) return position;
+      position += 1;
+    }
+    return -1;
   }
 
   /** Whether the single-character node matches at `position`. */
   matchesChar(node: __NtscRegExpNode, position: number): boolean {
-    if (position >= this.codes.length) return false;
-    const code = this.codes[position]!;
-    if (node.kind === __NTSC_RE_CHAR) {
-      return code === node.code || this.ignoreCase && __ntsc_re_fold(code) === __ntsc_re_fold(node.code);
-    }
-    if (node.kind === __NTSC_RE_ANY) return node.negated || !__ntsc_re_is_line_terminator(code);
-    return this.classHas(node, code);
+    return position < this.codes.length && __ntsc_re_takes(node, this.codes[position]!, this.ignoreCase);
   }
 
   sequence(nodes: __NtscRegExpNode[], index: number, position: number, k: __NtscRegExpContinuation): boolean {
@@ -599,7 +674,6 @@ class __NtscRegExpMatcher {
   }
 
   node(node: __NtscRegExpNode, position: number, k: __NtscRegExpContinuation): boolean {
-    this.steps += 1;
     const kind = node.kind;
     if (kind === __NTSC_RE_CHAR || kind === __NTSC_RE_ANY || kind === __NTSC_RE_CLASS) {
       return this.matchesChar(node, position) && k(position + 1);
@@ -742,6 +816,71 @@ class __NtscRegExpMatcher {
 
 // --- RegExp ------------------------------------------------------------------------------
 
+/** A pattern already read. Nothing changes it afterwards, so every RegExp of the same source and flags shares it. */
+class __NtscRegExpProgram {
+  source: string;
+  given: string;
+  flags: string;
+  alternatives: __NtscRegExpNode[][];
+  first: __NtscRegExpNode[];
+  /** Every match is one character, one that `first` takes. */
+  single: boolean;
+  captureCount: number;
+  names: string[];
+  nameIndexes: number[];
+
+  constructor(source: string, given: string) {
+    let global = false, ignoreCase = false, multiline = false, dotAll = false, sticky = false, unicode = false, hasIndices = false;
+    let index = 0;
+    while (index < given.length) {
+      const flag = given.charCodeAt(index);
+      if (flag === 103 && !global) global = true;
+      else if (flag === 105 && !ignoreCase) ignoreCase = true;
+      else if (flag === 109 && !multiline) multiline = true;
+      else if (flag === 115 && !dotAll) dotAll = true;
+      else if (flag === 121 && !sticky) sticky = true;
+      else if (flag === 117 && !unicode) unicode = true;
+      else if (flag === 100 && !hasIndices) hasIndices = true;
+      else throw new SyntaxError("Invalid flags supplied to RegExp constructor '" + given + "'");
+      index += 1;
+    }
+    // Canonical flag order, as the flags getter gives.
+    this.flags = (hasIndices ? "d" : "") + (global ? "g" : "") + (ignoreCase ? "i" : "") + (multiline ? "m" : "") +
+      (dotAll ? "s" : "") + (unicode ? "u" : "") + (sticky ? "y" : "");
+    this.source = source;
+    this.given = given;
+    const parser = new __NtscRegExpParser(source, unicode, dotAll);
+    this.alternatives = parser.parseAlternatives();
+    if (!parser.done()) throw __ntsc_re_syntax_error(source, "Unmatched ')'");
+    this.captureCount = parser.captureCount;
+    this.names = parser.names;
+    this.nameIndexes = parser.nameIndexes;
+    if (parser.pendingNames.length > 0) __ntsc_re_resolve_names(this.alternatives, parser);
+    const first: __NtscRegExpNode[] = [];
+    this.first = __ntsc_re_first(this.alternatives, first) ? first : [];
+    let single = this.first.length > 0;
+    for (const nodes of this.alternatives) {
+      const kind = nodes[0]?.kind;
+      if (nodes.length !== 1 || kind !== __NTSC_RE_CHAR && kind !== __NTSC_RE_ANY && kind !== __NTSC_RE_CLASS) single = false;
+    }
+    this.single = single;
+  }
+}
+
+/** The last ones read, one for each place: a literal in a function is a new RegExp each time it runs, with the pattern read once. */
+const __NTSC_RE_PROGRAMS = 32;
+const __ntsc_re_programs: (__NtscRegExpProgram | undefined)[] = [];
+
+function __ntsc_re_program(source: string, given: string): __NtscRegExpProgram {
+  const size = source.length, place = size === 0 ? 0 : (size * 7 + source.charCodeAt(size - 1) + source.charCodeAt(size >> 1) * 3 + given.length) & (__NTSC_RE_PROGRAMS - 1);
+  while (__ntsc_re_programs.length < __NTSC_RE_PROGRAMS) __ntsc_array_push_native(__ntsc_re_programs, undefined);
+  const known = __ntsc_re_programs[place];
+  if (known !== undefined && known.source === source && known.given === given) return known;
+  const program = new __NtscRegExpProgram(source, given);
+  __ntsc_re_programs[place] = program;
+  return program;
+}
+
 class __ntsc_RegExp {
   source: string;
   flags: string;
@@ -755,6 +894,9 @@ class __ntsc_RegExp {
   lastIndex: number;
   __ntsc_regexp: boolean;
   __ntsc_alternatives: __NtscRegExpNode[][];
+  /** What every match begins with; empty when that is not known. */
+  __ntsc_first: __NtscRegExpNode[];
+  __ntsc_single: boolean;
   __ntsc_capture_count: number;
   __ntsc_names: string[];
   __ntsc_name_indexes: number[];
@@ -768,52 +910,62 @@ class __ntsc_RegExp {
     } else if (pattern !== undefined) {
       source = "" + pattern;
     }
-    this.global = false;
-    this.ignoreCase = false;
-    this.multiline = false;
-    this.dotAll = false;
-    this.sticky = false;
-    this.unicode = false;
-    this.hasIndices = false;
-    let index = 0;
-    while (index < flags.length) {
-      const flag = flags.charCodeAt(index);
-      if (flag === 103 && !this.global) this.global = true;
-      else if (flag === 105 && !this.ignoreCase) this.ignoreCase = true;
-      else if (flag === 109 && !this.multiline) this.multiline = true;
-      else if (flag === 115 && !this.dotAll) this.dotAll = true;
-      else if (flag === 121 && !this.sticky) this.sticky = true;
-      else if (flag === 117 && !this.unicode) this.unicode = true;
-      else if (flag === 100 && !this.hasIndices) this.hasIndices = true;
-      else throw new SyntaxError("Invalid flags supplied to RegExp constructor '" + flags + "'");
-      index += 1;
-    }
-    // Canonical flag order, as the flags getter gives.
-    this.flags = (this.hasIndices ? "d" : "") + (this.global ? "g" : "") + (this.ignoreCase ? "i" : "") + (this.multiline ? "m" : "") +
-      (this.dotAll ? "s" : "") + (this.unicode ? "u" : "") + (this.sticky ? "y" : "");
+    const program = __ntsc_re_program(source, flags), canonical = program.flags;
+    this.global = canonical.includes("g");
+    this.ignoreCase = canonical.includes("i");
+    this.multiline = canonical.includes("m");
+    this.dotAll = canonical.includes("s");
+    this.sticky = canonical.includes("y");
+    this.unicode = canonical.includes("u");
+    this.hasIndices = canonical.includes("d");
+    this.flags = canonical;
     this.source = source.length === 0 ? "(?:)" : source;
     this.lastIndex = 0;
     this.__ntsc_regexp = true;
-    const parser = new __NtscRegExpParser(source, this.unicode, this.dotAll);
-    this.__ntsc_alternatives = parser.parseAlternatives();
-    if (!parser.done()) throw __ntsc_re_syntax_error(source, "Unmatched ')'");
-    this.__ntsc_capture_count = parser.captureCount;
-    this.__ntsc_names = parser.names;
-    this.__ntsc_name_indexes = parser.nameIndexes;
-    if (parser.pendingNames.length > 0) __ntsc_re_resolve_names(this.__ntsc_alternatives, parser);
+    this.__ntsc_alternatives = program.alternatives;
+    this.__ntsc_first = program.first;
+    this.__ntsc_single = program.single;
+    this.__ntsc_capture_count = program.captureCount;
+    this.__ntsc_names = program.names;
+    this.__ntsc_name_indexes = program.nameIndexes;
+  }
+
+  /** Whether it is sure, reading TEXT where it is, that nothing in it begins a match. Asked before a subject is made of it. */
+  __ntsc_misses(text: string): boolean {
+    const first = this.__ntsc_first, ignoreCase = this.ignoreCase;
+    if (first.length === 0 || (this.global || this.sticky) && this.lastIndex !== 0) return false;
+    const bytes = text.byteLength;
+    let index = 0;
+    while (index < bytes) {
+      let code = text.byteAt(index), size = 1;
+      if (code >= 0x80) {
+        const wide = __ntsc_re_wide(text, index, code);
+        code = wide >> 3;
+        size = wide & 7;
+      }
+      if (__ntsc_re_begins(first, code, ignoreCase)) return false;
+      index += size;
+    }
+    return true;
   }
 
   /** The match at or after `start` (code point index), as capture positions, or null. */
   __ntsc_match_at(codes: number[], start: number): number[] | null {
-    let from = start;
+    const matcher = new __NtscRegExpMatcher(codes, this.__ntsc_capture_count, this.ignoreCase, this.multiline), first = this.__ntsc_first;
+    let from = start, end = -1;
+    const accept = (position: number): boolean => {
+      end = position;
+      return true;
+    };
     while (from <= codes.length) {
-      const matcher = new __NtscRegExpMatcher(codes, this.__ntsc_capture_count, this.ignoreCase, this.multiline);
-      let end = -1;
-      const matched = matcher.alternatives(this.__ntsc_alternatives, from, (position: number): boolean => {
-        end = position;
-        return true;
-      });
-      if (matched) {
+      if (first.length > 0) {
+        // Where no match can begin nothing is tried, and nothing is allocated.
+        const next = matcher.firstFrom(first, from);
+        if (next < 0 || this.sticky && next !== from) return null;
+        from = next;
+      }
+      if (from > start) matcher.clear();
+      if (matcher.alternatives(this.__ntsc_alternatives, from, accept)) {
         matcher.captures[0] = from;
         matcher.captures[1] = end;
         return matcher.captures;
@@ -825,19 +977,25 @@ class __ntsc_RegExp {
   }
 
   exec(input: string): (string | undefined)[] | null {
-    const text = "" + input;
-    const codes: number[] = [];
-    const offsets: number[] = [];
-    __ntsc_re_decode(text, codes, offsets);
+    const text = "" + input, kept = __ntsc_re_kept;
+    if (this.__ntsc_misses(text)) return null;
+    const subject = kept !== undefined && kept.text === text ? kept : __ntsc_re_subject(text);
+    const result = this.__ntsc_exec_in(subject);
+    __ntsc_re_kept = result !== null && (this.global || this.sticky) ? subject : undefined;
+    return result;
+  }
+
+  __ntsc_exec_in(subject: __NtscRegExpSubject): (string | undefined)[] | null {
+    const { text, codes, offsets } = subject;
     const useLast = this.global || this.sticky;
-    // lastIndex is a byte offset (the ts-native string contract): its code point.
+    // The code point at lastIndex, which is in UTF-16 units.
     let startCode = 0;
     if (useLast) {
       if (this.lastIndex > text.length) {
         this.lastIndex = 0;
         return null;
       }
-      while (startCode < codes.length && offsets[startCode]! < this.lastIndex) startCode += 1;
+      startCode = __ntsc_re_code_at(offsets, this.lastIndex);
     }
     const captures = this.__ntsc_match_at(codes, startCode);
     if (captures === null) {
@@ -853,6 +1011,8 @@ class __ntsc_RegExp {
       group += 1;
     }
     __ntsc_regexp_last_match_index = offsets[captures[0]!]!;
+    const pairs = this.hasIndices ? __ntsc_mem_value_address_native(__ntsc_re_indices(captures, offsets, this.__ntsc_capture_count)) : 0;
+    mem.writeUsize(__ntsc_mem_value_address_native(result), __NTSC_RE_LIST_FLAGS, pairs === 0 ? __ntsc_regexp_last_match_index * 8 + 1 : pairs);
     __ntsc_regexp_last_match_end = offsets[captures[1]!]!;
     __ntsc_regexp_last_captures = captures;
     __ntsc_regexp_last_offsets = offsets;
@@ -867,6 +1027,20 @@ class __ntsc_RegExp {
   toString(): string {
     return "/" + this.source + "/" + this.flags;
   }
+}
+
+/** The character nodes a match can begin with go to `out`. False when one of the alternatives may begin with something else, or with nothing. */
+function __ntsc_re_first(list: __NtscRegExpNode[][], out: __NtscRegExpNode[]): boolean {
+  for (const nodes of list) {
+    if (nodes.length === 0) return false;
+    let node = nodes[0]!;
+    if (node.kind === __NTSC_RE_REPEAT && node.min > 0) node = node.body!;
+    if (node.kind === __NTSC_RE_GROUP) {
+      if (!__ntsc_re_first(node.alternatives, out)) return false;
+    } else if (node.kind === __NTSC_RE_CHAR || node.kind === __NTSC_RE_ANY || node.kind === __NTSC_RE_CLASS) __ntsc_array_push_native(out, node);
+    else return false;
+  }
+  return true;
 }
 
 /** Replaces the pending named back references (negative ids) by their capture numbers. */
@@ -894,6 +1068,36 @@ function __ntsc_re_resolve_node(node: __NtscRegExpNode, parser: __NtscRegExpPars
   }
   if (node.body !== null) __ntsc_re_resolve_node(node.body, parser);
   if (node.alternatives.length > 0) __ntsc_re_resolve_names(node.alternatives, parser);
+}
+
+type __NtscRegExpIndices = ([number, number] | undefined)[];
+
+/** Where a list keeps what it has besides its elements: 0, and in a match its index as a value or, with the flag d, its `indices`, which start with it. */
+const __NTSC_RE_LIST_FLAGS = 8;
+
+function __ntsc_re_indices(captures: number[], offsets: number[], groups: number): __NtscRegExpIndices {
+  const pairs: __NtscRegExpIndices = [];
+  for (let group = 0; group <= groups; group++) {
+    const start = captures[group * 2]!, end = captures[group * 2 + 1]!;
+    __ntsc_array_push_native(pairs, start < 0 || end < 0 ? undefined : [offsets[start]!, offsets[end]!]);
+  }
+  return pairs;
+}
+
+/** `m.indices`: undefined without the flag d, as in JavaScript. */
+export function __ntsc_regexp_match_indices(match: (string | undefined)[]): __NtscRegExpIndices | undefined {
+  const kept = mem.readUsize(__ntsc_mem_value_address_native(match), __NTSC_RE_LIST_FLAGS);
+  if (kept % 8 !== 0 || kept === 0) return undefined;
+  // The address becomes a value where a list keeps its elements.
+  const out: (__NtscRegExpIndices | undefined)[] = [undefined];
+  mem.writeUsize(mem.readUsize(__ntsc_mem_value_address_native(out), 40), 0, kept);
+  return out[0];
+}
+
+/** `m.index`: undefined in what `match` gives with the flag g, as in JavaScript. */
+export function __ntsc_regexp_match_index(match: (string | undefined)[]): number | undefined {
+  const kept = mem.readUsize(__ntsc_mem_value_address_native(match), __NTSC_RE_LIST_FLAGS);
+  return kept % 8 === 1 ? (kept - 1) / 8 : __ntsc_regexp_match_indices(match)?.[0]?.[0];
 }
 
 // The position of the last exec match (UTF-16 units) and its captures, for the string methods.
@@ -970,6 +1174,28 @@ function __ntsc_re_expand(replacement: string, match: (string | undefined)[], po
   return out;
 }
 
+/** Every character that REGEXP, of one character a match, takes gives its place to REPLACEMENT, read where the text is. */
+function __ntsc_re_swap(text: string, regexp: __ntsc_RegExp, replacement: string): string {
+  const first = regexp.__ntsc_first, ignoreCase = regexp.ignoreCase, bytes = text.byteLength, out: string[] = [];
+  let index = 0, from = 0;
+  while (index < bytes) {
+    let code = text.byteAt(index), size = 1;
+    if (code >= 0x80) {
+      const wide = __ntsc_re_wide(text, index, code);
+      code = wide >> 3;
+      size = wide & 7;
+    }
+    if (__ntsc_re_begins(first, code, ignoreCase)) {
+      if (index > from) __ntsc_array_push_native(out, __ntsc_string_slice_native(text, from, index));
+      if (replacement.length > 0) __ntsc_array_push_native(out, replacement);
+      from = index + size;
+    }
+    index += size;
+  }
+  if (bytes > from) __ntsc_array_push_native(out, __ntsc_string_slice_native(text, from, bytes));
+  return out.join("");
+}
+
 type __NtscRegExpReplacer = (...parts: unknown[]) => string;
 
 export function __ntsc_regexp_string_replace(input: string, regexp: __ntsc_RegExp, replacement: string | __NtscRegExpReplacer, all?: boolean): string {
@@ -977,14 +1203,16 @@ export function __ntsc_regexp_string_replace(input: string, regexp: __ntsc_RegEx
   const text = "" + input;
   const global = regexp.global;
   if (global) regexp.lastIndex = 0;
-  let out = "";
+  if (regexp.__ntsc_misses(text)) return text;
+  if (global && !regexp.sticky && regexp.__ntsc_single && typeof replacement === "string" && !replacement.includes("$")) return __ntsc_re_swap(text, regexp, replacement);
+  const subject = __ntsc_re_subject(text), out: string[] = [];
   let cursor = 0;
   for (;;) {
-    const match = regexp.exec(text);
+    const match = regexp.__ntsc_exec_in(subject);
     if (match === null) break;
     const position = __ntsc_regexp_last_match_index;
     const matchEnd = __ntsc_regexp_last_match_end;
-    out = out + text.slice(cursor, position);
+    __ntsc_array_push_native(out, text.slice(cursor, position));
     if (typeof replacement === "function") {
       const parts: unknown[] = [];
       let group = 0;
@@ -994,16 +1222,18 @@ export function __ntsc_regexp_string_replace(input: string, regexp: __ntsc_RegEx
       }
       __ntsc_array_push_native(parts, position);
       __ntsc_array_push_native(parts, text);
-      out = out + replacement(...parts);
+      __ntsc_array_push_native(out, "" + replacement(...parts));
     } else {
-      out = out + __ntsc_re_expand("" + replacement, match, position, text, regexp);
+      __ntsc_array_push_native(out, __ntsc_re_expand("" + replacement, match, position, text, regexp));
     }
     cursor = matchEnd;
     if (!global) break;
     // An empty match moves on by one character.
     if (matchEnd === position) regexp.lastIndex = __ntsc_re_next_offset(text, matchEnd);
   }
-  return out + text.slice(cursor);
+  if (out.length === 0) return text;
+  __ntsc_array_push_native(out, text.slice(cursor));
+  return out.join("");
 }
 
 function __ntsc_re_next_offset(text: string, offset: number): number {
@@ -1016,9 +1246,10 @@ export function __ntsc_regexp_string_match(input: string, regexp: __ntsc_RegExp)
   const text = "" + input;
   if (!regexp.global) return regexp.exec(text);
   regexp.lastIndex = 0;
-  const all: (string | undefined)[] = [];
+  if (regexp.__ntsc_misses(text)) return null;
+  const subject = __ntsc_re_subject(text), all: (string | undefined)[] = [];
   for (;;) {
-    const match = regexp.exec(text);
+    const match = regexp.__ntsc_exec_in(subject);
     if (match === null) break;
     __ntsc_array_push_native(all, match[0]);
     if (__ntsc_regexp_last_match_end === __ntsc_regexp_last_match_index) regexp.lastIndex = __ntsc_re_next_offset(text, __ntsc_regexp_last_match_end);
@@ -1032,9 +1263,10 @@ export function __ntsc_regexp_string_match_all(input: string, regexp: __ntsc_Reg
   const text = "" + input;
   const copy = new __ntsc_RegExp(regexp, regexp.flags);
   copy.lastIndex = regexp.lastIndex;
-  const all: (string | undefined)[][] = [];
+  if (copy.__ntsc_misses(text)) return [];
+  const subject = __ntsc_re_subject(text), all: (string | undefined)[][] = [];
   for (;;) {
-    const match = copy.exec(text);
+    const match = copy.__ntsc_exec_in(subject);
     if (match === null) break;
     __ntsc_array_push_native(all, match);
     if (__ntsc_regexp_last_match_end === __ntsc_regexp_last_match_index) copy.lastIndex = __ntsc_re_next_offset(text, __ntsc_regexp_last_match_end);
@@ -1045,33 +1277,34 @@ export function __ntsc_regexp_string_match_all(input: string, regexp: __ntsc_Reg
 export function __ntsc_regexp_string_search(input: string, regexp: __ntsc_RegExp): number {
   const saved = regexp.lastIndex;
   regexp.lastIndex = 0;
-  const copy = new __ntsc_RegExp(regexp.source, regexp.flags.replace("g", "").replace("y", ""));
+  const copy = new __ntsc_RegExp(regexp.source, regexp.flags.replace("g", ""));
   const match = copy.exec("" + input);
   regexp.lastIndex = saved;
   return match === null ? -1 : __ntsc_regexp_last_match_index;
 }
 
 export function __ntsc_regexp_string_split(input: string, regexp: __ntsc_RegExp, limit?: number): string[] {
-  // RegExp.prototype[Symbol.split]: a sticky copy tried at every position.
+  // RegExp.prototype[Symbol.split] tries a sticky copy at every position: the same as the next match from there.
   const text = "" + input;
   const max = limit === undefined ? 4294967295 : limit;
   const out: string[] = [];
   if (max === 0) return out;
-  const splitter = new __ntsc_RegExp(regexp.source, regexp.flags.indexOf("y") >= 0 ? regexp.flags : regexp.flags + "y");
+  const splitter = new __ntsc_RegExp(regexp.source, regexp.flags.replace("y", "").replace("g", "") + "g");
   if (text.length === 0) {
     if (splitter.exec(text) === null) __ntsc_array_push_native(out, text);
     return out;
   }
+  if (splitter.__ntsc_misses(text)) return [text];
+  const subject = __ntsc_re_subject(text), size = text.length;
   let p = 0;
   let q = 0;
-  while (q < text.length) {
+  while (q < size) {
     splitter.lastIndex = q;
-    const match = splitter.exec(text);
-    if (match === null) {
-      q = __ntsc_re_next_offset(text, q);
-      continue;
-    }
-    const e = splitter.lastIndex < text.length ? splitter.lastIndex : text.length;
+    const match = splitter.__ntsc_exec_in(subject);
+    if (match === null) break;
+    q = __ntsc_regexp_last_match_index;
+    if (q >= size) break;
+    const e = splitter.lastIndex < size ? splitter.lastIndex : size;
     if (e === p) {
       q = __ntsc_re_next_offset(text, q);
       continue;

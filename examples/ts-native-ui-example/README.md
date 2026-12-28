@@ -35,7 +35,7 @@ dá ao abrir.
 | Threads Lab | conta pesada em 1 a 8 threads (`parallel` de `native:threads`), com a tela solta e cancelamento |
 | Async Lab | `async`/`await` nos eventos: um por vez, `Promise.all`, falha com `catch` e o que já está pronto |
 | OTP Lab | o pacote `otpauth` do npm, com o segredo público de teste da RFC 6238 |
-| Native Lab | o calendário do sistema (`nativeView`) dentro da página, com um aviso por cima. Só Android, macOS e Windows |
+| Native Lab | o calendário do sistema (`nativeView`) dentro da página, com um aviso por cima. Android, iOS, macOS e Windows |
 | Touch, Drawer, List, Form e State Lab | toque, gaveta, lista, formulário e estado |
 
 ## Scroll Lab

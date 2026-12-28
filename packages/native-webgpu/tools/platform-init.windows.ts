@@ -10,16 +10,19 @@ const toolKernel = foreign.lib("kernel32");
 const toolGetEnvironmentVariable = toolKernel.fn<(name: ptr, buffer: ptr, size: u32) => u32>("GetEnvironmentVariableA");
 const toolSetExitCode = toolKernel.fn<(code: u32) => void>("ExitProcess");
 
+// What `cmd` takes in a line.
+const ARGUMENT_ROOM = 8192;
+
 export const PLATFORM_INIT_DONE = true;
 
 export function toolArgument(index: number): string {
   const name = "NTWG_ARG" + index;
-  const page = win32PagesAlloc(4096);
+  const page = win32PagesAlloc(256 + ARGUMENT_ROOM);
   if (page === 0) return "";
   for (let i = 0; i < name.length; i++) mem.writeU8(page, i, name.charCodeAt(i));
-  const length = toolGetEnvironmentVariable(page, page + 256, 1024);
+  const length = toolGetEnvironmentVariable(page, page + 256, ARGUMENT_ROOM);
   let text = "";
-  if (length > 0 && length < 1024) {
+  if (length > 0 && length < ARGUMENT_ROOM) {
     for (let i = 0; i < length; i++) text += String.fromCharCode(mem.readU8(page, 256 + i));
   }
   return text;

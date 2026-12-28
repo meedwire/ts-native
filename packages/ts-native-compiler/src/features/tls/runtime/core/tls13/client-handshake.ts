@@ -1,31 +1,35 @@
 /**
- * Event-driven TLS 1.3 client handshake, without I/O: the ClientHello is ready
+ * Event-driven TLS client handshake, without I/O: the ClientHello is ready
  * at construction, feed() takes the server's bytes as they arrive and
- * takeOutput() hands back what to send. The record and message checks are the
- * ones of the blocking Tls13Connection; certificate trust is reported, not
+ * takeOutput() hands back what to send. Certificate trust is reported, not
  * enforced (the caller decides, as Node's rejectUnauthorized does), while the
- * CertificateVerify signature and Finished MAC always must hold.
+ * server's signature and Finished MAC always must hold.
+ *
+ * One ClientHello offers the versions allowed. The messages of TLS 1.3 are
+ * read here; a server that chooses TLS 1.2 is handed to ClientHandshake12.
  */
 import { Bytes } from "../bytes";
-import { listOffers } from "../tls/signer";
-import type { CertificateSigner } from "../tls/signer";
+import { closeIdentity, listOffers, type ClientIdentity } from "../tls/signer";
 import { randomBytes } from "../random";
 import { copyBytes, sha256, wipe, zeroBytes } from "../tls/crypto";
-import { verifyEcdsaP256Sha256 } from "../tls/p256";
-import { verifyRsaPssSha256 } from "../tls/rsa";
+import { EphemeralKey, GROUP_X25519 } from "../tls/ecdhe";
+import { TLS12, TLS13, type RecordTraffic, type VersionRange } from "../tls/record-traffic";
+import { handshakeAlgorithm, signatureHolds } from "../tls/signature";
 import { parseX509Certificate } from "../tls/x509";
+import { ClientHandshake12 } from "../tls12/client";
+import { plaintextAlert, serverHelloVersion } from "../tls12/messages";
+import { alertFor } from "../tls12/session";
 import { certificateVerifyInput, emptyCertificate, parseServerCertificate, parseServerCertificateVerify } from "./certificate";
 import { negotiatedAlpn } from "./encrypted-extensions";
 import { finishedData, verifyFinished } from "./finished";
 import { HandshakeInput } from "./handshake-input";
-import { clientHello, parseServerHello } from "./hello";
+import { clientHello, isHelloRetry, parseHelloRetry, parseServerHello } from "./hello";
 import { deriveSecret, hkdfExtract, keylogHex } from "./key-schedule";
 import type { Tls13Keylog } from "./key-schedule";
 import { checkAlert, checkRecordHeader } from "./record-header";
 import { Tls13Traffic, TLS13_CIPHERTEXT_LIMIT, TLS13_PLAINTEXT_LIMIT } from "./records";
 import { applicationTrafficFromSecret, trafficFromSecret } from "./traffic-factory";
 import { serverCertificate, serverCertificateVerify } from "./server-handshake";
-import { x25519, x25519Base } from "./x25519";
 
 const CLIENT_MAX_RECORD_BUFFER = TLS13_CIPHERTEXT_LIMIT + 5 + 16384;
 const CLIENT_MAX_TRANSCRIPT = 65536;
@@ -41,9 +45,6 @@ export class PresentedChain {
     this.der = [];
   }
 }
-
-/** The certificate chain (DER, leaf first) and RSA or P-256 key a client proves itself with; owned by the handshake once returned. */
-export type ClientIdentity = { chain: Bytes[]; key: CertificateSigner };
 
 /** The signature_algorithms of a CertificateRequest body with an empty context (RFC 8446 section 4.3.2). */
 function requestSignatures(message: Bytes): number[] {
@@ -76,9 +77,12 @@ export class ClientHandshake {
   /** Negotiated ALPN protocol, "" when none. */
   alpn: string;
   chain: PresentedChain;
-  appClient: Tls13Traffic | null;
-  appServer: Tls13Traffic | null;
-  /** exporter_master_secret once done (exportKeyingMaterial). */
+  /** The cipher suite and the key exchange's group, once done. */
+  suite: number;
+  group: number;
+  appClient: RecordTraffic | null;
+  appServer: RecordTraffic | null;
+  /** Once done, what exportKeyingMaterial derives from: exporter_master_secret, or TLS 1.2's exporterOf. */
   exporterSecret: Bytes | null;
   /** Ciphertext that followed the server's Finished (application records). */
   residual: Bytes | null;
@@ -96,8 +100,13 @@ export class ClientHandshake {
   /** client_application_traffic_secret_0, kept until it is logged after the client handshake secret. */
   private pendingClientTraffic: Bytes | null;
   private sessionId: Bytes;
-  private scalar: Bytes;
+  private readonly versions: VersionRange;
+  private own: EphemeralKey;
+  /** Sent again, with another share, after a HelloRetryRequest. */
   private hello: Bytes;
+  private retried: boolean;
+  /** The handshake, once the server chose TLS 1.2. */
+  private twelve: ClientHandshake12 | null;
   private transcript: Bytes;
   private received: Bytes;
   private handshakeInput: HandshakeInput;
@@ -111,7 +120,12 @@ export class ClientHandshake {
   /** No record has been read yet (OpenSSL names an HTTP reply on the first one). */
   private firstRecord: boolean;
 
-  constructor(serverName: string, protocols: string[]) {
+  constructor(serverName: string, protocols: string[], versions: VersionRange = { min: TLS12, max: TLS13 }) {
+    this.versions = versions;
+    this.suite = 0x1301;
+    this.group = 0;
+    this.retried = false;
+    this.twelve = null;
     this.serverName = serverName;
     this.protocols = protocols;
     this.done = false;
@@ -136,15 +150,19 @@ export class ClientHandshake {
     this.leafKeyType = "";
     this.stage = 0;
     const random = randomBytes(32);
-    this.sessionId = randomBytes(32);
-    this.scalar = randomBytes(32);
-    const publicKey = x25519Base(this.scalar);
+    // An invented session id makes a TLS 1.3 handshake look like a resumed one to what stands between (RFC 8446 appendix D.4).
+    this.sessionId = randomBytes(versions.max >= TLS13 ? 32 : 0);
+    this.own = new EphemeralKey(GROUP_X25519);
     try {
-      this.hello = clientHello(random, this.sessionId, publicKey, serverName, protocols);
-    } finally { wipe(random); publicKey.close(); }
+      this.hello = clientHello(random, this.sessionId, this.own.share, serverName, protocols, versions);
+    } finally { wipe(random); }
     this.transcript = copyBytes(this.hello, 0, -1, "erase");
     this.received = new Bytes(8192);
     this.handshakeInput = new HandshakeInput();
+    this.sendHello();
+  }
+
+  private sendHello(): void {
     const wire = new Bytes(this.hello.length + 5);
     wire.push(22); wire.push(3); wire.push(3);
     wire.push((this.hello.length >>> 8) & 255); wire.push(this.hello.length & 255);
@@ -167,7 +185,7 @@ export class ClientHandshake {
     this.received.append(data);
     let offset = 0;
     while (this.received.length - offset >= 5) {
-      checkRecordHeader(this.received, offset, this.traffic !== null, this.firstRecord);
+      checkRecordHeader(this.received, offset, this.traffic !== null || this.twelve !== null, this.firstRecord);
       const recordType = this.received.at(offset);
       const recordLength = this.received.at(offset + 3) * 256 + this.received.at(offset + 4);
       if (this.received.length - offset < recordLength + 5) break;
@@ -189,22 +207,23 @@ export class ClientHandshake {
   }
 
   private record(recordType: number, offset: number, recordLength: number): void {
+    if (this.twelve !== null) {
+      const wire = copyBytes(this.received, offset, recordLength + 5);
+      try { this.advance12(this.twelve, (twelve) => { twelve.record(wire); }); } finally { wire.close(); }
+      return;
+    }
     if (this.traffic === null) {
       // OpenSSL: an alert is the server's error; application data is ssl3_read_bytes' unexpected message.
       if (recordType === 21) { checkAlert(this.received, offset + 5, recordLength); return; }
       if (recordType === 23) throw new Error("TLS13_RECORD_UNEXPECTED");
+      // A server that asked for another hello may send its compatibility ChangeCipherSpec before the answer.
+      if (recordType === 20 && this.retried && recordLength === 1 && this.received.at(offset + 5) === 1) return;
       if (recordType !== 22 || recordLength > TLS13_PLAINTEXT_LIMIT) throw new Error("TLS13_CLIENT_SERVER_HELLO");
-      const message = copyBytes(this.received, offset + 5, recordLength);
-      try {
-        const server = parseServerHello(message, this.sessionId);
-        try {
-          const secret = x25519(this.scalar, server.keyShare);
-          try {
-            this.handshakeKeys(secret, message);
-            this.transcript.append(message);
-          } finally { wipe(secret); }
-        } finally { server.random.close(); server.keyShare.close(); }
-      } finally { message.close(); }
+      const content = copyBytes(this.received, offset + 5, recordLength);
+      try { this.handshakeInput.feed(content); } finally { content.close(); }
+      const message = this.handshakeInput.next();
+      if (message === null) return;
+      try { this.serverAnswer(message); } finally { message.close(); }
       return;
     }
     if (recordType === 20) {
@@ -223,12 +242,104 @@ export class ClientHandshake {
         while (message !== null) {
           try { this.message(message); }
           finally { message.close(); }
-          // Finished closes the handshake input; servers send it in the record of the rest of the flight.
+          // Finished closed the handshake input.
           if (this.stage === 4) break;
           message = this.handshakeInput.next();
         }
       } finally { wipe(plaintext.content); }
     } finally { record.close(); }
+  }
+
+  /** The ServerHello (borrowed): it says which version follows. */
+  private serverAnswer(message: Bytes): void {
+    if (message.at(0) !== 2) throw new Error("TLS13_CLIENT_SERVER_HELLO");
+    const version = serverHelloVersion(message);
+    if (version < this.versions.min || version > this.versions.max || (this.retried && version !== TLS13)) {
+      this.output.push(plaintextAlert(70));
+      throw new Error("TLS_UNSUPPORTED_PROTOCOL");
+    }
+    if (version === TLS12) {
+      const twelve = this.begin12(message);
+      twelve.session.keylog = this.keylog;
+      this.twelve = twelve;
+      const rest = this.handshakeInput.buffered;
+      this.advance12(twelve, () => { twelve.resume(rest); });
+      return;
+    }
+    // The keys change after it (RFC 8446 section 5.1).
+    if (this.handshakeInput.buffered.length > 0) throw new Error("TLS13_CLIENT_SERVER_HELLO");
+    if (isHelloRetry(message)) { this.retry(message); return; }
+    this.group = this.own.group;
+    const server = parseServerHello(message, this.sessionId, this.group);
+    try {
+      const secret = this.own.agree(server.keyShare);
+      try {
+        this.transcript.append(message);
+        this.handshakeKeys(secret);
+      } finally { wipe(secret); }
+    } finally { server.random.close(); server.keyShare.close(); }
+  }
+
+  /** A second hello, as the server's HelloRetryRequest (borrowed) asks; its transcript starts with the first one's hash. */
+  private retry(message: Bytes): void {
+    if (this.retried) throw new Error("TLS13_CLIENT_SERVER_HELLO");
+    this.retried = true;
+    const asked = parseHelloRetry(message, this.sessionId, this.own.group);
+    const random = copyBytes(this.hello, 6, 32);
+    const digest = sha256(this.hello);
+    try {
+      if (asked.group !== this.own.group) {
+        const own = new EphemeralKey(asked.group);
+        this.own.close();
+        this.own = own;
+      }
+      const hello = clientHello(random, this.sessionId, this.own.share, this.serverName, this.protocols, this.versions, asked.cookie);
+      this.hello.close();
+      this.hello = hello;
+      const transcript = new Bytes(4 + digest.length + message.length + hello.length, "erase");
+      // message_hash (RFC 8446 section 4.4.1).
+      transcript.push(254); transcript.push(0); transcript.push(0); transcript.push(digest.length);
+      transcript.append(digest);
+      transcript.append(message);
+      transcript.append(hello);
+      this.transcript.close();
+      this.transcript = transcript;
+      this.sendHello();
+    } finally { random.close(); digest.close(); if (asked.cookie !== null) asked.cookie.close(); }
+  }
+
+  private begin12(answer: Bytes): ClientHandshake12 {
+    try {
+      return new ClientHandshake12(this.hello, answer, this.sessionId, this.protocols, this.versions.max >= TLS13, this.identity);
+    } catch (error) {
+      this.output.push(plaintextAlert(alertFor(error instanceof Error ? error.message : "")));
+      throw error;
+    }
+  }
+
+  /** One step of a TLS 1.2 handshake, with what it sends (an alert, if it fails) and what it leaves when complete. */
+  private advance12(twelve: ClientHandshake12, step: (twelve: ClientHandshake12) => void): void {
+    const session = twelve.session;
+    try { step(twelve); }
+    catch (error) {
+      session.alert(error instanceof Error ? error.message : "");
+      throw error;
+    } finally {
+      for (const record of session.output) this.output.push(record);
+      session.output = [];
+    }
+    if (!twelve.complete) return;
+    const keys = session.transfer();
+    this.appClient = keys.client;
+    this.appServer = keys.server;
+    this.exporterSecret = keys.exporter;
+    this.alpn = twelve.alpn;
+    this.suite = twelve.suite;
+    this.group = twelve.group;
+    this.chain.der = twelve.chain;
+    twelve.chain = [];
+    this.stage = 4;
+    this.release();
   }
 
   private message(message: Bytes): void {
@@ -246,7 +357,6 @@ export class ClientHandshake {
       try {
         const leaf = parseX509Certificate(chain.entries[0].der);
         try {
-          if (leaf.keyType !== "rsa" && leaf.keyType !== "ec-p256") throw new Error("TLS13_CLIENT_CERTIFICATE_KEY");
           this.leafKeyType = leaf.keyType;
           this.leafSpki = leaf.spkiDer();
         } finally { leaf.close(); }
@@ -256,18 +366,13 @@ export class ClientHandshake {
     } else if (this.stage === 2) {
       const proof = parseServerCertificateVerify(message);
       try {
-        if (this.leafSpki === null || (this.leafKeyType === "rsa" && proof.scheme.code !== 0x0804) ||
-          (this.leafKeyType === "ec-p256" && proof.scheme.code !== 0x0403)) {
-          throw new Error("TLS13_CLIENT_CERT_VERIFY_SCHEME");
-        }
+        const algorithm = handshakeAlgorithm(proof.scheme.code, this.leafKeyType);
+        if (this.leafSpki === null || algorithm === null) throw new Error("TLS13_CLIENT_CERT_VERIFY_SCHEME");
         const digest = sha256(this.transcript);
         try {
           const signed = certificateVerifyInput(digest, "server");
           try {
-            const valid = this.leafKeyType === "rsa"
-              ? verifyRsaPssSha256(this.leafSpki, signed, proof.signature, 32)
-              : verifyEcdsaP256Sha256(this.leafSpki, signed, proof.signature);
-            if (!valid) throw new Error("TLS13_CLIENT_CERT_VERIFY_SIGNATURE");
+            if (!signatureHolds(this.leafKeyType, this.leafSpki, algorithm, signed, proof.signature)) throw new Error("TLS13_CLIENT_CERT_VERIFY_SIGNATURE");
           } finally { wipe(signed); }
         } finally { wipe(digest); }
       } finally { proof.close(); }
@@ -275,6 +380,8 @@ export class ClientHandshake {
     } else if (this.stage === 3) {
       if (message.at(0) !== 20 || message.length !== 36 || this.serverSecret === null ||
         this.clientSecret === null || this.handshakeSecret === null) throw new Error("TLS13_CLIENT_FINISHED_TYPE");
+      // The keys change here, so nothing may follow in the same record (RFC 8446 section 5.1).
+      if (this.handshakeInput.buffered.length > 0) throw new Error("TLS13_CLIENT_FINISHED_TRAILING");
       const supplied = copyBytes(message, 4, 32);
       try { verifyFinished(this.serverSecret, this.transcript, supplied); }
       finally { wipe(supplied); }
@@ -319,8 +426,7 @@ export class ClientHandshake {
     if (identity === null) { this.sendHandshake(traffic, emptyCertificate()); return; }
     if (!listOffers(this.requestSignatures, identity.key.scheme)) {
       // As OpenSSL: no certificate whose key signs with a scheme the server listed, so an empty Certificate.
-      identity.key.close();
-      for (let i = 0; i < identity.chain.length; i++) identity.chain[i].close();
+      closeIdentity(identity);
       this.sendHandshake(traffic, emptyCertificate());
       return;
     }
@@ -335,10 +441,7 @@ export class ClientHandshake {
           finally { wipe(signature); }
         } finally { wipe(signed); }
       } finally { wipe(digest); }
-    } finally {
-      identity.key.close();
-      for (let i = 0; i < identity.chain.length; i++) identity.chain[i].close();
-    }
+    } finally { closeIdentity(identity); }
   }
 
   /** Seals an owned handshake message into the output and appends it to the transcript; the message is closed. */
@@ -350,12 +453,12 @@ export class ClientHandshake {
     } finally { message.close(); }
   }
 
-  private handshakeKeys(shared: Bytes, serverMessage: Bytes): void {
+  /** The transcript goes up to the ServerHello. */
+  private handshakeKeys(shared: Bytes): void {
     const zeros = zeroBytes(32);
     const empty = zeroBytes(0);
-    const transcript = copyBytes(this.hello, 0, -1, "erase");
+    const transcript = this.transcript;
     try {
-      transcript.append(serverMessage);
       const early = hkdfExtract(zeros, zeros);
       try {
         const derived = deriveSecret(early, "derived", empty);
@@ -368,7 +471,7 @@ export class ClientHandshake {
           this.traffic = trafficFromSecret(this.serverSecret);
         } finally { wipe(derived); }
       } finally { wipe(early); }
-    } finally { wipe(zeros); empty.close(); transcript.close(); }
+    } finally { wipe(zeros); empty.close(); }
   }
 
   private applicationKeys(): void {
@@ -402,14 +505,15 @@ export class ClientHandshake {
     if (this.keylog !== null && secret !== null) this.keylog(label, keylogHex(this.hello, 6, 32), secret);
   }
 
-  /** Handshake secrets are no longer needed once the application keys exist. */
+  /** Wipes and frees what only the handshake needs: once the application keys exist, or when it is abandoned (idempotent). */
   private release(): void {
     if (this.traffic !== null) { this.traffic.close(); this.traffic = null; }
+    if (this.twelve !== null) { this.twelve.close(); this.twelve = null; }
     if (this.serverSecret !== null) { wipe(this.serverSecret); this.serverSecret = null; }
     if (this.clientSecret !== null) { wipe(this.clientSecret); this.clientSecret = null; }
     if (this.handshakeSecret !== null) { wipe(this.handshakeSecret); this.handshakeSecret = null; }
     if (this.leafSpki !== null) { this.leafSpki.close(); this.leafSpki = null; }
-    wipe(this.scalar);
+    this.own.close();
     this.sessionId.close();
     this.hello.close();
     this.transcript.close();
@@ -417,6 +521,10 @@ export class ClientHandshake {
   }
 
   close(): void {
+    this.release();
+    this.received.close();
+    for (let i = 0; i < this.output.length; i++) this.output[i].close();
+    this.output = [];
     this.chain.close();
     if (this.appClient !== null) { this.appClient.close(); this.appClient = null; }
     if (this.appServer !== null) { this.appServer.close(); this.appServer = null; }

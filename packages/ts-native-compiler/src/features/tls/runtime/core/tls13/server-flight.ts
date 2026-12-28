@@ -2,6 +2,7 @@
 import { Bytes } from "../bytes";
 import { randomBytes } from "../random";
 import { copyBytes, sha256, wipe, zeroBytes } from "../tls/crypto";
+import { EphemeralKey } from "../tls/ecdhe";
 import { CertificateSigner, listOffers } from "../tls/signer";
 import { certificateVerifyInput } from "./certificate";
 import { finishedData, verifyFinished } from "./finished";
@@ -15,7 +16,6 @@ import type { ClientAuthPolicy } from "./server-client-auth";
 import { type ParsedClientHello, encryptedExtensions, serverCertificate,
   serverCertificateVerify, serverHello } from "./server-handshake";
 import { applicationTrafficFromSecret, trafficFromSecret } from "./traffic-factory";
-import { x25519, x25519Base } from "./x25519";
 
 const MAX_TRANSCRIPT = 65536;
 // ServerHello, change_cipher_spec, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify, Finished.
@@ -240,7 +240,7 @@ export function prepareServerFlight(hello: Bytes, client: ParsedClientHello, cer
   const log = keylog !== null ? (label: string, secret: Bytes): void => { keylog(label, clientRandomHex, secret); } : null;
   const records: Bytes[] = [];
   let transcript: Bytes | null = null;
-  let scalar: Bytes | null = null;
+  let own: EphemeralKey | null = null;
   let shared: Bytes | null = null;
   let handshakeSecret: Bytes | null = null;
   let serverSecret: Bytes | null = null;
@@ -253,17 +253,14 @@ export function prepareServerFlight(hello: Bytes, client: ParsedClientHello, cer
   let finishedInput: HandshakeInput | null = null;
   try {
     transcript = copyBytes(hello, 0, -1, "erase");
-    scalar = randomBytes(32);
-    const publicKey = x25519Base(scalar);
+    own = new EphemeralKey(client.group);
+    shared = own.agree(client.keyShare);
+    const random = randomBytes(32);
     try {
-      shared = x25519(scalar, client.keyShare);
-      const random = randomBytes(32);
-      try {
-        const response = serverHello(random, client.sessionId, publicKey);
-        try { enqueue(records, plaintextRecord(22, response)); appendTranscript(transcript, response); }
-        finally { response.close(); }
-      } finally { wipe(random); }
-    } finally { publicKey.close(); }
+      const response = serverHello(random, client.sessionId, own.share);
+      try { enqueue(records, plaintextRecord(22, response)); appendTranscript(transcript, response); }
+      finally { response.close(); }
+    } finally { wipe(random); }
     const zeros = zeroBytes(32);
     try {
       const empty = zeroBytes(0);
@@ -346,7 +343,7 @@ export function prepareServerFlight(hello: Bytes, client: ParsedClientHello, cer
     if (finishedInput !== null) finishedInput.close();
     throw error;
   } finally {
-    if (scalar !== null) wipe(scalar);
+    if (own !== null) own.close();
     if (shared !== null) wipe(shared);
     if (handshakeSecret !== null) wipe(handshakeSecret);
     if (serverSecret !== null) wipe(serverSecret);

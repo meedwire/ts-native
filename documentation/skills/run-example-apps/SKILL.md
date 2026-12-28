@@ -23,6 +23,10 @@ ANDROID_SERIAL=<aparelho> bun run scripts/run-example.ts --example=ts-native-ui-
 bun run scripts/run-example.ts --example=ts-native-ui-example --platform=windows
 ```
 
+```bash
+bun run scripts/run-example.ts --example=ts-native-ui-example --platform=ios   # o simulador ligado, ou o de IOS_SIMULATOR
+```
+
 | Opção | Sem ela |
 | --- | --- |
 | `--entry=<arquivo>` | `ui.tsx`, depois `main.tsx` |

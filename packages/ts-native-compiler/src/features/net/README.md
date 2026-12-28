@@ -38,6 +38,8 @@ Fronteira:
 - getters do `Duplex` são lidos daqui pelas funções `__ntsc_stream_is_readable`/
   `__ntsc_stream_is_writable` do `native:stream`: num runtime, a classe de outro
   runtime não tem tipo e `this.readable` seria uma leitura de campo (`undefined`);
+- o nome de um erro do sistema vem de `errno.ts` (números do macOS e do Linux) ou `errno.windows.ts` (os do libuv); no Windows os sockets são do
+  Winsock (`process/README.md`, KNOWN_ISSUES §530), sem pipes (`path`);
 - não há alias com o prefixo de módulo do Node: o ts-native só expõe módulos `native:*`.
 
 Contrato:

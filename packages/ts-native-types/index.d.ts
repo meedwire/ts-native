@@ -146,9 +146,14 @@ interface WebSocketEventMap {
   error: Event;
   close: CloseEvent;
 }
+/** What goes with the handshake, as in Node and Bun. The names that make the handshake itself are left out of `headers`. */
+interface WebSocketInit {
+  protocols?: string | string[];
+  headers?: HeadersInit;
+}
 /** WHATWG WebSocket: the certificate of a `wss:` server is always checked. */
 declare class WebSocket extends EventTarget {
-  constructor(url: string | URL, protocols?: string | string[]);
+  constructor(url: string | URL, protocols?: string | string[] | WebSocketInit);
   static readonly CONNECTING: 0;
   static readonly OPEN: 1;
   static readonly CLOSING: 2;
@@ -743,6 +748,38 @@ declare module "native:process" {
     listenerCount(event: string): number;
   }
 
+  export interface CpuUsage {
+    user: number;
+    system: number;
+  }
+
+  /** The system does not fill all of them: Linux leaves the sizes, the swaps, the messages and the signals in 0. */
+  export interface ResourceUsage {
+    userCPUTime: number;
+    systemCPUTime: number;
+    maxRSS: number;
+    sharedMemorySize: number;
+    unsharedDataSize: number;
+    unsharedStackSize: number;
+    minorPageFault: number;
+    majorPageFault: number;
+    swappedOut: number;
+    fsRead: number;
+    fsWrite: number;
+    ipcSent: number;
+    ipcReceived: number;
+    signalsCount: number;
+    voluntaryContextSwitches: number;
+    involuntaryContextSwitches: number;
+  }
+
+  /** A signal a program can listen to; without a listener the system does what it always does with it. macOS and Linux. */
+  export type Signal =
+    | "SIGHUP" | "SIGINT" | "SIGQUIT" | "SIGTERM" | "SIGUSR1" | "SIGUSR2" | "SIGPIPE" | "SIGALRM" | "SIGCHLD" | "SIGCONT"
+    | "SIGTSTP" | "SIGTTIN" | "SIGTTOU" | "SIGURG" | "SIGXCPU" | "SIGXFSZ" | "SIGVTALRM" | "SIGPROF" | "SIGWINCH" | "SIGIO";
+  /** A signal a program can send with `process.kill`: nobody can listen to the ones that `Signal` does not have. */
+  export type SentSignal = Signal | "SIGKILL" | "SIGSTOP" | "SIGABRT" | "SIGTRAP" | "SIGBUS" | "SIGFPE" | "SIGILL" | "SIGSEGV" | "SIGSYS";
+
   /** Node's `process` for executables; the event loop runs after the top-level code. */
   export interface Process {
     readonly platform: string;
@@ -800,12 +837,17 @@ declare module "native:process" {
     /** A promise that failed and that nothing handled by the end of its turn. With a listener, the program goes on. */
     on(event: "unhandledRejection", listener: (reason: unknown, promise: Promise<unknown>) => void): this;
     on(event: "exit" | "beforeExit", listener: (code: number) => void): this;
+    /** A signal: it no longer ends the program, and the listener decides. Listening does not keep the program alive. */
+    on(event: Signal, listener: (signal: Signal, number: number) => void): this;
     on(event: string, listener: (...args: never[]) => void): this;
     addListener(event: "exit" | "beforeExit", listener: (code: number) => void): this;
+    addListener(event: Signal, listener: (signal: Signal, number: number) => void): this;
     addListener(event: string, listener: (...args: never[]) => void): this;
     prependListener(event: "exit" | "beforeExit", listener: (code: number) => void): this;
+    prependListener(event: Signal, listener: (signal: Signal, number: number) => void): this;
     prependListener(event: string, listener: (...args: never[]) => void): this;
     once(event: "exit" | "beforeExit", listener: (code: number) => void): this;
+    once(event: Signal, listener: (signal: Signal, number: number) => void): this;
     once(event: string, listener: (...args: never[]) => void): this;
     off(event: string, listener: (...args: never[]) => void): this;
     removeListener(event: string, listener: (...args: never[]) => void): this;
@@ -816,6 +858,11 @@ declare module "native:process" {
     cwd(): string;
     /** chdir(2); on failure Node's error: `CODE: text, chdir 'cwd' -> 'directory'`. */
     chdir(directory: string): void;
+    /**
+     * Sends a signal to a process (`SIGTERM` when it is not said); 0 sends none and only asks whether the process exists.
+     * When the system refuses it throws Node's error: `kill ESRCH` with no such process, `kill EPERM` with no right to it. macOS and Linux.
+     */
+    kill(pid: number, signal?: SentSignal | number): true;
     /** Node's raw exit: ends the process at once, without the 'exit' event. */
     reallyExit(code?: number): never;
     /** In a forked child (native:child_process): sends a message to the parent over the IPC channel. */
@@ -827,6 +874,12 @@ declare module "native:process" {
     channel?: { ref(): void; unref(): void } | null;
     /** Seconds since the process started. */
     uptime(): number;
+    /** The process that started this one; it changes when that one ends. macOS and Linux. */
+    get ppid(): number;
+    /** The time of processor the process used, in microseconds; given an earlier reading, what it used since. macOS and Linux. */
+    cpuUsage(previous?: CpuUsage): CpuUsage;
+    /** What the process used of the system (getrusage(2)): times in microseconds, `maxRSS` in kilobytes. macOS and Linux. */
+    resourceUsage(): ResourceUsage;
     /** The real user id of the process (getuid(2)). Not implemented on Android yet. */
     getuid(): number;
     /** The real group id of the process (getgid(2)). Not implemented on Android yet. */
@@ -1144,6 +1197,8 @@ declare module "native:http" {
     backlog?: number;
     exclusive?: boolean;
     ipv6Only?: boolean;
+    /** Other processes and servers listen on the same port too (SO_REUSEPORT). On macOS it works here; Node gives ENOTSUP there. */
+    reusePort?: boolean;
   }
 
   /** With the IncomingMessage/ServerResponse classes of ServerOptions, the listener gets their instances (as in Node's types). */
@@ -4017,6 +4072,38 @@ declare module "native:os" {
   export function hostname(): string;
   export function tmpdir(): string;
   export function homedir(): string;
+  /** A processor, with the time it spent since the system started, in milliseconds. */
+  export interface CpuInfo {
+    /** `unknown` when the system does not say: Linux on arm64. */
+    model: string;
+    /** Megahertz; 0 when the system does not say: Apple's processors, virtual machines on arm64. */
+    speed: number;
+    times: { user: number; nice: number; sys: number; idle: number; irq: number };
+  }
+  export interface NetworkInterfaceInfo {
+    address: string;
+    netmask: string;
+    family: "IPv4" | "IPv6";
+    /** `00:00:00:00:00:00` when the interface has none. */
+    mac: string;
+    /** Only this computer reaches it, as `lo`. */
+    internal: boolean;
+    /** `192.168.0.10/24`, or null when the mask is not one of those. */
+    cidr: string | null;
+    /** Only in IPv6. */
+    scopeid?: number;
+  }
+  /** Seconds since the system started. This one and the ones below: macOS and Linux. */
+  export function uptime(): number;
+  export function cpus(): CpuInfo[];
+  /** The averages of 1, 5 and 15 minutes. */
+  export function loadavg(): number[];
+  /** Bytes. */
+  export function totalmem(): number;
+  /** Bytes. Linux counts the caches it can give back; macOS only the pages nobody uses. */
+  export function freemem(): number;
+  /** The addresses of each interface that works. */
+  export function networkInterfaces(): Record<string, NetworkInterfaceInfo[]>;
   const os: {
     EOL: string;
     devNull: string;
@@ -4028,6 +4115,12 @@ declare module "native:os" {
     hostname: typeof hostname;
     tmpdir: typeof tmpdir;
     homedir: typeof homedir;
+    uptime: typeof uptime;
+    cpus: typeof cpus;
+    loadavg: typeof loadavg;
+    totalmem: typeof totalmem;
+    freemem: typeof freemem;
+    networkInterfaces: typeof networkInterfaces;
   };
   export default os;
 }
@@ -5502,6 +5595,27 @@ declare module "native:crypto" {
   }
   /** A certificate, PUBLIC KEY or RSA PUBLIC KEY (PEM); 2048–4096-bit RSA. */
   export function publicEncrypt(key: RsaPublicKey | string | Uint8Array, buffer: Uint8Array | string): Buffer;
+  /** PEM PRIVATE KEY (PKCS#8) or RSA PRIVATE KEY (PKCS#1), 2048–4096 bits; `padding` only RSA_PKCS1_PADDING. */
+  export type RsaSignKey = string | Uint8Array | { key: string | Uint8Array; padding?: number };
+  /** RSA PKCS#1 v1.5 with SHA-256 (JWT's RS256): update() then sign(), once. */
+  export class Sign {
+    private constructor();
+    update(data: string | Uint8Array): this;
+    update(data: string, inputEncoding: Encoding): this;
+    sign(privateKey: RsaSignKey): Buffer;
+    sign(privateKey: RsaSignKey, outputEncoding: BufferEncodingName): string;
+  }
+  /** The key is a certificate, PUBLIC KEY or RSA PUBLIC KEY (PEM). */
+  export class Verify {
+    private constructor();
+    update(data: string | Uint8Array): this;
+    update(data: string, inputEncoding: Encoding): this;
+    verify(publicKey: RsaSignKey, signature: Uint8Array): boolean;
+    verify(publicKey: RsaSignKey, signature: string, signatureEncoding: Encoding): boolean;
+  }
+  /** "RSA-SHA256" or "sha256"; another digest throws ERR_CRYPTO_INVALID_DIGEST. */
+  export function createSign(algorithm: string): Sign;
+  export function createVerify(algorithm: string): Verify;
   export function createHash(algorithm: string, options?: HashOptions): Hash;
   export function createHmac(algorithm: string, key: BinaryLike): Hmac;
   export function getHashes(): string[];
@@ -5513,6 +5627,22 @@ declare module "native:crypto" {
   export function randomInt(min: number, max: number): number;
   export function randomInt(max: number, callback: (err: Error | null, value: number) => void): void;
   export function randomInt(min: number, max: number, callback: (err: Error | null, value: number) => void): void;
+  /** Each parameter has a short and a long name; giving both throws. 0 or absent is the default. */
+  export interface ScryptOptions {
+    /** A power of two; 16384 by default. */
+    N?: number;
+    cost?: number;
+    /** 8 by default. */
+    r?: number;
+    blockSize?: number;
+    /** 1 by default. */
+    p?: number;
+    parallelization?: number;
+    /** Bytes the derivation may use; 32 MB by default. */
+    maxmem?: number;
+  }
+  /** RFC 7914. Blocks the thread and uses 128 * N * r bytes while it runs (16 MB with the defaults). */
+  export function scryptSync(password: BinaryLike, salt: BinaryLike, keylen: number, options?: ScryptOptions): Buffer;
   export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
   /** 0: no FIPS provider. */
   export function getFips(): number;
@@ -5525,6 +5655,10 @@ declare module "native:crypto" {
     createDecipheriv: typeof createDecipheriv;
     getCiphers: typeof getCiphers;
     publicEncrypt: typeof publicEncrypt;
+    Sign: typeof Sign;
+    Verify: typeof Verify;
+    createSign: typeof createSign;
+    createVerify: typeof createVerify;
     KeyObject: typeof KeyObject;
     X509Certificate: typeof X509Certificate;
     Hmac: typeof Hmac;
@@ -5534,6 +5668,7 @@ declare module "native:crypto" {
     randomBytes: typeof randomBytes;
     randomUUID: typeof randomUUID;
     randomInt: typeof randomInt;
+    scryptSync: typeof scryptSync;
     timingSafeEqual: typeof timingSafeEqual;
     getFips: typeof getFips;
     constants: typeof constants;
@@ -6175,6 +6310,8 @@ declare module "native:ts" {
   export function __ntsc_timer_wait_ready_or_empty_native(): number;
   /** [stable-feature-api] Returns active native timer count. */
   export function __ntsc_timer_active_count_native(): number;
+  /** [stable-feature-api] Milliseconds of the timer clock, modulo 2^30: only the difference between two says something. */
+  export function __ntsc_timer_clock_native(): number;
   /** [stable-feature-api] Shuts down the internal TimerThread for executable teardown. */
   export function __ntsc_timer_shutdown_native(): void;
 }

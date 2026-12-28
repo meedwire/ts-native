@@ -3,6 +3,7 @@
  *
  * See `./README.md` for maintenance contracts and parity rules.
  */
+import { NATIVE_LOGICAL_MEMBER_INTRINSIC } from "../../features/ts/catalog.ts";
 import { assignmentActs } from "./write-order.ts";
 import type {
   IRNode,
@@ -145,6 +146,7 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
       else if (maybeNode.target?.kind === "Identifier" &&
         (maybeNode.op === "bandAssign" || maybeNode.op === "borAssign" || maybeNode.op === "bxorAssign" ||
           maybeNode.op === "shlAssign" || maybeNode.op === "shrAssign" || maybeNode.op === "ushrAssign" ||
+          maybeNode.op === "modAssign" || maybeNode.op === "powAssign" ||
           // expr.ts guarda lhs e rhs em slots do frame quando o rhs esgota o pool (`x += f()`, KNOWN_ISSUES 335);
           // contar sempre e conservador: sobra slot, nunca falta.
           maybeNode.op === "addAssign" || maybeNode.op === "subAssign" || maybeNode.op === "mulAssign" ||
@@ -173,6 +175,9 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
         ? directCalleeParamCount(maybeNode.callee.name)
         : 0;
       total += Math.max(maybeNode.args.length, directArity) + 1;
+      // An element of a typed array keeps its operands (typed-element.ts); `op=` and `++` also the old and new values.
+      // `??=` through a receiver evaluated once (logical-member.ts) has the same shape as `op=`.
+      if ("typedElement" in maybeNode || keepsOperands(maybeNode.callee)) total += maybeNode.args.length === 4 ? 20 : maybeNode.args.length;
       // A receiver call keeps the chosen function, its `this` and the invocation
       // environment separately while evaluating arguments (emitMethodCallEnvironment).
       if ("thisArg" in maybeNode && maybeNode.thisArg) total += 2;
@@ -195,6 +200,11 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
 
   visit(expr);
   return total;
+}
+
+/** The element calls the emitter expands whatever their `typedElement` (typed-element.ts, logical-member.ts). */
+function keepsOperands(callee: IRNode | undefined): boolean {
+  return callee?.kind === "Identifier" && (callee.name === NATIVE_LOGICAL_MEMBER_INTRINSIC || /^__ntsc_typed_(update|incdec)/.test(callee.name));
 }
 
 // 64 slots (512 bytes) para o jmp_buf da ativacao + 1 para o old jmp_buf +

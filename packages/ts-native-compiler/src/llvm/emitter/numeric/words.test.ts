@@ -1,7 +1,7 @@
 // See `../README.md` for maintenance contracts and parity rules.
 // Functions of raw modules give the same words with their values in registers and with everything on the frame.
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compileToAssembly } from "../../../index.ts";
@@ -161,7 +161,11 @@ test("on Windows a raw function calls the runtime by the names it has there, and
     const { assembly } = compileToAssembly({ entry, arch: "x86_64", platform: "windows", format: "coff", artifactMode: "shared", optLevel: "O2" });
     const lines = assembly.split("\n").map((line) => line.trim());
     expect(lines).toContain("call _ntsc_gc_page_alloc");
-    expect(lines.filter((line) => /^call (?:__)?ntsc_/.test(line) && !lines.includes(`${line.slice(5)}:`))).toEqual([]);
+    // What a program asks of the collector through `foreign.lib("c")` is a function of the C side of Windows, in its convention.
+    const host = readFileSync(join(import.meta.dir, "../../../runtime/windows/ntsc_runtime.windows.c"), "utf8");
+    const forwards = new Set([...host.matchAll(/^GC_FORWARD\d\((\w+)\)/gm)].map((one) => one[1]));
+    expect(forwards.size).toBeGreaterThan(0);
+    expect(lines.filter((line) => /^call (?:__)?ntsc_/.test(line) && !lines.includes(`${line.slice(5)}:`) && !forwards.has(line.slice(5)))).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

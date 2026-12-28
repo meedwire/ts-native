@@ -73,7 +73,7 @@ O `check:compiler` usa um cache persistente da máquina, o mesmo para todos os w
 `bounded/check-compiler/v2/cache.sqlite` na pasta do cache (abaixo), com teto de 256 MB.
 
 - **Matriz (por fixture):** cada compilação roda rastreada por
-  `scripts/build-cache/trace-preload.ts`, que registra tudo que ela leu,
+  `packages/ts-native-compiler/src/reuse/trace-preload.ts`, que registra tudo que ela leu,
   sondou ou listou (módulos do compilador, fixture e imports, providers, libs
   do TypeScript, arquivos passados ao clang). A chave do resultado é o estado
   desse conjunto, mais harness (`scripts/check-compiler*.ts`), variáveis
@@ -245,6 +245,8 @@ pacotes: `~/Library/Caches/ts-native` no Mac, `$XDG_CACHE_HOME/ts-native` (ou `~
 - O compilador guarda ali o `.o` de cada parte de um programa grande (tipo `object`): repetir uma compilação ou mudar uma tela só monta o que
   mudou. Para medir uma compilação do zero, aponte `TS_NATIVE_CACHE` para uma pasta vazia; o `.s` é gerado inteiro sempre.
 - A matriz do `check:compiler` apaga o binário e o assembly de cada item assim que o último teste que os usa termina.
+- Fica ali também o executável do Mac (tipo `mac-host`): `main.swift` compilado contra o que a biblioteca do app exporta. É o mesmo para todo app que exporta o mesmo, então o
+  segundo projeto não o compila.
 - `TS_NATIVE_CACHE` muda a pasta e `TS_NATIVE_CACHE_MAX_MB` o teto (padrão 2048).
 - `bun run cache` mostra o que ocupa espaço, em todos os checkouts. `bun run cache clean` esvazia o cache da máquina, as saídas das ferramentas
   neste checkout e os temporários do projeto sem uso há um dia; com nomes de pastas (`bun run cache clean .cache/minha-prova`) tira também essas.

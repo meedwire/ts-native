@@ -12,7 +12,7 @@ import type { ThreadProgram } from "../../llvm/emit.ts";
 import type { NativeThreadsRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import { lowerSelfHostedRuntimeSystemCalls } from "../ffi/self-hosted-runtime.ts";
 import type { FeatureModule } from "../contracts.ts";
-import type { ThreadPlan } from "./plan.ts";
+import type { ThreadPlan, WhyRefused } from "./plan.ts";
 
 interface ThreadsBindings {
   used: boolean;
@@ -24,6 +24,9 @@ const SHARED_FUNCTIONS: ReadonlySet<string> = new Set(["ntsc_timer_signal"]);
 /** The program's loop: a thread's copy of it would arm timers that nobody runs. */
 const LOOP_FUNCTION = /^_*(ntsc_timer_|ntsc_timers_|ntsc_threads_(send|pool|take|drop|answers)$)/;
 
+/** In a program that a host runs, what queues work wakes the program's loop. A task cannot, and says so (process/runtime/host-loop.ts). */
+const TASK_FUNCTIONS: ReadonlyMap<string, string> = new Map([["__ntsc_host_loop_ask", "__ntsc_host_loop_out"]]);
+
 /** In a program that is changed while it runs a thread takes its messages with this one (runtime/image.live.ts). */
 const LIVE_FUNCTIONS: ReadonlyMap<string, string> = new Map([["poolNext", "imageNext"]]);
 
@@ -34,17 +37,20 @@ export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, str
     const source = name.getSourceFile();
     return renames.get(`${source.fileName}:${name.getStart(source)}`) ?? name.text;
   };
-  const refusedVariables = new Map<string, string>();
+  const refusedVariables = new Map<string, WhyRefused>();
   for (const name of late) {
-    refusedVariables.set(name, `[threads] a task reaches \`${name}\`, which its module computes as it runs, and a thread does not run a module with an \`await\` outside of a function: put that \`await\` in an \`async function main()\``);
+    refusedVariables.set(name, () => `[threads] a task reaches \`${name}\`, which its module computes as it runs, and a thread does not run a module with an \`await\` outside of a function: put that \`await\` in an \`async function main()\``);
   }
-  for (const [name, reason] of plan.refused) refusedVariables.set(nameOf(name), reason);
+  for (const [node, reason] of plan.refused) {
+    const name = nameOf(node), before = refusedVariables.get(name);
+    refusedVariables.set(name, before === undefined ? reason : () => reason() ?? before());
+  }
   const tasks = new Map(plan.names);
   for (const task of plan.sent) if (ts.isFunctionDeclaration(task) && task.name !== undefined) tasks.set(nameOf(task.name), task);
   return {
     tasks: [...tasks.keys()],
     sentFrom: new Map([...tasks].map(([name, task]) => [name, { file: task.getSourceFile().fileName, keeps: plan.workers.has(task) }])),
-    instead: live ? LIVE_FUNCTIONS : undefined,
+    instead: live ? new Map([...TASK_FUNCTIONS, ...LIVE_FUNCTIONS]) : TASK_FUNCTIONS,
     refusedVariables,
     shared: SHARED_FUNCTIONS,
     refusedFunction: (symbol) => LOOP_FUNCTION.test(symbol)

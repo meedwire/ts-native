@@ -10,16 +10,16 @@ import {
   cutsColor, FILTER, FL_BACK, FL_BACK_STEPS, FL_COUNT, FL_REACH, FL_STEPS, P_ALPHA, P_BLUR, P_DX, P_DY, P_KIND, STEP_BYTES, STEP_BLUR, STEP_DROP, STEP_MATRIX, filterReach, filterTable, passThrough,
 } from "./filters";
 import { BOX_BORDER, BOX_CONTENT, backgrounds, placeTiles, stepX, stepY, tileH, tileW, tileX, tileY } from "./backgrounds";
-import { HOLE, coverOf, flatOf, pictures, waveCover, waveRoom, type Picture, type PictureCover } from "./pictures";
+import { HOLE, coverOf, flatOf, paintingStarts, pictures, seePicture, waveCover, waveRoom, type Picture, type PictureCover } from "./pictures";
 import { MARK, MARK_CLOSE, MARK_OPEN, MARK_SOLID, M_COLOR, M_H, M_INKED, M_KIND, M_U, M_V, M_W, M_X as M_LEFT, M_Y as M_TOP, SMALL_DRAWING } from "../svg/svg-marks";
 import { alignShift } from "./layout";
 import { CIRCLE, FARTHEST, INSET, SHAPE, shapeTable } from "./shapes";
 import { BLACK, TRANSFORM, anyBehind, H_BLUR, H_COLOR, H_DX, H_DY, H_INSET, H_SPREAD, SHADOW, SIZE_STEPS, gradientOf, readyGradients, resetGradients, reliefOf, shadowReach, shadowTable, solveGradient, T_GOING, transformTable } from "./looks";
 import { reserveRegion } from "./memory";
 import { stickyShift } from "./out-of-flow";
-import { cutsNothing, readRoom, roomAcross, roomAlong, startsAtEnd, staysInside } from "./scroll";
+import { ANYWHERE, SPILL, cutsNothing, firstBelow, goesDown, goesPast, readRoom, roomAcross, roomAlong, startsAtEnd, staysInside } from "./scroll";
 import {
-  HAS_SHAPE_AT, L_BACKED, L_FILTERED, L_MARKS, L_SHAPED, S_FILTER, AUTO, B_LEAVING, B_OUTSIDE, B_SCROLLS, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
+  HAS_SHAPE_AT, L_BACKED, L_FILTERED, L_MARKS, L_SHAPED, S_FILTER, AUTO, B_COLUMN, B_LEAVING, B_OUTSIDE, B_ROWS, B_SCROLLS, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
   L_BORDER, L_BOX, L_CHECK, L_DOT, L_FILL, L_GRADIENT, L_GHOST, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW,
   L_DASH_AT, L_DASHED, L_SIDES, L_STRIKE, L_UNDERLINE, NODE, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, S_ASCENT, S_BB, N_UP, PX,
   S_BL, S_BR, S_BT, S_FACE, S_FILL, S_FLAGS, S_GLOW, S_GRADIENT, S_IL, S_INDENT, S_INK, S_IR, S_IT, S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII,
@@ -136,12 +136,24 @@ let pageX = 0, pageY = 0;
 export function clearScrolls(): void { scrollerCount = pageX = pageY = 0; }
 export function setPageScroll(x: number, y: number): void { pageX = x; pageY = y; }
 // How far up the whole window is moved, fixed boxes too: to show a field a keyboard would cover.
-let panned = 0;
+export let panned = 0;
 export function setPan(y: number): void { panned = y; }
-// The text a person is writing: its node, and where in it, in units, the caret is (-1: not shown) and what is chosen, or is still being
-// composed (`draft`), goes from and to.
-let editedNode = 0, caretAt = -1, chosenFrom = 0, chosenTo = 0, draft = false;
-export function setEditing(n: number, caret: number, from: number, to: number, composing: boolean): void { editedNode = n; caretAt = caret; chosenFrom = from; chosenTo = to; draft = composing; }
+// What a person is writing: the bars of each line of a field that has any, in units from the node of the text: what is chosen, or is
+// still being composed (`draft`), and the caret (-1: none). A height of -1 is that of the node.
+export const EDIT = 24, MOST_EDITS = 4096;
+const E_NODE = 0, E_TOP = 4, E_H = 8, E_FROM = 12, E_TO = 16, E_CARET = 20;
+const edits = reserveRegion(MOST_EDITS * EDIT);
+let editCount = 0, firstEdited = 0, lastEdited = -1, draft = false;
+export function startEditing(composing: boolean): void { editCount = 0; firstEdited = 0; lastEdited = -1; draft = composing; }
+export function addEditing(n: number, top: number, height: number, from: number, to: number, caret: number): void {
+  if (editCount === MOST_EDITS) return;
+  const at = edits + editCount * EDIT;
+  mem.writeI32(at, E_NODE, n - nodeTable);
+  mem.writeI32(at, E_TOP, top); mem.writeI32(at, E_H, height); mem.writeI32(at, E_FROM, from); mem.writeI32(at, E_TO, to); mem.writeI32(at, E_CARET, caret);
+  if (editCount === 0 || n < firstEdited) firstEdited = n;
+  if (n > lastEdited) lastEdited = n;
+  editCount += 1;
+}
 const CHOSEN = 0x59ff9033, CARET = PX;
 function paintBar(l: number, t: number, r: number, b: number, color: number, space: number): void {
   if (color >>> 24 === 0) return;
@@ -149,15 +161,24 @@ function paintBar(l: number, t: number, r: number, b: number, color: number, spa
   if (q !== 0) mem.writeI32(q, Q_FILL, color);
 }
 function paintChosen(n: number, x: number, y: number, h: number, space: number): void {
-  if (chosenTo <= chosenFrom) return;
-  if (draft) paintBar(x + chosenFrom, y + h - PX, x + chosenTo, y + h, mem.readI32(styleOf(n), S_INK), space); else paintBar(x + chosenFrom, y, x + chosenTo, y + h, CHOSEN, space);
+  for (let i = 0; i < editCount; i++) {
+    const at = edits + i * EDIT;
+    if (mem.readI32(at, E_NODE) !== n - nodeTable) continue;
+    const from = mem.readI32(at, E_FROM), to = mem.readI32(at, E_TO);
+    if (to <= from) continue;
+    const tall = mem.readI32(at, E_H), top = y + mem.readI32(at, E_TOP), bottom = top + (tall < 0 ? h : tall);
+    if (draft) paintBar(x + from, bottom - PX, x + to, bottom, mem.readI32(styleOf(n), S_INK), space); else paintBar(x + from, top, x + to, bottom, CHOSEN, space);
+  }
 }
 // No further than the end of the field.
 function paintCaret(n: number, x: number, y: number, h: number, space: number): void {
-  const end = mem.readI32(spaceBounds, space * 16 + 8) - CARET, at = x + caretAt < end ? x + caretAt : end;
-  if (caretAt < 0) return;
-  const s = styleOf(n - mem.readI32(n, N_UP) * NODE), r = rareOf(s);
-  paintBar(at, y, at + CARET, y + h, (mem.readI32(r, RARE_HAS) & HAS_CARET) !== 0 ? mem.readI32(r, RARE_CARET) : mem.readI32(s, S_INK), space);
+  for (let i = 0; i < editCount; i++) {
+    const record = edits + i * EDIT, caret = mem.readI32(record, E_CARET);
+    if (caret < 0 || mem.readI32(record, E_NODE) !== n - nodeTable) continue;
+    const end = mem.readI32(spaceBounds, space * 16 + 8) - CARET, at = x + caret < end ? x + caret : end;
+    const s = styleOf(n - mem.readI32(n, N_UP) * NODE), r = rareOf(s), tall = mem.readI32(record, E_H), top = y + mem.readI32(record, E_TOP);
+    paintBar(at, top, at + CARET, top + (tall < 0 ? h : tall), (mem.readI32(r, RARE_HAS) & HAS_CARET) !== 0 ? mem.readI32(r, RARE_CARET) : mem.readI32(s, S_INK), space);
+  }
 }
 // What scrolls moves by whole device pixels, as in a browser: nothing gets another size, nor other edges, on the way.
 function snap(v: number): number { return v === 0 ? 0 : Math.round(Math.round(v * perUnit) / perUnit); }
@@ -184,13 +205,17 @@ export function nodeAt(root: number, x: number, y: number, scale: number): numbe
   probing = 1;
   touchedNode = 0;
   touchedX = 0;
+  touchedBar = 0;
   paintFrame(root, x, y, x + 1, y + 1, scale, 0, 0);
   probing = 0;
+  // Something that is not in the box went over its bar.
+  if (touchedBar !== 0 && (touchedNode < touchedBar || touchedNode >= touchedBar + mem.readI32(nodeTable + touchedBar * NODE, N_SPAN))) touchedBar = 0;
   return touchedNode;
 }
 // Paints the page into `out`, `scale` device pixels per px, and returns how many quads there are. No more than `room` are written.
 export function paintPage(root: number, width: number, height: number, scale: number, out: number, room: number): number {
   readyGradients(scale);
+  paintingStarts();
   let count = paintFrame(root, 0, 0, width, height, scale, out, room);
   let renewed = false;
   while (sheetFull !== 0 && renewSheet(renewed)) {
@@ -592,12 +617,17 @@ function defer(n: number, z: number, hold: number): void {
   layerTop += 1;
 }
 
+// How many nodes the walks have looked at: what a frame and a touch cost, for the tests.
+export let nodesWalked = 0;
+// From how many nodes on it is worth to look for the first one in view.
+const MANY = 32;
 // Paints the nodes from `first` to `end`. `hold` is the box around them; `self` is painted here even if it is a layer.
 function walk(first: number, end: number, hold: number, self: number, pass: number): void {
   let n = first, top = hold;
   outlineCount = 0;
   while (n < end) {
     while (n - nodeTable >= mem.readI32(top, K_END) && top > hold) { if (mem.readI32(top, K_BAR) !== 0) endBars(mem.readI32(top, K_BAR)); top -= HOLD; }
+    nodesWalked += 1;
     const s = styleOf(n), flags = mem.readI32(s, S_FLAGS), look = mem.readI32(s, S_PAINT), span = mem.readI32(n, N_SPAN), next = n + span * NODE;
     if ((flags & F_NONE) !== 0) { n = next; continue; }
     const w = mem.readI32(n, N_W), h = mem.readI32(n, N_H), bits = mem.readI32(n, N_BITS);
@@ -629,7 +659,13 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
     // Where a moved box ends up is known when its turn comes.
     if (!(moved && later) && (x - slack >= mem.readI32(bounds, 8) || y - slack >= mem.readI32(bounds, 12) || x + w + slack <= mem.readI32(bounds, 0) || y + h + slack <= mem.readI32(bounds, 4)
       || mem.readI32(bounds, 0) >= mem.readI32(bounds, 8) || mem.readI32(bounds, 4) >= mem.readI32(bounds, 12))) {
-      if (((flags & F_CLIPS) !== 0 && (bits & B_OUTSIDE) === 0) || staysInside(n)) { n = next; continue; }
+      const past = goesPast(n), far = slack + past;
+      if (past === 0 || (past < ANYWHERE && (x - far >= mem.readI32(bounds, 8) || y - far >= mem.readI32(bounds, 12) || x + w + far <= mem.readI32(bounds, 0) || y + h + far <= mem.readI32(bounds, 4)))) {
+        // Nor is any of those after it, where they go down one after the other.
+        const last = top > hold && y - slack - SPILL >= mem.readI32(bounds, 12) && (mem.readI32(n - mem.readI32(n, N_UP) * NODE, N_BITS) & (B_ROWS | B_COLUMN)) === (B_ROWS | B_COLUMN);
+        n = last ? nodeTable + mem.readI32(top, K_END) : next;
+        continue;
+      }
       seen = false;
     }
     if (later) {
@@ -652,7 +688,7 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
       if ((look & L_OUTLINE) !== 0) noteOutline(s, x, y, w, h, roundOf(space));
       if ((look & (L_CHECK | L_DOT)) !== 0) paintControl(s, look, x, y, w, h, space);
       if ((look & L_PICTURE) !== 0) { if (mem.readI32(s, S_PICTURE) === HOLE) paintHole(n, s, look, x, y, w, h, space); else paintPicture(s, look, x, y, w, h, space); }
-      if (n === editedNode) paintChosen(n, x, y, h, space);
+      if (n >= firstEdited && n <= lastEdited) paintChosen(n, x, y, h, space);
       if (text !== 0) {
         if (inline) paintLines(n, s, text, look, mem.readI32(top, K_BX), mem.readI32(top, K_BY), space);
         else if ((flags & F_CLIPS) === 0 || ((bits & B_SCROLLS) === 0 && cutsNothing(n))) paintOwn(n, s, text, look, x, y, space);
@@ -661,7 +697,7 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
           paintOwn(n, s, text, look, (bits & B_SCROLLS) !== 0 ? x - scrolledX : x, (bits & B_SCROLLS) !== 0 ? y - scrolledY : y, clippedSpace(s, look, x, y, w, h, space));
         }
       }
-      if (n === editedNode) paintCaret(n, x, y, h, space);
+      if (n >= firstEdited && n <= lastEdited) paintCaret(n, x, y, h, space);
       }
     } else if (pass === PASS_BACKED) {
       if (seen && (look & L_HIDDEN) === 0) paintBacked(s, x, y, w, h, roundOf(space));
@@ -673,6 +709,7 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
     top += HOLD;
     mem.writeI32(top, K_END, next - nodeTable);
     mem.writeI32(top, K_BAR, (flags & (F_PAN_X | F_PAN_Y)) !== 0 && seen && probing === 0 && pass !== PASS_BEHIND && (look & L_HIDDEN) === 0 ? noteBars(n - NODE, flags, x, y, w, h) : 0);
+    if (probing !== 0 && (flags & (F_PAN_X | F_PAN_Y)) !== 0 && seen && pass !== PASS_BEHIND && (look & L_HIDDEN) === 0) touchBar(n - NODE, s, flags, x, y, w, h, spaceBounds + space * 16);
     mem.writeI32(top, K_BX, inline ? mem.readI32(from, K_BX) : x);
     mem.writeI32(top, K_BY, inline ? mem.readI32(from, K_BY) : y);
     mem.writeI32(top, K_SCROLL, mem.readI32(from, K_SCROLL));
@@ -705,6 +742,7 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
       if ((flags & F_HOLDS_ABSOLUTE) === 0) mem.writeI32(top, K_ASPACE, shapedSpace(roundOf(mem.readI32(top, K_ASPACE))));
       if ((flags & F_HOLDS_FIXED) === 0) mem.writeI32(top, K_FSPACE, shapedSpace(roundOf(mem.readI32(top, K_FSPACE))));
     }
+    if (span > MANY && goesDown(n - NODE)) n = firstBelow(n - NODE, mem.readI32(spaceBounds, space * 16 + 4) - slack - SPILL - y);
   }
   while (top > hold) { if (mem.readI32(top, K_BAR) !== 0) endBars(mem.readI32(top, K_BAR)); top -= HOLD; }
   for (let i = 0; i < outlineCount; i++) paintOutline(outlineTable + i * OUTLINE);
@@ -712,8 +750,8 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
 
 // The bars of a box that scrolls go over its contents: node, box, space, and the layer they come after. What is in the flow ends with the walk, and
 // a layer inside the box comes later: the bars wait for the last of them, and stay under the layers of what is outside it.
-// They take no room, and show only while it moves and a little after (`Screen.fadeBars`): a box that is still costs nothing here.
-const BAR = 28, BARS = 1024, BAR_AFTER = 24, THICK = 4 * PX, THIN = 3 * PX, AWAY = 2 * PX, SHORTEST = 32 * PX;
+// They take no room, and show only while it moves and a little after, or while the mouse is on them, where they are WIDE (`Screen.fadeBars`): a box that is still costs nothing here.
+const BAR = 28, BARS = 1024, BAR_AFTER = 24, THICK = 4 * PX, THIN = 3 * PX, WIDE = 8 * PX, AWAY = 2 * PX, SHORTEST = 32 * PX;
 // The gray of the middle, which is seen over light and over dark. There is a track only where `scrollbar-color` gives it a color.
 const THUMB = 0xa0808080, NO_TRACK = 0;
 const barTable = reserveRegion(BAR * BARS);
@@ -742,24 +780,70 @@ function endBars(bar: number): void {
   if (after === 0) paintBars(bar);
 }
 function faded(color: number, shows: number): number { return (Math.round((color >>> 24) * shows / 255) << 24) | (color & 0xffffff); }
+// Along a bar, in units from where the contents begin: how much way there is, how long the thumb is, and where it starts. `seen`: how much of the contents shows, that go `room` further.
+let barWay = 0, barLong = 0, barFrom = 0;
+function placeBar(n: number, axis: number, seen: number, room: number, scrolled: number, corner: number): void {
+  const all = seen - AWAY - corner;
+  barLong = Math.round(Math.min(all, Math.max(SHORTEST, all * (seen / (seen + room)))));
+  barWay = all - barLong;
+  barFrom = AWAY + Math.round(barWay * (scrolled / room + (startsAtEnd(n, axis) ? 1 : 0)));
+}
+function cornerOf(along: boolean, across: boolean, thick: number): number { return along && across ? thick + AWAY : AWAY; }
+function thicknessOf(s: number): number { return mem.readI32(s, S_RARE) !== 0 && mem.readI32(rareOf(s), RARE_BAR) === 1 ? THIN : THICK; }
+// The bar the mouse is on, or holds: the number of the node that scrolls, 0 = none, and which one.
+let mouseBar = 0, mouseAcross = false;
+export function setMouseBar(node: number, across: boolean): void { mouseBar = node; mouseAcross = across; }
+// Whether the last point that was looked for (`nodeAt`) is on a bar of the node with this number, 0 = none; along which side; where the point is from the start of the contents, and how much of them shows.
+export let touchedBar = 0, touchedAcross = false, touchedAlong = 0, touchedSeen = 0;
+// A bar takes the mouse where it is when it is WIDE, whether it shows or not.
+function touchBar(n: number, s: number, flags: number, x: number, y: number, w: number, h: number, bounds: number): void {
+  if (mem.readI32(s, S_RARE) !== 0 && mem.readI32(rareOf(s), RARE_BAR) === 2) return;
+  const atX = mem.readI32(bounds, 0), atY = mem.readI32(bounds, 4), left = x + resolveFixed(mem.readI32(s, S_BL)), top = y + resolveFixed(mem.readI32(s, S_BT));
+  const right = x + w - resolveFixed(mem.readI32(s, S_BR)), bottom = y + h - resolveFixed(mem.readI32(s, S_BB)), down = atX >= right - WIDE - AWAY, across = atY >= bottom - WIDE - AWAY;
+  if ((!down && !across) || atX < left || atX >= right || atY < top || atY >= bottom) return;
+  readRoom(n);
+  if (down && (flags & F_PAN_Y) !== 0 && roomAlong > 0) { touchedAcross = false; touchedAlong = atY - top; touchedSeen = bottom - top; }
+  else if (across && (flags & F_PAN_X) !== 0 && roomAcross > 0) { touchedAcross = true; touchedAlong = atX - left; touchedSeen = right - left; }
+  else return;
+  touchedBar = (n - nodeTable) / NODE;
+}
+// How far the point `along` is into the thumb of a bar with `seen` of the contents in view: less than nothing or more than the length of the thumb beside it.
+export let thumbLong = 0;
+export function intoThumb(n: number, axis: number, along: number, seen: number, scrolled: number): number {
+  readRoom(n);
+  placeBar(n, axis, seen, axis === N_X ? roomAcross : roomAlong, scrolled, cornerOf(roomAlong > 0, roomAcross > 0, thicknessOf(styleOf(n))));
+  thumbLong = barLong;
+  return along - barFrom;
+}
+// How far N is scrolled when its thumb starts at `from`.
+export function scrollOfThumb(n: number, axis: number, from: number, seen: number): number {
+  readRoom(n);
+  const room = axis === N_X ? roomAcross : roomAlong;
+  if (room === 0) return 0;
+  placeBar(n, axis, seen, room, 0, cornerOf(roomAlong > 0, roomAcross > 0, thicknessOf(styleOf(n))));
+  const part = barWay <= 0 ? 0 : Math.max(0, Math.min(barWay, from - AWAY));
+  return barWay <= 0 ? 0 : Math.round(room * part / barWay) - (startsAtEnd(n, axis) ? room : 0);
+}
 function paintBars(bar: number): void {
   const at = barTable + bar * BAR, n = nodeTable + mem.readI32(at, 0), s = styleOf(n), flags = mem.readI32(s, S_FLAGS), space = mem.readI32(at, 20), rare = mem.readI32(s, S_RARE) !== 0, r = rareOf(s);
-  const own = rare && (mem.readI32(r, RARE_HAS) & HAS_BAR) !== 0, thick = rare && mem.readI32(r, RARE_BAR) === 1 ? THIN : THICK;
+  const own = rare && (mem.readI32(r, RARE_HAS) & HAS_BAR) !== 0, thick = thicknessOf(s), mouse = mouseBar !== 0 && mem.readI32(at, 0) === mouseBar * NODE;
   const left = mem.readI32(at, 4) + resolveFixed(mem.readI32(s, S_BL)), top = mem.readI32(at, 8) + resolveFixed(mem.readI32(s, S_BT));
   const right = mem.readI32(at, 4) + mem.readI32(at, 12) - resolveFixed(mem.readI32(s, S_BR)), bottom = mem.readI32(at, 8) + mem.readI32(at, 16) - resolveFixed(mem.readI32(s, S_BB));
   readRoom(n);
   readScroll(n);
   const thumb = faded(own ? mem.readI32(r, RARE_THUMB) : THUMB, scrolledBars), track = faded(own ? mem.readI32(r, RARE_TRACK) : NO_TRACK, scrolledBars);
-  const along = (flags & F_PAN_Y) !== 0 && roomAlong > 0, across = (flags & F_PAN_X) !== 0 && roomAcross > 0, corner = along && across ? thick + AWAY : AWAY;
+  const along = (flags & F_PAN_Y) !== 0 && roomAlong > 0, across = (flags & F_PAN_X) !== 0 && roomAcross > 0, corner = cornerOf(along, across, thick);
   if (along && bottom - top > 2 * corner) {
-    const seen = bottom - top, all = seen - AWAY - corner, long = Math.min(all, Math.max(SHORTEST, all * (seen / (seen + roomAlong)))), from = top + AWAY + (all - long) * (scrolledY / roomAlong + (startsAtEnd(n, N_Y) ? 1 : 0));
-    paintPill(right - AWAY - thick, top + AWAY, right - AWAY, top + AWAY + all, track, space);
-    paintPill(right - AWAY - thick, from, right - AWAY, from + long, thumb, space);
+    const wide = mouse && !mouseAcross ? WIDE : thick;
+    placeBar(n, N_Y, bottom - top, roomAlong, scrolledY, corner);
+    paintPill(right - AWAY - wide, top + AWAY, right - AWAY, bottom - corner, track, space);
+    paintPill(right - AWAY - wide, top + barFrom, right - AWAY, top + barFrom + barLong, thumb, space);
   }
   if (across && right - left > 2 * corner) {
-    const seen = right - left, all = seen - AWAY - corner, long = Math.min(all, Math.max(SHORTEST, all * (seen / (seen + roomAcross)))), from = left + AWAY + (all - long) * (scrolledX / roomAcross + (startsAtEnd(n, N_X) ? 1 : 0));
-    paintPill(left + AWAY, bottom - AWAY - thick, left + AWAY + all, bottom - AWAY, track, space);
-    paintPill(from, bottom - AWAY - thick, from + long, bottom - AWAY, thumb, space);
+    const wide = mouse && mouseAcross ? WIDE : thick;
+    placeBar(n, N_X, right - left, roomAcross, scrolledX, corner);
+    paintPill(left + AWAY, bottom - AWAY - wide, right - corner, bottom - AWAY, track, space);
+    paintPill(left + barFrom, bottom - AWAY - wide, left + barFrom + barLong, bottom - AWAY, thumb, space);
   }
 }
 // A bar with round ends.
@@ -1119,6 +1203,8 @@ function paintBackground(s: number, look: number, source: number, x: number, y: 
   const layers = backgrounds[-source]!.layers, seen = spaceBounds + space * 16;
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i]!, picture = layer.picture === 0 ? undefined : pictures[layer.picture];
+    // How large a tile is depends on the file.
+    if (picture !== undefined && picture.far) seePicture(picture, Infinity, Infinity);
     if (layer.gradient === 0 && (picture === undefined || picture.state !== 1)) continue;
     cutBox(s, layer.origin, bt, br, bb, bl);
     const left = x + cutL, top = y + cutT;
@@ -1260,6 +1346,7 @@ function paintPicture(s: number, look: number, x: number, y: number, w: number, 
   const picture = pictures[mem.readI32(s, S_PICTURE)], ink = mem.readI32(s, S_INK);
   if (picture === undefined) return;
   let l = edge(x + resolveFixed(mem.readI32(s, S_IL))), t = edge(y + resolveFixed(mem.readI32(s, S_IT))), r = edge(x + w - resolveFixed(mem.readI32(s, S_IR))), b = edge(y + h - resolveFixed(mem.readI32(s, S_IB)));
+  if (picture.far) { const all = mem.readI32(s, S_FIT) === FIT_NONE; seePicture(picture, all ? Infinity : Math.max(0, r - l), all ? Infinity : Math.max(0, b - t)); }
   if (r <= l || b <= t) return;
   if (picture.svg >= 0) {
     const small = r - l <= SMALL_DRAWING && b - t <= SMALL_DRAWING, still = small || mem.readF32(spaceTable + space * SPACE, S_MATRIX) === 0, marks = still ? coverOf(picture, r - l, b - t) : undefined;

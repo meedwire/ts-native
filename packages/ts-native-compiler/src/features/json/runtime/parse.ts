@@ -10,16 +10,16 @@ import {
   __ntsc_json_plain_get_property_api,
   __ntsc_json_plain_set_property_api,
   __ntsc_json_value_kind_api,
-  __ntsc_number_add_native,
-  __ntsc_number_div_native,
-  __ntsc_number_mul_native,
-  __ntsc_number_sub_native,
   __ntsc_number_to_string_native,
   __ntsc_string_byte_at_native,
   __ntsc_string_byte_length_native,
-  __ntsc_string_from_code_unit_native,
+  __ntsc_string_data_address_native,
+  __ntsc_string_from_bytes_native,
+  __ntsc_string_seal_native,
   __ntsc_string_slice_native,
 } from "native:ts";
+import { mem } from "native:mem";
+import { __NTSC_READ_ROOM, __ntsc_read_decimal } from "../../globals/runtime/number-read.ts";
 
 type __NtscJsonCursor = {
   index: number;
@@ -115,28 +115,37 @@ function __ntsc_json_parse_hex_digit(code: number): number {
   return -1;
 }
 
-function __ntsc_json_is_high_surrogate(code: number): boolean {
-  return code >= 55296 && code <= 56319;
-}
-
-function __ntsc_json_is_low_surrogate(code: number): boolean {
-  return code >= 56320 && code <= 57343;
-}
-
-/** The UTF-8 text of one code point: what `\uXXXX`, or a pair of them, stands for. */
-function __ntsc_json_parse_code_point(code: number): string {
-  if (code < 0x80) return __ntsc_string_from_code_unit_native(code);
+/** Writes one code point as UTF-8 and says where the next one goes: what `\uXXXX`, or a pair of them, stands for. */
+function __ntsc_json_put_code_point(bytes: number, at: number, code: number): number {
+  if (code < 0x80) {
+    mem.writeU8(bytes, at, code);
+    return at + 1;
+  }
   if (code < 0x800) {
-    return __ntsc_string_from_code_unit_native(0xc0 | (code >> 6)) + __ntsc_string_from_code_unit_native(0x80 | (code & 63));
+    mem.writeU8(bytes, at, 0xc0 | (code >> 6));
+    mem.writeU8(bytes, at + 1, 0x80 | (code & 63));
+    return at + 2;
   }
   if (code < 0x10000) {
-    // The first byte of half of a surrogate pair is cut from a literal that is marked as one: `+` then joins two halves.
-    const lead = code >= 0xd800 && code <= 0xdfff ? __ntsc_string_slice_native("\ud800", 0, 1) : __ntsc_string_from_code_unit_native(0xe0 | (code >> 12));
-    return lead + __ntsc_string_from_code_unit_native(0x80 | ((code >> 6) & 63)) +
-      __ntsc_string_from_code_unit_native(0x80 | (code & 63));
+    mem.writeU8(bytes, at, 0xe0 | (code >> 12));
+    mem.writeU8(bytes, at + 1, 0x80 | ((code >> 6) & 63));
+    mem.writeU8(bytes, at + 2, 0x80 | (code & 63));
+    return code >= 0xdc00 && code <= 0xdfff ? __ntsc_json_join_halves(bytes, at) : at + 3;
   }
-  return __ntsc_string_from_code_unit_native(0xf0 | (code >> 18)) + __ntsc_string_from_code_unit_native(0x80 | ((code >> 12) & 63)) +
-    __ntsc_string_from_code_unit_native(0x80 | ((code >> 6) & 63)) + __ntsc_string_from_code_unit_native(0x80 | (code & 63));
+  mem.writeU8(bytes, at, 0xf0 | (code >> 18));
+  mem.writeU8(bytes, at + 1, 0x80 | ((code >> 12) & 63));
+  mem.writeU8(bytes, at + 2, 0x80 | ((code >> 6) & 63));
+  mem.writeU8(bytes, at + 3, 0x80 | (code & 63));
+  return at + 4;
+}
+
+/** The second half of a surrogate pair is at `at`: right after a first one, the two are one character. Says where the next one goes. */
+function __ntsc_json_join_halves(bytes: number, at: number): number {
+  if (at < 3 || mem.readU8(bytes, at - 3) !== 0xed) return at + 3;
+  const lead = mem.readU8(bytes, at - 2);
+  if (lead < 0xa0 || lead > 0xaf) return at + 3;
+  const high = ((lead & 15) << 6) | (mem.readU8(bytes, at - 1) & 63), low = ((mem.readU8(bytes, at + 1) & 15) << 6) | (mem.readU8(bytes, at + 2) & 63);
+  return __ntsc_json_put_code_point(bytes, at - 3, 0x10000 + high * 1024 + low);
 }
 
 function __ntsc_json_parse_unicode_escape_at(
@@ -168,7 +177,18 @@ function __ntsc_json_escaped_code(letter: number): number {
   return -1;
 }
 
-/** The text between two escapes is one slice: a string without any costs one copy. */
+/** Where the string that is open at `index` ends: its closing quote, or the end of the text. */
+function __ntsc_json_string_end(text: string, textLength: number, index: number): number {
+  let i = index;
+  while (i < textLength) {
+    const code = __ntsc_string_byte_at_native(text, i);
+    if (code === 34) return i;
+    i = code === 92 ? i + 2 : i + 1;
+  }
+  return textLength;
+}
+
+/** A string without escapes is one slice. */
 export function __ntsc_json_parse_string_cursor_api(
   text: string,
   textLength: number,
@@ -178,24 +198,58 @@ export function __ntsc_json_parse_string_cursor_api(
   if (start >= textLength || __ntsc_string_byte_at_native(text, start) !== 34) {
     __ntsc_json_parse_fail("native:json parse expected string");
   }
-  let from = start + 1;
-  let i = from;
-  let out = "";
+  let i = start + 1;
   while (i < textLength) {
     const code = __ntsc_string_byte_at_native(text, i);
     if (code === 34) {
       __ntsc_json_cursor_set(cursor, i + 1);
-      const rest = __ntsc_string_slice_native(text, from, i);
-      return out === "" ? rest : out + rest;
+      return __ntsc_string_slice_native(text, start + 1, i);
     }
     if (code < 32) {
       __ntsc_json_parse_fail("native:json parse invalid control character in string");
     }
-    if (code !== 92) {
+    if (code === 92) return __ntsc_json_parse_escaped_string(text, textLength, cursor, start + 1, i);
+    i = i + 1;
+  }
+  __ntsc_json_parse_fail("native:json parse unterminated string");
+}
+
+/**
+ * The rest of a string whose first escape is at `first`. An escape is never shorter than what it stands for, so the text is
+ * written once in room of the size it has in the JSON: joining piece by piece copied all of it again at each escape.
+ */
+function __ntsc_json_parse_escaped_string(text: string, textLength: number, cursor: unknown, start: number, first: number): string {
+  const size = __ntsc_json_string_end(text, textLength, first) - start;
+  const room: string = __ntsc_string_from_bytes_native(0, size), bytes = __ntsc_string_data_address_native(room);
+  const source = __ntsc_string_data_address_native(text);
+  let from = start;
+  let i = first;
+  let at = 0;
+  while (i < textLength) {
+    const code = __ntsc_string_byte_at_native(text, i);
+    if (code < 32) {
+      __ntsc_json_parse_fail("native:json parse invalid control character in string");
+    }
+    if (code !== 34 && code !== 92) {
       i = i + 1;
       continue;
     }
-    if (i > from) out = out + __ntsc_string_slice_native(text, from, i);
+    if (i > from) {
+      mem.copy(bytes + at, source + from, i - from);
+      // The text itself may have the second half of a pair whose first one was an escape.
+      if (i - from >= 3 && at >= 3 && mem.readU8(bytes, at) === 0xed && mem.readU8(bytes, at + 1) >= 0xb0) {
+        const joined = __ntsc_json_join_halves(bytes, at);
+        if (joined === at + 1) {
+          mem.copy(bytes + joined, source + from + 3, i - from - 3);
+          at = at - 2;
+        }
+      }
+      at = at + i - from;
+    }
+    if (code === 34) {
+      __ntsc_json_cursor_set(cursor, i + 1);
+      return __ntsc_string_seal_native(__ntsc_string_slice_native(room, 0, at));
+    }
     i = i + 1;
     if (i >= textLength) {
       __ntsc_json_parse_fail("native:json parse unterminated escape");
@@ -204,57 +258,18 @@ export function __ntsc_json_parse_string_cursor_api(
     if (letter !== 117) {
       const escaped = __ntsc_json_escaped_code(letter);
       if (escaped < 0) __ntsc_json_parse_fail("native:json parse unsupported escape");
-      out = out + __ntsc_string_from_code_unit_native(escaped);
+      mem.writeU8(bytes, at, escaped);
+      at = at + 1;
       i = i + 1;
       from = i;
       continue;
     }
-    const code16 = __ntsc_json_parse_unicode_escape_at(text, textLength, i);
+    at = __ntsc_json_put_code_point(bytes, at, __ntsc_json_parse_unicode_escape_at(text, textLength, i));
     i = i + 5;
     from = i;
-    if (
-      __ntsc_json_is_high_surrogate(code16) &&
-      i + 1 < textLength &&
-      __ntsc_string_byte_at_native(text, i) === 92 &&
-      __ntsc_string_byte_at_native(text, i + 1) === 117
-    ) {
-      const low = __ntsc_json_parse_unicode_escape_at(text, textLength, i + 1);
-      if (__ntsc_json_is_low_surrogate(low)) {
-        out = out + __ntsc_json_parse_code_point(0x10000 + (code16 - 0xd800) * 1024 + (low - 0xdc00));
-        i = i + 6;
-        from = i;
-        continue;
-      }
-    }
-    out = out + __ntsc_json_parse_code_point(code16);
   }
 
   __ntsc_json_parse_fail("native:json parse unterminated string");
-}
-
-function __ntsc_json_parse_pow10(exp: number): number {
-  if (exp <= 0) return 1;
-  if (exp === 1) return 10;
-  if (exp === 2) return 100;
-  if (exp === 3) return 1000;
-  if (exp === 4) return 10000;
-  if (exp === 5) return 100000;
-  if (exp === 6) return 1000000;
-  let out = 1000000;
-  let i = 6;
-  while (i < exp) {
-    out = __ntsc_number_mul_native(out, 10);
-    i = i + 1;
-  }
-  return out;
-}
-
-function __ntsc_json_apply_exponent(value: number, exponent: number): number {
-  if (exponent === 0) return value;
-  const scale = __ntsc_json_parse_pow10(exponent < 0 ? -exponent : exponent);
-  return exponent < 0
-    ? __ntsc_number_div_native(value, scale)
-    : __ntsc_number_mul_native(value, scale);
 }
 
 export function __ntsc_json_parse_number_cursor_api(
@@ -275,7 +290,10 @@ export function __ntsc_json_parse_number_cursor_api(
     __ntsc_json_parse_fail("native:json parse invalid number");
   }
 
-  let integerValue = 0;
+  const digitsAt = i;
+  let mantissa = 0;
+  let exponent = 0;
+  let whole = true;
   if (code === 48) {
     i = i + 1;
     if (i < textLength) {
@@ -288,31 +306,31 @@ export function __ntsc_json_parse_number_cursor_api(
     while (i < textLength) {
       code = __ntsc_string_byte_at_native(text, i);
       if (code < 48 || code > 57) break;
-      integerValue = integerValue * 10 + (code - 48);
+      if (mantissa < __NTSC_READ_ROOM) mantissa = mantissa * 10 + (code - 48);
+      else whole = false;
       i = i + 1;
     }
   }
 
-  let hasFraction = false;
-  let fractionValue = 0;
-  let fractionDigits = 0;
   if (i < textLength && __ntsc_string_byte_at_native(text, i) === 46) {
-    hasFraction = true;
     i = i + 1;
-    if (i >= textLength) __ntsc_json_parse_fail("native:json parse invalid number");
+    const fractionAt = i;
     while (i < textLength) {
       code = __ntsc_string_byte_at_native(text, i);
       if (code < 48 || code > 57) break;
-      fractionValue = fractionValue * 10 + (code - 48);
-      fractionDigits = fractionDigits + 1;
+      if (mantissa < __NTSC_READ_ROOM) {
+        mantissa = mantissa * 10 + (code - 48);
+        exponent = exponent - 1;
+      } else {
+        whole = false;
+      }
       i = i + 1;
     }
-    if (fractionDigits === 0) {
+    if (i === fractionAt) {
       __ntsc_json_parse_fail("native:json parse invalid number");
     }
   }
 
-  let exponentValue = 0;
   if (i < textLength) {
     code = __ntsc_string_byte_at_native(text, i);
     if (code === 69 || code === 101) {
@@ -325,39 +343,24 @@ export function __ntsc_json_parse_number_cursor_api(
         i = i + 1;
       }
       if (i >= textLength) __ntsc_json_parse_fail("native:json parse invalid exponent");
-      let exponentDigits = 0;
+      const exponentAt = i;
+      let exponentValue = 0;
       while (i < textLength) {
         code = __ntsc_string_byte_at_native(text, i);
         if (code < 48 || code > 57) break;
-        exponentValue = exponentValue * 10 + (code - 48);
-        exponentDigits = exponentDigits + 1;
+        if (exponentValue < __NTSC_READ_ROOM) exponentValue = exponentValue * 10 + (code - 48);
         i = i + 1;
       }
-      if (exponentDigits === 0) {
+      if (i === exponentAt) {
         __ntsc_json_parse_fail("native:json parse invalid exponent");
       }
-      exponentValue = exponentSign < 0 ? -exponentValue : exponentValue;
+      exponent = exponent + exponentSign * exponentValue;
     }
   }
 
   __ntsc_json_cursor_set(cursor, i);
-  if (!hasFraction && exponentValue === 0) {
-    return sign < 0 ? -integerValue : integerValue;
-  }
-
-  let value = integerValue;
-  if (hasFraction) {
-    const fractionScale = __ntsc_json_parse_pow10(fractionDigits);
-    const fractionPart = __ntsc_number_div_native(fractionValue, fractionScale);
-    value = __ntsc_number_add_native(value, fractionPart);
-  }
-  if (sign < 0) {
-    value = __ntsc_number_sub_native(0, value);
-  }
-  if (exponentValue !== 0) {
-    value = __ntsc_json_apply_exponent(value, exponentValue);
-  }
-  return value;
+  const value = whole && exponent === 0 ? mantissa : __ntsc_read_decimal(text, digitsAt, i, mantissa, exponent, whole);
+  return sign < 0 ? -value : value;
 }
 
 function __ntsc_json_parse_keyword_cursor(

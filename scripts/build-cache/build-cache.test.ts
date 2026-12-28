@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { scratchRoot } from "../../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { createCheckCompilerCache } from "../check-compiler-cache.ts";
 import { CompilePool } from "./compile-pool.ts";
-import { DepStates, depsFromTrace, readBuildTrace, readBuildTraceTree } from "./deps.ts";
+import { DepStates, depsFromTrace, readBuildTrace, readBuildTraceTree } from "../../packages/ts-native-compiler/src/reuse/deps.ts";
 import { compilerProcessSources, findModuleState } from "./process-state.ts";
 import { openBuildCacheStore, removeStoreFiles } from "./store.ts";
 
-const PRELOAD = join(import.meta.dir, "trace-preload.ts");
+const PRELOAD = join(import.meta.dir, "../../packages/ts-native-compiler/src/reuse/trace-preload.ts");
 const root = mkdtempSync(join(tmpdir(), "ntsc-build-cache-test-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -346,6 +346,17 @@ const KNOWN_MODULE_STATE: Record<string, string> = {
   "packages/ts-native-compiler/src/pipeline/tsx.ts#automaticRuntimes": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",
   "packages/ts-native-compiler/src/pipeline/tsx.ts#componentCalls": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",
   "packages/ts-native-compiler/src/pipeline/tsx.ts#reactiveBindings": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",
+  "packages/ts-native-compiler/src/features/date/resolve-pass.ts#locsOfFile": "seguro: WeakMap por arquivo do TypeScript, com o verificador que o leu",
+  "packages/ts-native-compiler/src/features/json/resolve-pass.ts#TYPE_IDS": "seguro: WeakMap por tipo do TypeScript, novo a cada compilação",
+  "packages/ts-native-compiler/src/features/json/resolve-pass.ts#nextTypeId": "seguro: só distingue um tipo de outro dentro da compilação",
+  "packages/ts-native-compiler/src/parser/private-name.ts#classMarks": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",
+  "packages/ts-native-compiler/src/strict/static-private.ts#extendedClasses": "seguro: WeakMap por programa do TypeScript",
+  "packages/ts-native-compiler/src/live/load-image.ts#imageNames": "seguro: é do programa compilado, não do compilador",
+  "packages/ts-native-compiler/src/reuse/trace-state.ts#dirs": "seguro: é o próprio rastreio, zerado a cada pedido",
+  "packages/ts-native-compiler/src/reuse/trace-state.ts#probes": "seguro: idem",
+  "packages/ts-native-compiler/src/reuse/trace-state.ts#reads": "seguro: idem",
+  "packages/ts-native-compiler/src/reuse/trace-state.ts#spawns": "seguro: idem",
+  "packages/ts-native-compiler/src/reuse/trace-state.ts#save": "seguro: o worker quente não o usa, só o processo de uma compilação",
   "packages/ts-native-ui-app/src/app-font-module.ts#written": "seguro: a chave tem o conteúdo da fonte e tudo o mais que entra no texto",
 };
 

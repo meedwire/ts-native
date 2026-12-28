@@ -1,7 +1,7 @@
 /**
  * native:fs runtime: Node's fs in the synchronous calls, the callback forms (the
  * call runs, the callback comes on a later turn of the loop, as libuv's thread
- * pool delivers it) and ReadStream/WriteStream. Woven only when a source
+ * pool delivers it; `readFile` reads a big file in a thread) and ReadStream/WriteStream. Woven only when a source
  * imports native:fs. The system calls live in `fs-os.<platform>.ts`.
  *
  * Paths and file contents are byte strings (the ts-native string contract).
@@ -19,6 +19,7 @@ import {
   __NTSC_FS_ENOENT,
   __NTSC_FS_ENOTDIR,
   __NTSC_FS_O_APPEND,
+  __NTSC_FS_O_CLOEXEC,
   __NTSC_FS_O_CREAT,
   __NTSC_FS_O_EXCL,
   __NTSC_FS_O_RDONLY,
@@ -83,6 +84,7 @@ function __ntsc_fs_code_text(code: string): string {
   if (code === "ENOSPC") return "no space left on device";
   if (code === "EROFS") return "read-only file system";
   if (code === "EFBIG") return "file too large";
+  if (code === "ENOMEM") return "not enough memory";
   return "i/o error";
 }
 
@@ -430,17 +432,24 @@ function __ntsc_fs_read_all(fd: number, sizeHint: number): string {
   return bytes;
 }
 
+/** The bytes `fd` says it has; `known`, when the caller already asked. */
+function __ntsc_fs_size(fd: number, known: number): number {
+  if (known > 0) return known;
+  const values = __ntsc_fs_stat_values("", true, fd);
+  return values.length > 1 ? values[8]! : 0;
+}
+
 function __ntsc_fs_readFileSync(file: unknown, options?: unknown): unknown {
+  return __ntsc_fs_read_known(file, options, 0);
+}
+
+function __ntsc_fs_read_known(file: unknown, options: unknown, known: number): unknown {
   const encoding = __ntsc_fs_encoding(options, null);
-  if (typeof file === "number") {
-    const values = __ntsc_fs_stat_values("", true, __ntsc_fs_fd(file));
-    return __ntsc_fs_contents(__ntsc_fs_read_all(file, values.length > 1 ? values[8]! : 0), encoding);
-  }
+  if (typeof file === "number") return __ntsc_fs_contents(__ntsc_fs_read_all(file, __ntsc_fs_size(__ntsc_fs_fd(file), known)), encoding);
   const path = __ntsc_fs_path(file, "path");
   const fd = __ntsc_fs_check(__ntsc_fs_os_open(path, __ntsc_fs_flags(__ntsc_fs_option(options, "flag"), __NTSC_FS_O_RDONLY), 438), "open", path);
   try {
-    const values = __ntsc_fs_stat_values("", true, fd);
-    return __ntsc_fs_contents(__ntsc_fs_read_all(fd, values.length > 1 ? values[8]! : 0), encoding);
+    return __ntsc_fs_contents(__ntsc_fs_read_all(fd, __ntsc_fs_size(fd, known)), encoding);
   } finally {
     __ntsc_fs_os_close(fd);
   }
@@ -724,11 +733,26 @@ function __ntsc_fs_arg(args: unknown[], index: number): unknown {
   return index < args.length - 1 ? args[index] : undefined;
 }
 
+// Weak hook, as __ntsc_fs_hook_date: runtime/read-file.ts, which reads in a thread, when a source says `readFile`.
+// Gives -1 when it does; else the caller reads it here, and this is the size, or 0 when it is not known.
+function __ntsc_fs_hook_read_file(_path: string, _fd: number, _flags: number, _end: (failed: number, opened: boolean, data: __ntsc_buffer_Buffer) => void): number {
+  return 0;
+}
+
 function __ntsc_fs_readFile(...args: unknown[]): void {
   const callback = __ntsc_fs_callback_of(args);
+  // A wrong argument throws here, as in Node; what the system says goes to the callback.
+  const file = args[0], options = __ntsc_fs_arg(args, 1), encoding = __ntsc_fs_encoding(options, null);
+  const fd = typeof file === "number" ? __ntsc_fs_fd(file) : -1, path = typeof file === "number" ? "" : __ntsc_fs_path(file, "path");
+  const flags = __ntsc_fs_flags(__ntsc_fs_option(options, "flag"), __NTSC_FS_O_RDONLY);
   let value: unknown = undefined;
   try {
-    value = __ntsc_fs_readFileSync(args[0], __ntsc_fs_arg(args, 1));
+    const known = __ntsc_fs_hook_read_file(path, fd, flags + __NTSC_FS_O_CLOEXEC, (failed, opened, data) => {
+      if (failed !== 0) callback(__ntsc_fs_error(failed, opened ? "read" : "open", opened ? undefined : path, undefined));
+      else callback(null, encoding === null ? data : data.toString(encoding));
+    });
+    if (known < 0) return;
+    value = __ntsc_fs_read_known(file, options, known);
   } catch (error) {
     __ntsc_fs_deliver(callback, error, undefined, false);
     return;

@@ -1,8 +1,8 @@
-// native:tls server `requestCert` / client `key`+`cert` (TLS 1.3 client authentication, RSA) and `maxVersion`: what each
+// native:tls server `requestCert` / client `key`+`cert` (client authentication, RSA) and `maxVersion`: what each
 // side reports, compared with the Node. A: no client certificate, B: none but rejectUnauthorized false, C: trusted
 // (agent1, signed by ca1) with data both ways and the peer certificate on the server, D: self-signed (agent2),
-// I: signed by another CA (agent3, ca2); an "x" suffix runs it with rejectUnauthorized false. E, F and H (TLS 1.2) still differ
-// from the Node (KNOWN_ISSUES 258): no TLS 1.2. Lines are sorted per scenario.
+// I: signed by another CA (agent3, ca2); an "x" suffix runs it with rejectUnauthorized false. E and F hold one end to TLS 1.2.
+// Lines are sorted per scenario.
 import tls from "native:tls";
 import type { TLSSocket } from "native:tls";
 import type { AddressInfo } from "native:net";

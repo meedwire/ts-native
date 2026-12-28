@@ -19,11 +19,13 @@ iOS; noutro alvo é erro de compilação.
 | --- | --- |
 | Nome | as partes do seletor se juntam: `setString:forType:` é `setStringForType(a, b)` |
 | Módulo | o framework, `apple:AppKit`; o que não tem cabeçalho com tudo, ou um cabeçalho que o framework deixa de fora, vai pelo caminho do `#import`: `apple:IOKit/ps/IOPSKeys` |
+| Constante de texto | `NSRunLoopCommonModes` é um `string`; ao voltar ao sistema vai o mesmo objeto que ele tem, porque há quem compare o endereço e não o texto |
 | `#define` | de texto ou de número é constante: `kIOPSCurrentCapacityKey` é `"Current Capacity"` |
 | Propriedade | leitura e escrita pelo nome: `board.changeCount` |
 | `init…` | método estático que devolve o objeto pronto: `NSURL.initWithString(...)`; `new` sem argumento é `X.new()` |
 | Texto, bytes, booleano, número, lista | `string`, `Uint8Array`, `boolean`, `number`, `T[]`: são copiados |
 | Parâmetro `id` | aceita um objeto, um texto ou bytes. O que volta como `id` é objeto: `NSString.cast(x)?.nativeValue` dá o texto |
+| `SEL` sozinho | o nome do método, um `string`: `canPerformAction: (action) => action === "copy:"`; com o objeto ao lado, é uma função (abaixo) |
 | Classe de um objeto | `NSURL.cast(x)` devolve `NSURL` ou `null`, perguntando ao sistema |
 | Pode ser nulo | `T \| null`, também quando o cabeçalho não diz |
 | `NSError **` | sai da assinatura; o erro vira exceção com a mensagem do sistema |
@@ -46,6 +48,13 @@ picker.onAction(() => { ... });                                              // 
 - **Bloco** é uma função, com os tipos do cabeçalho, também quando o sistema dá um para o programa chamar (`completionHandler`).
 - **Protocolo:** `X.implement({ ... })` devolve o objeto que responde por ele. O que o cabeçalho põe depois de `@optional` é opcional, e
   `respondsToSelector:` só diz sim para o que foi dado.
+- **Propriedade de um protocolo:** são duas funções, a de ler com o nome dela e a de escrever com `set`: `{ delegate: () => x, setDelegate: (value) => { ... } }`.
+- **Classe do sistema com métodos do programa:** `UIView.implement({ layoutSubviews: (base) => { base(); ... } })` devolve um objeto de uma subclasse, feito com
+  `init`. O último argumento, `base`, chama o método que o sistema tinha ali: é o `super`. O que não foi dado fica como o sistema tem, e enquanto o objeto é
+  feito ou se desfaz só o sistema responde. Vale o que a classe, as de cima e os protocolos dela declaram.
+- **Classe com um protocolo a mais:** `UIView.implement({ ... }, UITextInput.conform({ ... }))`; `UITextInput.cast(view)` a vê como o protocolo.
+- **Alvo e seletor** (`target:selector:`, `target:action:`) são uma função: `CADisplayLink.displayLinkWithTargetSelector(() => { ... })`. Quem o sistema criou, ou
+  quem recebeu a chamada, segura a função.
 - **`onAction`** existe nas classes com `target` e `action`; no iOS, `UIAction.actionWithHandler`.
 - **Quem segura:** quase nenhum `delegate` é seguro pelo dono. Um feito com `implement` fica preso ao objeto que o recebeu, e some com ele.
 - **Thread:** a função roda sempre na thread do programa. Sem resposta, a chamada de outra thread vai para a fila principal com os objetos seguros até lá.
@@ -66,7 +75,7 @@ picker.onAction(() => { ... });                                              // 
 
 ## Fora, por ora
 
-Um membro que usa um destes tipos não aparece na classe: `SEL`, `Class`, estrutura com vetor ou união dentro, e bloco com um desses, com `NSError **` ou que
+Um membro que usa um destes tipos não aparece na classe: `Class`, estrutura com vetor ou união dentro, e bloco com um desses, com `NSError **` ou que
 responde uma estrutura. Um parâmetro assim que aceita nulo só aceita `null`; um protocolo que exige um método assim não tem `implement`. Em x86_64, uma função de C que recebe ou devolve estrutura não aparece (método, sim).
 Quando a chamada dá certo e também preenche o `NSError`, como um aviso do compilador do Metal, o aviso se perde, igual ao Swift.
 
@@ -86,4 +95,4 @@ Quando a chamada dá certo e também preenche o `NSError`, como um aviso do comp
 
 ## Provas
 
-`fixtures/checks/apple/` (`apple_call`, `apple_memory`, `apple_lifetime`, `apple_swift`, `apple_listener`) e `generate.test.ts`.
+`fixtures/checks/apple/` (`apple_call`, `apple_memory`, `apple_lifetime`, `apple_swift`, `apple_listener`, `apple_subclass`) e `generate.test.ts`.

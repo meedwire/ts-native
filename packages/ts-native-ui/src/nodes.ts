@@ -1,7 +1,7 @@
 // What JSX makes. A node keeps what the app wrote, as it wrote it: the page reads the attributes it needs when it composes the
 // element, and what it draws lives in the tables of the engine, not here.
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { InlineStyle } from "./inline-style.ts";
 import { newOwnerScope, runOwned, type OwnedRun, type OwnerScope, type Signal } from "./signals.ts";
@@ -66,6 +66,15 @@ export interface UIProps {
   optimum?: UITextValue;
   tabIndex?: UITextValue;
   maxLength?: UITextValue;
+  inputMode?: UITextValue;
+  enterKeyHint?: UITextValue;
+  autoCapitalize?: UITextValue;
+  autoComplete?: UITextValue;
+  autoCorrect?: UITextValue;
+  spellCheck?: UITextValue;
+  defaultValue?: UITextValue;
+  rows?: UITextValue;
+  cols?: UITextValue;
   src?: UITextValue;
   srcSet?: UITextValue;
   srcset?: UITextValue;
@@ -123,6 +132,10 @@ export interface UIProps {
   preserveAspectRatio?: UITextValue;
   onClick?: UIEventHandler;
   onPress?: UIEventHandler;
+  onPointerDown?: UIPointerInputHandler;
+  onPointerMove?: UIPointerInputHandler;
+  onPointerUp?: UIPointerInputHandler;
+  onPointerCancel?: UIPointerInputHandler;
   onScroll?: UIScrollEventHandler;
   onLayout?: UILayoutEventHandler;
   onInput?: UIEventHandler | UICheckedEventHandler;

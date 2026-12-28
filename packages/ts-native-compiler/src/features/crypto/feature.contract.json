@@ -9,7 +9,9 @@
     "native:process"
   ],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/index.ts",
+    "runtime/scrypt.ts",
+    "runtime/default.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -21,17 +23,26 @@
   "fixtures": [
     "fixtures/checks/native-crypto/kernels.ts",
     "fixtures/checks/native-crypto/node_api_hash_hmac.ts",
+    "fixtures/checks/native-crypto/hash_large_input.ts",
     "fixtures/checks/native-crypto/x509_certificate.ts",
-    "fixtures/checks/native-crypto/cipher_gcm_public_encrypt.ts"
+    "fixtures/checks/native-crypto/cipher_gcm_public_encrypt.ts",
+    "fixtures/checks/native-crypto/scrypt_sync.ts",
+    "fixtures/checks/native-crypto/sign_verify_rs256.ts"
   ],
   "matrixIds": [
     "native_crypto_kernels",
     "native_crypto_node_api",
     "native_crypto_node_api_o2",
+    "native_crypto_hash_large_input",
+    "native_crypto_hash_large_input_o2",
     "native_crypto_x509_certificate",
     "native_crypto_x509_certificate_o2",
     "native_crypto_cipher_gcm_public_encrypt",
-    "native_crypto_cipher_gcm_public_encrypt_o2"
+    "native_crypto_cipher_gcm_public_encrypt_o2",
+    "native_crypto_scrypt_sync",
+    "native_crypto_scrypt_sync_o2",
+    "native_crypto_sign_verify_rs256",
+    "native_crypto_sign_verify_rs256_o2"
   ],
   "tests": [
     "packages/ts-native-compiler/src/features/crypto/crypto.test.ts"

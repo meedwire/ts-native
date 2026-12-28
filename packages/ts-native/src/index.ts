@@ -4,7 +4,7 @@
  *
  *   ts-native init <nome> [--template lib|app] [--platform macos,android,...] [--dir <pasta>] [--no-install]
  *   ts-native build [--platform ...] [-O0|-O1|-O2]
- *   ts-native run   [--platform macos|windows|android] [--screenshot[=WxH]] [--no-launch]
+ *   ts-native run   [--platform macos|windows|android|ios] [--screenshot[=WxH]] [--no-launch]
  *   ts-native dev   [--platform macos|android]
  *   ts-native types
  *   ts-native eject --platform macos|android
@@ -13,12 +13,6 @@
  * `ntsc compile` continua sendo a camada baixa; este bin so orquestra.
  */
 import { flagBoolean, flagList, flagString, parseArgs } from "./args.ts";
-import { buildProject } from "./build.ts";
-import { runLib } from "./build-lib.ts";
-import { ejectHost } from "./eject.ts";
-import { createRnModule } from "./create-rn-module.ts";
-import { generateRnModule, RN_PLATFORMS } from "@meedwire/ts-native-module-kit";
-import { initProject } from "./init.ts";
 import {
   assertPlatformsAllowed,
   hostPlatform,
@@ -33,29 +27,37 @@ import { developApp, runApp } from "./run.ts";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cacheEntries, cacheLimit, cacheRoot, clearCache } from "@meedwire/ts-native-compiler/cache";
-import { typesOfSystem } from "@meedwire/ts-native-compiler/types";
 
 const USAGE = `uso:
   ts-native create-rn-module <nome> [--platforms=android,ios,windows,macos] [--dir <pasta>] [--no-install]
   ts-native prepare-rn-module
   ts-native init <nome> [--template lib|app] [--platform ${PLATFORMS.join(",")}] [--dir <pasta>] [--no-install]
-  ts-native build [--platform a,b] [-O0|-O1|-O2] [--release]
-  ts-native run   [--platform macos|windows|android] [--screenshot[=WxH]] [--no-launch] [--release]
-  ts-native dev   [--platform macos|android]   (abre o app e leva a ele cada arquivo salvo, sem perder o estado)
+  ts-native build [--platform a,b] [-O0|-O1|-O2] [--release] [--device]   (--device: iOS para um iPhone, sem assinatura; sem ele, o simulador)
+  ts-native run   [--platform macos|windows|android|ios] [--screenshot[=WxH]] [--no-launch] [--release]
+  ts-native dev   [--platform macos|android|ios]   (abre o app e leva a ele cada arquivo salvo, sem perder o estado)
   ts-native types   (os modulos do sistema que o projeto importa, para o editor)
   ts-native eject --platform macos|android
   ts-native cache [clean]   (o que o compilador guarda nesta maquina; TS_NATIVE_CACHE muda a pasta, TS_NATIVE_CACHE_MAX_MB o teto)
 
 moldes:
   lib  codigo sem UI (servidor, biblioteca, modulo) — macos, linux, windows, android, ios
-  app  UI com ts-native-ui — macos, windows, android`;
+  app  UI com ts-native-ui — macos, windows, android, ios`;
 
 function optLevel(argv: string[]): BuildOptions["optLevel"] {
   const flag = argv.find((arg) => /^-O[0-2]$/.test(arg));
   return flag ? (flag.slice(1) as BuildOptions["optLevel"]) : "O0";
 }
 
-function main(argv: string[]): number | Promise<number> {
+async function writeTypes(root: string): Promise<number> {
+  const { typesOfSystem } = await import("@meedwire/ts-native-compiler/types"), types = typesOfSystem([root]);
+  if (types === undefined) { console.log("[ts-native] nenhum modulo do sistema e importado aqui"); return 0; }
+  writeFileSync(join(root, "native-modules.d.ts"), types);
+  console.log(`[ts-native] native-modules.d.ts escrito (${Math.round(types.length / 1024)} KB)`);
+  return 0;
+}
+
+// Cada comando traz so o que usa: `dev` abre o app sem esperar o compilador do TypeScript carregar.
+async function main(argv: string[]): Promise<number> {
   const command = argv[0];
   const rest = argv.slice(1).filter((arg) => !/^-O[0-2]$/.test(arg));
   const args = parseArgs(rest);
@@ -66,6 +68,7 @@ function main(argv: string[]): number | Promise<number> {
   }
 
   if (command === "create-rn-module") {
+    const [{ createRnModule }, { RN_PLATFORMS }] = await Promise.all([import("./create-rn-module.ts"), import("@meedwire/ts-native-module-kit")]);
     const name = args.positional[0];
     if (!name) throw new Error("create-rn-module: informe o nome do pacote");
     if (args.flags.has("platforms") && !flagString(args, "platforms")) throw new Error("--platforms exige uma lista");
@@ -91,6 +94,7 @@ function main(argv: string[]): number | Promise<number> {
     const parentDir = resolve(process.cwd(), flagString(args, "dir") ?? ".");
     // `initProject` anuncia a criacao e os proximos passos na ordem certa;
     // imprimir aqui depois do retorno poria "projeto criado" abaixo deles.
+    const { initProject } = await import("./init.ts");
     initProject({ name, template, platforms, parentDir, install: !flagBoolean(args, "no-install") });
     return 0;
   }
@@ -111,21 +115,19 @@ function main(argv: string[]): number | Promise<number> {
   const ctx = loadProject();
   if (command === "prepare-rn-module") {
     if (ctx.manifest.template !== "rn-module") throw new Error("prepare-rn-module exige projeto rn-module");
+    const { generateRnModule } = await import("@meedwire/ts-native-module-kit");
     generateRnModule({ root: ctx.root, ...ctx.manifest });
     console.log("[ts-native] API e integracoes RN atualizadas");
     return 0;
   }
   if (command === "types") {
-    const types = typesOfSystem([ctx.root]);
-    if (types === undefined) { console.log("[ts-native] nenhum modulo do sistema e importado aqui"); return 0; }
-    writeFileSync(join(ctx.root, "native-modules.d.ts"), types);
-    console.log(`[ts-native] native-modules.d.ts escrito (${Math.round(types.length / 1024)} KB)`);
-    return 0;
+    return writeTypes(ctx.root);
   }
-  const options: BuildOptions = { optLevel: optLevel(argv), release: flagBoolean(args, "release") };
+  const options: BuildOptions = { optLevel: optLevel(argv), release: flagBoolean(args, "release"), device: flagBoolean(args, "device") };
 
   if (command === "build") {
     const platforms = (flagList(args, "platforms") ?? flagList(args, "platform") ?? ctx.manifest.platforms).map(parsePlatform);
+    const { buildProject } = await import("./build.ts");
     buildProject(ctx, platforms, options);
     return 0;
   }
@@ -138,6 +140,7 @@ function main(argv: string[]): number | Promise<number> {
         console.error(`run: molde lib so executa no host (${hostPlatform()}); para ${platform} use "ts-native build --platform ${platform}"`);
         return 1;
       }
+      const { runLib } = await import("./build-lib.ts");
       runLib(ctx, options);
       return 0;
     }
@@ -168,6 +171,7 @@ function main(argv: string[]): number | Promise<number> {
     }
     const platform = parsePlatform(raw);
     assertPlatformsAllowed("app", [platform]);
+    const { ejectHost } = await import("./eject.ts");
     const dir = ejectHost(ctx, platform);
     console.log(`[ts-native] host ${platform} ejetado em ${dir}`);
     return 0;

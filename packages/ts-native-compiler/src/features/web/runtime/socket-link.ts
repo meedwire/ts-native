@@ -17,12 +17,13 @@ import type { NativeTimeout } from "native:timers";
 import { foreign } from "native:ffi";
 import type { ptr, u32, usize } from "native:ffi";
 import { __ntsc_web_Box } from "./box.ts";
-import { __ntsc_web_hook_cookies_for, __ntsc_web_hook_cookies_keep } from "./cookie-hooks.ts";
+import { __ntsc_web_hook_cookies_keep } from "./cookie-hooks.ts";
 import { WEB_DATA, WEB_END, WEB_ERROR, WEB_HEAD, WEB_WRITTEN } from "./records.ts";
 import { __ntsc_web_join, __ntsc_web_room, __ntsc_web_room_free } from "./source.ts";
 import {
   __NTSC_WEB_LINK_BINARY, __NTSC_WEB_LINK_CLOSED, __NTSC_WEB_LINK_CLOSING, __NTSC_WEB_LINK_OPEN, __NTSC_WEB_LINK_TEXT, __NTSC_WEB_LINK_WRITTEN,
 } from "./socket-events.ts";
+import { __ntsc_web_socket_cookies } from "./socket-headers.ts";
 import { __ntsc_web_accept, __ntsc_web_base64 } from "./socket-accept.ts";
 import { __ntsc_web_wire_bits, __ntsc_web_wire_close, __ntsc_web_wire_open, __ntsc_web_wire_resume, __ntsc_web_wire_send } from "./wire.ts";
 import "./websocket-frame.ts";
@@ -77,6 +78,8 @@ export class __ntsc_web_Link {
 
   url: __ntsc_url_URL;
   protocols: string[];
+  /** What the program sends with the handshake: names and values, one after the other. */
+  headers: string[];
   key: string;
   connected: boolean;
   ended: boolean;
@@ -107,7 +110,7 @@ export class __ntsc_web_Link {
   parts: string[];
   size: number;
 
-  constructor(url: __ntsc_url_URL, protocols: string[], wake: () => void) {
+  constructor(url: __ntsc_url_URL, protocols: string[], headers: string[], wake: () => void) {
     this.box = new __NtscWebWireBox(wake);
     this.text = "";
     this.code = 0;
@@ -115,6 +118,7 @@ export class __ntsc_web_Link {
     this.failed = false;
     this.url = url;
     this.protocols = protocols;
+    this.headers = headers;
     this.key = "";
     this.connected = false;
     this.ended = false;
@@ -236,8 +240,12 @@ export class __ntsc_web_Link {
     let lines = "GET " + url.pathname + url.search + " HTTP/1.1\r\nHost: " + url.host +
       "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + this.key + "\r\nSec-WebSocket-Version: 13\r\n";
     if (this.protocols.length > 0) lines = lines + "Sec-WebSocket-Protocol: " + this.protocols.join(", ") + "\r\n";
-    const cookies = __ntsc_web_hook_cookies_for(url.href);
-    if (cookies.byteLength > 0) lines = lines + "Cookie: " + cookies + "\r\n";
+    const headers = __ntsc_web_socket_cookies(this.headers, url.href);
+    let index = 0;
+    while (index + 1 < headers.length) {
+      lines = lines + headers[index]! + ": " + headers[index + 1]! + "\r\n";
+      index += 2;
+    }
     this.write(lines + "\r\n", 0);
   }
 

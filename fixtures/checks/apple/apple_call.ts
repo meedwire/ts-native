@@ -2,7 +2,7 @@
 import "native:string";
 import { console } from "native:console";
 import { NSPasteboard, NSPasteboardTypeString } from "apple:AppKit";
-import { NSData, NSFileManager, NSMutableArray, NSMutableDictionary, NSNumber, NSObject, NSProcessInfo, NSString, NSURL } from "apple:Foundation";
+import { NSData, NSFileManager, NSMutableArray, NSMutableDictionary, NSNumber, NSObject, NSProcessInfo, NSRunLoopCommonModes, NSString, NSURL } from "apple:Foundation";
 
 function check(what: string, ok: boolean): void { if (!ok) throw new Error(what); }
 function said(work: () => void): string {
@@ -42,4 +42,8 @@ check("an error of the system", said(() => { files.removeItemAtPath("/not/here")
 check("a list of objects", files.contentsOfDirectoryAtPath("/").includes("usr"));
 check("bytes", (files.contentsAtPath("/etc/hosts") ?? new Uint8Array(0)).length > 0);
 check("another object", NSProcessInfo.processInfo.arguments.length === 1);
+// The system knows some of its texts by where they are, and not by what they say: `NSRunLoopCommonModes` is one.
+const modes = NSMutableArray.array();
+modes.addObject(NSRunLoopCommonModes);
+check("a text of the system is the one that it has", modes.indexOfObjectIdenticalTo(NSRunLoopCommonModes) === 0);
 console.log("APPLE_CALL_DONE");

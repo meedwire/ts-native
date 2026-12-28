@@ -11,8 +11,16 @@
  * it is where Node's Buffer would keep the low byte of the code unit.
  * Top-level names carry the __ntsc_querystring_ prefix.
  */
-import { __ntsc_json_object_keys_api, __ntsc_json_plain_get_property_api } from "native:ts";
-import { stringFromByte, __ntsc_string_well_formed_utf8 } from "native:string";
+import { mem } from "native:mem";
+import {
+  __ntsc_json_object_keys_api,
+  __ntsc_json_plain_get_property_api,
+  __ntsc_string_data_address_native,
+  __ntsc_string_out_native,
+  __ntsc_string_seal_native,
+  __ntsc_string_slice_native,
+} from "native:ts";
+import { __ntsc_string_well_formed_utf8 } from "native:string";
 
 /** querystring.parse's result: a value, or an array of them for a repeated key. */
 export type __NtscQuerystringParsed = Record<string, string | string[]>;
@@ -52,34 +60,38 @@ function __ntsc_querystring_hex(code: number): number {
   return -1;
 }
 
-/** Node's unescapeBuffer as the bytes of a string: `%XX` decoded, an invalid escape kept, `+` a space when asked. */
-export function __ntsc_querystring_unescape_bytes(text: string, decodeSpaces: boolean): string {
+/**
+ * Node's unescapeBuffer as the bytes of a string, UTF-8 or not: `%XX` decoded, an invalid escape kept, `+` a space when
+ * asked. The result is no longer than the text, so it is written over one copy of it.
+ */
+export function __ntsc_querystring_unescape_bytes(given: string, decodeSpaces: boolean): string {
+  const text: string = __ntsc_string_out_native(given);
   const length = text.byteLength;
-  const maxLength = length - 2;
-  let out = "";
-  let start = 0;
   let index = 0;
   while (index < length) {
     const code = text.byteAt(index);
-    if (code === 43 && decodeSpaces) {
-      out = out + text.byteSlice(start, index) + " ";
-      index += 1;
-      start = index;
-      continue;
-    }
-    if (code === 37 && index < maxLength) {
-      const high = __ntsc_querystring_hex(text.byteAt(index + 1));
-      const low = high < 0 ? -1 : __ntsc_querystring_hex(text.byteAt(index + 2));
-      if (high >= 0 && low >= 0) {
-        out = out + text.byteSlice(start, index) + stringFromByte(high * 16 + low);
-        index += 3;
-        start = index;
-        continue;
-      }
-    }
+    if (code === 37 || (code === 43 && decodeSpaces)) break;
     index += 1;
   }
-  return start === 0 ? text : out + text.byteSlice(start, length);
+  if (index === length) return text;
+  const out: string = __ntsc_string_slice_native(text, 0, length), bytes = __ntsc_string_data_address_native(out);
+  let at = index;
+  while (index < length) {
+    let code = text.byteAt(index);
+    index += 1;
+    if (code === 43 && decodeSpaces) {
+      code = 32;
+    } else if (code === 37 && index + 1 < length) {
+      const high = __ntsc_querystring_hex(text.byteAt(index)), low = __ntsc_querystring_hex(text.byteAt(index + 1));
+      if (high >= 0 && low >= 0) {
+        code = high * 16 + low;
+        index += 2;
+      }
+    }
+    mem.writeU8(bytes, at, code);
+    at += 1;
+  }
+  return __ntsc_string_seal_native(at === length ? out : __ntsc_string_slice_native(out, 0, at));
 }
 
 /** Node's qsUnescape: decodeURIComponent, or the lenient byte decoding (as UTF-8 with U+FFFD) when it throws. */

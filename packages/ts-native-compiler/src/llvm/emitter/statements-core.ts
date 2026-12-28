@@ -6,7 +6,6 @@
 import { numberProofEnabled } from "./f64-abi.ts";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import type { EmitterContext } from "./context.ts";
-import { byteLen } from "./runtime-values.ts";
 import { allocFrameSlot, allocVarSlot, storeSlot } from "./slots.ts";
 import { emitTruthyFlag } from "./value-tags.ts";
 import { emitTryExitsForJumpOut } from "./statements-exceptions.ts";
@@ -24,7 +23,6 @@ function isReassigned(ctx: EmitterContext, name: string): boolean {
 }
 function forgetSlot(ctx: EmitterContext, slot: string): void {
   ctx.functionValueReturnTypesBySlot.delete(slot);
-  ctx.varStringData.delete(slot);
   ctx.varStringKnownLength.delete(slot);
   ctx.varStringFromPtrBySlot.delete(slot);
   clearRuntimeValueHints(ctx, slot);
@@ -66,9 +64,6 @@ export function emitCoreStatement(ctx: EmitterContext, stmt: TopLevelStmt): bool
       ctx.functionValueReturnTypesBySlot.delete(slot);
     }
     if (init.kind === "StringLiteral") {
-      const s = `"${init.value}" `;
-      const label = ctx.asm.addData(s);
-      ctx.varStringData.set(slot, { label, len: byteLen(s) });
       ctx.varStringKnownLength.set(slot, init.value.length);
     } else if (init.kind === "Identifier") {
       const srcSlot = ctx.scope.get(init.name);
@@ -234,9 +229,6 @@ export function emitCoreStatement(ctx: EmitterContext, stmt: TopLevelStmt): bool
           keepLiteralHints = true;
         }
         if (n.value.kind === "StringLiteral") {
-          const s = `"${n.value.value}" `;
-          const label = ctx.asm.addData(s);
-          ctx.varStringData.set(slot, { label, len: byteLen(s) });
           ctx.varStringKnownLength.set(slot, n.value.value.length);
         } else if (n.value.kind === "Identifier") {
           const srcSlot = ctx.scope.get(n.value.name);
@@ -261,7 +253,6 @@ export function emitCoreStatement(ctx: EmitterContext, stmt: TopLevelStmt): bool
             }
           }
         } else if (!keepLiteralHints) {
-          ctx.varStringData.delete(slot);
           ctx.varStringKnownLength.delete(slot);
           ctx.varStringFromPtrBySlot.delete(slot);
           clearRuntimeValueHints(ctx, slot);

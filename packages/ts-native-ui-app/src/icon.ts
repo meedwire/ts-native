@@ -1,6 +1,6 @@
 // The icon of an app: one PNG of the project, square and of 1024 pixels at best, in the format of each system. A program of its own, because
 // Bun gives pictures only to who can wait and the builds of `hosts.ts` cannot:
-//   bun icon.ts <png> macos <icon.icns> | windows <resources.s> | android <folder of `res`>
+//   bun icon.ts <png> macos <icon.icns> | windows <resources.s> | android <folder of `res`> | ios <the bundle>
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -90,6 +90,12 @@ export async function androidIcon(picture: Uint8Array, folder: string): Promise<
 `);
 }
 
+// The names that `CFBundleIconFiles` of the bundle stands for: how large in points, and how many pixels a point has.
+const IOS_SIZES: [string, number][] = [["60x60@2x", 120], ["60x60@3x", 180], ["76x76@2x~ipad", 152], ["83.5x83.5@2x~ipad", 167]];
+export async function iosIcon(picture: Uint8Array, bundle: string): Promise<void> {
+  for (const [name, size] of IOS_SIZES) writeFileSync(join(bundle, `icon${name}.png`), await at(picture, size));
+}
+
 // "1.2.3" and shorter ones; what follows a third number ("1.2.3-beta") has no place in a number.
 export function versionNumbers(version: string): [number, number, number] {
   const [major = 0, minor = 0, patch = 0] = version.split(/[.+-]/, 3).map((part) => Number.parseInt(part, 10) || 0);
@@ -102,5 +108,6 @@ if (import.meta.main) {
   if (system === "windows") writeFileSync(to, await windowsResources(picture, versionNumbers(version)));
   else if (picture && system === "macos") writeFileSync(to, await macIcon(picture));
   else if (picture && system === "android") await androidIcon(picture, to);
-  else throw new Error("bun icon.ts <png> macos|windows|android <where> [version]");
+  else if (picture && system === "ios") await iosIcon(picture, to);
+  else throw new Error("bun icon.ts <png> macos|windows|android|ios <where> [version]");
 }

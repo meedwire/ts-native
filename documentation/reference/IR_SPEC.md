@@ -206,6 +206,12 @@ e chave uma vez, lê o valor antigo antes do RHS, calcula o novo valor e escreve
 pela referência preservada. O resultado da expressão é o valor escrito. O
 canário `indexed_compound_bitwise` verifica essa ordem e a avaliação única.
 
+`Assignment.text` é posto por `optimizer/text-append-pass.ts`, a última passada antes do emissor, num texto local que um laço monta. `append`: o `+=` pode escrever
+no fim do texto, no lugar (`ntsc_string_append`). `seal`: um `texto = texto` antes do comando que entrega o texto a outro (argumento, `return`, lista, outra
+variável); daí em diante ele é um texto como os outros (`ntsc_string_settle`). Só olhar (`texto.length`, comparação, `if (texto)`) não pede `seal`. A passada desiste
+da variável capturada, da que é lida na condição ou no passo de um laço de um jeito que a entrega, e da que tem outra com o mesmo nome dentro do seu trecho; não
+entra em função `async`, geradora ou crua, nem no topo do módulo. Nenhuma passada pode rodar depois dela.
+
 `Binary.op = "in"` preserva chave e RHS em slots antes de consultar presença no
 runtime. Para objetos, a chave na shape conta mesmo quando o valor é `undefined`;
 campos opcionais tipados consultam o bit de presença. Arrays densos reconhecem
@@ -584,6 +590,13 @@ O `bind` do `Function` da lib (detectado como `call`/`apply` por `functionProtot
 com callee `Identifier`, expandidos inline pelo emissor (`emitNativeArrayAt`/`emitNativeArraySet`):
 índice inteiro tagueado em `[0, size)`, e fora disso leitura `undefined` e escrita nenhuma. O
 receptor é confiado como array. Não passam pelos helpers dinâmicos (KNOWN_ISSUES §224).
+
+## Elementos de array tipado inteiro e atribuições compostas (2026-12-27)
+
+- `Call.typedElement?: "i8"|"u8"|"u8c"|"i16"|"u16"|"i32"|"u32"|"any"`: posto pelo lowering nas chamadas `__ntsc_typed_{get,set,update,incdec}[_f32|_f64]`, com o tipo de elemento que o tipo estático prova (união de tipos diferentes e floats dão `any`). `llvm/emitter/typed-element.ts` faz `get`/`set` em linha quando o tipo é inteiro, e expande `update`/`incdec` (sem sufixo de float) em `get`, operação e `set`; o runtime não tem mais `__ntsc_typed_update`/`__ntsc_typed_incdec` genéricos.
+- Códigos de `update`: `+ - * / % & | ^ << >> >>>` = 0..10, `**` = 11, `??=` = 12, `||=` = 13, `&&=` = 14.
+- `__ntsc_logical_member(objeto, chave, código, valor)`: `??=`/`||=`/`&&=` em propriedade ou elemento cujo receptor ou chave não pode ser avaliado duas vezes (`llvm/emitter/logical-member.ts`). Uma `StringLiteral` como chave é acesso a campo.
+- `Assignment.op` ganhou `modAssign` e `powAssign`; `ir/operation.ts` (`operationNode`) faz o nó da operação, que para `**` é a chamada `__ntsc_math_pow`.
 
 ## Elementos de array tipado e `number[]` para a lane de double (2026-12-12)
 

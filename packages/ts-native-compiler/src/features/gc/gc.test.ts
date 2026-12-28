@@ -91,6 +91,14 @@ test("self-hosted kernel pacing constants match the frozen GC contract", () => {
   }
 });
 
+// Windows reaches the collector by a function in C for each name: one that is missing is only seen when a program is linked for it.
+test("what the runtime of gained keys asks of the collector exists on Windows", () => {
+  const source = (path: string): string => readFileSync(resolve(import.meta.dir, path), "utf8");
+  const asked = [...source("../objects/runtime/expando.ts").matchAll(/"(ntsc_gc_\w+)"/g)].map((one) => one[1]);
+  expect(asked).toEqual(["ntsc_gc_expando_take"]);
+  expect(source("../../runtime/windows/ntsc_runtime.windows.c")).toContain("GC_FORWARD0(ntsc_gc_expando_take)");
+});
+
 test("shared darwin build weaves the self-hosted TS GC kernel symbols", () => {
   const entry = resolve(
     import.meta.dir,

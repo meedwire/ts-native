@@ -53,11 +53,13 @@ São erros de compilação, com o nome da variável, o motivo e o lugar:
 - ler uma variável que não atravessa: `` `ages` cannot go to another thread: it is a Map… ``;
 - escrever numa variável de fora: `` the task changes `total`, but it has only a copy of it ``. Devolva o valor;
 - usar variável de módulo que muda: `` `seen` is a variable of the program's thread ``;
-- tarefa `async`, `this`, e módulos que dependem do laço da thread principal (rede, timers, tela);
+- tarefa `async`, `this`, e módulos que dependem do laço da thread principal (rede, timers, tela). Uma função com callback opcional, como `randomBytes`, vale na forma que
+  devolve o valor; com o callback, num app com janela, a tarefa falha com o motivo;
+- o que espera em `native:fs` (`readFile`, `createReadStream`…): numa tarefa, só o que termina em `Sync`, e pelo nome (`fs.readFileSync`), não com o módulo inteiro numa variável;
 - valor sem tipo (`unknown`, `any`, `object`, genérico sem limite): dê o tipo do que ele guarda, como em `JSON.parse<Pedido>(texto)`.
 
 Um erro dentro da tarefa chega como rejeição. O de uma classe do programa (`class Refused extends Error`) chega como `Error` com o `name` e a `message` dele: a classe
-tem funções e não atravessa, então `instanceof Refused` é falso do outro lado e os campos a mais se perdem. Decida pelo `name`. Fixture `native_threads_own_error` (+`_o2`).
+tem funções e não atravessa, então `instanceof Refused` é falso do outro lado e os campos que a classe declara se perdem. As chaves ganhas depois (`Object.assign(new Error("..."), { code })`) chegam: fixture `native_threads_error_fields`. Decida pelo `name`. Fixture `native_threads_own_error` (+`_o2`).
 
 ## Como funciona
 

@@ -13,12 +13,15 @@ const wireOpen = wireLoader.fn<(path: utf8, how: i32) => ptr>("dlopen");
 const wireWhy = wireLoader.fn<() => string>("dlerror");
 const wireFile = wireC.fn<(path: utf8, how: utf8) => ptr>("fopen");
 const wireLine = wireC.fn<(into: usize, room: i32, file: ptr) => string>("fgets");
+const wirePut = wireC.fn<(from: usize, size: usize, count: usize, file: ptr) => usize>("fwrite");
 const wireDone = wireC.fn<(file: ptr) => i32>("fclose");
 const wireRoom = wireC.fn<(count: usize, bytes: usize) => usize>("calloc");
 const wireLeave = wireC.fn<(code: i32) => void>("_exit");
 const AF_INET = 2, SOCK_STREAM = 1, MSG_DONTWAIT = 0x40, MSG_NOSIGNAL = 0x4000, NOW = 2;
 let folder = "";
 
+// A phone does not have the files of the computer: the program is of one session.
+export function channelOf(channel: string): string { return channel; }
 export function openWire(port: number, at: number): number {
   const socket = wireSocket(AF_INET, SOCK_STREAM, 0);
   mem.fill(at, 0, 16);
@@ -35,9 +38,16 @@ export function readWire(socket: number, into: number, room: number): number { r
 export function writeWire(socket: number, text: string, bytes: number): void { wireWrite(socket, text, bytes, MSG_NOSIGNAL); }
 export function closeWire(socket: number): void { wireClose(socket); }
 // The code finds the names of the program because `CMakeLists.txt` links one that is live as seen by all.
-export function loadCode(path: string): string { return wireOpen(path, NOW) === 0 ? wireWhy() : ""; }
+export function loadCode(at: number, bytes: number, name: string): string {
+  const path = codeFolder() + "/" + name + ".code", file = wireFile(path, "wb");
+  if (file === 0) return "the code could not be written to " + path;
+  const all = wirePut(at, 1, bytes, file) === bytes;
+  wireDone(file);
+  if (!all) return "the code could not be written to " + path;
+  return wireOpen(path, NOW) === 0 ? wireWhy() : "";
+}
 // A process of Android has the name of its app.
-export function codeFolder(): string {
+function codeFolder(): string {
   if (folder !== "") return folder;
   const file = wireFile("/proc/self/cmdline", "r");
   if (file === 0) return "/data/local/tmp";

@@ -100,3 +100,32 @@ export function __ntsc_process_os_getgid(): number {
 export function __ntsc_process_os_rss(): number {
   return __ntsc_process_os_unsupported();
 }
+
+/** The signals this target has: none, and listening to one or sending one is an error. */
+export const __ntsc_process_os_signals: readonly string[] = [];
+
+export function __ntsc_process_os_kill(_pid: number, _signal: number): number {
+  return __ntsc_process_os_unsupported();
+}
+
+export function __ntsc_process_os_signals_open(): number {
+  return __ntsc_process_os_unsupported();
+}
+
+export function __ntsc_process_os_signal_take(_signal: number): number {
+  return -1;
+}
+
+export function __ntsc_process_os_signal_leave(_signal: number): void {}
+
+export function __ntsc_process_os_signal_next(): number {
+  return 0;
+}
+
+export function __ntsc_process_os_ppid(): number {
+  return __ntsc_process_os_unsupported();
+}
+
+export function __ntsc_process_os_usage(): number[] {
+  return __ntsc_process_os_unsupported();
+}

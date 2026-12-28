@@ -8,6 +8,9 @@ import { ENV_LOCAL as ASYNC_ENV_LOCAL } from "../../optimizer/lower-async-pass.t
 import type { AssignOp, IRBinary, IRNode, IRObjectLiteral, SourceLoc } from "../../ir/nodes.ts";
 import { CLOSURE_ENVIRONMENT_NAME, declaredFunctionParamCount, largestParamCount, type EmitterContext, type ExprEmitter, type Symtab, type VarType } from "./context.ts";
 import { emitBoxD0, emitExprToD0, emitFrameF64Load, emitFrameF64Store, emitLaneStore, emitLaneValue, planLaneValue, staticNumberLabel, tryEmitNumberLane, tryEmitTypedElementWrite } from "./number-lane.ts";
+import { operationNode } from "../../ir/operation.ts";
+import { tryEmitTypedElement } from "./typed-element.ts";
+import { emitLogicalMember } from "./logical-member.ts";
 import { F64_SET_INTRINSIC, F64_SLOT_INTRINSIC } from "./f64-abi.ts";
 import { allocFrameSlot, CALL_INFO_ARGC_SLOT, CALL_INFO_THIS_SLOT, frameSlotOffset, loadSlot, storeSlot } from "./slots.ts";
 import { hasNoFields } from "./param-callers.ts";
@@ -46,8 +49,7 @@ import {
   NATIVE_TS_MEM_INTRINSICS,
   NATIVE_TS_NUMBER_INTRINSICS,
   NATIVE_TS_TIMER_INTRINSICS,
-  NATIVE_TS_U32_INTRINSICS,
-} from "../../features/ts/catalog.ts";
+  NATIVE_TS_U32_INTRINSICS, NATIVE_LOGICAL_MEMBER_INTRINSIC } from "../../features/ts/catalog.ts";
 import {
   emitArrayAlloc,
   emitAsyncAllocFrame,
@@ -1298,11 +1300,12 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
 
   // Pops the right string, then the left one, into the argument registers and
   // concatenates them into `out`.
-  function emitStrcatFromStack(out: string): void {
+  function emitStrcatFromStack(out: string, append = false): void {
     ctx.runtimeStrcatUsed = true;
+    if (append) ctx.runtimeStringAppendUsed = true;
     ctx.asm.pop(ctx.asm.arg(1));
     ctx.asm.pop(ctx.asm.arg(0));
-    ctx.asm.call("ntsc_strcat");
+    ctx.asm.call(append ? RUNTIME_CORE_SYMBOLS.stringAppend : "ntsc_strcat");
     ctx.asm.mov(out, ctx.asm.returnReg);
   }
 
@@ -1343,6 +1346,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     symtab: Symtab,
     leftValue: string,
     rightValue: string,
+    append = false,
   ): void {
     // The right operand, then the left string, must survive the conversions'
     // runtime calls, so they wait on the machine stack: [right, leftStr, rightStr].
@@ -1360,7 +1364,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     ctx.asm.push(rightStr.reg);
     if (rightStr.owned) ctx.asm.releaseTemp(rightStr.reg);
     ctx.asm.releaseTemp(right);
-    emitStrcatFromStack(dest);
+    emitStrcatFromStack(dest, append);
     // Drop the right operand; argument registers are never temps.
     ctx.asm.pop(ctx.asm.arg(1));
   }
@@ -4941,6 +4945,8 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       case "subAssign": return "sub";
       case "mulAssign": return "mul";
       case "divAssign": return "div";
+      case "modAssign": return "mod";
+      case "powAssign": return "pow";
       case "bandAssign": return "band";
       case "borAssign": return "bor";
       case "bxorAssign": return "bxor";
@@ -4966,12 +4972,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         return symtab.get(name);
       },
     };
-    return emitExpr({
-      kind: "Binary",
-      op: compoundBinaryOp(op),
-      left: { kind: "Identifier", name: oldName },
-      right: { kind: "Identifier", name: rhsName },
-    }, stagedSymtab);
+    return emitExpr(operationNode(compoundBinaryOp(op), { kind: "Identifier", name: oldName }, { kind: "Identifier", name: rhsName }), stagedSymtab);
   }
 
   /** The object and the key of a member that is written later, each evaluated once, in the frame. */
@@ -6458,9 +6459,17 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         return dest;
       }
       case "Assignment": {
+        if (n.text === "seal" && n.target.kind === "Identifier") {
+          const text = emitExpr(n.target, symtab);
+          ctx.asm.mov(ctx.asm.arg(0), text);
+          ctx.runtimeStringAppendUsed = true;
+          ctx.asm.call(RUNTIME_CORE_SYMBOLS.stringSettle);
+          ctx.asm.mov(text, ctx.asm.returnReg);
+          return text;
+        }
         if (ctx.rawLaneActive && n.target.kind === "Identifier" && (
           n.op === "addAssign" || n.op === "subAssign" ||
-          n.op === "mulAssign" || n.op === "divAssign"
+          n.op === "mulAssign" || n.op === "divAssign" || n.op === "modAssign"
         )) {
           const slot = symtab.get(n.target.name);
           if (slot == null) {
@@ -6482,6 +6491,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         if (n.target.kind === "Identifier" && (
           n.op === "bandAssign" || n.op === "borAssign" || n.op === "bxorAssign" ||
           n.op === "shlAssign" || n.op === "shrAssign" || n.op === "ushrAssign" ||
+          n.op === "modAssign" || n.op === "powAssign" ||
           // `x += 1 + (f() % 2)`: o lado esquerdo e lido ANTES do rhs (como no JS) e os dois esperam em slots do frame,
           // nao em temporarios do pool (caller-saved e esgotados pelo rhs; KNOWN_ISSUES 335).
           ((n.op === "addAssign" || n.op === "subAssign" || n.op === "mulAssign" || n.op === "divAssign") &&
@@ -6523,7 +6533,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
               loadSlot(ctx, current, slot);
               const result = ctx.asm.temp();
               if (n.op === "addAssign" && (ctx.inferVarType(n.target) === "string" || isStringLike(n.value, symtab))) {
-                emitStringConcatValues(result, n.target, n.value, symtab, current, valueReg);
+                emitStringConcatValues(result, n.target, n.value, symtab, current, valueReg, n.text === "append");
               } else if (n.op === "addAssign" || n.op === "subAssign" || n.op === "mulAssign" || n.op === "divAssign") {
                 const targetType = ctx.inferVarType(n.target);
                 const valueType = ctx.inferVarType(n.value);
@@ -6666,6 +6676,9 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
           const laneResult = tryEmitNumberLane(ctx, n, symtab);
           if (laneResult !== null) return laneResult;
         }
+        if (n.callee.kind === "Identifier" && n.callee.name === NATIVE_LOGICAL_MEMBER_INTRINSIC) return emitLogicalMember(ctx, n, symtab);
+        const typedElement = tryEmitTypedElement(ctx, n, symtab);
+        if (typedElement !== null) return typedElement;
         const classConstruct = emitConstructClassInstance(n, symtab);
         if (classConstruct) {
           return classConstruct;
@@ -6901,6 +6914,8 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
                 return "ntsc_timer_wait_ready_or_empty_runtime";
               case NATIVE_TS_TIMER_INTRINSICS.activeCountNative:
                 return "ntsc_timer_active_count_runtime";
+              case NATIVE_TS_TIMER_INTRINSICS.clockNative:
+                return "ntsc_timer_clock_runtime";
               case NATIVE_TS_TIMER_INTRINSICS.shutdownNative:
                 return "ntsc_timer_shutdown_runtime";
               default:

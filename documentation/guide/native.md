@@ -11,7 +11,7 @@ rodar, JSON no meio nem registro de módulo. Um nome errado, um tipo errado ou u
 | Aproveitar um código que já existe em Swift ou Kotlin (opcional) | [importar o arquivo](#opcional-um-arquivo-em-swift-ou-kotlin) `.swift` ou `.kt` |
 | Chamar o TypeScript de um app em Swift ou Kotlin | [`--module`](#o-caminho-contrário-swift-e-kotlin-chamando-o-typescript) |
 
-Copiar texto, guardar um segredo e abrir um link já estão prontos em `native-clipboard`, `native-secrets` e `native-app`.
+Copiar texto, guardar um segredo, abrir um link e escolher um arquivo já estão prontos em `native-clipboard`, `native-secrets`, `native-app` e `native-file-picker`.
 
 ## Um arquivo por sistema
 
@@ -79,6 +79,17 @@ export function compartilhar(texto: string): void {
 ```
 
 Um exemplo inteiro, com a bateria lida nos dois sistemas: `examples/battery`.
+
+Para abrir outra tela do Android e receber a resposta, `startForResult` no lugar de `activity.startActivityForResult`:
+
+```ts
+import { startForResult } from "android:app";
+import { Activity } from "android:android.app";
+
+startForResult(pedido, (resultado, dados) => {
+  if (resultado === Activity.RESULT_OK) usar(dados?.getData() ?? null);
+});
+```
 
 `activity` é a Activity do app. No Android, chame o sistema de componentes e de eventos: o topo de um módulo roda antes de ela existir.
 
@@ -239,8 +250,8 @@ export default function App(): UINode {
 - **A vista é criada quando entra na tela.** Numa lista virtual, a linha que sai tem a vista destruída, e ela é refeita na volta: guarde o estado fora dela.
 - **Só paga quem usa.** Um app sem `nativeView` não leva nada disso.
 
-No Windows, `create` devolve o `HWND`, e `native-app/win32` tem `childWindow` e `onControl`. O exemplo `examples/native-view` tem o mesmo calendário nos três sistemas
-e uma lista de mapas do macOS:
+No Windows, `create` devolve o `HWND`, e `native-app/win32` tem `childWindow` e `onControl`. O exemplo `examples/native-view` tem o mesmo calendário nos quatro sistemas
+e uma lista de mapas do macOS e do iOS:
 
 ```bash
 bun run scripts/run-example.ts --example=native-view

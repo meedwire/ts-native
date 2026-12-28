@@ -12,34 +12,42 @@ import {
   ntuiInputAnchor, ntuiInputBreakUndoGroup, ntuiInputCaret, ntuiInputCaretOn, ntuiInputClearMarkedText, ntuiInputBlinkTick, ntuiInputDisplayCaret, ntuiInputDisplayText, ntuiInputGetValue, ntuiInputHasMarkedText, ntuiInputHasValue, ntuiInputCount, ntuiInputMarkedAt,
   ntuiInputModelForget, ntuiInputModelBlur, ntuiInputModelCutSelection, ntuiInputModelFocus, ntuiInputModelHandleKey, ntuiInputModelInsertText, ntuiInputModelRedo, ntuiInputModelSetValue, ntuiInputModelUndo, ntuiInputSelectAll,
   ntuiInputSelectedText, ntuiInputSelectionEnd, ntuiInputSelectionStart, ntuiInputSelectWordAt, ntuiInputSetCaret, ntuiInputSetMarkedText, ntuiInputSetRange,
+  NTUI_INPUT_KEY_DOWN, NTUI_INPUT_KEY_UP,
 } from "../input/text-editing.ts";
 import { isMadeName, loadSheet } from "./cascade";
 import { isHead } from "./gauge";
 import { checkedOf, fieldShows, fieldValue, isControlled, isLink, looksFull, openOf } from "./compose";
+import { across, closest, linesOf, paragraphsOf, wide, type Line } from "./field-lines";
 import { SLOWEST, Speed, throwLength, throwPart, throwTime } from "./momentum";
-import { nodeAt, paintPage, setEditing, setPan, setScroll, touchedX } from "./paint";
+import {
+  addEditing, intoThumb, nodeAt, paintPage, panned, scrollOfThumb, setMouseBar, setPan, setScroll, startEditing, thumbLong, touchedAcross, touchedAlong, touchedBar, touchedSeen, touchedX,
+} from "./paint";
 import { pagePosition } from "./out-of-flow";
 import { PageScrolls } from "./page-scroll";
+import { BLOCKS_X, BLOCKS_Y, Pointers, SLOP, touchBlocked } from "./pointers";
 import { scrollRoom, pageRoom, snapPoint, snaps, startsAtEnd } from "./scroll";
 import { pictures } from "./pictures";
-import { StyleBook } from "./styles";
+import { StyleBook, anyTouchAction } from "./styles";
 import { E_ANIMATION, E_END, E_ITERATION, E_RUN, E_START } from "./transitions";
-import { F_NONE, F_PAN_X, F_PAN_Y, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_IL, S_IR, resolveFixed, styleOf } from "./tables";
+import { F_NONE, F_PAN_X, F_PAN_Y, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_IB, S_IL, S_IR, S_IT, resolveFixed, styleOf } from "./tables";
 import { TEXT, T_LETTERS, T_WIDTH, measureText, newText, textLength, textTable } from "./text";
 import { P_ELEMENT, P_PAGE, Tree, addressOf, type Place } from "./tree";
 
 // What a pointer does, and the keys, by the numbers of `text-editing.ts`.
 export const POINTER_DOWN = 0, POINTER_MOVE = 1, POINTER_UP = 2, POINTER_CANCEL = 3;
-export const KEY_BACKSPACE = 1, KEY_DELETE = 2, KEY_ENTER = 7, KEY_TAB = 8, KEY_ESCAPE = 9, MOD_SHIFT = 1;
+export const KEY_BACKSPACE = 1, KEY_DELETE = 2, KEY_ENTER = 7, KEY_TAB = 8, KEY_ESCAPE = 9, KEY_UP = NTUI_INPUT_KEY_UP, KEY_DOWN = NTUI_INPUT_KEY_DOWN, MOD_SHIFT = 1, MOD_CTRL = 2, MOD_META = 8;
+// The keys that the model of the text knows too.
+const KEY_LEFT = 3, KEY_RIGHT = 4;
+export const KEY_HOME = 5, KEY_END = 6;
 
 function overWhite(color: number): number {
   const a = color >>> 24, left = 255 - a, part = (at: number): number => Math.round((((color >> at) & 255) * a + 255 * left) / 255) << at;
   return (255 << 24) | part(16) | part(8) | part(0);
 }
 
-// A finger that moves less than this, in px, is a touch. How long, in ms, it is held before what is below looks pressed, when it could
-// still be the start of a scroll, and how long a short touch shows.
-const SLOP = 8, PRESS_AFTER = 80, PRESS_SHOWS = 64, BLINK = 500, TWICE = 300;
+// How long, in ms, a finger is held before what is below looks pressed, when it could still be the start of a scroll, and how long a
+// short touch shows.
+const PRESS_AFTER = 80, PRESS_SHOWS = 64, BLINK = 500, TWICE = 300;
 // How long a wheel is still before its scroll goes to where it comes to rest, how long that takes, and an instant that already came.
 const QUIET = 120, GLIDE = 250, NOW = -1;
 const NEVER = Infinity;
@@ -88,6 +96,8 @@ export class Screen {
   focus: Place | undefined = undefined;
   // The one the app was told about.
   told: Place | undefined = undefined;
+  // What gets the click once those that lost and got the focus were told.
+  clicked: Place | undefined = undefined;
   valueBefore = "";
   // The fields a person was in, while they are there.
   fields: Place[] = [];
@@ -102,24 +112,38 @@ export class Screen {
   // The layout that those that want to know their size were told of.
   sizedAt = -1;
   pages = new PageScrolls();
+  pointers: Pointers;
+  // Of the finger that is down: the axes `touch-action` keeps from scrolling, and whether the app prevented what its `pointerdown` does.
+  blocked = 0;
+  prevented = false;
 
-  constructor(app: UINode, sheet: Stylesheet, width: number, height: number, scale: number) {
+  // What `prefers-color-scheme` says.
+  dark: boolean;
+
+  constructor(app: UINode, sheet: Stylesheet, width: number, height: number, scale: number, dark = false) {
+    this.dark = dark;
     this.sheet = sheet;
     this.width = width;
     this.height = height;
     this.scale = scale;
+    this.pointers = new Pointers(this, callApp);
     this.tree = new Tree(this.bookFor(width, height), width, height);
     this.tree.composer.density = scale;
     this.tree.onCarry = (from: Place, to: Place): void => this.follow(from, to);
     this.root = this.tree.mount(app);
   }
-  bookFor(width: number, height: number): StyleBook { return new StyleBook(loadSheet(this.sheet, width, height), { width, height, rootFontSize: 16, time: 0 }); }
+  bookFor(width: number, height: number): StyleBook { return new StyleBook(loadSheet(this.sheet, width, height, this.dark), { width, height, rootFontSize: 16, time: 0 }); }
   resize(width: number, height: number, scale: number): void {
     if (width === this.width && height === this.height && scale === this.scale) return;
     this.width = width;
     this.height = height;
     this.scale = scale;
     this.tree.composer.density = scale;
+    this.again();
+  }
+  showDark(on: boolean): void {
+    if (on === this.dark) return;
+    this.dark = on;
     this.again();
   }
   // Composes everything again.
@@ -135,8 +159,10 @@ export class Screen {
     if (this.moving === from) this.moving = to;
     if (this.focus === from) this.focus = to;
     if (this.told === from) this.told = to;
+    if (this.clicked === from) this.clicked = to;
     if (this.uneasy === from) this.uneasy = to;
     if (this.tree.grabbed === from) this.tree.grabbed = to;
+    this.pointers.follow(from, to);
     const bar = this.barred.indexOf(from);
     if (bar >= 0) this.barred[bar] = to;
     const field = this.fields.indexOf(from);
@@ -175,6 +201,7 @@ export class Screen {
   frame(now: number): boolean {
     this.now = now;
     let next = NEVER;
+    if (this.pointers.waiting) this.pointers.flush();
     if (now >= this.releaseAt) { this.releaseAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, 0); }
     if (now >= this.pressAt) { this.pressAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, this.pressed?.node ?? 0); }
     if (this.uneasy !== undefined && this.snapAt === NOW) this.snapAt = now + QUIET;
@@ -212,11 +239,66 @@ export class Screen {
   // What moved a little ago, and when, NOW = since the last frame: its scroll bars show.
   barred: Place[] = [];
   barredAt: number[] = [];
+  // The one with the bar the mouse is on, or holds (`barHeld`), and which of its bars. A bar that is held: where the contents begin in the window, how much of them shows and how far
+  // into the thumb the mouse is, along it and in units.
+  bar: Place | undefined = undefined;
+  barAcross = false;
+  barHeld = false;
+  barStart = 0;
+  barSeen = 0;
+  barGrip = 0;
+  // The mouse is on a bar of this node, 0 = none.
+  meetBar(node: number): void {
+    const place = node === 0 ? undefined : this.tree.placeOf(node), left = this.bar;
+    if (place === left && (place === undefined || this.barAcross === touchedAcross)) return;
+    this.bar = place === undefined ? undefined : this.hold(place);
+    this.barAcross = touchedAcross;
+    if (left !== undefined && !left.gone) this.showBars(left);
+    if (place !== undefined) this.showBars(place);
+    this.changed();
+  }
+  showBars(place: Place): void {
+    const bar = this.barred.indexOf(place);
+    if (bar >= 0) this.barredAt[bar] = NOW; else { this.barred.push(this.hold(place)); this.barredAt.push(NOW); }
+  }
+  // The mouse goes down. Returns whether it takes a bar: it is of the window, and the page hears nothing of it. Beside the thumb, the thumb comes to it.
+  takeBar(id: number, x: number, y: number): boolean {
+    this.at(x, y);
+    this.meetBar(touchedBar);
+    const place = this.bar;
+    if (place === undefined) return false;
+    this.stop();
+    this.uneasy = undefined;
+    this.snapAt = NEVER;
+    this.finger = id;
+    this.mouse = this.barHeld = true;
+    this.barSeen = touchedSeen;
+    this.barStart = Math.floor((this.barAcross ? x : y) * PX) - touchedAlong;
+    const into = intoThumb(addressOf(place.node), this.barAcross ? N_X : N_Y, touchedAlong, touchedSeen, this.barAcross ? place.x : place.y), on = into >= 0 && into < thumbLong;
+    this.barGrip = on ? into : thumbLong / 2;
+    if (!on) this.dragBar(x, y);
+    return true;
+  }
+  dragBar(x: number, y: number): void {
+    const place = this.bar;
+    if (place === undefined || place.gone) return;
+    const to = scrollOfThumb(addressOf(place.node), this.barAcross ? N_X : N_Y, Math.floor((this.barAcross ? x : y) * PX) - this.barStart - this.barGrip, this.barSeen);
+    if (to === (this.barAcross ? place.x : place.y)) return;
+    this.noteScroll(place);
+    this.goTo(place, this.barAcross, to);
+  }
+  leaveBar(x: number, y: number): void {
+    const place = this.bar;
+    this.finger = -1;
+    this.barHeld = false;
+    if (place !== undefined && !place.gone) this.comeToRest(place, this.barAcross);
+    this.hover(x, y);
+  }
   // Returns when they change again.
   fadeBars(now: number): number {
     let next = NEVER;
     for (let i = this.barred.length - 1; i >= 0; i--) {
-      const place = this.barred[i]!, held = place === this.moving;
+      const place = this.barred[i]!, held = place === this.moving || place === this.bar;
       if (held || this.barredAt[i] === NOW) this.barredAt[i] = now;
       const left = this.barredAt[i]! + BARS_STAY - now, shows = left >= 0 ? 255 : Math.max(0, 255 + Math.floor(left * 255 / BARS_FADE));
       if (!place.gone && shows !== place.bars) {
@@ -235,6 +317,7 @@ export class Screen {
   // Writes the quads of the page and returns how many there are.
   paint(out: number, room: number): number {
     this.showCaret();
+    setMouseBar(this.bar === undefined || this.bar.gone ? 0 : this.bar.node, this.barAcross);
     return paintPage(this.root, this.width * PX, this.height * PX, this.scale, out, room);
   }
   // The color, as in S_FILL and with nothing behind it, that is all around the contents: of the outermost box that covers the page and has one.
@@ -314,8 +397,14 @@ export class Screen {
   }
 
   pointer(what: number, id: number, x: number, y: number, now: number, mouse: boolean): void {
-    if (what === POINTER_DOWN) { if (this.finger < 0) this.down(id, x, y, now, mouse); return; }
-    if (this.finger !== id) { if (this.finger < 0 && mouse && what === POINTER_MOVE) this.hover(x, y); return; }
+    if (mouse && this.finger < 0 && what === POINTER_DOWN && this.takeBar(id, x, y)) return;
+    if (this.barHeld && this.finger === id) { if (what === POINTER_MOVE) this.dragBar(x, y); else this.leaveBar(what === POINTER_UP ? x : -1, y); return; }
+    // `touch-action` is of what was there when the finger touched: what the app does on `pointerdown` may take it away.
+    const blocked = what === POINTER_DOWN && !mouse && anyTouchAction ? touchBlocked(this.root, this.at(x, y)) : 0;
+    // Every pointer tells the elements; only the first finger moves the page and clicks.
+    const prevented = this.tree.hears && this.tellPointer(what, id, x, y, mouse);
+    if (what === POINTER_DOWN) { if (this.finger < 0) { this.prevented = prevented; this.blocked = blocked; this.down(id, x, y, now, mouse); } return; }
+    if (this.finger !== id) { if (this.finger < 0 && mouse && what !== POINTER_UP) this.hover(what === POINTER_MOVE ? x : -1, y); return; }
     if (what === POINTER_MOVE) this.drag(x, y, now);
     else if (what === POINTER_UP) {
       this.up(x, y, now);
@@ -323,6 +412,14 @@ export class Screen {
       if (this.told !== this.focus) { this.tellFocus(); this.settle(); }
     }
     else this.cancel();
+  }
+  // Returns whether the app prevented what a `pointerdown` does by itself.
+  tellPointer(what: number, id: number, x: number, y: number, mouse: boolean): boolean {
+    if (what === POINTER_DOWN) return this.pointers.down(id, x, y, mouse);
+    if (what === POINTER_MOVE) this.pointers.move(id, x, y, mouse);
+    else if (what === POINTER_UP) this.pointers.up(id, x, y);
+    else this.pointers.cancel(id);
+    return false;
   }
   down(id: number, x: number, y: number, now: number, mouse: boolean): void {
     this.finger = id;
@@ -344,9 +441,11 @@ export class Screen {
     if (mouse) {
       this.clicks = now - this.lastClick < TWICE ? this.clicks + 1 : 1;
       this.lastClick = now;
-      const field = this.fieldAt(node);
-      this.focusFrom(field);
-      if (field !== undefined && isText(field)) { this.putCaret(field, node, left, x, this.clicks > 1, false); this.selecting = true; }
+      if (!this.prevented) {
+        const field = this.fieldAt(node);
+        this.focusFrom(field);
+        if (field !== undefined && isText(field)) { this.putCaret(field, node, left, x, y, this.clicks > 1, false); this.selecting = true; }
+      }
       this.light(SELECTOR_STATE_ACTIVE, node);
     } else if (holder !== undefined) { this.pressAt = now + PRESS_AFTER; this.wake = Math.min(this.wake, this.pressAt); }
   }
@@ -358,13 +457,16 @@ export class Screen {
     if (this.mouse) {
       if (!this.selecting || this.focus === undefined) return;
       const text = addressOf(this.focus.node + 1), left = pagePosition(this.root, text, N_X) - this.scrolledAcross(this.focus);
-      this.putCaret(this.focus, this.focus.node + 1, left, x, false, true);
+      this.putCaret(this.focus, this.focus.node + 1, left, x, y, false, true);
       return;
     }
     const dx = x - this.downX, dy = y - this.downY, across = Math.abs(dx) > Math.abs(dy), far = across ? dx : dy;
     if (!this.strayed && Math.hypot(dx, dy) > SLOP) { this.strayed = true; this.pressAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, 0); }
-    if (Math.abs(far) <= SLOP || this.pressed === undefined) return;
-    const place = this.scrollerFrom(this.pressed, across, far);
+    if (Math.abs(far) <= SLOP) return;
+    // A gesture that started on an axis that may not scroll never does, as in Chrome.
+    if ((this.blocked & (across ? BLOCKS_X : BLOCKS_Y)) !== 0) { this.blocked = BLOCKS_X | BLOCKS_Y; return; }
+    // Where nobody listens, the page still scrolls, as with the wheel.
+    const place = this.scrollerFrom(this.pressed ?? this.tree.places[0]!, across, far);
     if (place === undefined) return;
     this.take(place, across, far > 0 ? SLOP : -SLOP);
     this.changed();
@@ -416,19 +518,37 @@ export class Screen {
     if (this.strayed) return;
     if (this.pressAt !== NEVER && pressed !== undefined) { this.pressAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, pressed.node); this.releaseAt = now + PRESS_SHOWS; this.wake = Math.min(this.wake, this.releaseAt); }
     else if (this.releaseAt === NEVER) this.light(SELECTOR_STATE_ACTIVE, 0);
-    const node = this.at(x, y), left = touchedX;
+    const node = this.at(x, y), left = touchedX, captured = this.mouse ? this.pointers.clickAt : undefined;
     // Beside everything: only the focus goes away.
     if (pressed === undefined && node === 0 && !this.stopped) { this.click(0, x, y); return; }
     if (this.stopped || pressed === undefined || pressed.gone) return;
+    // The mouse that the app captured clicks who has it, wherever it is let go.
+    if (captured !== undefined && !captured.gone) { this.clickAfterFocus(captured, captured.node, x, y); return; }
     if (node < pressed.node || node >= pressed.node + mem.readI32(addressOf(pressed.node), N_SPAN)) return;
-    if (!this.mouse) {
+    if (!this.mouse && !this.prevented) {
       const field = this.fieldAt(node), again = field !== undefined && field === this.focus;
       this.clicks = again && now - this.lastClick < TWICE ? 2 : 1;
       this.lastClick = now;
       this.focusFrom(field);
-      if (field !== undefined && isText(field)) this.putCaret(field, node, left, x, this.clicks > 1, false);
+      if (field !== undefined && isText(field)) this.putCaret(field, node, left, x, y, this.clicks > 1, false);
     }
-    this.click(node, x, y);
+    this.clickAfterFocus(this.holderOf(node) ?? pressed, node, x, y);
+  }
+  // As in Chrome, who loses and who gets the focus know before the click, which is of the page they leave: with what they wrote, and no click
+  // when they took its element away.
+  clickAfterFocus(place: Place, node: number, x: number, y: number): void {
+    if (this.told === this.focus || this.labels(place)) { this.click(node, x, y); return; }
+    this.clicked = this.hold(place);
+    this.tellFocus();
+    this.settle();
+    const hit = this.clicked;
+    this.clicked = undefined;
+    if (!hit.gone) this.click(hit.node, x, y);
+  }
+  // Whether a place is in the <label> of the field that the app knows has the focus: the click gives it back, so nobody hears it left.
+  labels(place: Place): boolean {
+    for (let at: Place | undefined = place; at !== undefined && this.told !== undefined; at = this.above(at)) if (at.element?.tagName === "label") return this.controlOf(at, at.element) === this.told;
+    return false;
   }
   cancel(): void {
     this.finger = -1;
@@ -442,7 +562,11 @@ export class Screen {
   hover(x: number, y: number): void {
     this.hoverX = x;
     this.hoverY = y;
-    this.light(SELECTOR_STATE_HOVER, x < 0 ? 0 : this.at(x, y));
+    if (this.barHeld) return;
+    const node = x < 0 ? 0 : this.at(x, y);
+    // On a bar, the mouse is on what scrolls and not on what is below.
+    this.light(SELECTOR_STATE_HOVER, x >= 0 && touchedBar !== 0 ? touchedBar : node);
+    this.meetBar(x >= 0 ? touchedBar : 0);
   }
   // A wheel or two fingers on a trackpad: what is below the pointer goes `dx` and `dy` px further.
   wheel(x: number, y: number, dx: number, dy: number): void {
@@ -455,13 +579,17 @@ export class Screen {
       if (place === undefined) continue;
       this.noteScroll(place);
       this.goTo(place, across, (across ? place.x : place.y) + by * PX);
-      if (place.kind !== P_ELEMENT || !snaps(addressOf(place.node), across ? N_X : N_Y)) continue;
-      this.uneasy = this.hold(place);
-      this.tree.grabbed = place;
-      this.across = across;
-      this.snapAt = NOW;
+      this.comeToRest(place, across);
     }
     if (this.hoverX >= 0) this.hover(x, y);
+  }
+  // Nothing holds it, and it goes to where it comes to rest.
+  comeToRest(place: Place, across: boolean): void {
+    if (place.kind !== P_ELEMENT || !snaps(addressOf(place.node), across ? N_X : N_Y)) return;
+    this.uneasy = this.hold(place);
+    this.tree.grabbed = place;
+    this.across = across;
+    this.snapAt = NOW;
   }
 
   // Moves what the finger holds or threw. Returns whether it goes on by itself.
@@ -502,8 +630,7 @@ export class Screen {
     const was = across ? place.x : place.y;
     tree.scrollTo(place, across ? to : place.x, across ? place.y : to);
     if (place.kind === P_ELEMENT && (across ? place.x : place.y) !== was) {
-      const bar = this.barred.indexOf(place);
-      if (bar >= 0) this.barredAt[bar] = NOW; else { this.barred.push(this.hold(place)); this.barredAt.push(NOW); }
+      this.showBars(place);
     }
     const there = across ? place.x : place.y;
     tree.settle();
@@ -634,7 +761,7 @@ export class Screen {
     let fields = 0;
     for (const place of this.tree.places) {
       const e = place.element;
-      if (place.kind !== P_ELEMENT || e === undefined || (!sends(e) && !isText(place)) || this.formOf(place) !== form) continue;
+      if (place.kind !== P_ELEMENT || e === undefined || (!sends(e) && !(isText(place) && e.tagName === "input")) || this.formOf(place) !== form) continue;
       if (sends(e)) return this.click(place.node, 0, 0);
       fields++;
     }
@@ -644,7 +771,7 @@ export class Screen {
     const name = attributeText(e, "htmlFor"), end = label.node + mem.readI32(addressOf(label.node), N_SPAN);
     for (const place of this.tree.places) {
       const other = place.element;
-      if (place.kind !== P_ELEMENT || other === undefined || other.tagName !== "input") continue;
+      if (place.kind !== P_ELEMENT || other === undefined || (other.tagName !== "input" && other.tagName !== "textarea")) continue;
       if (name.length > 0 ? other.id === name : place.node > label.node && place.node < end) return place;
     }
     return undefined;
@@ -785,6 +912,7 @@ export class Screen {
     const field = this.focus;
     if (field === undefined) return;
     this.blinkAt = this.now + BLINK;
+    this.goal = this.upstream = -1;
     this.changed();
     const value = ntuiInputGetValue(field.field);
     if (value !== before) this.report(field, fieldHandler(field.element!, "onInput"), "input", value);
@@ -804,7 +932,9 @@ export class Screen {
     if (!isText(field)) { if (text === " " && isControl(field)) this.click(field.node, 0, 0); return; }
     const before = ntuiInputGetValue(field.field);
     ntuiInputClearMarkedText();
-    if (canEdit(field)) ntuiInputModelInsertText(roomFor(field.element!, before, text));
+    // A textarea has one kind of break; a field of one line has none, and what is pasted in it gets spaces.
+    const clean = !text.includes("\n") && !text.includes("\r") ? text : isArea(field) ? text.split("\r\n").join("\n").split("\r").join("\n") : text.split("\r\n").join(" ").split("\n").join(" ").split("\r").join(" ");
+    if (canEdit(field)) ntuiInputModelInsertText(roomFor(field.element!, before, clean));
     this.edited(before);
   }
   // Text that is still being composed.
@@ -825,9 +955,14 @@ export class Screen {
   key(code: number, modifiers: number): boolean {
     if (code === KEY_TAB) return this.focusNext((modifiers & MOD_SHIFT) !== 0);
     const field = this.focus;
-    if (field !== undefined && code === KEY_ENTER && field.element!.tagName !== "input" && (isControl(field) || isLink(field.element!))) { this.click(field.node, 0, 0); return true; }
+    if (field !== undefined && code === KEY_ENTER && field.element!.tagName !== "input" && !isArea(field) && (isControl(field) || isLink(field.element!))) { this.click(field.node, 0, 0); return true; }
     if (field === undefined || !isText(field)) return false;
     const e = field.element!, before = ntuiInputGetValue(field.field);
+    if (code === KEY_ENTER && isArea(field)) {
+      this.commit();
+      if (canEdit(field)) this.insert("\n");
+      return true;
+    }
     if (code === KEY_ENTER) {
       this.commit();
       this.change(field);
@@ -840,11 +975,21 @@ export class Screen {
     }
     if (code === KEY_ESCAPE) { this.setFocus(undefined, false); this.tellFocus(); this.settle(); return true; }
     if ((code === KEY_BACKSPACE || code === KEY_DELETE) && !canEdit(field)) return true;
-    if (ntuiInputModelHandleKey(code, modifiers) === 0) return false;
+    let what = code, held = modifiers;
+    if (!isArea(field)) {
+      if (what === KEY_UP) what = KEY_HOME; else if (what === KEY_DOWN) what = KEY_END;
+    } else {
+      // With META, as on a Mac: to the ends of the line, or of the text.
+      if ((what === KEY_LEFT || what === KEY_RIGHT) && (held & MOD_META) !== 0) { what = what === KEY_LEFT ? KEY_HOME : KEY_END; held &= ~MOD_META; }
+      else if ((what === KEY_UP || what === KEY_DOWN) && (held & MOD_META) !== 0) what = what === KEY_UP ? KEY_HOME : KEY_END;
+      if (what === KEY_UP || what === KEY_DOWN) return this.lineAway(field, what === KEY_UP ? -1 : 1, (held & MOD_SHIFT) !== 0);
+      if ((what === KEY_HOME || what === KEY_END) && (held & (MOD_CTRL | MOD_META)) === 0) return this.lineEdge(field, what === KEY_END, (held & MOD_SHIFT) !== 0);
+    }
+    if (ntuiInputModelHandleKey(what, held) === 0) return false;
     this.edited(before);
     return true;
   }
-  selectAll(): void { if (this.focus !== undefined && isText(this.focus)) { ntuiInputSelectAll(); this.changed(); } }
+  selectAll(): void { if (this.focus !== undefined && isText(this.focus)) { ntuiInputSelectAll(); this.goal = this.upstream = -1; this.changed(); } }
   undo(again: boolean): void {
     if (this.focus === undefined || !isText(this.focus) || !canEdit(this.focus)) return;
     const before = ntuiInputGetValue(this.focus.field);
@@ -880,7 +1025,7 @@ export class Screen {
     if (stops.length === 0) return false;
     const now = this.focus === undefined ? -1 : stops.indexOf(this.focus), next = back ? (now <= 0 ? stops.length - 1 : now - 1) : (now + 1) % stops.length, place = stops[next]!;
     this.setFocus(place, true);
-    if (isText(place)) ntuiInputSelectAll();
+    if (isText(place) && !isArea(place)) ntuiInputSelectAll();
     this.tellFocus();
     this.settle();
     return true;
@@ -889,73 +1034,166 @@ export class Screen {
   get typing(): boolean { return this.focus !== undefined && isText(this.focus) && canEdit(this.focus); }
   cover(height: number): void { if (height !== this.covered) { this.covered = height; this.changed(); } }
 
-  // How far, in units, the text of a field goes up to a part of it.
-  wide(field: Place, text: string): number {
-    const own = field.inside.style, style = styleOf(addressOf(field.node)), e = field.element!;
-    if (text.length === 0) return 0;
-    if (ruler === 0) ruler = newText();
-    measureText(ruler, fieldShows(e, text).text, own.face, own.white);
-    const at = textTable + ruler * TEXT;
-    return textLength(mem.readI32(at, T_WIDTH), mem.readI32(at, T_LETTERS), style);
+  // In a textarea: the column the arrows up and down go by (-1: that of the caret), and the index that is the end of a line that
+  // the width cut, when the caret is there and not at the start of the next one.
+  goal = -1;
+  upstream = -1;
+  // The line of a textarea that has an index: its paragraph, the node of it and its lines.
+  spot(field: Place, value: string, index: number): Spot {
+    const parts = paragraphsOf(value);
+    let k = 0, from = 0;
+    while (k < parts.length - 1 && index > from + parts[k]!.length) { from += parts[k]!.length + 1; k += 1; }
+    const node = addressOf(field.node) + (1 + k) * NODE, lines = linesOf(node, parts[k]!, from);
+    let i = lines.length - 1;
+    while (i > 0 && (lines[i]!.start > index || (lines[i]!.start === index && this.upstream === index))) i -= 1;
+    return { k, from, node, paragraph: parts[k]!, lines, i };
+  }
+  lineAway(field: Place, way: number, extend: boolean): boolean {
+    const value = ntuiInputDisplayText(field.field), caret = ntuiInputDisplayCaret(), now = this.spot(field, value, caret);
+    const goal = this.goal >= 0 ? this.goal : across(field, now.node, now.paragraph, now.from, now.lines[now.i]!, caret);
+    let there = now, i = now.i + way;
+    if (i < 0 && now.k > 0) { there = this.spot(field, value, now.from - 1); i = there.lines.length - 1; }
+    else if (i >= now.lines.length && now.from + now.paragraph.length < value.length) { there = this.spot(field, value, now.from + now.paragraph.length + 1); i = 0; }
+    const line = i < 0 ? undefined : there.lines[i];
+    // Above the first line is the start of the text, and below the last one is its end.
+    const index = line === undefined ? (way < 0 ? 0 : value.length) : closest(field, there.node, there.paragraph, there.from, line, goal);
+    this.putIndex(index, extend, line !== undefined && line.soft && index === line.end ? index : -1);
+    this.goal = goal;
+    return true;
+  }
+  lineEdge(field: Place, end: boolean, extend: boolean): boolean {
+    const spot = this.spot(field, ntuiInputDisplayText(field.field), ntuiInputDisplayCaret()), line = spot.lines[spot.i]!;
+    this.putIndex(end ? line.end : line.start, extend, end && line.soft ? line.end : -1);
+    return true;
+  }
+  putIndex(index: number, extend: boolean, upstream: number): void {
+    if (extend) ntuiInputSetRange(ntuiInputAnchor(), index); else ntuiInputSetCaret(index);
+    this.caretMoved(upstream);
+  }
+  // The host, a key or a touch put the caret in another place.
+  caretMoved(upstream = -1): void {
+    this.upstream = upstream;
+    this.goal = -1;
+    this.blinkAt = this.now + BLINK;
+    this.changed();
+  }
+  // The index of a textarea at a point of the page, and whether it is the end of a line that the width cut.
+  indexAt(field: Place, left: number, x: number, y: number): [number, number] {
+    const value = ntuiInputDisplayText(field.field), parts = paragraphsOf(value), n = addressOf(field.node);
+    const py = y * PX + panned - pagePosition(this.root, n, N_Y) + this.scrolledDown(field);
+    let k = 0, from = 0;
+    while (k < parts.length - 1 && py >= mem.readI32(n + (2 + k) * NODE, N_Y)) { from += parts[k]!.length + 1; k += 1; }
+    const node = n + (1 + k) * NODE, lines = linesOf(node, parts[k]!, from), inside = py - mem.readI32(node, N_Y);
+    let i = 0;
+    while (i < lines.length - 1 && inside >= lines[i + 1]!.top) i += 1;
+    const line = lines[i]!, index = closest(field, node, parts[k]!, from, line, x * PX - left);
+    return [index, line.soft && index === line.end ? index : -1];
   }
   scrolledAcross(place: Place): number {
     let sum = 0;
     for (let p: Place | undefined = place; p !== undefined; p = this.above(p)) sum += p.x;
     return sum + this.tree.places[0]!.x;
   }
+  scrolledDown(place: Place): number {
+    let sum = 0;
+    for (let p: Place | undefined = place; p !== undefined; p = this.above(p)) sum += p.y;
+    return sum + this.tree.places[0]!.y;
+  }
   // Puts the caret at the letter closest to `x`, or chooses the word there.
-  putCaret(field: Place, node: number, left: number, x: number, word: boolean, stretch: boolean): void {
-    const value = ntuiInputDisplayText(field.field), from = node === field.node ? left + mem.readI32(addressOf(field.node + 1), N_X) - field.x : left, wanted = x * PX - from;
-    let at = 0, near = Math.abs(wanted), index = 0;
-    for (const letter of value) {
-      at += letter.length;
-      const away = Math.abs(this.wide(field, value.slice(0, at)) - wanted);
-      if (away > near) break;
-      near = away;
-      index = at;
-    }
+  putCaret(field: Place, node: number, left: number, x: number, y: number, word: boolean, stretch: boolean): void {
+    const value = ntuiInputDisplayText(field.field), from = node === field.node ? left + mem.readI32(addressOf(field.node + 1), N_X) - field.x : left;
+    let index = 0, upstream = -1;
+    if (isArea(field)) [index, upstream] = this.indexAt(field, from, x, y);
+    else index = closest(field, addressOf(field.node), value, 0, { start: 0, end: value.length, soft: false, x: 0, top: 0, width: 0, height: 0 }, x * PX - from);
     if (word) ntuiInputSelectWordAt(index); else if (stretch) ntuiInputSetRange(ntuiInputAnchor(), index); else ntuiInputSetCaret(index);
-    this.blinkAt = this.now + BLINK;
-    this.changed();
+    this.caretMoved(upstream);
   }
   // Before the page is painted: where the caret is, and the field and the window scrolled to show it.
   showCaret(): void {
-    const field = this.focus;
-    if (field === undefined || !isText(field)) { setEditing(0, -1, 0, 0, false); setPan(0); return; }
-    const n = addressOf(field.node), s = styleOf(n), value = ntuiInputDisplayText(field.field), caret = this.wide(field, value.slice(0, ntuiInputDisplayCaret()));
-    const view = mem.readI32(n, N_W) - resolveFixed(mem.readI32(s, S_IL)) - resolveFixed(mem.readI32(s, S_IR));
-    let x = field.x;
-    if (caret + PX > x + view) x = caret + PX - view;
-    if (caret < x) x = caret;
-    this.tree.scrollTo(field, x, 0);
-    const composing = ntuiInputHasMarkedText(), from = composing ? ntuiInputMarkedAt() : ntuiInputSelectionStart(), to = composing ? ntuiInputDisplayCaret() : ntuiInputSelectionEnd();
-    setEditing(n + NODE, ntuiInputCaretOn() && (composing || from === to) ? caret : -1, this.wide(field, value.slice(0, from)), this.wide(field, value.slice(0, to)), composing);
+    const field = this.focus, composing = ntuiInputHasMarkedText();
+    startEditing(composing);
+    if (field === undefined || !isText(field)) { setPan(0); return; }
+    const n = addressOf(field.node), from = composing ? ntuiInputMarkedAt() : ntuiInputSelectionStart(), to = composing ? ntuiInputDisplayCaret() : ntuiInputSelectionEnd();
+    const shows = ntuiInputCaretOn() && (composing || from === to);
+    let low = mem.readI32(n, N_H);
+    if (isArea(field)) low = this.showAreaCaret(field, from, to, shows);
+    else {
+      const s = styleOf(n), value = ntuiInputDisplayText(field.field), caret = wide(field, n, value.slice(0, ntuiInputDisplayCaret()));
+      const view = mem.readI32(n, N_W) - resolveFixed(mem.readI32(s, S_IL)) - resolveFixed(mem.readI32(s, S_IR));
+      let x = field.x;
+      if (caret + PX > x + view) x = caret + PX - view;
+      if (caret < x) x = caret;
+      this.tree.scrollTo(field, x, 0);
+      addEditing(n + NODE, 0, -1, wide(field, n, value.slice(0, from)), wide(field, n, value.slice(0, to)), shows ? caret : -1);
+    }
     if (this.covered === 0) { setPan(0); return; }
-    let bottom = pagePosition(this.root, n, N_Y) + mem.readI32(n, N_H) + 16 * PX - this.tree.places[0]!.y;
+    let bottom = pagePosition(this.root, n, N_Y) + low + 16 * PX - this.tree.places[0]!.y;
     for (let p = this.above(field); p !== undefined; p = this.above(p)) bottom -= p.y;
     setPan(Math.max(0, Math.min(this.covered * PX, bottom - (this.height - this.covered) * PX)));
   }
+  // What the caret of a textarea was last brought into sight for: a person who scrolls away from it is left where they are.
+  seenField: Place | undefined = undefined;
+  seenValue = "";
+  seenCaret = -1;
+  seenSize = 0;
+  // Returns how far down the field the line of the caret goes, as seen.
+  showAreaCaret(field: Place, from: number, to: number, shows: boolean): number {
+    const n = addressOf(field.node), s = styleOf(n), value = ntuiInputDisplayText(field.field), caret = ntuiInputDisplayCaret(), now = this.spot(field, value, caret);
+    const line = now.lines[now.i]!, top = mem.readI32(now.node, N_Y) + line.top, bottom = top + line.height, height = mem.readI32(n, N_H), size = mem.readI32(n, N_W) * 65536 + height;
+    if (this.seenField !== field || this.seenCaret !== caret || this.seenValue !== value || this.seenSize !== size) {
+      this.seenField = field; this.seenCaret = caret; this.seenValue = value; this.seenSize = size;
+      const above = resolveFixed(mem.readI32(s, S_IT)), below = resolveFixed(mem.readI32(s, S_IB));
+      let y = field.y;
+      if (bottom + below - height > y) y = bottom + below - height;
+      if (top - above < y) y = Math.max(0, top - above);
+      this.tree.scrollTo(field, 0, y);
+    }
+    const parts = paragraphsOf(value);
+    let start = 0;
+    for (let k = 0; k < parts.length; k++) {
+      const node = n + (1 + k) * NODE, end = start + parts[k]!.length, at = mem.readI32(node, N_Y);
+      // Only the paragraphs in sight that have something to show: what is chosen, or the caret.
+      const chosen = from < to && from <= end && to > start;
+      if ((chosen || (shows && k === now.k)) && at + mem.readI32(node, N_H) >= field.y && at <= field.y + height) {
+        const lines = k === now.k ? now.lines : linesOf(node, parts[k]!, start);
+        for (let i = 0; i < lines.length; i++) {
+          const one = lines[i]!, a = Math.max(from, one.start), b = Math.min(to, one.end), here = shows && k === now.k && i === now.i;
+          // A break that is chosen shows as a space after its line.
+          const broken = chosen && i === lines.length - 1 && to > end;
+          const left = chosen && (b > a || broken) ? across(field, node, parts[k]!, start, one, Math.min(a, one.end)) : 0;
+          const right = chosen && b > a ? across(field, node, parts[k]!, start, one, b) : left;
+          const caretAt = here ? across(field, node, parts[k]!, start, one, caret) : -1;
+          const until = broken ? right + wide(field, node, " ") : right;
+          if (until > left || caretAt >= 0) addEditing(node, one.top, one.height, left, until, caretAt);
+        }
+      }
+      start = end + 1;
+    }
+    return bottom - field.y;
+  }
 }
 
-let ruler = 0, names = 0;
+let names = 0;
+interface Spot { k: number; from: number; node: number; paragraph: string; lines: Line[]; i: number }
 function transitionHandler(p: UIProps, code: number): UIProps["onTransitionRun"] {
   return code === E_RUN ? p.onTransitionRun : code === E_START ? p.onTransitionStart : code === E_END ? p.onTransitionEnd : p.onTransitionCancel;
 }
 function animationHandler(p: UIProps, code: number): UIProps["onAnimationStart"] {
   return code === E_ANIMATION ? p.onAnimationStart : code === E_ITERATION ? p.onAnimationIteration : p.onAnimationEnd;
 }
-function isText(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && place.element.tagName === "input" && controlKind(place.element) === 0; }
+export function isArea(place: Place): boolean { return place.element !== undefined && place.element.tagName === "textarea"; }
+export function isText(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && (place.element.tagName === "textarea" || (place.element.tagName === "input" && controlKind(place.element) === 0)); }
 // A button sends the form it is in unless it says that it is of another type.
 function sends(e: UIElement): boolean { if (e.tagName !== "button") return false; const type = attributeText(e, "type"); return type !== "button" && type !== "reset"; }
-function isSecret(place: Place): boolean { return place.element !== undefined && attributeText(place.element, "type") === "password"; }
+export function isSecret(place: Place): boolean { return place.element !== undefined && attributeText(place.element, "type") === "password"; }
 // By its own `disabled` or by that of a <fieldset> around it.
 function isOff(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_DISABLED) !== 0; }
-function canEdit(place: Place): boolean { return place.element !== undefined && !attributeOn(place.element, "readOnly") && !isOff(place); }
-function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && !isOff(place) && (place.element.tagName === "input" || isLink(place.element) || isHead(place.inside.node) || asksFocus(place)); }
+export function canEdit(place: Place): boolean { return place.element !== undefined && !attributeOn(place.element, "readOnly") && !isOff(place); }
+function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && !isOff(place) && (place.element.tagName === "input" || place.element.tagName === "textarea" || isLink(place.element) || isHead(place.inside.node) || asksFocus(place)); }
 // Says `tabIndex`.
 function asksFocus(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0; }
 // What the space presses. A click on it is its own, and gives the focus to nothing around it.
-function isControl(place: Place): boolean { const tag = place.element?.tagName; return tag === "button" || tag === "input" || (tag === "summary" && isHead(place.inside.node)); }
+function isControl(place: Place): boolean { const tag = place.element?.tagName; return tag === "button" || tag === "input" || tag === "textarea" || (tag === "summary" && isHead(place.inside.node)); }
 function tabIndexOf(e: UIElement): number { const index = parseInt(attributeText(e, "tabIndex"), 10); return index === index ? index : 0; }
 // Every handler of the app runs in here. The signals it sets are told to who listens to them after it, all at once. What it throws goes
 // to the log, and the page goes on with what was done until then, like in a browser.

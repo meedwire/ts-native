@@ -7,13 +7,15 @@
  * `cutPatch` makes a patch out of the `.s` of the statements that changed: what the running program already has (the runtime,
  * the variables of modules, the functions that did not change) goes out, and the references to it go through the table of
  * addresses of the loader. What stays is the changed functions, with another name, the new ones, with doors of their own, their
- * constants, and one function that the loader runs, which puts the changed ones in their doors. Whoever calls a changed function
+ * constants, and what puts the changed ones in their doors. Whoever calls a changed function
  * calls the one of the program, and so its door: a call always gets to the newest one. A variable that is new takes a place in the
  * POOL, words that the program keeps for that where the collector looks for values.
  *
  * It must NOT know what a program is, or decide what changed: it gets names. A form that it does not know is an error, and
  * whoever called starts the program again.
  */
+
+import { DOORS_SECTION } from "./image.ts";
 
 export type LiveTarget = "arm64-macho" | "arm64-elf" | "x86_64-elf" | "x86_64-coff";
 
@@ -162,12 +164,12 @@ function outside(target: LiveTarget, line: string, name: string, place: number |
   throw new Error(`[live] a reference to "${name}" has no form for a patch: ${line.trim()}`);
 }
 
+/** What puts the changed functions in their doors: a function that the loader of the system runs, or on a Mac the pairs that `image.ts` reads. */
 function opener(target: LiveTarget, id: number, changed: readonly string[], renamed: (name: string) => string): string[] {
-  const macho = target === "arm64-macho", start = `__ntsc_live_open_${id}`;
-  const body = changed.flatMap((name) => macho
-    ? [`  adrp x9, ${renamed(name)}@PAGE`, `  add x9, x9, ${renamed(name)}@PAGEOFF`, `  adrp x10, ${doorOf(name)}@GOTPAGE`, `  ldr x10, [x10, ${doorOf(name)}@GOTPAGEOFF]`, "  str x9, [x10]"]
-    : [`  adrp x9, ${renamed(name)}`, `  add x9, x9, :lo12:${renamed(name)}`, `  adrp x10, :got:${doorOf(name)}`, `  ldr x10, [x10, :got_lo12:${doorOf(name)}]`, "  str x9, [x10]"]);
-  return [textSection(target), "  .p2align 2", `${start}:`, ...body, "  ret", macho ? ".section __DATA,__mod_init_func,mod_init_funcs" : ".section .init_array,\"aw\"", "  .p2align 3", `  .quad ${start}`];
+  if (target === "arm64-macho") return [`.section __DATA,${DOORS_SECTION}`, "  .p2align 3", ...changed.flatMap((name) => [`  .quad ${doorOf(name)}`, `  .quad ${renamed(name)}`])];
+  const start = `__ntsc_live_open_${id}`;
+  const body = changed.flatMap((name) => [`  adrp x9, ${renamed(name)}`, `  add x9, x9, :lo12:${renamed(name)}`, `  adrp x10, :got:${doorOf(name)}`, `  ldr x10, [x10, :got_lo12:${doorOf(name)}]`, "  str x9, [x10]"]);
+  return [textSection(target), "  .p2align 2", `${start}:`, ...body, "  ret", ".section .init_array,\"aw\"", "  .p2align 3", `  .quad ${start}`];
 }
 
 export interface Patch {

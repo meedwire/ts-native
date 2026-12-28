@@ -2804,7 +2804,7 @@ test("TS Native Strong: uso de string sem import de native:string falha compila�
 test("TS Native Strong: native:string bloqueia métodos fora do subset", () => {
   const { dir, entry } = createTempEntry(`
     import "native:string";
-    const out = "banana".localeCompare("b");
+    const out = "banana".anchor("b");
   `);
   try {
     const output = join(dir, "out");
@@ -2812,7 +2812,7 @@ test("TS Native Strong: native:string bloqueia métodos fora do subset", () => {
     expect(compileResult.status).not.toBe(0);
     expect(compileResult.output).toContain("[strict]");
     expect(compileResult.output).toContain("native:string ainda não suporta");
-    expect(compileResult.output).toContain("localeCompare");
+    expect(compileResult.output).toContain("anchor");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

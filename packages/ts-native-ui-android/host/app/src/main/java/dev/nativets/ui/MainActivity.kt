@@ -5,6 +5,7 @@ package dev.nativets.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -77,6 +78,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
     private external fun nativeLight(): Int
     private external fun nativeCover(height: Int)
     private external fun nativeBack(): Int
+    // Only a program that waits for the answer of another Activity has this one: `startForResult` of `android:app` gives it to Java.
+    private external fun nativeActivityResult(request: Int, result: Int, data: Intent?)
 
     private val main = Handler(Looper.getMainLooper())
     private val clock = Choreographer.getInstance()
@@ -166,6 +169,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
         super.onDestroy()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        try { nativeActivityResult(request, result, data) } catch (_: UnsatisfiedLinkError) { return }
+        ask()
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) { shows = nativeSurface(holder.surface) != 0 }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         density = resources.displayMetrics.density
@@ -201,7 +210,16 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
 
     fun ask() {
         early = false
-        if (asked || !shows) return
+        // Behind another app there is no frame: the timers run without one, or the thread that waits for them would ask again and again.
+        if (!shows) {
+            nativeTick()
+            nativeFrameGc()
+            main.removeCallbacks(idle)
+            rested = false
+            main.postDelayed(idle, PAUSE_AFTER_MS)
+            return
+        }
+        if (asked) return
         asked = true
         clock.postFrameCallback(this)
     }
@@ -312,6 +330,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
             KeyEvent.KEYCODE_DPAD_RIGHT -> 4
             KeyEvent.KEYCODE_MOVE_HOME -> 5
             KeyEvent.KEYCODE_MOVE_END -> 6
+            KeyEvent.KEYCODE_DPAD_UP -> 11
+            KeyEvent.KEYCODE_DPAD_DOWN -> 12
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> ENTER
             KeyEvent.KEYCODE_TAB -> 8
             KeyEvent.KEYCODE_ESCAPE -> 9
@@ -330,6 +350,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
         private var waiting = false
         private val taken = java.util.concurrent.Semaphore(0)
         @JvmStatic private external fun nativeTimersWaitReady(): Int
+        @JvmStatic private external fun nativeTick()
         init { System.loadLibrary("app") }
 
         // A thread of the process that sleeps until a timer of the app is due and then asks for a frame, where the timer runs.
@@ -341,7 +362,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
             Thread({
                 while (nativeTimersWaitReady() > 0) {
                     main.post {
-                        owner?.ask()
+                        val page = owner
+                        if (page != null) page.ask() else nativeTick()
                         main.postDelayed({ taken.release() }, 4)
                     }
                     taken.acquire()

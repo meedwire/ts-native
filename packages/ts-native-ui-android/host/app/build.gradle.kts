@@ -7,6 +7,7 @@
 //   ntuiRes     a folder of `res` with mipmap/ic_launcher, the icon (left out: the one of the system)
 //   ntuiOpt     O0, O1 or O2 (left out)
 //   ntuiPermissions  the permissions the app asks for, with commas between them; the ones of the network go by themselves
+//   ntuiScheme  the addresses of the app are `<scheme>://...` (left out: it has none)
 //   ntuiProgram the assembly of the app, when it was compiled before: only `ts-native dev` does it, and that app may use the network
 import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
@@ -72,22 +73,31 @@ val copyPictures by tasks.registering(Sync::class) {
     into(pictures)
 }
 
-// The permissions of the app: the ones its project asks for, and the ones the compiler saw that the program needs.
+// The permissions of the app: the ones its project asks for, and the ones the compiler saw that the program needs. And the filter of its addresses.
 abstract class WritePermissions : DefaultTask() {
     @get:Input abstract val asked: ListProperty<String>
     @get:InputFile abstract val needs: RegularFileProperty
+    @get:Input @get:Optional abstract val scheme: Property<String>
     @get:OutputFile abstract val manifest: RegularFileProperty
 
     @TaskAction fun write() {
         val needed = (JsonSlurper().parse(needs.get().asFile) as Map<*, *>)["androidPermissions"] as List<*>? ?: emptyList<String>()
         val lines = (asked.get() + needed).map { it.toString() }.toSortedSet().joinToString("") { "    <uses-permission android:name=\"$it\" />\n" }
-        manifest.get().asFile.writeText("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n$lines</manifest>\n")
+        // One task for the app: an address that comes to it open brings it to the front, with no second page of the program.
+        val links = scheme.orNull?.let {
+            """    <application><activity android:name="dev.nativets.ui.MainActivity" android:launchMode="singleTask"><intent-filter>
+        <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="$it" />
+    </intent-filter></activity></application>
+"""
+        } ?: ""
+        manifest.get().asFile.writeText("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n$lines$links</manifest>\n")
     }
 }
 val writePermissions by tasks.registering(WritePermissions::class) {
     dependsOn(compileApp)
     asked = given("ntuiPermissions")?.split(",") ?: emptyList()
     needs = this@Build_gradle.needs
+    scheme = given("ntuiScheme")
 }
 androidComponents { onVariants { it.sources.manifests.addGeneratedManifestFile(writePermissions, WritePermissions::manifest) } }
 

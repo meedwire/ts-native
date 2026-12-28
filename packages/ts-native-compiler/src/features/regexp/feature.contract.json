@@ -4,7 +4,8 @@
   "registrySymbol": "nativeRegExpFeature",
   "requiresFeatures": [],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/index.ts",
+    "runtime/properties.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -14,13 +15,20 @@
     "packages/ts-native-compiler/src/features/regexp/README.md"
   ],
   "fixtures": [
-    "fixtures/checks/language/language_regexp.ts"
+    "fixtures/checks/language/language_regexp.ts",
+    "fixtures/checks/language/language_regexp_match_index.ts",
+    "fixtures/checks/language/language_regexp_unicode_properties.ts"
   ],
   "matrixIds": [
     "language_regexp",
-    "language_regexp_o2"
+    "language_regexp_o2",
+    "language_regexp_match_index",
+    "language_regexp_match_index_o2",
+    "language_regexp_unicode_properties",
+    "language_regexp_unicode_properties_o2"
   ],
   "tests": [
+    "packages/ts-native-compiler/src/features/regexp/properties.test.ts",
     "tests/compiler.test.ts"
   ]
 }

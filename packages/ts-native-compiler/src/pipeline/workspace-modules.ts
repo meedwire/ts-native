@@ -391,7 +391,15 @@ export function resolveCompilerModule(params: ModuleRequest): ts.ResolvedModuleF
     }
   }
 
-  return resolveWorkspacePackage(params, "any");
+  return resolveWorkspacePackage(params, "any") ?? installedStylesheet(params);
+}
+
+/** `@shop/parts/style.css` of an installed package: TypeScript finds code only, so the `package.json` of the package is read here. */
+function installedStylesheet(params: ModuleRequest): ts.ResolvedModuleFull | undefined {
+  const ref = isCssModulePath(params.moduleName) ? normalizePackageSpecifier(params.moduleName) : null;
+  const root = ref ? installedPackageRoot(ref.packageName, params.containingFile) : undefined;
+  const path = ref && root ? resolvePackageEntry(realPathOf(root), ref.subpath) : null;
+  return path === null ? undefined : { resolvedFileName: path, extension: detectExtension(path), isExternalLibraryImport: true };
 }
 
 export function createWorkspaceAwareCompilerHost(params: {
@@ -449,6 +457,9 @@ export function createWorkspaceAwareCompilerHost(params: {
     realpath: host.realpath?.bind(host),
     useCaseSensitiveFileNames: () => host.useCaseSensitiveFileNames(),
   };
+  // Whoever resolves the modules has to give this one too: without it each file asks the disk again for the package.json above it.
+  const resolutions = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName.bind(host), params.compilerOptions);
+  host.getModuleResolutionCache = () => resolutions;
   const workspaceByName = collectWorkspacePackages(params.projectRoot);
   const systemModule = (specifier: string, containingFile: string): ts.ResolvedModuleFull | undefined => {
     const path = params.systemModulePath?.(specifier, containingFile);

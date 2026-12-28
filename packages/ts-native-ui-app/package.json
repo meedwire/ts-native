@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-ui-app",
-  "version": "0.0.2-beta",
+  "version": "0.0.3-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -41,6 +41,7 @@
     "@meedwire/ts-native-ui-css": "workspace:*",
     "@meedwire/ts-native-ui-engine": "workspace:*",
     "@meedwire/ts-native-ui-gpu": "workspace:*",
+    "@meedwire/ts-native-ui-ios": "workspace:*",
     "@meedwire/ts-native-ui-macos": "workspace:*",
     "@meedwire/ts-native-ui-windows": "workspace:*",
     "typescript": "^5.9.3"

@@ -18,12 +18,18 @@
   ],
   "fixtures": [
     "fixtures/checks/native-url/native_url_parse_format.ts",
-    "fixtures/checks/native-url/url_http_options_added_keys.ts"
+    "fixtures/checks/native-url/url_http_options_added_keys.ts",
+    "fixtures/checks/native-url/url_search_params_utf8.ts",
+    "fixtures/checks/native-url/url_write_linear.ts"
   ],
   "matrixIds": [
     "native_url_parse_format",
     "native_url_parse_format_o2",
-    "native_url_http_options_added_keys"
+    "native_url_http_options_added_keys",
+    "native_url_search_params_utf8",
+    "native_url_search_params_utf8_o2",
+    "native_url_write_linear",
+    "native_url_write_linear_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

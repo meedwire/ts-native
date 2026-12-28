@@ -6,6 +6,7 @@ import { memberSourceOf, type AstMember } from "../../optimizer/member-source.ts
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { typeIsString } from "../../parser/string-iterable.ts";
 import { NATIVE_TS_STRING_INTRINSICS } from "../ts/catalog.ts";
+import { CASE_METHODS, unicodeStringCall } from "./unicode.ts";
 
 const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
   charCodeAt: NATIVE_TS_STRING_INTRINSICS.charCodeAtApi,
@@ -48,11 +49,23 @@ function getStringPropertyName(astNode: AstMember): string | null {
   return arg.text;
 }
 
-/** Same primitive proof used by rewriting, during runtime dependency discovery. */
-export function usesNativeStringMembers(params: {
+interface StringMemberSources {
   orderedSources: readonly ts.SourceFile[];
   checkerByFile?: ReadonlyMap<string, ts.TypeChecker>;
-}): boolean {
+}
+
+/** Same primitive proof used by rewriting, during runtime dependency discovery. */
+export function usesNativeStringMembers(params: StringMemberSources): boolean {
+  return usesStringMember(params, (property) => property === "length" || property === "byteLength" || Object.prototype.hasOwnProperty.call(STRING_METHOD_TO_INTRINSIC, property));
+}
+
+/** A source changes the case of a string: `runtime/case.ts` is woven. A receiver without a type brings it with `runtime/dynamic.ts`. */
+export function usesStringCase(params: StringMemberSources): boolean {
+  const orderedSources = params.orderedSources.filter((source) => /\bto(?:Locale)?(?:Lower|Upper)Case\b/.test(source.text));
+  return usesStringMember({ ...params, orderedSources }, (property) => CASE_METHODS.has(property));
+}
+
+function usesStringMember(params: StringMemberSources, isOne: (property: string) => boolean): boolean {
   for (const source of params.orderedSources) {
     if (source.isDeclarationFile) continue;
     const checker = params.checkerByFile?.get(source.fileName);
@@ -62,7 +75,7 @@ export function usesNativeStringMembers(params: {
       if (used) return;
       if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
         const property = getStringPropertyName(node);
-        if (property && (property === "length" || property === "byteLength" || Object.prototype.hasOwnProperty.call(STRING_METHOD_TO_INTRINSIC, property))
+        if (property && isOne(property)
             && typeIsString(checker.getNonNullableType(checker.getTypeAtLocation(node.expression)))) {
           used = true;
           return;
@@ -80,7 +93,7 @@ function resolveStringMember(
   checker: ts.TypeChecker,
   lookup: StringSourceLookup,
   node: Extract<IRNode, { kind: "MemberAccess" }>,
-): { object: ts.Expression; property: string } | null {
+): { object: ts.Expression; property: string; call: ts.CallExpression | null } | null {
   const astNode = memberSourceOf(node);
   if (!astNode) return null;
   const property = getStringPropertyName(astNode);
@@ -88,7 +101,7 @@ function resolveStringMember(
   const object = astNode.expression;
   const owner = lookup.checkerByFile?.get(astNode.getSourceFile().fileName) ?? checker;
   if (!typeIsString(owner.getNonNullableType(owner.getTypeAtLocation(object)))) return null;
-  return { object, property };
+  return { object, property, call: ts.isCallExpression(astNode.parent) && astNode.parent.expression === astNode ? astNode.parent : null };
 }
 
 /**
@@ -211,6 +224,12 @@ function transformNode(
               args: [callee.object, ...args],
               loc: node.loc,
             };
+          }
+          const unicode = resolved.call === null ? null : unicodeStringCall(resolved.call);
+          if (unicode !== null) {
+            const taken = [callee.object, ...args.slice(0, unicode.takes)];
+            if (unicode.mode !== undefined) taken.push({ kind: "Literal", value: unicode.mode, loc: node.loc });
+            return { kind: "Call", callee: { kind: "Identifier", name: unicode.callee, loc: node.loc }, args: taken, loc: node.loc };
           }
         }
         const dynamicMethod = !resolved && !node.spreadArgs

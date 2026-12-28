@@ -4,7 +4,7 @@ import "native:string";
 import { Map } from "native:map";
 import { mem } from "native:mem";
 import type { ParsedScalarValue, ParsedValue, SelectorAttribute, SelectorNode } from "@meedwire/ts-native-ui-css";
-import { MATH_ABS, MATH_ROUND, SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_OPEN, evaluateMathValue, extendCustomEnv, parseClipPath, parseContent, internMathProgram, mathProgramCode, mathProgramHasPercent, mathProgramText, parseGridAreas, parseGridLine, parseGridTracks, parseValue, splitSpaceTopLevel, splitTopLevel, type GridAreas, type GridTrack, type GridTrackList } from "@meedwire/ts-native-ui-css";
+import { MATH_ABS, MATH_ROUND, SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_OPEN, evaluateMathValue, extendCustomEnv, parseClipPath, parseContent, internMathProgram, mathProgramCode, mathProgramHasPercent, mathProgramText, parseGridAreas, parseGridLine, parseGridTracks, parseValue, splitSpaceTopLevel, splitTopLevel, type GridAreas, type GridTrack, type GridTrackList, PAN_X, PAN_Y, touchPans } from "@meedwire/ts-native-ui-css";
 import { tabularFace, fontFaceMetrics, hasFontFamily, resolveFontFaceIdStyled } from "../text/faces";
 import { BOX_BORDER, BOX_PADDING, FIT_GIVEN, FIT_INSIDE, FIT_OVER, REPEATS, REPEATS_NOT, addBackground, knownBackground, type BackgroundLayer } from "./backgrounds";
 import { HOLE, filePicture, pictures } from "./pictures";
@@ -17,7 +17,7 @@ import {
   C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_DECORATION_STYLE, C_DECORATION_THICK, C_UNDERLINE_OFFSET, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
   C_BACKDROP, C_FILTER, C_LINE_CLAMP, C_TEXT_OVERFLOW, C_ACCENT, C_OBJECT_FIT, C_TRANSFORM, C_TRANSFORM_ORIGIN, C_VISIBILITY, C_Z_INDEX, C_ROW_GAP, C_TEXT_ALIGN, C_TEXT_INDENT, C_TEXT_TRANSFORM, C_OVERFLOW_WRAP, C_WORD_BREAK, transformText, C_VERTICAL_ALIGN, C_WHITE_SPACE, C_WIDTH,
   C_TRANSITION, C_TRANSITION_DELAY, C_TRANSITION_DURATION, C_TRANSITION_TIMING, C_BAR_COLOR, C_BAR_WIDTH, C_CARET, C_HINT, C_OBJECT_POSITION, C_OUTLINE_COLOR, C_OUTLINE_OFFSET, C_OUTLINE_STYLE, C_OUTLINE_WIDTH, C_SCROLL_MARGIN, C_SCROLL_PADDING, C_SNAP_ALIGN, C_SNAP_TYPE,
-  C_CLIP_PATH, C_CONTENT, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
+  C_CLIP_PATH, C_CONTENT, C_FIELD_SIZING, C_TOUCH_ACTION, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
 } from "./cascade";
 import { BAR, barRules, isClosed } from "./gauge";
 import { INHERITED } from "./ready-sheet";
@@ -40,7 +40,7 @@ import {
   S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII, S_FILTER, S_GLOW, S_SHADOW, S_TRANSFORM, S_Z,
   addExpression, addOperation, lengthWord, sumWord, newStyle, resolveFixed, styleTable, wordPercent, F_TALL_APART,
   F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_ZERO, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, HAS_PAIRS_AT, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
-  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
+  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_TOUCH, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
 } from "./tables";
 import { CUT_ALL, CUT_ANY, CUT_WORD, WHITE_KIND, WHITE_NORMAL, WHITE_PRE, WHITE_PRE_LINE, WHITE_PRE_WRAP } from "./text";
 
@@ -97,12 +97,17 @@ export interface ComputedStyle {
   // Out of the flow.
   outside: boolean;
   textStyle: number;
+  // The records of the paragraphs of a textarea, and of those of its hint.
+  lineStyle: number;
+  lineHintStyle: number;
   // The text of an empty field.
   hintStyle: number;
   hintInk: number;
   // As a flex item: 1 in a row, 2 in a column, and whether it is stretched across.
   axis: number;
   stretched: boolean;
+  // `field-sizing: content`: a field is as large as what it shows.
+  grows: boolean;
   // Whether a rule says the width or the height.
   wide: boolean;
   tall: boolean;
@@ -128,7 +133,7 @@ export function firstStyle(): ComputedStyle {
     id: 0, fontSize: 16, family: "", weight: 400, italic: "normal", tabular: false, face: 0, lineKind: LINE_NORMAL, lineValue: 0, line: 0, letterSpacing: 0,
     white: WHITE_NORMAL, overflowWrap: 0, wordBreak: 0, nowrap: false, align: 0, indent: 0, letterCase: CASE_NONE, ink: BLACK, marks: 0, markInk: BLACK, lined: 0,
     under: 0, glow: "", glowSize: 0, unseen: false, ghost: false, caret: undefined, thumb: undefined, tray: 0, rare: 0, env: 0, flex: false, grid: undefined,
-    column: false, hidden: false, outside: false, textStyle: 0, hintStyle: 0, hintInk: HINT_INK, axis: 0, stretched: false, wide: false, tall: false, until: 0,
+    column: false, hidden: false, outside: false, textStyle: 0, lineStyle: 0, lineHintStyle: 0, hintStyle: 0, hintInk: HINT_INK, axis: 0, stretched: false, grows: false, wide: false, tall: false, until: 0,
     track: undefined, origin: "", clock: undefined, turns: undefined, turn: "", shadow: "", filter: "", backdrop: "", says: 0, pictures: [],
   };
 }
@@ -431,6 +436,24 @@ export function bareTextStyle(c: ComputedStyle): number {
   return c.textStyle;
 }
 
+// The record of one paragraph of a textarea: a block of its own, so that a change lays out only it.
+export function lineTextStyle(c: ComputedStyle): number {
+  if (c.lineStyle !== 0) return c.lineStyle;
+  c.lineStyle = newStyle();
+  const s = styleTable + c.lineStyle * STYLE;
+  mem.copy(s, styleTable + bareTextStyle(c) * STYLE, STYLE);
+  mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) & ~(F_INLINE | F_ROOT | F_PLAIN_ITEM));
+  return c.lineStyle;
+}
+export function lineHintTextStyle(c: ComputedStyle): number {
+  if (c.lineHintStyle !== 0) return c.lineHintStyle;
+  c.lineHintStyle = newStyle();
+  const s = styleTable + c.lineHintStyle * STYLE;
+  mem.copy(s, styleTable + lineTextStyle(c) * STYLE, STYLE);
+  mem.writeI32(s, S_INK, c.hintInk);
+  return c.lineHintStyle;
+}
+
 // The text a field shows while it is empty.
 export function hintTextStyle(c: ComputedStyle): number {
   if (c.hintStyle !== 0) return c.hintStyle;
@@ -449,11 +472,15 @@ export function pictureStyle(c: ComputedStyle, picture: number, naturalW: number
   writePictureStyle(c, made, naturalW, naturalH);
   return made.id;
 }
+// The `picture` of the variant that has the size of a textarea: HINTW is its `cols`, HINTH its `rows`.
+export const AREA = -2;
+const AREA_BAR = 16;
 // Writes the styles of the pictures of `c` again, after `c`.
-export function pictureStylesAgain(c: ComputedStyle): void { for (const known of c.pictures) writePictureStyle(c, known, pictures[known.picture]!.width, pictures[known.picture]!.height); }
+export function pictureStylesAgain(c: ComputedStyle): void { for (const known of c.pictures) writePictureStyle(c, known, known.picture === AREA ? 0 : pictures[known.picture]!.width, known.picture === AREA ? 0 : pictures[known.picture]!.height); }
 function writePictureStyle(c: ComputedStyle, to: PictureStyle, naturalW: number, naturalH: number): void {
   const s = styleTable + to.id * STYLE;
   mem.copy(s, styleTable + c.id * STYLE, STYLE);
+  if (to.picture === AREA) { writeAreaSize(s, c, to.hintW, to.hintH); return; }
   mem.writeI32(s, S_PICTURE, to.picture);
   mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_PICTURE);
   if (to.picture !== HOLE) writeNatural(s, c, naturalW, naturalH, to.hintW, to.hintH);
@@ -483,6 +510,22 @@ function fieldWidth(face: number, size: number, ascent: number): number {
   const x = letterWidth(face, 120, size), letter = Math.max(x, Math.round(x));
   return Math.round(Math.ceil(letter * 20) + ascent - letter);
 }
+// `cols` letters wide and `rows` lines high, unless CSS says otherwise or the size follows the content.
+function writeAreaSize(s: number, c: ComputedStyle, cols: number, rows: number): void {
+  if (c.grows) {
+    // `field-sizing: content`: as wide as what is written asks, in a block too.
+    if (mem.readI32(s, S_W) === AUTO_WORD && !(c.axis === 2 && c.stretched)) { mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) | F_ROOT); mem.writeI32(s, S_W, lengthWord(FIT_CONTENT)); }
+    return;
+  }
+  const across = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)), along = resolveFixed(mem.readI32(s, S_IT)) + resolveFixed(mem.readI32(s, S_IB));
+  const x = letterWidth(c.face, 120, c.fontSize), letter = Math.max(x, Math.round(x));
+  // As Chrome sizes it: a box that may scroll down also has the width of a scroll bar, whether or not it shows one.
+  const flags = mem.readI32(s, S_FLAGS), bar = (flags & F_PAN_Y) !== 0 ? AREA_BAR : 0;
+  mem.writeI32(s, S_FLAGS, flags | F_ROOT);
+  if (mem.readI32(s, S_W) === AUTO_WORD && !(c.axis === 2 && c.stretched)) mem.writeI32(s, S_W, lengthWord((Math.ceil(letter * cols) + bar) * PX + across));
+  if (mem.readI32(s, S_H) === AUTO_WORD && !(c.axis === 1 && c.stretched)) mem.writeI32(s, S_H, lengthWord(mem.readI32(s, S_LINE) * rows + along));
+}
+
 // The size of a box that has one of its own, like a picture or a field (that has no height, its text gives it): what CSS leaves out
 // comes from it. A stretched item keeps the size across from its container.
 function writeNatural(s: number, c: ComputedStyle, naturalW: number, naturalH: number, hintW: number, hintH: number): void {
@@ -625,6 +668,8 @@ function wordsIn(raw: string): string[] { return splitSpaceTopLevel(raw.trim());
 function backgroundSize(word: string): number { return word === "auto" || word === "contain" || word === "cover" ? AUTO : lengthOf(parseValue("width", word), AUTO); }
 // Whether some box asks where its scroll comes to rest: until then nobody looks for them.
 export let anySnaps = false;
+// Whether some style said `touch-action`: until then a touch does not look for it.
+export let anyTouchAction = false;
 // What few styles have, in a record that an animated one writes again.
 function writeRare(s: number, c: ComputedStyle, v: CascadeValues, parent: ComputedStyle, replaced: boolean, typed: boolean): void {
   const caret = v.get(C_CARET), bar = v.get(C_BAR_COLOR), hint = v.get(C_HINT);
@@ -669,6 +714,8 @@ function writeRare(s: number, c: ComputedStyle, v: CascadeValues, parent: Comput
   const shape = shapeOf(wordOf(v.get(C_CLIP_PATH)), c.fontSize);
   if (shape > 0) { has |= shape << HAS_SHAPE_AT; mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_SHAPED | L_LAYER | L_GROUP); }
   mem.writeI32(r, RARE_HAS, has);
+  const allowed = touchPans(wordsOf(v.get(C_TOUCH_ACTION)));
+  if (allowed >= 0 && allowed !== (PAN_X | PAN_Y)) { anyTouchAction = true; mem.writeI32(r, RARE_TOUCH, (PAN_X | PAN_Y) & ~allowed); }
   if ((mem.readI32(s, S_FLAGS) & F_GRID) !== 0) mem.writeI32(r, RARE_GRID, gridRecord(c, v));
   mem.writeI32(r, RARE_PLACE_X, lineCode(v.get(C_GRID_COLUMN_START), parent.grid, false, false) | (lineCode(v.get(C_GRID_COLUMN_END), parent.grid, false, true) << 16));
   mem.writeI32(r, RARE_PLACE_Y, lineCode(v.get(C_GRID_ROW_START), parent.grid, true, false) | (lineCode(v.get(C_GRID_ROW_END), parent.grid, true, true) << 16));
@@ -841,7 +888,9 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   const display = said === "-webkit-box" ? (clamp > 0 ? "flow-root" : "flex") : said === "-webkit-inline-box" ? (clamp > 0 ? "inline-block" : "inline-flex") : said;
   const position = wordOf(v.get(C_POSITION));
   const outside = position === "absolute" || position === "fixed", item = parent.flex && !outside;
-  const flex = typed || display === "flex" || display === "inline-flex", grid = !typed && (display === "grid" || display === "inline-grid"), replaced = tag === "img" || tag === "svg";
+  // The inside of a textarea is the lines of its text, whatever `display` it is given.
+  const area = tag === "textarea";
+  const flex = typed || (!area && (display === "flex" || display === "inline-flex")), grid = !typed && !area && (display === "grid" || display === "inline-grid"), replaced = tag === "img" || tag === "svg";
   let flags = 0;
   if (display === "none") flags |= F_NONE;
   const plain = display === "" || display === "inline", inline = plain && !replaced && !typed, atomic = (plain && !inline) || display === "inline-block" || display === "inline-flex" || display === "inline-grid";
@@ -877,6 +926,7 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   if (wordOf(v.get(C_BOX_SIZING)) === "border-box") flags |= F_RATIO_BORDER;
   c.flex = flex || grid;
   c.hidden = display === "none";
+  c.grows = wordOf(v.get(C_FIELD_SIZING)) === "content";
 
   let across = 0, along = 0;
   for (let i = 0; i < 4; i++) {
@@ -930,7 +980,7 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   c.tall = v.get(C_HEIGHT) !== undefined;
   writeRare(s, c, v, parent, replaced, typed);
   if ((flags & F_CUTS) !== 0) mem.writeI32(rareOf(s), RARE_CLAMP, clamp | (dots ? CLAMP_WIDE : 0));
-  if (typed) writeNatural(s, c, fieldWidth(c.face, c.fontSize, mem.readI32(s, S_ASCENT) / PX), 0, 0, 0);
+  if (typed && !c.grows) writeNatural(s, c, fieldWidth(c.face, c.fontSize, mem.readI32(s, S_ASCENT) / PX), 0, 0, 0);
   if (!replaced) return;
   const fit = wordOf(v.get(C_OBJECT_FIT));
   mem.writeI32(s, S_FIT, fit === "contain" ? FIT_CONTAIN : fit === "cover" ? FIT_COVER : fit === "none" ? FIT_NONE : fit === "scale-down" ? FIT_DOWN : FIT_FILL);
@@ -1001,7 +1051,7 @@ function drawnStates(n: SelectorNode, name: string): number {
   const bits = n.stateBits ?? 0;
   const ring = (bits & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? bits & SELECTOR_STATE_FOCUS_VISIBLE : 0;
   if (n.tagName === "details") return ring | (bits & SELECTOR_STATE_OPEN);
-  return ring | (!name.includes("input-") ? 0 : bits & (SELECTOR_STATE_CHECKED | SELECTOR_STATE_DISABLED)) | (n.tagName === "input" || name === "summary" ? bits & SELECTOR_STATE_FOCUS_VISIBLE : name === "a-link" ? bits & (SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE) : 0);
+  return ring | (!name.includes("input-") ? 0 : bits & (SELECTOR_STATE_CHECKED | SELECTOR_STATE_DISABLED)) | (n.tagName === "input" || n.tagName === "textarea" || name === "summary" ? bits & SELECTOR_STATE_FOCUS_VISIBLE : name === "a-link" ? bits & (SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE) : 0);
 }
 
 // The parents `node` was made with, that know how many children they have, in the states and beside the elements of those it has now.

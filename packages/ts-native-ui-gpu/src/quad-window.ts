@@ -6,16 +6,16 @@ import { usesNativeViews } from "@meedwire/ts-native-ui/native";
 import type { Stylesheet } from "@meedwire/ts-native-ui-css";
 import { SHEET_WIDTH, clearCopies, colorHeight, copyCount, copyTable, sheetHeight, sheetTurn } from "@meedwire/ts-native-ui-engine/box-tree/ink";
 import { gradientCount, gradientTable, gradientTurn } from "@meedwire/ts-native-ui-engine/box-tree/looks";
-import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
+import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { QUAD, cutCount, cutTable, groupCount, groupTable, layerCount, matrixCount, matrixTable, patchCount, patchTable, spaceCount, spaceTable } from "@meedwire/ts-native-ui-engine/box-tree/paint";
-import { pictureRead, pictureSized, pictureUploads, pictures, wantedPictures } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
+import { pictureUploads } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { settleNatives, type NativeLayer } from "@meedwire/ts-native-ui-engine/box-tree/natives";
 import { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import { collectWhenStill, PAGE_RAN } from "./quad-gc.ts";
+import { PictureReader } from "./quad-pictures.ts";
 import { QuadRenderer } from "./quad-renderer.ts";
 import type { QuadFrame } from "./quad-frame.ts";
 import { closeQuadSurface, openQuadSurface, presentQuads, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, sizeQuadSurface } from "./quad-surface";
-import type { PictureFile } from "./quad-surface";
 
 const QUAD_ROOM = 1 << 16;
 const AROUND_WHITE = { r: 1, g: 1, b: 1, a: 1 };
@@ -38,6 +38,8 @@ export class QuadWindow {
   outerHeight = 0;
   scale = 1;
   open = false;
+  // The person, or the hour, asks for dark.
+  dark = false;
   // Of an app that has components of the system: what the window does with them.
   natives: NativeLayer | undefined = undefined;
   // Inside `frame`, which looks at what changed by itself.
@@ -50,12 +52,7 @@ export class QuadWindow {
   backdrop = -1;
   // Since the last look at the garbage.
   ran = false;
-  // The pictures that are being decoded, those whose texels are not in a texture yet, and the layout they were last looked for in.
-  reading: { id: number; file: PictureFile }[] = [];
-  taken: PictureFile[] = [];
-  asked = -1;
-  // How many pictures there were then: a change of looks brings one without a layout.
-  known = 0;
+  pictures = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
 
   constructor(app: () => UINode, sheet: Stylesheet) {
     this.app = app;
@@ -91,6 +88,10 @@ export class QuadWindow {
     this.stale = true;
     this.screen?.resize(width / scale, height / scale, scale);
   }
+  showDark(on: boolean): void {
+    this.dark = on;
+    this.screen?.showDark(on);
+  }
   // Brings the page to an instant and draws it if it looks different. Returns in how many ms the next frame is due: 0 = the next one of the
   // display, -1 = when something happens.
   frame(now: number): number {
@@ -99,17 +100,16 @@ export class QuadWindow {
     this.running = true;
     let screen = this.screen;
     if (screen === undefined) {
-      screen = new Screen(this.app(), this.sheet, this.width / this.scale, this.height / this.scale, this.scale);
+      screen = new Screen(this.app(), this.sheet, this.width / this.scale, this.height / this.scale, this.scale, this.dark);
       this.screen = screen;
     }
     const looks = screen.frame(now);
     if ((looks || this.stale) && this.open) this.draw(screen);
-    if (wantedPictures.length > 0 && (screen.tree.laid !== this.asked || pictures.length !== this.known)) this.openPictures(screen);
-    if (this.reading.length > 0) this.takePictures(screen);
+    this.pictures.look(screen);
     this.running = false;
     // A component told something while the page moved it.
     if (this.natives !== undefined && hasChangedWatchers()) return 0;
-    const wait = Math.min(screen.wake, this.reading.length > 0 ? now + PICTURE_LOOK : Infinity) - now;
+    const wait = Math.min(screen.wake, this.pictures.busy ? now + PICTURE_LOOK : Infinity) - now;
     return wait <= 0 ? 0 : wait < 1e9 ? Math.ceil(wait) : -1;
   }
   // Whether what is written over the color around the page is dark.
@@ -123,38 +123,8 @@ export class QuadWindow {
     const renderer = this.renderer;
     if (!rested || renderer === undefined) return false;
     const more = renderer.warm();
-    keepPrograms();
+    if (!more) keepPrograms();
     return more;
-  }
-  // Only a picture that takes a place is read, and it has its size at once: the page does not move when the texels come.
-  private openPictures(screen: Screen): void {
-    this.asked = screen.tree.laid;
-    this.known = pictures.length;
-    screen.tree.seePictures();
-    for (const picture of wantedPictures.splice(0)) {
-      if (!screen.tree.pictureShows(picture.id)) { wantedPictures.push(picture); continue; }
-      const file = openPicture(picture.source);
-      if (file === undefined) { screen.tree.pictureFailed(picture.id, "the file could not be opened"); screen.changed(); continue; }
-      this.reading.push({ id: picture.id, file });
-      pictureSized(picture.id, file.width, file.height);
-      screen.tree.pictureArrived(picture.id);
-      screen.changed();
-    }
-  }
-  private takePictures(screen: Screen): void {
-    for (const read of this.reading.splice(0)) {
-      const state = pictureState(read.file);
-      if (state === 0) { this.reading.push(read); continue; }
-      if (state > 0) {
-        pictureRead(read.id, read.file.width, read.file.height, read.file.address);
-        this.taken.push(read.file);
-        screen.changed();
-      } else {
-        screen.tree.pictureFailed(read.id, "the file could not be decoded");
-        screen.changed();
-      }
-      closePicture(read.file);
-    }
   }
   private draw(screen: Screen): void {
     const count = screen.paint(this.quads, QUAD_ROOM), backdrop = screen.backdrop;
@@ -172,8 +142,7 @@ export class QuadWindow {
         if (up.drops !== 0) renderer.dropImage(up.drops);
         renderer.setImage(up.image, up.width, up.height, up.address);
       }
-      // The texture has them now.
-      for (const file of this.taken.splice(0)) forgetRegion(file.address, file.width * file.height * 4);
+      this.pictures.uploaded();
       const frame: QuadFrame = {
         width: this.width, height: this.height, left: this.left, top: this.top, quads: this.quads, count, spaces: spaceTable, spaceCount, matrices: matrixTable, matrixCount, gradients: gradientTable, gradientCount, gradientTurn,
         groups: groupTable, groupCount, layerCount, cuts: cutTable, cutCount, copies: copyTable, copyCount, sheetWidth: SHEET_WIDTH, sheetHeight, colorHeight, patches: patchTable, patchCount, sheetTurn,

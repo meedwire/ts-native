@@ -4,7 +4,7 @@ import { mem } from "native:mem";
 import { layoutOutside, layoutTree } from "./out-of-flow";
 import { naturalHeight, settle, sizes } from "./layout";
 import {
-  AUTO, B_ESCAPES, B_FORCED, B_KNOWN, B_OUTSIDE, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
+  AUTO, B_ESCAPES, B_FORCED, B_LEARNED, B_OUTSIDE, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
   N_LAST, N_MAX, N_MIN, N_UP, N_W, NODE, S_FLAGS, marginTable, styleOf,
 } from "./tables";
 
@@ -52,7 +52,7 @@ export function layoutChange(root: number, n: number, width: number, height: num
     layoutTree(root, width, height);
   } else if ((mem.readI32(root, N_BITS) & B_OUTSIDE) !== 0) layoutOutside(root, width, height);
   for (let p = c; ; p -= mem.readI32(p, N_UP) * NODE) {
-    mem.writeI32(p, N_BITS, mem.readI32(p, N_BITS) & ~B_KNOWN);
+    mem.writeI32(p, N_BITS, mem.readI32(p, N_BITS) & ~B_LEARNED);
     if (p === root) break;
   }
   return c;

@@ -6,9 +6,7 @@
  * `!!x`; `Math.floor/ceil/max/min` are emitter intrinsics.)
  *
  * Strings are UTF-8 bytes; every grammar here is ASCII, so bytes are enough.
- * A decimal is read as an integer mantissa (up to 2^53) times a power of ten:
- * exact for up to 15 significant digits and |exponent| <= 22, the last bit may
- * differ beyond that.
+ * Every number read is the double nearest to the text (number-read.ts).
  */
 import {
   __ntsc_array_push_native,
@@ -17,7 +15,10 @@ import {
   __ntsc_json_plain_set_property_api,
   __ntsc_string_byte_at_native,
   __ntsc_string_byte_length_native,
+  __ntsc_string_data_address_native,
+  __ntsc_string_from_bytes_native,
   __ntsc_string_from_code_unit_native,
+  __ntsc_string_seal_native,
   __ntsc_string_slice_native,
   __ntsc_mem_value_address_native,
 } from "native:ts";
@@ -25,12 +26,7 @@ import { foreign } from "native:ffi";
 import type { usize } from "native:ffi";
 import { mem } from "native:mem";
 import { __ntsc_string_utf8_sequence } from "native:string";
-
-const POWERS_OF_TEN = [
-  1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
-  1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
-];
-const MANTISSA_LIMIT = 900719925474099;
+import { __NTSC_READ_ROOM, __ntsc_read_decimal, __ntsc_read_end, __ntsc_read_integer } from "./number-read.ts";
 
 // End of the last decimal read by __ntsc_parse_decimal (a module-level out value).
 let __ntsc_decimal_end = 0;
@@ -89,34 +85,6 @@ function trimEnd(text: string, start: number, end: number): number {
   return cursor;
 }
 
-function digitValue(byte: number): number {
-  if (byte >= 48 && byte <= 57) return byte - 48;
-  if (byte >= 97 && byte <= 122) return byte - 87;
-  if (byte >= 65 && byte <= 90) return byte - 55;
-  return 99;
-}
-
-function scaleByPowerOfTen(mantissa: number, exponent: number): number {
-  if (mantissa === 0) return 0;
-  let value = mantissa;
-  let remaining = exponent;
-  if (remaining > 0) {
-    while (remaining > 22) {
-      value = value * 1e22;
-      remaining -= 22;
-      if (value === Infinity) return Infinity;
-    }
-    return value * POWERS_OF_TEN[remaining]!;
-  }
-  while (remaining < -22) {
-    value = value / 1e22;
-    remaining += 22;
-    // Underflowed to zero: further scaling cannot bring it back.
-    if (!(value > 0)) return value;
-  }
-  return value / POWERS_OF_TEN[-remaining]!;
-}
-
 /** `[+-]? (Infinity | digits [. digits] | . digits) ([eE] [+-]? digits)?`; NaN without digits. */
 function __ntsc_parse_decimal(text: string, start: number, end: number): number {
   let cursor = start;
@@ -144,12 +112,14 @@ function __ntsc_parse_decimal(text: string, start: number, end: number): number 
   }
   let mantissa = 0;
   let exponent = 0;
+  let whole = true;
   let sawDigit = false;
+  const digitsAt = cursor;
   while (cursor < end) {
     const digit = byteAt(text, cursor) - 48;
     if (digit < 0 || digit > 9) break;
-    if (mantissa < MANTISSA_LIMIT) mantissa = mantissa * 10 + digit;
-    else exponent++;
+    if (mantissa < __NTSC_READ_ROOM) mantissa = mantissa * 10 + digit;
+    else whole = false;
     sawDigit = true;
     cursor++;
   }
@@ -158,9 +128,11 @@ function __ntsc_parse_decimal(text: string, start: number, end: number): number 
     while (cursor < end) {
       const digit = byteAt(text, cursor) - 48;
       if (digit < 0 || digit > 9) break;
-      if (mantissa < MANTISSA_LIMIT) {
+      if (mantissa < __NTSC_READ_ROOM) {
         mantissa = mantissa * 10 + digit;
         exponent--;
+      } else {
+        whole = false;
       }
       sawDigit = true;
       cursor++;
@@ -182,7 +154,7 @@ function __ntsc_parse_decimal(text: string, start: number, end: number): number 
     while (exponentCursor < end) {
       const digit = byteAt(text, exponentCursor) - 48;
       if (digit < 0 || digit > 9) break;
-      if (exponentValue < 100000) exponentValue = exponentValue * 10 + digit;
+      if (exponentValue < __NTSC_READ_ROOM) exponentValue = exponentValue * 10 + digit;
       exponentDigits++;
       exponentCursor++;
     }
@@ -192,19 +164,13 @@ function __ntsc_parse_decimal(text: string, start: number, end: number): number 
     }
   }
   __ntsc_decimal_end = cursor;
-  return sign * scaleByPowerOfTen(mantissa, exponent);
+  return sign * (whole && exponent === 0 ? mantissa : __ntsc_read_decimal(text, digitsAt, cursor, mantissa, exponent, whole));
 }
 
 /** Digits of `radix` over the whole range; NaN when empty or not all digits. */
 function parseRadixWhole(text: string, start: number, end: number, radix: number): number {
-  if (start >= end) return NaN;
-  let value = 0;
-  for (let cursor = start; cursor < end; cursor++) {
-    const digit = digitValue(byteAt(text, cursor));
-    if (digit >= radix) return NaN;
-    value = value * radix + digit;
-  }
-  return value;
+  const value = __ntsc_read_integer(text, start, end, radix);
+  return __ntsc_read_end === end ? value : NaN;
 }
 
 /** StringToNumber: the whole trimmed text must be one numeric literal. */
@@ -261,17 +227,7 @@ export function __ntsc_parse_int(value: unknown, radixValue?: unknown): number {
     cursor += 2;
     radix = 16;
   }
-  let value = 0;
-  let digits = 0;
-  while (cursor < length) {
-    const digit = digitValue(byteAt(text, cursor));
-    if (digit >= radix) break;
-    value = value * radix + digit;
-    digits++;
-    cursor++;
-  }
-  if (digits === 0) return NaN;
-  return sign * value;
+  return sign * __ntsc_read_integer(text, cursor, length, radix);
 }
 
 export function __ntsc_parse_float(value: unknown): number {
@@ -363,7 +319,7 @@ const __NTSC_MATH_TWO_64 = 18446744073709551616;
 const __NTSC_MATH_TWO_M64 = 5.421010862427522e-20;
 
 // frexp out value: the binary exponent of the last __ntsc_math_frexp argument.
-let __ntsc_math_frexp_exponent = 0;
+export let __ntsc_math_frexp_exponent = 0;
 
 /** base ** n for an integer n >= 0, by squaring. */
 function __ntsc_math_ipow(base: number, n: number): number {
@@ -379,12 +335,12 @@ function __ntsc_math_ipow(base: number, n: number): number {
 }
 
 /** 2 ** k, exact for an integer k in the double range. */
-function __ntsc_math_pow2(k: number): number {
+export function __ntsc_math_pow2(k: number): number {
   return k >= 0 ? __ntsc_math_ipow(2, k) : __ntsc_math_ipow(0.5, -k);
 }
 
 /** m in [1, 2) with x = m * 2 ** __ntsc_math_frexp_exponent, for a finite x > 0. */
-function __ntsc_math_frexp(x: number): number {
+export function __ntsc_math_frexp(x: number): number {
   let m = x;
   let k = 0;
   if (m >= 2) {
@@ -584,7 +540,81 @@ function __ntsc_object_index_key(key: string): number {
   return value < 4294967295 ? value : -1;
 }
 
+/** Where the elements of a list are. */
+function __ntsc_object_list_data(list: unknown): number {
+  return mem.readUsize(__ntsc_mem_value_address_native(list), 40);
+}
+
+/** The address of slot `index`: inside the object, or in the values that a descriptor of its own keeps outside (objects/runtime/expando.ts). */
+function __ntsc_object_slot(address: number, shape: number, index: number): number {
+  const inline = mem.readUsize(address, 24);
+  if (index < inline) return address + HEADER_BYTES + (mem.readUsize(address, 8) + index) * 8;
+  return mem.readUsize(shape, -8) + (index - inline) * 8;
+}
+
+// What is listed of an object: its keys, its values or pairs of both.
+const LIST_KEYS = 0;
+const LIST_VALUES = 1;
+const LIST_ENTRIES = 2;
+
+/**
+ * The common object, walked once by position: `raw` (its keys, a list that is only ours) becomes the answer in place. False, with `raw` as it was,
+ * when the order or the set of keys is not the one of the slots: a class instance, a key that is not listed (accessor, private), array indices out of order.
+ */
+function __ntsc_object_list_slots(value: unknown, raw: unknown[], what: number): boolean {
+  if (mem.wordBytes() !== 8 || typeof value !== "object") return false;
+  const address = __ntsc_mem_value_address_native(value);
+  if (mem.readUsize(address, 0) !== OBJECT_KIND) return false;
+  const shape = mem.readUsize(address, 16);
+  if (shape === 0) return raw.length === 0;
+  const count = mem.readUsize(shape, 0);
+  if (raw.length !== count) return false;
+  let lastIndex = -1;
+  let named = false;
+  for (let index = 0; index < count; index++) {
+    const key = mem.readUsize(shape, 8 + index * 16);
+    const first = mem.readU8(key, 0);
+    if (first >= 48 && first <= 57) {
+      const position = __ntsc_object_index_key(raw[index] as string);
+      if (position >= 0) {
+        if (named || position <= lastIndex) return false;
+        lastIndex = position;
+        continue;
+      }
+    } else if (first === 95 && raw[index] === "__class") return false;
+    named = true;
+  }
+  const presence = mem.readUsize(shape, 8 + count * 16);
+  let kept = 0;
+  for (let index = 0; index < count; index++) {
+    if (presence !== 0) {
+      // An optional field of a typed layout without its presence bit is absent.
+      const at = mem.readUsize(presence, index * 16);
+      const bit = mem.readUsize(presence, index * 16 + 8);
+      if (at >= 0 && (mem.readU8(address, at + (bit >> 3)) & (1 << (bit & 7))) === 0) continue; // Little-endian on every target.
+    }
+    if (what === LIST_ENTRIES) {
+      const entry: unknown[] = [raw[index], undefined];
+      mem.copy(__ntsc_object_list_data(entry) + 8, __ntsc_object_slot(address, shape, index), 8);
+      raw[kept] = entry;
+    } else if (what === LIST_VALUES) mem.copy(__ntsc_object_list_data(raw) + kept * 8, __ntsc_object_slot(address, shape, index), 8);
+    else if (kept !== index) raw[kept] = raw[index];
+    kept += 1;
+  }
+  if (kept !== count) mem.writeUsize(__ntsc_mem_value_address_native(raw), 24, kept);
+  return true;
+}
+
+/** The own keys, values or entries of an object by position, or undefined when they go by name. */
+function __ntsc_object_list(value: unknown, what: number): unknown[] | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const raw: unknown[] = __ntsc_json_object_keys_api(value);
+  return __ntsc_object_list_slots(value, raw, what) ? raw : undefined;
+}
+
 function __ntsc_object_own_keys(value: unknown): string[] {
+  const listed = __ntsc_object_list(value, LIST_KEYS);
+  if (listed !== undefined) return listed as string[];
   const out: string[] = [];
   if (typeof value === "string") {
     const length = value.length;
@@ -653,6 +683,8 @@ function __ntsc_object_get(value: unknown, key: string): unknown {
 }
 
 export function __ntsc_object_values(value: unknown): unknown[] {
+  const listed = __ntsc_object_list(value, LIST_VALUES);
+  if (listed !== undefined) return listed;
   const keys = __ntsc_object_keys(value);
   const out: unknown[] = [];
   for (let index = 0; index < keys.length; index++) __ntsc_array_push_native(out, __ntsc_object_get(value, keys[index]!));
@@ -660,6 +692,8 @@ export function __ntsc_object_values(value: unknown): unknown[] {
 }
 
 export function __ntsc_object_entries(value: unknown): [string, unknown][] {
+  const listed = __ntsc_object_list(value, LIST_ENTRIES);
+  if (listed !== undefined) return listed as [string, unknown][];
   const keys = __ntsc_object_keys(value);
   const out: [string, unknown][] = [];
   for (let index = 0; index < keys.length; index++) {
@@ -968,67 +1002,72 @@ function __ntsc_uri_escape_at(text: string, index: number, length: number): numb
   return high < 0 || low < 0 ? -1 : high * 16 + low;
 }
 
+/** Written once, in a text of the size it will have: ASCII, for what is not is an escape. */
 function __ntsc_uri_encode(text: string, reserved: boolean): string {
   const length = __ntsc_string_byte_length_native(text);
-  let out = "";
-  let start = 0;
-  let index = 0;
-  while (index < length) {
+  let size = length;
+  for (let index = 0; index < length; index++) {
     const byte = __ntsc_string_byte_at_native(text, index);
-    if (__ntsc_uri_unescaped(byte, reserved)) {
-      index += 1;
-      continue;
-    }
+    if (__ntsc_uri_unescaped(byte, reserved)) continue;
     // Half of a surrogate pair has no UTF-8 form.
     if (byte === 0xed && __ntsc_string_byte_at_native(text, index + 1) >= 0xa0) throw new URIError("URI malformed");
-    out = out + __ntsc_string_slice_native(text, start, index) + "%" +
-      __ntsc_string_from_code_unit_native(__ntsc_string_byte_at_native(__NTSC_URI_HEX, byte >> 4)) +
-      __ntsc_string_from_code_unit_native(__ntsc_string_byte_at_native(__NTSC_URI_HEX, byte & 15));
-    index += 1;
-    start = index;
+    size += 2;
   }
-  return start === 0 ? text : out + __ntsc_string_slice_native(text, start, length);
+  if (size === length) return text;
+  const out: string = __ntsc_string_from_bytes_native(0, size), bytes = __ntsc_string_data_address_native(out);
+  let at = 0;
+  for (let index = 0; index < length; index++) {
+    const byte = __ntsc_string_byte_at_native(text, index);
+    if (__ntsc_uri_unescaped(byte, reserved)) {
+      mem.writeU8(bytes, at, byte);
+      at += 1;
+      continue;
+    }
+    mem.writeU8(bytes, at, 37);
+    mem.writeU8(bytes, at + 1, __ntsc_string_byte_at_native(__NTSC_URI_HEX, byte >> 4));
+    mem.writeU8(bytes, at + 2, __ntsc_string_byte_at_native(__NTSC_URI_HEX, byte & 15));
+    at += 3;
+  }
+  return out;
 }
 
+/** The result is no longer than the text, so it is written over one copy of it. */
 function __ntsc_uri_decode(text: string, reserved: boolean): string {
   const length = __ntsc_string_byte_length_native(text);
-  let out = "";
-  let start = 0;
   let index = 0;
+  while (index < length && __ntsc_string_byte_at_native(text, index) !== 37) index += 1;
+  if (index === length) return text;
+  const out: string = __ntsc_string_slice_native(text, 0, length), bytes = __ntsc_string_data_address_native(out);
+  let at = index;
   while (index < length) {
-    if (__ntsc_string_byte_at_native(text, index) !== 37) {
-      index += 1;
-      continue;
-    }
-    const first = __ntsc_uri_escape_at(text, index, length);
+    const code = __ntsc_string_byte_at_native(text, index);
+    const first = code === 37 ? __ntsc_uri_escape_at(text, index, length) : code;
     if (first < 0) throw new URIError("URI malformed");
-    if (first < 0x80) {
-      // decodeURI keeps an escaped reserved character as its escape.
-      if (!(reserved && __ntsc_uri_reserved(first))) {
-        out = out + __ntsc_string_slice_native(text, start, index) + __ntsc_string_from_code_unit_native(first);
-        start = index + 3;
-      }
-      index += 3;
+    mem.writeU8(bytes, at, first);
+    if (code !== 37) {
+      index += 1;
+      at += 1;
       continue;
     }
-    const size = first >= 0xc0 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf7 ? 4 : 0;
-    if (size === 0) throw new URIError("URI malformed");
-    let bytes = __ntsc_string_from_code_unit_native(first);
-    let position = index + 3;
-    let count = 1;
-    while (count < size) {
-      const next = __ntsc_uri_escape_at(text, position, length);
-      if (next < 0 || next < 0x80 || next > 0xbf) throw new URIError("URI malformed");
-      bytes = bytes + __ntsc_string_from_code_unit_native(next);
-      position += 3;
-      count += 1;
+    let size = 1, escapes = 1;
+    if (first >= 0x80) {
+      size = first >= 0xc0 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf7 ? 4 : 0;
+      for (let next = 1; next < size; next++) {
+        const byte = __ntsc_uri_escape_at(text, index + next * 3, length);
+        if (byte < 0) throw new URIError("URI malformed");
+        mem.writeU8(bytes, at + next, byte);
+      }
+      if (size === 0 || __ntsc_string_utf8_sequence(out, at) !== size) throw new URIError("URI malformed");
+      escapes = size;
+    } else if (reserved && __ntsc_uri_reserved(first)) {
+      // decodeURI keeps an escaped reserved character as its escape.
+      size = 3;
+      for (let next = 0; next < 3; next++) mem.writeU8(bytes, at + next, __ntsc_string_byte_at_native(text, index + next));
     }
-    if (__ntsc_string_utf8_sequence(bytes, 0) !== size) throw new URIError("URI malformed");
-    out = out + __ntsc_string_slice_native(text, start, index) + bytes;
-    index = position;
-    start = index;
+    index += escapes * 3;
+    at += size;
   }
-  return start === 0 ? text : out + __ntsc_string_slice_native(text, start, length);
+  return __ntsc_string_seal_native(at === length ? out : __ntsc_string_slice_native(out, 0, at));
 }
 
 /**

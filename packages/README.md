@@ -12,15 +12,17 @@ O nome da pasta é o nome do pacote. São quatro famílias, e a dependência só
 | `ts-native-ui-css` | leitura do CSS |
 | `ts-native-ui-gpu` | o renderer: quads, atlas de letras e imagens |
 | `ts-native-ui-app` | monta o app: o programa, as fontes, o ícone e o pacote de cada sistema. É a dependência que faz de um projeto um app |
-| `ts-native-ui-android`, `-macos`, `-windows` | a janela de cada sistema |
+| `ts-native-ui-android`, `ts-native-ui-ios`, `-macos`, `-windows` | a janela de cada sistema |
 | `ts-native-ui-test` | testes de cena, sem janela |
 
 ## `native-*`: bibliotecas para qualquer programa ts-native
 
 | Pacote | O que é |
 | --- | --- |
-| `native-app` | o próprio app diante do sistema: abrir um link e encerrar. As duas ficam juntas porque são uma chamada cada, ao mesmo objeto do sistema (o app ou a Activity), sem estado; o que tem regra própria vira pacote |
+| `native-app` | o próprio app diante do sistema: abrir um link, encerrar, a pasta de dados e o armazenamento chave -> texto, primeiro plano e endereços do app, cada assunto num subcaminho |
 | `native-clipboard` | a área de transferência |
+| `native-image` | PNG e JPEG de bytes para RGBA e de volta, redimensionar e recortar |
+| `native-file-picker` | a janela do sistema para escolher arquivos: nome, tipo, tamanho e bytes |
 | `native-secrets` | segredos guardados pelo cofre do sistema |
 | `native-webgpu` | WebGPU sobre Metal, Vulkan e Direct3D 12 |
 | `native-win32` | Win32 e COM, e o texto UTF-16 que as chamadas do Windows pedem |

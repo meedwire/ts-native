@@ -163,6 +163,12 @@ export class EventEmitter {
       }
       return false;
     }
+    if (list.listeners.length === 1) {
+      const only = list.listeners[0]!;
+      if (list.once[0]) this.removeListener(eventName, only);
+      this.__ntsc_events_call(only, eventName, args);
+      return true;
+    }
     // Listeners added while emitting run on the next emit; removed ones still run now.
     const listeners: __NtscEventListener[] = [];
     let index = 0;
@@ -180,16 +186,20 @@ export class EventEmitter {
     while (index < listeners.length) {
       const listener = listeners[index]!;
       if (onces[index]) this.removeListener(eventName, listener);
-      const result = listener.apply(this, args);
-      if (__ntsc_async_is_task(result)) {
-        const capture = this.__ntsc_events_capture;
-        if (capture === true || (capture === undefined && EventEmitter.captureRejections)) {
-          __ntsc_events_hook_rejection(this, result, eventName, args);
-        }
-      }
+      this.__ntsc_events_call(listener, eventName, args);
       index += 1;
     }
     return true;
+  }
+
+  __ntsc_events_call(listener: __NtscEventListener, eventName: string, args: unknown[]): void {
+    const result = listener.apply(this, args);
+    if (__ntsc_async_is_task(result)) {
+      const capture = this.__ntsc_events_capture;
+      if (capture === true || (capture === undefined && EventEmitter.captureRejections)) {
+        __ntsc_events_hook_rejection(this, result, eventName, args);
+      }
+    }
   }
 
   listenerCount(eventName: string, listener?: __NtscEventListener): number {

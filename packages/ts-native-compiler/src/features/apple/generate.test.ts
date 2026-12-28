@@ -64,6 +64,26 @@ describe.skipIf(process.platform !== "darwin")("apple:", () => {
     expect(errorsOf(`${list}NSXMLParserDelegate.implement({ parserFound: () => {} });\n`)).toContain("'parserFound' does not exist");
   }, 240000);
 
+  test("a class of the system has methods of the program, with the types of its own", () => {
+    const view = 'import { NSTextInputClient, NSView } from "apple:AppKit";\nimport { NSFilePresenter, NSOperationQueue, NSTimer } from "apple:Foundation";\n';
+    expect(errorsOf(`${view}NSView.implement({ isFlipped: () => true, intrinsicContentSize: (base) => base(), mouseDown: (event, base) => { if (event.clickCount > 1) base(); } });\n`)).toBe("");
+    expect(errorsOf(`${view}NSView.implement({ isFlipped: () => 1 });\n`)).toContain("'number' is not assignable to type 'boolean'");
+    expect(errorsOf(`${view}NSView.implement({ mouseDawn: () => {} });\n`)).toContain("'mouseDawn' does not exist");
+    expect(errorsOf(`${view}NSView.implement({}, NSFilePresenter.conform({ presentedItemURL: () => null }));\n`)).toContain("'presentedItemOperationQueue' is missing");
+    expect(errorsOf(`${view}NSView.implement({}, NSFilePresenter.conform({ presentedItemURL: () => null, presentedItemOperationQueue: () => NSOperationQueue.new() }));\n`)).toBe("");
+    expect(errorsOf(`${view}NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(1, () => {}, null, false).invalidate();\n`)).toBe("");
+    // Named as one that makes a copy, and answers nothing.
+    expect(errorsOf('import { NSText } from "apple:AppKit";\nNSText.implement({ copy: (_sender, base) => base() });\n')).toBe("");
+  }, 240000);
+
+  test("only who writes `Class.implement` pays for it", () => {
+    const index = readFramework(appleSdk("darwin"), "AppKit");
+    if (index === null) throw new Error("AppKit is not there");
+    const written = (...words: string[]): string => generateApple({ index, frameworks: ["AppKit"], words: new Set(["NSView", "implement", "isFlipped", ...words]), classesPath: "/all.ts" }).classes;
+    expect(written()).not.toContain("NSView_Does");
+    expect(written("NSView.implement")).toContain("isFlipped?: (base: () => boolean) => boolean");
+  }, 120000);
+
   test("another system, and a framework that does not exist, are errors", () => {
     expect(errorsOf('import { NSURL } from "apple:Foundation";\nNSURL.new();\n', "android")).toContain("this program is for android");
     expect(errorsOf('import { A } from "apple:Nowhere";\nA.new();\n')).toContain("has no framework of this name");

@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-compiler",
-  "version": "0.0.2-beta",
+  "version": "0.0.3-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -25,7 +25,9 @@
     "./cli": "./src/cli.ts",
     "./provider": "./src/provider.ts",
     "./cache": "./src/pipeline/cache-root.ts",
+    "./reuse": "./src/reuse/record.ts",
     "./types": "./src/types.ts",
+    "./load-image": "./src/live/load-image.ts",
     "./ffi-layout": "./src/features/ffi/layout.ts",
     "./package.json": "./package.json"
   },

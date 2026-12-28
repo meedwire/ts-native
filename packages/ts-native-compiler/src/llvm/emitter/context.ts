@@ -11,7 +11,7 @@ import type {
   TopLevelStmt,
 } from "../../ir/nodes.ts";
 import type { OptLevel, OptimizerHint } from "../../optimizer/types.ts";
-import type { AssemblyBuilder } from "@meedwire/ts-native-asm";
+import type { AssemblyBuilder, OutputStream } from "@meedwire/ts-native-asm";
 import { isExportedSharedSymbol } from "@meedwire/ts-native-asm/exported-symbols";
 import type { RuntimeCapabilityManifest } from "../../runtime/capability-types.ts";
 import type {
@@ -70,7 +70,6 @@ function isScopeIndependentHintValue(node: IRNode): boolean {
 
 export const ANSI = {
   yellow: "\x1b[33m",
-  red: "\x1b[31m",
   reset: "\x1b[0m",
   clear: "\x1b[2J\x1b[H",
 } as const;
@@ -160,6 +159,7 @@ const CALL_RETURN_TYPE_OVERRIDES = new Map<string, VarType>([
   [NATIVE_TS_TIMER_INTRINSICS.popReadyNative, "number"],
   [NATIVE_TS_TIMER_INTRINSICS.waitReadyOrEmptyNative, "number"],
   [NATIVE_TS_TIMER_INTRINSICS.activeCountNative, "number"],
+  [NATIVE_TS_TIMER_INTRINSICS.clockNative, "number"],
   [NATIVE_TS_TIMER_INTRINSICS.shutdownNative, "undefined"],
   // native:mem integer reads yield integer Values — mark them "number" so
   // arithmetic on them (e.g. sec * 1_000_000_000 for ns timestamps ~1.75e18)
@@ -337,7 +337,6 @@ export interface EmitterContext {
   varTypes: Map<string, VarType>;
   reassigned: Reassigned;
   functionValueReturnTypesBySlot: Map<string, VarType>;
-  varStringData: Map<string, { label: string; len: number }>;
   varStringKnownLength: Map<string, number>;
   shapeHintBySlot: Map<string, RuntimeObjectShapeHint>;
   dynamicShapeSlots: Set<string>;
@@ -382,6 +381,7 @@ export interface EmitterContext {
   /** Some call binds a class method at run time: the helper that makes its record is emitted. */
   runtimeMethodEnvironmentUsed: boolean;
   runtimeArrayGrowUsed: boolean;
+  runtimeStringAppendUsed: boolean;
   /** Class members whose environment parameter is the receiver (`receiver-members.ts`). */
   receiverMembers: ReadonlySet<string>;
   /** The classes that are not at the top of a module (`local-classes.ts`). */
@@ -453,7 +453,7 @@ export interface EmitterContext {
   emitConsoleCall: (n: Extract<IRNode, { kind: "Call" }>, symtab: Symtab) => void;
 
   wrapYellow(s: string): string;
-  writeStdoutSafe(label: string): void;
+  writeStdoutSafe(label: string, stream?: OutputStream): void;
   isConsoleCall(node: IRNode): node is Extract<IRNode, { kind: "Call" }>;
   isConsoleLog(node: IRNode): boolean;
   getExpectToBeArgs(
@@ -716,7 +716,6 @@ export function createEmitterContext(params: {
     varTypes: new Map(),
     reassigned: collectReassigned(mainStmts, functionDecls),
     functionValueReturnTypesBySlot: new Map(),
-    varStringData: new Map(),
     varStringKnownLength: new Map(),
     shapeHintBySlot: new Map(),
     dynamicShapeSlots: new Set(),
@@ -738,6 +737,7 @@ export function createEmitterContext(params: {
     runtimeHiddenKeysUsed: false,
     runtimeMethodEnvironmentUsed: false,
     runtimeArrayGrowUsed: false,
+    runtimeStringAppendUsed: false,
     receiverMembers: params.receiverMembers,
     localClasses: params.localClasses,
     passingConstructors: params.passingConstructors,
@@ -788,10 +788,10 @@ export function createEmitterContext(params: {
     wrapYellow(s: string): string {
       return ANSI.yellow + s + ANSI.reset;
     },
-    writeStdoutSafe(label: string): void {
+    writeStdoutSafe(label: string, stream?: OutputStream): void {
       const reg = ctx.asm.temp();
       ctx.asm.loadGlobalAddress(reg, label);
-      ctx.asm.writeStdoutFromPtr(reg);
+      ctx.asm.writeStdoutFromPtr(reg, stream);
       ctx.asm.releaseTemp(reg);
     },
     isConsoleCall(node: IRNode): node is Extract<IRNode, { kind: "Call" }> {
@@ -1379,5 +1379,5 @@ function inferFunctionReturnType(
 /** What is known of the value of a slot, for one that may get a value that this program does not write. */
 export function forgetSlot(ctx: EmitterContext, slot: string): void {
   for (const facts of [ctx.varTypes, ctx.shapeHintBySlot, ctx.arrayLiteralHintBySlot, ctx.functionValueReturnTypesBySlot, ctx.varStringKnownLength,
-    ctx.varStringData, ctx.varStringFromPtrBySlot, ctx.varErrorStructBySlot, ctx.rawConstantBySlot]) facts.delete(slot);
+    ctx.varStringFromPtrBySlot, ctx.varErrorStructBySlot, ctx.rawConstantBySlot]) facts.delete(slot);
 }

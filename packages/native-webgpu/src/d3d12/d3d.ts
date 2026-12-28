@@ -151,6 +151,14 @@ export const d3DeviceCreateCommittedResource = d3Com.fn<
 >(27);
 export const d3DeviceCreateFence = d3Com.fn<(self: ptr, initial: usize, flags: u32, iid: ptr, out: ptr) => i32>(36);
 export const d3DeviceRemovedReason = d3Com.fn<(self: ptr) => i32>(37);
+// ID3D12Device1
+export const d3DeviceCreatePipelineLibrary = d3Com.fn<(self: ptr, data: ptr, bytes: usize, iid: ptr, out: ptr) => i32>(44);
+
+// ID3D12PipelineLibrary
+export const d3LibraryStore = d3Com.fn<(self: ptr, name: ptr, pipeline: ptr) => i32>(8);
+export const d3LibraryLoadGraphics = d3Com.fn<(self: ptr, name: ptr, desc: ptr, iid: ptr, out: ptr) => i32>(9);
+export const d3LibraryBytes = d3Com.fn<(self: ptr) => usize>(11);
+export const d3LibrarySerialize = d3Com.fn<(self: ptr, out: ptr, bytes: usize) => i32>(12);
 
 // ID3D12DescriptorHeap: the handle getters return a struct; C-style bindings pass the result slot after `this`.
 export const d3HeapCpuStart = d3Com.fn<(self: ptr, out: ptr) => ptr>(9);

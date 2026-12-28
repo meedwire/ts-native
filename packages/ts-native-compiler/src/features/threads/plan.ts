@@ -13,6 +13,9 @@ import ts from "typescript";
 import { isNamedDeclaration } from "../../parser/enum.ts";
 import { awaitsAt } from "../../parser/using.ts";
 
+/** Null when a thread may read it after all. The types of a whole program say that: it is asked only for what a task reaches. */
+export type WhyRefused = () => string | null;
+
 export interface ThreadPlan {
   /** Each task written in the call, and the variables around it that it reads: one use of each. */
   captures: ReadonlyMap<ts.Node, readonly ts.Identifier[]>;
@@ -23,7 +26,7 @@ export interface ThreadPlan {
   /** The names that the lowering gave to them. */
   names: Map<string, ts.Node>;
   /** Module variables that belong to the program's thread: no copy of the program may read them. */
-  refused: ReadonlyMap<ts.Identifier, string>;
+  refused: ReadonlyMap<ts.Identifier, WhyRefused>;
   errors: string[];
 }
 
@@ -415,10 +418,42 @@ class Planner {
       if (global && GLOBALS_OF_THE_LOOP.has(node.text)) this.fail(node, `\`${node.text}\` belongs to the program's thread: a task only computes. Use it before or after the task`);
       return;
     }
+    if (ts.isModuleDeclaration(declaration) || (module === FILES_MODULE && this.isDefaultOf(declaration))) {
+      this.followModule(node, module, ts.isModuleDeclaration(declaration));
+      return;
+    }
     const own = declaration.parent.parent;
     if (!ts.isModuleDeclaration(own) && !ts.isVariableDeclarationList(declaration.parent)) return;
     if (module === FILES_MODULE && (node.text.endsWith("Sync") || !ts.isFunctionDeclaration(declaration))) return;
     if (!MODULES_FOR_THREADS.has(module)) this.fail(node, `\`${node.text}\` of ${module} belongs to the program's thread: a task cannot use it`);
+  }
+
+  /** `const fs: {…}` of `export default fs`. */
+  private isDefaultOf(declaration: ts.Declaration): boolean {
+    if (!ts.isVariableDeclaration(declaration)) return false;
+    const block = declaration.parent.parent.parent;
+    const module = ts.isModuleBlock(block) ? this.checker.getSymbolAtLocation(block.parent.name) : undefined;
+    const value = module?.exports?.get(ts.InternalSymbolName.Default);
+    return value !== undefined && (value.flags & ts.SymbolFlags.Alias) !== 0 && this.checker.getAliasedSymbol(value).valueDeclaration === declaration;
+  }
+
+  /** `fs` of `import * as fs` or `import fs`: a task may only take from it, by name, what it could import. */
+  private followModule(node: ts.Identifier, module: string, isNamespace: boolean): void {
+    if (MODULES_FOR_THREADS.has(module)) return;
+    const whole = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node, use = whole.parent;
+    if (ts.isPropertyAccessExpression(use) && use.expression === whole) {
+      // Of a namespace, the name is the function itself, and `followSystem` sees it.
+      if (!isNamespace) this.checkFileMember(use, use.name.text);
+    } else if (ts.isElementAccessExpression(use) && use.expression === whole && ts.isStringLiteralLike(use.argumentExpression)) {
+      this.checkFileMember(use, use.argumentExpression.text, module);
+    } else {
+      this.fail(node, `\`${node.text}\` is the whole of ${module}, which belongs to the program's thread: name what the task uses of it (\`fs.readFileSync\`)`);
+    }
+  }
+
+  private checkFileMember(use: ts.Expression, name: string, module = FILES_MODULE): void {
+    const type = this.checker.getTypeAtLocation(use), isCode = type.getCallSignatures().length + type.getConstructSignatures().length > 0;
+    if (module !== FILES_MODULE || (isCode && !name.endsWith("Sync"))) this.fail(use, `\`${name}\` of ${module} belongs to the program's thread: a task cannot use it`);
   }
 
   // ---- types --------------------------------------------------------------------
@@ -508,14 +543,15 @@ class Planner {
   }
 
   /** The module variables that no thread may read, for the check of the copy itself (ts-native-asm/thread-instance). */
-  refused(sources: readonly ts.SourceFile[]): Map<ts.Identifier, string> {
-    const refused = new Map<ts.Identifier, string>();
+  refused(sources: readonly ts.SourceFile[]): Map<ts.Identifier, WhyRefused> {
+    const refused = new Map<ts.Identifier, WhyRefused>();
     for (const source of sources) {
       for (const statement of source.statements) {
         if (!ts.isVariableStatement(statement)) continue;
         for (const declaration of statement.declarationList.declarations) {
-          if (!ts.isIdentifier(declaration.name) || this.free.has(declaration) || this.isRemade(declaration)) continue;
-          refused.set(declaration.name, `[threads] a task reaches \`${declaration.name.text}\`, a variable of the program's thread: ${this.whyNotRemade(declaration)} at ${placeOf(declaration)}`);
+          const { name } = declaration;
+          if (!ts.isIdentifier(name) || this.free.has(declaration)) continue;
+          refused.set(name, () => this.isRemade(declaration) ? null : `[threads] a task reaches \`${name.text}\`, a variable of the program's thread: ${this.whyNotRemade(declaration)} at ${placeOf(declaration)}`);
         }
       }
     }

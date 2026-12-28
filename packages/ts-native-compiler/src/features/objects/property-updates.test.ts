@@ -64,8 +64,11 @@ test("typed property updates retain field dispatch and avoid generic lookup", ()
     for (const arch of ["arm64", "x86_64"] as const) {
       const result = compileToAssembly({ entry, arch, platform: "darwin", format: "macho" });
       expect(result.success, JSON.stringify(result.diagnostics)).toBe(true);
-      // By name only for an object of another shape (KNOWN_ISSUES §178): a comparison of the shape comes before each of those calls.
-      const beforeByName = result.assembly.split(/^\s*(?:bl|call)\s+_ntsc_(?:get|set)_property/m).slice(0, -1);
+      // By name only for an object of another shape (KNOWN_ISSUES §178): a comparison of the shape comes before each of those calls. The
+      // program's own: the runtime's helpers that go by name come after it.
+      const own = result.assembly.split(/^\s*_ntsc_(?:get|set)_property\w*:/m)[0]!;
+      const beforeByName = own.split(/^\s*(?:bl|call)\s+_ntsc_(?:get|set)_property/m).slice(0, -1);
+      expect(beforeByName.length).toBeGreaterThanOrEqual(8);
       for (const before of beforeByName) expect(before.includes(".L_typed_shape_not_ref_")).toBe(true);
       expect(result.assembly).toContain(".L_num_add_fast_");
       expect(result.assembly).toContain(".L_num_sub_fast_");

@@ -6,7 +6,7 @@ import { console } from "native:console";
 import { mem } from "native:mem";
 import "native:string";
 import { GPUBufferUsage, GPUMapMode, GPUTextureUsage, createDeviceSync } from "@meedwire/native-webgpu";
-import { addReadyShader } from "@meedwire/native-webgpu/vulkan/ready-shader";
+import { addReadyShader } from "@meedwire/native-webgpu/ready-shader";
 import { signal, type UINode } from "@meedwire/ts-native-ui";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
 import { parse } from "@meedwire/ts-native-ui-css";

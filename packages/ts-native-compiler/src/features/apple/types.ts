@@ -42,11 +42,11 @@ export const bytesOf = (call: string): number => BYTES[call] ?? 8;
 
 interface Shape { kind: "void" | "truth" | "whole" | "real" | "object" | "struct" | "memory" | "letters"; plain: string; names: string[]; item?: Shape; canBeNothing: boolean }
 
-/** `null` for a type that has no value in TypeScript yet: a block, a selector, a pointer to what the header does not show. */
+/** `null` for a type that has no value in TypeScript yet: a block, a pointer to what the header does not show. */
 function shapeOf(index: AppleIndex, type: AppleType): Shape | null {
   const canBeNothing = !/_Nonnull\s*$/.test(type.written);
   let text = type.written.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b(?:\([^()]*\))?/g, " ").replace(/\b(?:_Nonnull|_Nullable|_Null_unspecified|_Nullable_result|const|volatile|__kindof|__strong|__unsafe_unretained|__autoreleasing|__weak|struct|enum)\b/g, " ").replace(/\s+/g, " ").trim();
-  for (let depth = 0; depth < 12 && text !== "id" && text !== "CFTypeRef" && index.structs[text] === undefined; depth += 1) {
+  for (let depth = 0; depth < 12 && text !== "id" && text !== "CFTypeRef" && text !== "SEL" && index.structs[text] === undefined; depth += 1) {
     if (text === "BOOL" || text === "bool" || text === "_Bool" || text === "Boolean") return { kind: "truth", plain: text, names: [], canBeNothing: false };
     const under = index.enums[text];
     if (under !== undefined && under !== text) { text = under; continue; }
@@ -55,6 +55,8 @@ function shapeOf(index: AppleIndex, type: AppleType): Shape | null {
     text = named.replace(/\b(?:const|struct|enum|_Nonnull|_Nullable)\b/g, " ").replace(/\s+/g, " ").trim();
   }
   if (index.structs[text] !== undefined) return layoutOf(index, text) === null ? null : { kind: "struct", plain: text, names: [`#${text}`], canBeNothing: false };
+  // The name of a method, by itself.
+  if (text === "SEL") return { kind: "letters", plain: text, names: [], canBeNothing: /_Nullable/.test(type.written) };
   if (text === "void") return { kind: "void", plain: text, names: [], canBeNothing: false };
   if (text === "double" || text === "float") return { kind: "real", plain: text, names: [], canBeNothing: false };
   if (WHOLE[text] !== undefined || LONG.has(text) || UNSIGNED_LONG.has(text)) return { kind: "whole", plain: text, names: [], canBeNothing: false };
@@ -207,6 +209,7 @@ function crossIn(index: AppleIndex, shape: Shape): Giving {
   if (shape.kind === "truth" || shape.kind === "real" || shape.kind === "whole") return oneIn(shape.kind === "truth" ? "boolean" : "number", callOf(shape), (value) => scalarIn(shape, value));
   const nothing = shape.canBeNothing ? " | null" : "", or = shape.canBeNothing ? "OrNothing" : "";
   if (shape.kind === "memory") return oneIn(`ptr${nothing}`, "ptr", (value) => shape.canBeNothing ? `${value} === null ? 0 : ${value}` : value);
+  if (shape.plain === "SEL") return oneIn(`string${nothing}`, "ptr", (value) => shape.canBeNothing ? `${value} === null ? 0 : appleName(${value})` : `appleName(${value})`);
   if (shape.kind === "letters") return oneIn(`string${nothing}`, "ptr", (value) => `appleLetters${or}In(${value})`, [], true);
   if (shape.plain === "NSString") return oneIn(`string${nothing}`, "ptr", (value) => `appleText${or}In(${value})`, [], true);
   if (shape.plain === "NSData") return oneIn(`Uint8Array${nothing}`, "ptr", (value) => `appleBytes${or}In(${value})`, [], true);
@@ -248,6 +251,7 @@ function crossOut(index: AppleIndex, shape: Shape, retained: boolean, own: boole
   const present = (value: string, what: string): string => shape.canBeNothing ? value : `applePresent(${value}, "${what}")`;
   const ours = (value: string): string => retained ? `appleGivenBack(${value})` : value;
   if (shape.kind === "memory") return plainOut(`ptr${nothing}`, "ptr", (value, what) => shape.canBeNothing ? `appleIsNothing(${value}) ? null : ${value}` : present(value, what));
+  if (shape.plain === "SEL") return plainOut(`string${nothing}`, "ptr", (value) => `${shape.canBeNothing ? `appleIsNothing(${value}) ? null : ` : ""}appleSelectorOut(${value})`);
   if (shape.kind === "letters") return { ts: `string${nothing}`, call: "ptr", code: (value, what) => `appleLetters${or}Out(${present(value, what)})`, names: [] };
   if (shape.plain === "NSString" && !own) return { ts: `string${nothing}`, call: "ptr", code: (value, what) => `appleText${or}Out(${present(ours(value), what)})`, names: [] };
   if (shape.plain === "NSData" && !own) return { ts: `Uint8Array${nothing}`, call: "ptr", code: (value, what) => `appleBytes${or}Out(${present(ours(value), what)})`, names: [] };
@@ -374,7 +378,7 @@ export function encodingOf(index: AppleIndex, type: AppleType): string | null {
     if (shape.kind === "truth") return "B";
     if (shape.kind === "object") return "@";
     if (shape.kind === "memory") return "^v";
-    if (shape.kind === "letters") return "*";
+    if (shape.kind === "letters") return shape.plain === "SEL" ? ":" : "*";
     if (shape.kind === "struct") return `{${shape.plain}=${(layoutOf(index, shape.plain)?.fields ?? []).map((field) => of(field.shape)).join("")}}`;
     return LETTERS[callOf(shape)] ?? "Q";
   };

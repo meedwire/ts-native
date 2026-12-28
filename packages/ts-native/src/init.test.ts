@@ -91,7 +91,7 @@ describe("initProject", () => {
   test("recusa plataforma sem host para o molde app, sem criar a pasta", () => {
     const parentDir = scratchParent();
 
-    expect(() => initProject({ name: "demo_app", template: "app", platforms: ["ios"], parentDir, install: false })).toThrow(/nao suportada/);
+    expect(() => initProject({ name: "demo_app", template: "app", platforms: ["linux"], parentDir, install: false })).toThrow(/nao suportada/);
     expect(existsSync(resolve(parentDir, "demo_app"))).toBe(false);
   });
 });

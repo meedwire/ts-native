@@ -8,6 +8,11 @@ const alias = (text: string, of: string): TopLevelStmt => ({ kind: "decl", name:
 test("the same alias of two modules is declared once", () => {
   expect(distinctLocalsPass([alias("ok", "assert"), alias("ok", "assert")], [])).toEqual([alias("ok", "assert")]);
 });
+test("the same namespace import of two modules is declared once", () => {
+  const space = (join: string): TopLevelStmt => ({ kind: "decl", name: "path", initializer: { kind: "ObjectLiteral", properties: [{ key: "join", value: name(join) }] } });
+  expect(distinctLocalsPass([space("pathJoin"), space("pathJoin")], [])).toEqual([space("pathJoin")]);
+  expect(() => distinctLocalsPass([space("pathJoin"), space("other")], [])).toThrow("mesmo nome: path");
+});
 test("two declarations of the top level with one name are an error", () => {
   expect(() => distinctLocalsPass([alias("ok", "assert"), alias("ok", "other")], [])).toThrow("mesmo nome: ok");
 });

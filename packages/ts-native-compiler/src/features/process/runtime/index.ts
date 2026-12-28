@@ -20,11 +20,19 @@ import {
   __ntsc_process_os_getgid,
   __ntsc_process_os_getuid,
   __ntsc_process_os_hrtime,
+  __ntsc_process_os_kill,
   __ntsc_process_os_machine,
   __ntsc_process_os_monotonic_ms,
   __ntsc_process_os_name,
   __ntsc_process_os_pid,
+  __ntsc_process_os_ppid,
   __ntsc_process_os_rss,
+  __ntsc_process_os_signal_leave,
+  __ntsc_process_os_signal_next,
+  __ntsc_process_os_signal_take,
+  __ntsc_process_os_signals,
+  __ntsc_process_os_signals_open,
+  __ntsc_process_os_usage,
   __ntsc_process_os_wait,
   __ntsc_process_os_watch,
   __ntsc_process_os_watch_child,
@@ -81,6 +89,7 @@ function __ntsc_process_events_ensure(): void {
 
 function __ntsc_process_add_listener(event: string, listener: __NtscProcessListener, once: boolean, prepend: boolean): void {
   __ntsc_process_events_ensure();
+  if (event.startsWith("SIG") && __ntsc_process_listener_count(event) === 0) __ntsc_process_signal_begin(event);
   if (!prepend) {
     __ntsc_array_push_native(__ntsc_process_event_names, event);
     __ntsc_array_push_native(__ntsc_process_event_listeners, listener);
@@ -138,7 +147,62 @@ function __ntsc_process_filter_listeners(event: string, listener: __NtscProcessL
   __ntsc_process_event_names = names;
   __ntsc_process_event_listeners = listeners;
   __ntsc_process_event_once = onces;
+  if (removed && event.startsWith("SIG") && __ntsc_process_listener_count(event) === 0) __ntsc_process_signal_end(event);
   __ntsc_process_ipc_refresh();
+}
+
+// --- signals -----------------------------------------------------------------
+
+/** The signals with a listener. While there is one, the loop waits on descriptors, never only on the timers. */
+let __ntsc_process_signals_heard = 0;
+
+/** The number of a signal, or 0: `SIGFOO` is the name of an event like any other. */
+function __ntsc_process_signal_number(name: string): number {
+  return __ntsc_process_os_signals.indexOf(name) + 1;
+}
+
+/** Node's error of a system call: `kill ESRCH`, with errno, code and syscall. */
+function __ntsc_process_system_error(syscall: string, errno: number): Error {
+  const code = errno === 1 ? "EPERM" : errno === 3 ? "ESRCH" : errno === 22 ? "EINVAL" : errno === 24 ? "EMFILE" : "EIO";
+  const error = new Error(syscall + " " + code);
+  __ntsc_process_set_field(error, "errno", -errno);
+  __ntsc_process_set_field(error, "code", code);
+  __ntsc_process_set_field(error, "syscall", syscall);
+  return error;
+}
+
+/** The first listener of a signal: it comes to the loop instead of ending the program. As in Node, listening does not keep the process alive. */
+function __ntsc_process_signal_begin(event: string): void {
+  if (__ntsc_process_os_signals.length === 0) __ntsc_process_os_signals_open();
+  const signal = __ntsc_process_signal_number(event);
+  if (signal === 0) return;
+  // The instruction that failed runs again when the listener returns: the program would never leave it.
+  if (event === "SIGSEGV" || event === "SIGBUS" || event === "SIGILL" || event === "SIGFPE" || event === "SIGTRAP") {
+    throw new Error("native:process: " + event + " é uma falha do próprio programa e não tem como ser escutado");
+  }
+  const end = __ntsc_process_os_signals_open();
+  if (end < 0 || __ntsc_process_os_signal_take(signal) !== 0) throw __ntsc_process_system_error("uv_signal_start", __ntsc_process_os_errno());
+  __ntsc_loop_watch(end, true, false, __ntsc_process_signals_arrived);
+  __ntsc_loop_set_ref(end, false);
+  __ntsc_process_signals_heard += 1;
+}
+
+/** Without a listener the signal does again what the system does with it. */
+function __ntsc_process_signal_end(event: string): void {
+  const signal = __ntsc_process_signal_number(event);
+  if (signal === 0) return;
+  __ntsc_process_os_signal_leave(signal);
+  __ntsc_process_signals_heard -= 1;
+}
+
+function __ntsc_process_signals_arrived(): void {
+  while (true) {
+    const signal = __ntsc_process_os_signal_next();
+    if (signal === 0) return;
+    const name = __ntsc_process_os_signals[signal - 1]!;
+    __ntsc_process_emit(name, [name, signal]);
+    __ntsc_process_drain_jobs();
+  }
 }
 
 function __ntsc_process_listener_count(event: string): number {
@@ -225,7 +289,7 @@ let __ntsc_process_immediate_ids!: number[];
 let __ntsc_process_immediate_head = 0;
 let __ntsc_process_immediates_ready = false;
 let __ntsc_process_next_immediate = 1;
-let __ntsc_process_immediates_alive = 0;
+export let __ntsc_process_immediates_alive = 0;
 
 /** Queues `callback(...args)` for the check phase of the loop; returns its id. */
 export function __ntsc_process_set_immediate(callback: __NtscProcessListener, args: unknown[]): number {
@@ -259,7 +323,7 @@ export function __ntsc_process_clear_immediate(id: number): void {
 }
 
 /** Runs the immediates queued before this call (the ones they queue wait for the next turn). */
-function __ntsc_process_run_immediates(): void {
+export function __ntsc_process_run_immediates(): void {
   if (!__ntsc_process_immediates_ready) return;
   const end = __ntsc_process_immediate_callbacks.length;
   while (__ntsc_process_immediate_head < end) {
@@ -284,7 +348,7 @@ function __ntsc_process_run_immediates(): void {
 let __ntsc_process_closing_callbacks!: __NtscProcessListener[];
 let __ntsc_process_closing_args!: unknown[][];
 let __ntsc_process_closing_ready = false;
-let __ntsc_process_closing_alive = 0;
+export let __ntsc_process_closing_alive = 0;
 
 /**
  * Queues `callback(...args)` for the close phase of this turn of the loop: after
@@ -303,7 +367,7 @@ export function __ntsc_process_on_close(callback: __NtscProcessListener, args: u
 }
 
 /** Runs the close callbacks queued before this call (the ones they queue wait for the next turn). */
-function __ntsc_process_run_closing(): void {
+export function __ntsc_process_run_closing(): void {
   if (!__ntsc_process_closing_ready) return;
   const callbacks = __ntsc_process_closing_callbacks;
   const args = __ntsc_process_closing_args;
@@ -324,8 +388,8 @@ function __ntsc_process_run_closing(): void {
 
 // --- I/O watchers ----------------------------------------------------------------
 
-let __ntsc_loop_fds!: number[];
-let __ntsc_loop_events!: number[];
+export let __ntsc_loop_fds!: number[];
+export let __ntsc_loop_events!: number[];
 let __ntsc_loop_refs!: boolean[];
 let __ntsc_loop_callbacks!: __NtscLoopCallback[];
 let __ntsc_loop_ready = false;
@@ -497,7 +561,7 @@ function __ntsc_loop_alive_watchers(): number {
  * the jobs. The callbacks go in the order the platform reports (on a kernel queue,
  * the order the descriptors became ready, as in libuv).
  */
-function __ntsc_loop_poll_once(timeoutMsArg: number): void {
+export function __ntsc_loop_poll_once(timeoutMsArg: number): void {
   __ntsc_loop_ensure();
   const fds: number[] = [];
   const events: number[] = [];
@@ -574,16 +638,19 @@ function __ntsc_process_loop_until_idle(): void {
     const timers = __ntsc_process_hook_timers_active();
     const immediates = __ntsc_process_immediates_alive;
     const closing = __ntsc_process_closing_alive;
+    const signals = __ntsc_process_signals_heard;
     if (watchers === 0 && immediates === 0 && closing === 0) {
       if (timers === 0) return;
-      __ntsc_process_hook_timers_wait();
-      continue;
+      if (signals === 0) {
+        __ntsc_process_hook_timers_wait();
+        continue;
+      }
     }
     // Poll phase: without waiting while immediates or close callbacks are
     // queued; timers (also the ones without a ref) are drained between polls,
     // so a short timeout keeps them on time.
     const pending = __ntsc_process_hook_timers_pending();
-    if (watchers > 0) __ntsc_loop_poll_once(immediates > 0 || closing > 0 ? 0 : pending > 0 ? 1 : -1);
+    if (watchers > 0 || signals > 0) __ntsc_loop_poll_once(immediates > 0 || closing > 0 ? 0 : pending > 0 ? 1 : -1);
     // Check phase, then the close callbacks.
     __ntsc_process_run_immediates();
     __ntsc_process_run_closing();
@@ -602,6 +669,33 @@ function __ntsc_process_arg_type(name: string, expected: string, value: unknown)
   const error = new TypeError("The \"" + name + "\" argument must be " + expected + ". Received " + __ntsc_errors_received(value));
   __ntsc_process_set_field(error, "code", "ERR_INVALID_ARG_TYPE");
   return error;
+}
+
+interface __NtscResourceUsage {
+  userCPUTime: number;
+  systemCPUTime: number;
+  maxRSS: number;
+  sharedMemorySize: number;
+  unsharedDataSize: number;
+  unsharedStackSize: number;
+  minorPageFault: number;
+  majorPageFault: number;
+  swappedOut: number;
+  fsRead: number;
+  fsWrite: number;
+  ipcSent: number;
+  ipcReceived: number;
+  signalsCount: number;
+  voluntaryContextSwitches: number;
+  involuntaryContextSwitches: number;
+}
+
+/** Node's check of the reading given to cpuUsage. */
+function __ntsc_process_check_usage(field: string, value: number): void {
+  if (value >= 0 && value <= Number.MAX_SAFE_INTEGER) return;
+  const error = new RangeError("The property 'prevValue." + field + "' is invalid. Received " + value);
+  __ntsc_process_set_field(error, "code", "ERR_INVALID_ARG_VALUE");
+  throw error;
 }
 
 /** The program name of `path` without a trailing ".exe" (Node's path.basename(argv0, '.exe')). */
@@ -953,6 +1047,7 @@ class __NtscProcess {
 
   removeAllListeners(event?: string): __NtscProcess {
     if (event === undefined) {
+      if (__ntsc_process_events_ready) for (const name of __ntsc_process_event_names) if (name.startsWith("SIG")) __ntsc_process_filter_listeners(name, undefined, false);
       __ntsc_process_events_ready = false;
       return this;
     }
@@ -1044,6 +1139,57 @@ class __NtscProcess {
     const rss = __ntsc_process_os_rss();
     if (rss < 0) throw new Error("native:process: memoryUsage: o kernel não informou o tamanho residente");
     return { rss };
+  }
+
+  /** The process that started this one; asked at each read, since it changes when that one ends. */
+  get ppid(): number {
+    return __ntsc_process_os_ppid();
+  }
+
+  /** The time of processor the process used, in microseconds, or what it used since `previous`. */
+  cpuUsage(previous?: { user: number; system: number }): { user: number; system: number } {
+    const usage = __ntsc_process_os_usage();
+    if (previous === undefined) return { user: usage[0]!, system: usage[1]! };
+    __ntsc_process_check_usage("user", previous.user);
+    __ntsc_process_check_usage("system", previous.system);
+    return { user: usage[0]! - previous.user, system: usage[1]! - previous.system };
+  }
+
+  /** getrusage(2) with Node's names. */
+  resourceUsage(): __NtscResourceUsage {
+    const usage = __ntsc_process_os_usage();
+    return {
+      userCPUTime: usage[0]!,
+      systemCPUTime: usage[1]!,
+      maxRSS: usage[2]!,
+      sharedMemorySize: usage[3]!,
+      unsharedDataSize: usage[4]!,
+      unsharedStackSize: usage[5]!,
+      minorPageFault: usage[6]!,
+      majorPageFault: usage[7]!,
+      swappedOut: usage[8]!,
+      fsRead: usage[9]!,
+      fsWrite: usage[10]!,
+      ipcSent: usage[11]!,
+      ipcReceived: usage[12]!,
+      signalsCount: usage[13]!,
+      voluntaryContextSwitches: usage[14]!,
+      involuntaryContextSwitches: usage[15]!,
+    };
+  }
+
+  /** Node's kill: sends a signal (`SIGTERM` when it is not said; 0 only asks whether the process exists). Throws when the system refuses. */
+  kill(pid: number, signal: string | number = "SIGTERM"): boolean {
+    if (__ntsc_process_os_signals.length === 0) __ntsc_process_os_kill(pid, 0);
+    if (!Number.isInteger(pid)) throw __ntsc_process_arg_type("pid", "of type number", pid);
+    const number = typeof signal === "number" ? signal : __ntsc_process_signal_number(signal);
+    if (!Number.isInteger(number) || (number === 0 && typeof signal === "string")) {
+      const error = new TypeError("Unknown signal: " + signal);
+      __ntsc_process_set_field(error, "code", "ERR_UNKNOWN_SIGNAL");
+      throw error;
+    }
+    if (__ntsc_process_os_kill(pid, number) !== 0) throw __ntsc_process_system_error("kill", __ntsc_process_os_errno());
+    return true;
   }
 
   /** Node's process.reallyExit (the raw binding): ends the process at once, without 'exit'. */

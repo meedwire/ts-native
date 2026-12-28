@@ -6,6 +6,7 @@ import "native:string";
 import { foreign } from "native:ffi";
 import type { isize, ptr, u32, u8, usize, utf8 } from "native:ffi";
 import { framework } from "native:link";
+import { Map } from "native:map";
 import { mem } from "native:mem";
 import { nativeReferenceOf } from "../../native-object/runtime/object.ts";
 import type { NativeObject } from "../../native-object/runtime/object.ts";
@@ -66,7 +67,12 @@ const REQUEST_ANSWER = appleName("getReturnValue:"), ANSWER_SHAPE = appleName("m
 export function appleIsNothing(value: ptr): boolean { return mem.addr(value) === 0; }
 
 // What goes in. An object made here goes with the pool of the call.
+// The texts of the system that the program names, which are read before anything else of it runs. The system may know one by where it is: another
+// that says the same is not it (`NSRunLoopCommonModes`).
+const texts = new Map<string, ptr>();
 export function appleTextIn(text: string): ptr {
+  const known = texts.size === 0 ? undefined : texts.get(text);
+  if (known !== undefined) return known;
   // The text is in UTF-8, and its length is of bytes.
   const made = textMake(0, text, text.byteLength, CF_UTF8, 0);
   if (appleIsNothing(made)) throw new TypeError("apple: a text that is not whole: it was cut in the middle of a character");
@@ -129,6 +135,8 @@ export function appleListOut<T>(list: ptr, item: (one: ptr) => T): T[] {
 }
 export function appleLettersOut(letters: ptr): string { return appleTextOut(applePresent(sendLetters(LETTERS, LETTERS_NEW, letters), "a text of C that is not UTF-8")); }
 export function appleLettersOrNothingOut(letters: ptr): string | null { return appleIsNothing(letters) ? null : appleLettersOut(letters); }
+const nameOfSelector = appleC.fn<(selector: ptr) => ptr>("sel_getName");
+export function appleSelectorOut(selector: ptr): string { return appleLettersOut(nameOfSelector(selector)); }
 /** An answer that the header says is never nothing. */
 export function applePresent(value: ptr, what: string): ptr {
   if (appleIsNothing(value)) throw new Error("apple: " + what + " answered nothing");
@@ -183,7 +191,8 @@ export const appleRetain = appleC.fn<(object: ptr) => void>("objc_retain");
 export function appleConstant(name: string): ptr { return mem.readPtr(applePresent(symbolOf(EVERY_IMAGE, name), name), 0); }
 export function appleTextConstant(name: string): string {
   const pool = applePool();
-  const text = appleTextOut(appleConstant(name));
+  const constant = appleConstant(name), text = appleTextOut(constant);
   appleEnd(pool);
+  texts.set(text, constant);
   return text;
 }

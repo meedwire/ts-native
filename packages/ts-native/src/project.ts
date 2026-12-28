@@ -14,6 +14,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { androidHost, isAndroidPermission, likelyPermission, macHost, type AndroidPermission, type AndroidSettings, type MacSettings } from "@meedwire/ts-native-ui-app/hosts";
+import { isAppScheme } from "@meedwire/ts-native-ui-app/app-links";
 
 export const PLATFORMS = ["macos", "linux", "windows", "android", "ios"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -43,6 +44,8 @@ export interface ProjectManifest {
   version?: string;
   /** Somente `app`: um PNG quadrado (1024 px), do qual sai o icone de cada sistema. */
   icon?: string;
+  /** Somente `app`: os enderecos `<scheme>://...` abrem o app; quem os ouve e `native-app/links`. */
+  scheme?: string;
   /** Somente `app`: barra de menus e assinatura no macOS. */
   macos?: MacSettings;
   /** Somente `app`: o que o app pede ao Android. */
@@ -51,7 +54,7 @@ export interface ProjectManifest {
 
 /** Os campos do manifesto. Um nome fora daqui e recusado: ignorado, um campo mal escrito pareceria valer. */
 const FIELDS: Record<keyof ProjectManifest, true> = {
-  name: true, template: true, entry: true, platforms: true, artifact: true, title: true, id: true, version: true, icon: true, macos: true, android: true,
+  name: true, template: true, entry: true, platforms: true, artifact: true, title: true, id: true, version: true, icon: true, scheme: true, macos: true, android: true,
 };
 
 export interface ProjectContext {
@@ -64,6 +67,8 @@ export interface ProjectContext {
 export interface BuildOptions {
   /** Android: o app final, que nao se abre por depuracao. */
   release?: boolean;
+  /** iOS: para um iPhone, sem assinatura, em vez do simulador. */
+  device?: boolean;
   optLevel: "O0" | "O1" | "O2";
 }
 
@@ -131,12 +136,13 @@ export function readManifest(root: string): ProjectManifest {
   };
 }
 
-function appAbout(path: string, { title, id, version, icon }: Partial<ProjectManifest>): Pick<ProjectManifest, "title" | "id" | "version" | "icon"> {
-  for (const [key, value] of Object.entries({ title, id, version, icon })) if (value !== undefined && (typeof value !== "string" || !value)) throw new Error(`${path}: "${key}" deve ser um texto`);
+function appAbout(path: string, { title, id, version, icon, scheme }: Partial<ProjectManifest>): Pick<ProjectManifest, "title" | "id" | "version" | "icon" | "scheme"> {
+  for (const [key, value] of Object.entries({ title, id, version, icon, scheme })) if (value !== undefined && (typeof value !== "string" || !value)) throw new Error(`${path}: "${key}" deve ser um texto`);
   // O que os dois lados aceitam: Android nao aceita hifen, e o macOS nao aceita sublinhado; um segmento so nao e um id.
   if (id !== undefined && !/^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(id)) throw new Error(`${path}: "id" deve ser como "com.empresa.app" (letras, numeros e pontos)`);
   if (version !== undefined && !/^\d+(\.\d{1,3}){0,2}([-+].+)?$/.test(version)) throw new Error(`${path}: "version" deve ser como "1.2.3"`);
-  return { ...(title ? { title } : {}), ...(id ? { id } : {}), ...(version ? { version } : {}), ...(icon ? { icon } : {}) };
+  if (scheme !== undefined && !isAppScheme(scheme)) throw new Error(`${path}: "scheme" deve ser um nome do app em minusculas, como "meuapp"`);
+  return { ...(title ? { title } : {}), ...(id ? { id } : {}), ...(version ? { version } : {}), ...(icon ? { icon } : {}), ...(scheme ? { scheme } : {}) };
 }
 
 function macSettings(path: string, given: MacSettings): MacSettings {
@@ -178,7 +184,7 @@ export function loadProject(cwd: string = process.cwd()): ProjectContext {
 }
 
 /** Plataformas com host de UI hoje. */
-export const APP_PLATFORMS: readonly Platform[] = ["macos", "windows", "android"];
+export const APP_PLATFORMS: readonly Platform[] = ["macos", "windows", "android", "ios"];
 export const LIB_PLATFORMS: readonly Platform[] = ["macos", "linux", "windows", "android", "ios"];
 
 export function allowedPlatformsFor(template: TemplateKind): readonly Platform[] {
@@ -205,7 +211,7 @@ export interface HostDir {
   ejected: boolean;
 }
 
-/** Pasta do host que vem com o ts-native. O Windows nao tem: a janela dele e codigo do proprio programa. */
+/** Pasta do host que vem com o ts-native. Windows e iOS nao tem: a janela deles e codigo do proprio programa. */
 export function canonicalHostDir(platform: Platform): string {
   if (platform === "macos") return macHost();
   return platform === "android" ? androidHost() : "";

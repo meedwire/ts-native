@@ -166,11 +166,6 @@ export const nativeWebFeature: FeatureModule<WebBindings, NativeWebRuntimeCapabi
   runtimeCapabilitiesFromManifest(params): NativeWebRuntimeCapabilities {
     return params.manifest.nativeWeb;
   },
-  validatePrerequisites(params): string[] {
-    const network = NETWORK.filter((name) => params.bindings.globals.has(name));
-    if (network.length === 0 || params.platform !== "linux") return [];
-    return [`${network.join(", ")}: ainda não há cliente de rede para Linux (documentation/reference/WEB_NETWORK.md)`];
-  },
   runtimeModules(params) {
     return params.capabilities.pieces.map((piece) => ({ entryPath: resolve(import.meta.dir, "runtime", piece) }));
   },

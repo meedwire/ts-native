@@ -119,26 +119,32 @@ import { Battery } from "./Battery.kt";                            // battery.an
 
 A CLI compila o arquivo com o app; mudar um tipo no Swift ou no Kotlin para a compilação do TypeScript que o usa. Exemplos: `fixtures/checks/apple/swift` e `fixtures/checks/android/kotlin`.
 
-## O que um app pede ao sistema: `native-app`, `native-clipboard`, `native-secrets`
+## O que um app pede ao sistema: `native-app`, `native-clipboard`, `native-secrets`, `native-file-picker`
 
-Três pacotes independentes, cada um com uma API só para macOS, Windows e Android. Quem não importa um não leva nada dele. Exemplo: `examples/system`.
+Quatro pacotes independentes, cada um com uma API só para macOS, Windows, Android e iOS. Quem não importa um não leva nada dele. Exemplo: `examples/system`.
 
-| pacote | função | macOS | Windows | Android |
-| --- | --- | --- | --- | --- |
-| `native-secrets` | `readSecret(serviço, conta)`, `writeSecret`, `removeSecret` | Chaveiro | registro do usuário (`HKCU\Software\<serviço>`), cifrado por DPAPI | preferências do app, cifradas (AES-GCM) por uma chave do `AndroidKeyStore` |
-| `native-clipboard` | `writeClipboard(texto, { secret })`, `readClipboard()` | `NSPasteboard` | `user32` | `ClipboardManager` |
-| `native-app` | `openLink(endereço)` | `NSWorkspace` | `ShellExecuteW` | `Intent.ACTION_VIEW` |
-| `native-app` | `quitApp()` | `terminate:` | `WM_CLOSE` na janela | `finishAndRemoveTask` |
+| pacote | função | macOS | Windows | Android | iOS |
+| --- | --- | --- | --- | --- | --- |
+| `native-secrets` | `readSecret(serviço, conta)`, `writeSecret`, `removeSecret` | Chaveiro | registro do usuário (`HKCU\Software\<serviço>`), cifrado por DPAPI | preferências do app, cifradas (AES-GCM) por uma chave do `AndroidKeyStore` | Chaveiro |
+| `native-clipboard` | `writeClipboard(texto, { secret })`, `readClipboard()` | `NSPasteboard` | `user32` | `ClipboardManager` | `UIPasteboard` |
+| `native-file-picker` | `pickFile({ accept, maxBytes })`, `pickFiles` | `NSOpenPanel` | `GetOpenFileNameW` | `ACTION_OPEN_DOCUMENT` | `UIDocumentPickerViewController` |
+| `native-app` | `openLink(endereço)` | `NSWorkspace` | `ShellExecuteW` | `Intent.ACTION_VIEW` | `openURL:` |
+| `native-app` | `quitApp()` | `terminate:` | `WM_CLOSE` na janela | `finishAndRemoveTask` | lança: o sistema não deixa |
+| `native-app/storage` | `dataFolder`, `openStore` | `Application Support` | `%APPDATA%` | `filesDir` | `Library/Application Support` do app |
+| `native-app/activity` | `isActive`, `onActiveChange` | `NSApplication` | `SetWinEventHook` | `ActivityLifecycleCallbacks` | `UIApplication` |
+| `native-app/links` | `onLink` | Apple event `GURL` | `HKCU\Software\Classes` | `Intent` da Activity | `URLContexts` da cena |
 
 - Um segredo que não existe é `undefined` (ou `false` ao remover); qualquer outra recusa do sistema lança, para o app não confundir "vazio" com "trancado".
-- `secret` marca a cópia como confidencial: os históricos da área de transferência não a guardam, e o Android não mostra o texto.
+- `secret` marca a cópia como confidencial: os históricos da área de transferência não a guardam, o Android não mostra o texto, e o iOS não a leva aos outros aparelhos da pessoa.
+- `pickFile` responde `null` a quem desistiu, e o que dá errado é um `FilePickerError` com `code`: ver `packages/native-file-picker/README.md`.
 - `openLink` só abre `http`, `https`, `mailto`, `tel` e `sms`: outro endereço poderia executar um programa.
 - No Android o sistema chega com a janela: chame de componentes e de eventos, não do topo de um módulo. Antes disso a chamada lança e diz por quê.
 - O Chaveiro reconhece o app pela assinatura: ver `macos.sign` em `TS_NATIVE_CLI.md`.
+- No iOS, ler o que **outro app** copiou faz o sistema perguntar à pessoa, e a chamada espera a resposta. `openLink` não sabe na hora se há quem abra: o erro vai para o console.
 - Em outro sistema (Linux) as funções lançam.
 
 Por dentro, cada sistema é um arquivo (`clipboard.macos.ts`, `clipboard.windows.ts`, `clipboard.android.ts`) e o compilador pega o do alvo; o que é de um sistema
-só, como ler as preferências de outro app no Mac, fica no app que precisa. No macOS e no Android os três chamam o sistema por `apple:` e `android:`. Testes: `native_app_links`, `native_clipboard_board` e `native_secrets` na matriz.
+só, como ler as preferências de outro app no Mac, fica no app que precisa. No macOS, no iOS e no Android os quatro chamam o sistema por `apple:` e `android:`. Testes: `native_app_links`, `native_app_storage`, `native_clipboard_board`, `native_secrets` e `native_file_picker_panel` na matriz.
 
 ## JNI direto: entrada, saída e lifecycle
 

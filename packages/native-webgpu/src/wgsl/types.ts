@@ -184,12 +184,12 @@ export function alignOf(t: Type): number {
   return 1;
 }
 
-export function sizeOf(t: Type): number {
+export function wgslSizeOf(t: Type): number {
   if (t.kind === "scalar") return scalarBytes(t.scalar);
   if (t.kind === "vector") return t.size * scalarBytes(t.scalar);
   if (t.kind === "matrix") {
     const col = vectorType(t.rows, t.scalar);
-    return t.cols * roundUp(alignOf(col), sizeOf(col));
+    return t.cols * roundUp(alignOf(col), wgslSizeOf(col));
   }
   if (t.kind === "array") return t.count * arrayStride(t);
   if (t.kind === "struct") return t.size;
@@ -197,7 +197,7 @@ export function sizeOf(t: Type): number {
 }
 
 export function arrayStride(t: ArrayType): number {
-  return roundUp(alignOf(t.elem), sizeOf(t.elem));
+  return roundUp(alignOf(t.elem), wgslSizeOf(t.elem));
 }
 
 // Types that can live in a uniform or storage buffer: bool is not host-shareable.

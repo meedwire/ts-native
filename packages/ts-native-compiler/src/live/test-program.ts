@@ -11,19 +11,27 @@ export const RUNS = process.platform === "darwin" && process.arch === "arm64";
 /** The program's own part: it loads the patches in order, tells what came with them, and calls `show` after each. */
 export const LOADER = `import "native:string";
 import { foreign } from "native:ffi";
-import type { i32, ptr } from "native:ffi";
+import type { i32, ptr, usize, utf8 } from "native:ffi";
 import { setInterval } from "native:timers";
-const open = foreign.lib("c").fn<(path: string, how: i32) => ptr>("dlopen");
+import { loadImage } from "LOAD_IMAGE";
+const c = foreign.lib("c");
+const open = c.fn<(path: utf8, how: utf8) => ptr>("fopen"), close = c.fn<(file: ptr) => i32>("fclose");
+const read = c.fn<(into: usize, size: usize, count: usize, file: ptr) => usize>("fread"), room = c.fn<(bytes: usize) => usize>("malloc");
+const MOST = 1 << 24, bytes = room(MOST);
 let next = 1;
 function __ntsc_live_applied(): void {}
 show();
 setInterval((): void => {
-  if (open("__FOLDER__/patch-" + String(next), 10 as i32) === 0) return;
+  const file = open("__FOLDER__/patch-" + String(next), "rb");
+  if (file === 0) return;
+  const why = loadImage(bytes, read(bytes, 1, MOST, file));
+  close(file);
+  if (why !== "") console.log("not loaded: " + why);
   __ntsc_live_applied();
   next += 1;
   show();
 }, 10);
-`;
+`.replace("LOAD_IMAGE", join(import.meta.dir, "load-image.ts"));
 
 async function* linesOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   let rest = "";
@@ -83,8 +91,8 @@ export class TestProgram {
     this.texts.set(name, text);
     const made = join(this.folder, "made");
     writeFileSync(`${made}.s`, update.assembly);
-    run([...this.linker.assemble, `${made}.s`, "-o", `${made}.o`]);
-    run(this.linker.link(`${made}.o`, made));
+    this.linker.assemble(`${made}.s`, `${made}.o`);
+    this.linker.link(`${made}.o`, made);
     // Whole at once: the program is looking for it.
     renameSync(made, join(this.folder, `patch-${update.id}`));
     return update;

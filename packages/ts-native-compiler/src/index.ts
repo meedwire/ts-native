@@ -72,6 +72,7 @@ import {
   collectRuntimeCapabilityManifest,
 } from "./runtime/manifest.ts";
 import { distinctLocalsPass } from "./optimizer/distinct-locals-pass.ts";
+import { textAppendPass } from "./optimizer/text-append-pass.ts";
 import { rawModuleNamesPass } from "./optimizer/raw-module-names-pass.ts";
 import { optimizeProgram, type OptLevel } from "./optimizer/index.ts";
 import { exactLiterals } from "./optimizer/facts.ts";
@@ -585,18 +586,19 @@ export function compileToAssembly(
       collisions,
       cFunctionKeys: nativeAnnotations.cFunctionKeys,
     });
-    for (const { collision, reason } of renamePlan.refused) {
-      diagnostics.push(
-        createMessageDiagnostic({
-          severity: strictSymbols ? "error" : "warning",
-          source: "symbol-collision",
-          message: `\`${collision.name}\` esta no topo de ${collision.files.length} modulos (${collision.files.join(", ")}) e nao pode ser renomeado automaticamente (${reason}): o ultimo vence; renomeie a mao`,
-        }),
-      );
-    }
-    if (strictSymbols && renamePlan.refused.length > 0) {
-      return fail([]);
-    }
+    const reportRefused = (refused: typeof renamePlan.refused): boolean => {
+      for (const { collision, reason } of refused) {
+        diagnostics.push(
+          createMessageDiagnostic({
+            severity: strictSymbols ? "error" : "warning",
+            source: "symbol-collision",
+            message: `\`${collision.name}\` esta no topo de ${collision.files.length} modulos (${collision.files.join(", ")}) e nao pode ser renomeado automaticamente (${reason}): o ultimo vence; renomeie a mao`,
+          }),
+        );
+      }
+      return strictSymbols && refused.length > 0;
+    };
+    if (reportRefused(renamePlan.refused)) return fail([]);
     // The alias preludes were built before the plan; rebuild them so that an
     // aliased import (`import { f as g }`) binds the renamed `f` of its module.
     if (renamePlan.renamedDeclarations.size > 0) {
@@ -645,6 +647,7 @@ export function compileToAssembly(
     // kernel (only) when hostWaiter is set.
     // Properties added after creation are woven into executables only.
     runtimeCapabilityManifest.nativeObjects.executable = imageMode === "executable";
+    runtimeCapabilityManifest.nativeProcess.hosted = options.artifactMode === "shared";
     runtimeCapabilityManifest.nativeTimers.hostWaiter =
       imageMode === "shared" &&
       options.platform === "android";
@@ -709,13 +712,15 @@ export function compileToAssembly(
     // import reaches, a runtime's own native import bindings) yield: renamed per
     // module like any collision (`function parse()` beside native:time's parse
     // was a duplicate symbol at link, a `const` would alias silently).
+    const nativeBindings = collectNativeBindingCollisions(modulePrep.orderedSources, collectFeatureExportNamesById(featureStates));
+    if (reportRefused(nativeBindings.refused)) return fail([]);
     const runtimeNameCollisions = [
       ...collectRuntimeNameCollisions(
         modulePrep.orderedSources,
         collectRuntimeReservedNames(allRuntimeModules),
         new Set(collisions.map((collision) => collision.name)),
       ),
-      ...collectNativeBindingCollisions(modulePrep.orderedSources, collectFeatureExportNamesById(featureStates)),
+      ...nativeBindings.collisions,
     ];
     if (runtimeNameCollisions.length > 0) {
       const yielded = planTopLevelSymbolRenames({
@@ -904,7 +909,7 @@ export function compileToAssembly(
       renamedDeclarations: renamePlan.renamedDeclarations, checkerByFile, manifest: runtimeCapabilityManifest, lowered,
       emitOptions, arch: options.arch, artifactMode: options.artifactMode ?? "executable",
     });
-    const ir = optimized.statements.length > 0 ? emitProgram(optimized.statements, { ...emitOptions, live }) : "; no statements";
+    const ir = optimized.statements.length > 0 ? emitProgram(textAppendPass(optimized.statements), { ...emitOptions, live }) : "; no statements";
 
     // The timer C runtime (ntsc_timer_runtime.c) is gone: when timers are used
     // the self-hosted TS kernel is woven into the generated `.s` (it defines

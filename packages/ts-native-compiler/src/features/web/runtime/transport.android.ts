@@ -92,6 +92,9 @@ export function __ntsc_web_transport_open(box: number, method: string, url: stri
 /** The thread of the request waits for room by itself. */
 export function __ntsc_web_transport_resume(_box: number): void {}
 
+/** The timer of the box is all that holds the program. */
+export function __ntsc_web_transport_hold(_box: number, _waits: boolean): void {}
+
 export function __ntsc_web_transport_close(box: number): void {
   __ntsc_web_cancel(box);
 }

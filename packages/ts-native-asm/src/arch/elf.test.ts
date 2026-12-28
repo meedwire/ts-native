@@ -11,7 +11,6 @@ test("x86 ELF symbol serialization preserves strings, private labels, and commen
   const source = finalizeX86ElfAssembly(`.globl _Java_example_probe
 _Java_example_probe:
 call _strlen
-call ___snprintf_chk
 .quad __ntsc_shared_ctor
 .asciz "_strlen and \\"_main\\""
 # _main must stay in this comment
@@ -22,7 +21,6 @@ _internal:
   expect(source).not.toContain(".hidden Java_example_probe");
   expect(source).toContain(".hidden internal");
   expect(source).toContain("call strlen");
-  expect(source).toContain("call __snprintf_chk");
   expect(source).toContain(".quad __ntsc_shared_ctor");
   expect(source).toContain('.asciz "_strlen and \\"_main\\""');
   expect(source).toContain("# _main must stay in this comment");
@@ -80,12 +78,15 @@ test("arm64 Linux performance helpers use POSIX clock_gettime, never the Darwin-
 });
 
 
-test("x86 ELF executable retains the system entry symbol and Linux exit syscall", () => {
+test("an x86_64 Linux program leaves `_start` to the libc and asks it only for what musl has", () => {
   const backend = createX86_64Backend({ platform: "linux", format: "elf", artifactMode: "executable" });
-  const source = finalizeX86ElfAssembly(backend.entryWrapper());
-  expect(source).toContain(".globl _start\n_start:");
-  expect(source).toContain("movq $231, %rax");
-  expect(source).not.toContain("33554433");
+  const lines = [backend.entryWrapper()];
+  backend.emitRuntimeNumberHelpers(lines);
+  const source = finalizeX86ElfAssembly(lines.join("\n"));
+  expect(source).toContain(".globl main\nmain:");
+  expect(source).not.toContain("_start");
+  expect(source).toContain("call snprintf\n");
+  expect(source).not.toContain("snprintf_chk");
 });
 
 

@@ -1,0 +1,22 @@
+import { console } from "native:console";
+import "native:string";
+class Label { constructor(private readonly text: string) {} get "full-name"(): string { return this.text + "!"; } get size(): number { return this.text.length; } }
+const box = { label: new Label("oi"), row: [7, 8, 9], deep: [{ label: new Label("fundo"), pair: ["a", "b"] }] };
+let one = "", two = 0, three = 0, four = "", five = "", six = 0;
+({ label: { "full-name": one, "size": two } } = box);
+({ row: { 1: three } } = box);
+({ deep: [{ label: { "full-name": four, size: six }, pair: { 1: five } }] } = box);
+console.log(one, two, three, four, five, six);
+const { label: { "full-name": seven, "size": eight }, row: { 2: nine }, deep: [{ pair: { 0: ten } }] } = box;
+console.log(seven, eight, nine, ten);
+let eleven = "", twelve = "";
+({ label: { "full-name": eleven = "sem" } } = box);
+[{ pair: { 0: twelve } }] = box.deep;
+console.log(eleven, twelve);
+let thirteen = 0;
+({ label: { size: thirteen } = { size: -1 } } = box);
+let last = "";
+for ({ label: { "full-name": last }, pair: { 1: twelve } } of box.deep) console.log(last, twelve);
+console.log(thirteen);
+const { label: { size: fourteen, "full-name": fifteen } = { size: -1, "full-name": "sem" } } = box;
+console.log(fourteen, fifteen);

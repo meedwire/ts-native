@@ -1810,7 +1810,7 @@ b L_ntsc_value_strict_eq_false`.trim().split("\n"));
     lines.push(`svc #0`);
   },
 
-  writeStdoutNumber(lines, reg, _nextTemp, id: number) {
+  writeStdoutNumber(lines, reg, _nextTemp, id, stream) {
     const L = (s: string) => `.L_itoa${id}_${s}`;
     lines.push(`mov x6, ${reg}`);
     emitAdrpAdd(lines, "x7", "_itoa_buf");
@@ -1846,7 +1846,7 @@ b L_ntsc_value_strict_eq_false`.trim().split("\n"));
     emitAdrpAdd(lines, "x9", "_itoa_buf");
     lines.push(`add x9, x9, #21`);
     lines.push(`sub x2, x9, x1`);
-    lines.push(`mov x0, #1`);
+    lines.push(`mov x0, #${stream}`);
     if (usesElfAbi) {
       lines.push(`mov x8, #64`);
     } else {
@@ -1900,7 +1900,7 @@ b L_ntsc_value_strict_eq_false`.trim().split("\n"));
     const sym = globalSymbol(symbol);
     lines.push(`bl ${sym}`);
   },
-  writeStdoutFromPtr(lines, ptrReg, nextTemp, id: number) {
+  writeStdoutFromPtr(lines, ptrReg, nextTemp, id, stream) {
     const L = (s: string) => `.L_wsp${id}_${s}`;
     const cnt = nextTemp();
     const tmp = nextTemp();
@@ -1917,7 +1917,7 @@ b L_ntsc_value_strict_eq_false`.trim().split("\n"));
     lines.push(`add ${cnt}, ${cnt}, #1`);
     lines.push(`b ${L("loop")}`);
     lines.push(`${L("done")}:`);
-    lines.push(`mov x0, #1`);
+    lines.push(`mov x0, #${stream}`);
     lines.push(`mov x2, ${cnt}`);
     if (usesElfAbi) {
       lines.push(`mov x8, #64`);

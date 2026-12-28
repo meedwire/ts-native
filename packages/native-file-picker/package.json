@@ -1,0 +1,32 @@
+{
+  "name": "@meedwire/native-file-picker",
+  "version": "0.0.3-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/native-file-picker"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "The person picks files in the window of the system, the same on macOS, Windows, Android and iOS: name, type, size and bytes.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-win32": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

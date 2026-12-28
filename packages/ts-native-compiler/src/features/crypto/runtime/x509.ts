@@ -6,8 +6,7 @@
  */
 import { Bytes } from "../../tls/runtime/core/bytes";
 import { ParsedX509Certificate, parseIpv4, parseIpv6, parseX509Certificate } from "../../tls/runtime/core/tls/x509";
-import { sha256 } from "../../tls/runtime/core/tls/crypto";
-import { __ntsc_crypto_Sha1, __ntsc_crypto_Sha512 } from "./digests";
+import { __ntsc_crypto_digest_of } from "./digests";
 import { __ntsc_crypto_bytes, __ntsc_crypto_text } from "./byte-string";
 import { __ntsc_buffer_Buffer, __ntsc_buffer_byte_string, __ntsc_buffer_encode_byte_string, __ntsc_buffer_from_byte_string } from "native:buffer";
 import { __ntsc_errors_invalid_arg_type } from "native:errors";
@@ -16,6 +15,26 @@ import { Date } from "native:date";
 import { stringFromByte as __ntsc_x509_byte } from "native:string";
 
 // --- PEM and DER ------------------------------------------------------------------------
+
+function __ntsc_x509_der_length(length: number): string {
+  if (length < 128) return __ntsc_x509_byte(length);
+  if (length < 256) return __ntsc_x509_byte(129) + __ntsc_x509_byte(length);
+  return __ntsc_x509_byte(130) + __ntsc_x509_byte((length >>> 8) & 255) + __ntsc_x509_byte(length & 255);
+}
+
+/** RSA PRIVATE KEY (PKCS#1) inside a PKCS#8 PrivateKeyInfo, which the signer takes. */
+export function __ntsc_x509_pkcs1_to_pkcs8(pkcs1: string): string {
+  // version 0, AlgorithmIdentifier { rsaEncryption, NULL }, OCTET STRING { pkcs1 }
+  const header = [0x02, 0x01, 0x00, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  let body = "";
+  let index = 0;
+  while (index < header.length) {
+    body += __ntsc_x509_byte(header[index]!);
+    index += 1;
+  }
+  body += __ntsc_x509_byte(0x04) + __ntsc_x509_der_length(pkcs1.byteLength) + pkcs1;
+  return __ntsc_x509_byte(0x30) + __ntsc_x509_der_length(body.byteLength) + body;
+}
 
 /** The DER of every `-----BEGIN <label>-----` block. */
 export function __ntsc_x509_pem_blocks(text: string, label: string): Bytes[] {
@@ -515,15 +534,8 @@ function __ntsc_x509_colon_hex(bytes: Bytes): string {
 
 /** SHA-1 (1), SHA-256 (256) or SHA-512 (512) fingerprint of the DER. */
 function __ntsc_x509_fingerprint(der: Bytes, kind: number): string {
-  if (kind === 256) return __ntsc_x509_colon_hex(sha256(der));
-  if (kind === 512) {
-    const hash = new __ntsc_crypto_Sha512(512);
-    hash.update(der);
-    return __ntsc_x509_colon_hex(hash.digest());
-  }
-  const hash = new __ntsc_crypto_Sha1();
-  hash.update(der);
-  return __ntsc_x509_colon_hex(hash.digest());
+  const name = kind === 256 ? "sha256" : kind === 512 ? "sha512" : "sha1";
+  return __ntsc_x509_colon_hex(__ntsc_crypto_bytes(__ntsc_crypto_digest_of(name, __ntsc_crypto_text(der))));
 }
 
 /** The subject public key: [asymmetricKeyType, bits, curve OID text or ""]. */

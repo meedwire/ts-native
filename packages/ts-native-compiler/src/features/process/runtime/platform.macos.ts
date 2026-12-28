@@ -11,11 +11,15 @@ import {
   __ntsc_process_posix_exit,
   __ntsc_process_posix_getgid,
   __ntsc_process_posix_getuid,
+  __ntsc_process_posix_ppid,
+  __ntsc_process_posix_usage,
+  __ntsc_process_posix_kill,
   __ntsc_process_posix_pid,
   __ntsc_process_posix_string_vector,
   __ntsc_process_posix_write,
   __ntsc_process_posix_chdir,
 } from "./posix.ts";
+import "./signals.ts";
 
 const __ntsc_process_darwin = foreign.lib("c");
 const __ntsc_process_darwin_errno_address = __ntsc_process_darwin.fn<() => ptr>("___error");
@@ -25,6 +29,10 @@ const __ntsc_process_darwin_argc = __ntsc_process_darwin.fn<() => ptr>("__NSGetA
 const __ntsc_process_darwin_argv = __ntsc_process_darwin.fn<() => ptr>("__NSGetArgv");
 const __ntsc_process_darwin_environ = __ntsc_process_darwin.fn<() => ptr>("__NSGetEnviron");
 const __ntsc_process_darwin_malloc = __ntsc_process_darwin.fn<(size: number) => ptr>("malloc");
+const __ntsc_process_darwin_signals_open = __ntsc_process_darwin.fn<() => i32>("ntsc_process_signals_open");
+const __ntsc_process_darwin_signal_take = __ntsc_process_darwin.fn<(signal: i32) => i32>("ntsc_process_signal_take");
+const __ntsc_process_darwin_signal_leave = __ntsc_process_darwin.fn<(signal: i32) => void>("ntsc_process_signal_leave");
+const __ntsc_process_darwin_signal_next = __ntsc_process_darwin.fn<() => i32>("ntsc_process_signal_next");
 const __ntsc_process_darwin_free = __ntsc_process_darwin.fn<(address: ptr) => void>("free");
 const __ntsc_process_darwin_uname = __ntsc_process_darwin.fn<(name: ptr) => number>("uname");
 const __ntsc_process_darwin_proc_pidinfo = __ntsc_process_darwin.fn<(pid: i32, flavor: i32, argument: usize, buffer: ptr, size: i32) => i32>("proc_pidinfo");
@@ -94,7 +102,7 @@ const __NTSC_DARWIN_EVFILT_PROC = -5;
 const __NTSC_DARWIN_NOTE_EXIT = 2147483648;
 let __ntsc_process_darwin_queue = -1;
 
-function __ntsc_process_darwin_queue_fd(): number {
+export function __ntsc_process_darwin_queue_fd(): number {
   if (__ntsc_process_darwin_queue < 0) __ntsc_process_darwin_queue = __ntsc_process_darwin_kqueue();
   return __ntsc_process_darwin_queue;
 }
@@ -227,4 +235,40 @@ export function __ntsc_process_os_rss(): number {
   const resident = written === 96 ? mem.readUsize(info, 8) : -1;
   __ntsc_process_darwin_free(info);
   return resident;
+}
+
+/** The signals of macOS in the order of their numbers, which start at 1. */
+export const __ntsc_process_os_signals: readonly string[] = [
+  "SIGHUP", "SIGINT", "SIGQUIT", "SIGILL", "SIGTRAP", "SIGABRT", "SIGEMT", "SIGFPE", "SIGKILL", "SIGBUS", "SIGSEGV", "SIGSYS", "SIGPIPE", "SIGALRM", "SIGTERM", "SIGURG",
+  "SIGSTOP", "SIGTSTP", "SIGCONT", "SIGCHLD", "SIGTTIN", "SIGTTOU", "SIGIO", "SIGXCPU", "SIGXFSZ", "SIGVTALRM", "SIGPROF", "SIGWINCH", "SIGINFO", "SIGUSR1", "SIGUSR2",
+];
+
+/** kill(2): 0, or -1 with errno set. */
+export function __ntsc_process_os_kill(pid: number, signal: number): number {
+  return __ntsc_process_posix_kill(pid, signal);
+}
+
+export function __ntsc_process_os_signals_open(): number {
+  return __ntsc_process_darwin_signals_open();
+}
+
+export function __ntsc_process_os_signal_take(signal: number): number {
+  return __ntsc_process_darwin_signal_take(signal);
+}
+
+export function __ntsc_process_os_signal_leave(signal: number): void {
+  __ntsc_process_darwin_signal_leave(signal);
+}
+
+export function __ntsc_process_os_signal_next(): number {
+  return __ntsc_process_darwin_signal_next();
+}
+
+export function __ntsc_process_os_ppid(): number {
+  return __ntsc_process_posix_ppid();
+}
+
+/** Darwin counts the resident size in bytes. */
+export function __ntsc_process_os_usage(): number[] {
+  return __ntsc_process_posix_usage(1024);
 }

@@ -19,6 +19,7 @@ import {
   __ntsc_json_plain_get_property_api,
   __ntsc_string_byte_at_native,
   __ntsc_string_byte_length_native,
+  __ntsc_string_from_code_unit_native,
   __ntsc_string_slice_native,
 } from "native:ts";
 
@@ -48,7 +49,7 @@ export function __ntsc_string_code_points(text: string): string[] {
     const lead = __ntsc_string_byte_at_native(text, cursor);
     const width = lead < 128 ? 1 : lead < 224 ? 2 : lead < 240 ? 3 : 4;
     const end = cursor + width < size ? cursor + width : size;
-    __ntsc_array_push_native(out, __ntsc_string_slice_native(text, cursor, end));
+    __ntsc_array_push_native(out, lead < 128 ? __ntsc_string_from_code_unit_native(lead) : __ntsc_string_slice_native(text, cursor, end));
     cursor = end;
   }
   return out;
@@ -91,12 +92,26 @@ export function __ntsc_array_push_all(target: unknown[], items: unknown[]): numb
   return target.length;
 }
 
+/** Up to this many items a join appends one by one; past it, it joins two halves. */
+const __ntsc_array_join_run = 16;
+
 export function __ntsc_array_join(array: unknown[], separator?: string): string {
-  const glue = separator === undefined ? "," : separator;
+  return __ntsc_array_join_range(array, separator === undefined ? "," : separator, 0, array.length);
+}
+
+/**
+ * The items from `from` up to `to`, in order. An append copies the whole text made so far, so appending every item costs
+ * the square of the list; in halves each byte is copied once per level.
+ */
+function __ntsc_array_join_range(array: unknown[], glue: string, from: number, to: number): string {
+  if (to - from > __ntsc_array_join_run) {
+    const middle = (from + to) >> 1;
+    const head = __ntsc_array_join_range(array, glue, from, middle) + glue;
+    return head + __ntsc_array_join_range(array, glue, middle, to);
+  }
   let out = "";
-  const length = array.length;
-  for (let index = 0; index < length; index++) {
-    if (index > 0) out += glue;
+  for (let index = from; index < to; index++) {
+    if (index > from) out += glue;
     const value = array[index];
     if (value === undefined || value === null) continue;
     // A nested array prints through its own join, as Array.prototype.toString does.

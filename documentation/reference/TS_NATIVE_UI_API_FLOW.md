@@ -26,7 +26,7 @@ classe de defeito "ficou um pedaço da tela antiga" não existe.
 ```text
 COMPILAÇÃO (Bun, uma vez)
  app.tsx ──► compilador ──► pede módulos ao provider ──► program.ts escreve o programa: páginas, CSS, fontes, ícones, funções do host
-                       └─► IR ─► assembly ─► biblioteca (Android .so, macOS .dylib) ou EXE (Windows)
+                       └─► IR ─► assembly ─► biblioteca (Android .so, macOS .dylib) ou programa (Windows, iOS)
 
 ABERTURA
  host ──► QuadWindow.attach/resize ──► 1º frame ──► new Screen ──► new Tree.mount
@@ -47,11 +47,17 @@ ENTRADA
  host ──► Screen.pointer/wheel/key/insert ──► nodeAt (quem está no ponto) ──► handler do app ──► sinal.set ──► próximo quadro
 ```
 
-Escondida (painel fechado, janela coberta ou minimizada), a página não desenha: o host do macOS chama só `ntui_host_tick`. O app sabe por `isAppVisible()` e
+Escondida (painel fechado, janela coberta ou minimizada), a página não desenha: o host chama só o tique (`ntui_host_tick` no macOS,
+`nativeTick` no Android, com o app atrás de outro). O app sabe por `isAppVisible()` e
 pode parar o que só serve para ser visto. O primeiro quadro da volta vai para a tela junto com a janela, para o desenho antigo não aparecer.
 
 Tudo o que está em "cada quadro" roda numa thread só, a da interface. Outras threads só esperam (relógio dos timers) ou decodificam imagem,
 e não criam valor de TypeScript.
+
+Socket (`native:net` e o que se apoia nele: `native:http`, `native:tls`…) e `fetch` chegam pelo caminho dos timers: uma thread do runtime dorme no
+sistema até haver o que ler, sinaliza um timer, e a que espera por timers pede um quadro (ou só o tique, com a página escondida). O callback roda na
+thread da interface, no começo desse quadro. O host não tem código para isso, e um app sem socket não tem a thread nem o resto. Ver
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md) §541.
 
 ## 3. Compilação
 
@@ -59,7 +65,7 @@ e não criam valor de TypeScript.
    compilador não conhece o nome do framework; o contrato está em [ARCHITECTURE.md](ARCHITECTURE.md).
 2. `program.ts` (`ts-native-ui-app`) escreve UM módulo: importa as páginas de `app/` (ou o componente exportado), junta os CSS importados
    e os LÊ ali mesmo (`write-sheet.ts`: o app leva tabelas, e não o texto; `ready-sheet.ts` as relê), assa as fontes de `@font-face`, embute os SVG citados e gera as funções que o host chama (`nativeRenderFrame` no Android,
-   `ntui_host_*` no macOS, `runWindow` no Windows).
+   `ntui_host_*` no macOS, `runWindow` no Windows e no iOS).
 3. O JSX vira chamada de `jsx`/`jsxs`/`Fragment` de `ts-native-ui/jsx-runtime`, que o arquivo tem de importar. Uma expressão que lê estado e
    está no texto ou em `value` é embrulhada em `reactive(() => ...)`: por isso um sinal lido ali atualiza só aquele texto.
 4. Atributo que não foi escrito chega como `undefined`. Não há valor padrão inventado pelo compilador.
@@ -125,6 +131,10 @@ layoutTouched ─► layoutChange (update.ts)
   refaz a caixa que mudou, na mesma largura. Se nada do que o pai leu dela mudou (altura, linha de base, margens, mínimos), para ali.
   Senão sobe um nível. Mais de 4 mudanças no mesmo quadro: uma passada só pela página, que pula o que não está marcado
 ```
+
+**Achar o componente que já estava lá** (`Tree.find`): o que sai é indexado uma vez por três correntes (o próprio nó; igual no mesmo tipo de pai;
+igual em outro), e cada valor de prop ganha um número pela identidade. Um valor que nada do que sai tem encerra a busca na hora, e quem não
+serve mais sai da corrente. Trocar uma lista inteira custa o tamanho dela (KNOWN_ISSUES §556).
 
 A fila e a tabela de números (`byId`, `tree.ts`) são uma só para o programa. O número de um lugar que saiu só volta ao uso depois que a fila foi lida: até lá, um
 aviso nela pode ser sobre o lugar que saiu (KNOWN_ISSUES §395).
@@ -203,6 +213,8 @@ por cima é o que recebe o toque.
 - Toque que anda menos de 8 px é clique; acima disso o gesto é da caixa que rola, e o clique não acontece.
 - `callApp` roda o handler numa transação. Erro no handler não derruba o app: sai no log como `uncaught Nome: mensagem`. Erro ao COMPOR ou
   pintar não é engolido.
+- `onPointerDown`/`Move`/`Up`/`Cancel` recebem todos os dedos e o mouse, borbulhando, e `touch-action` decide o que rola
+  ([TS_NATIVE_UI_INPUT_FLOW.md](TS_NATIVE_UI_INPUT_FLOW.md) §7).
 - `click` procura `onClick`/`onPress` do elemento para cima, e resolve `<label>`, caixa de marcar e campo.
 
 ## 10. O que o host faz
@@ -217,6 +229,13 @@ perde a próxima batida da tela, e a animação cai para a metade.
 | Android | `ts-native-ui-android/host/.../MainActivity.kt` | `quad-surface.android.ts` (Vulkan) |
 | macOS | `ts-native-ui-macos/host/main.swift` | `quad-surface.ts` (Metal) |
 | Windows | `ts-native-ui-windows/src/window.ts` (dentro do EXE) | `quad-surface.windows.ts` (D3D12) |
+| iOS | `ts-native-ui-ios/src/window.ts` (dentro do programa) | `quad-surface.ts` (Metal) |
+
+No iOS o app inteiro é um programa em TypeScript: a última instrução chama `UIApplicationMain`, que não volta. A janela nasce no aviso
+`UISceneWillConnectNotification`, e a página é uma `UIView` feita por `UIView.implement` com uma `CAMetalLayer` dentro. O `CADisplayLink` fica parado e só anda
+enquanto há quadro a desenhar; um `NSTimer` só, cuja hora muda, espera o quadro com atraso e o repouso da página; os timers do app acordam a thread principal
+por `timer-thread.ts`. A coleta em pedaços anda por `dispatch_async_f` até uma função de `abi.c`, uma entrada no programa por pedaço: um bloco entraria duas
+vezes, e ela recomeçaria sempre. Tela parada não acorda o processo.
 
 No Android os módulos do programa rodam numa thread própria (`App.kt`), ao mesmo tempo que o sistema cria a Activity; `MainActivity` pede a biblioteca de
 novo e espera o que faltar. Nada mais do programa roda antes de os módulos terminarem. Consequência: no topo de um módulo não há Activity nem o laço da
@@ -227,8 +246,9 @@ thread principal; objeto do Android que precisa deles nasce em função, compone
 **Página parada** (`QuadWindow.rest`): primeiro o coletor; depois, um programa da GPU por vez dos que nenhum quadro pediu, guardados em arquivo no
 Android (`WEBGPU_BACKEND.md` §4). O que a pessoa faz passa na frente.
 
-**Coletor** (`quad-gc.ts`): cooperativo, em fatias de cerca de 1 ms, depois que o quadro já está com a GPU ou quando nada se move. No meio do
-movimento só começa uma coleta acima de 16 MB de lixo (`FRAME_BYTES`), para que uma animação inteira passe sem coleta. A marcação só anda em pedaços
+**Coletor** (`quad-gc.ts`): cooperativo, em fatias depois que o quadro já está com a GPU ou quando nada se move. A fatia custa cerca de 1 ms e cresce
+com o que a página criou enquanto a coleta anda (`OWED_BYTES`): quem recebe megabytes por quadro recolhe na mesma proporção (KNOWN_ISSUES §558). No meio do
+movimento só começa uma coleta acima de 16 MB de lixo (`FRAME_BYTES`), ou de metade do que vive, se for mais. A marcação só anda em pedaços
 com a tela quieta (`QuadWindow.rest`); se algo rodar entre dois deles, ela recomeça.
 
 ### A cor em volta da página
@@ -240,7 +260,7 @@ branco. `QuadWindow` limpa a superfície com ela, e `MainActivity` escreve os í
 ### Componentes do sistema (`nativeView`)
 
 `nativeView({ create, update, destroy })` (`ts-native-ui/native`) faz de uma vista do sistema um elemento: recebe `className`, rola, é cortado
-pelos cantos e fica sob menus da página. Um arquivo por sistema (`calendar.macos.ts`, `calendar.android.ts`, `calendar.windows.ts`), sem tocar
+pelos cantos e fica sob menus da página. Um arquivo por sistema (`calendar.macos.ts`, `calendar.ios.ts`, `calendar.android.ts`, `calendar.windows.ts`), sem tocar
 em host. Exemplo completo: `examples/native-view`, com o dia escolhido no calendário escrito na página. `create` devolve o objeto do sistema (`apple:`,
 `android:`) ou o endereço dele (um `HWND`), e `update` e `destroy` o recebem de volta. O `nativeView` o segura enquanto o elemento existe,
 e o devolve ao sistema depois do `destroy`.
@@ -269,8 +289,11 @@ export const Calendar = nativeView({
 | | Como chegam juntos |
 | --- | --- |
 | macOS | A figura é uma IOSurface posta como conteúdo da camada, na mesma transação que move as vistas |
+| iOS | A `CAMetalLayer` apresenta na transação que move as vistas (`presentsWithTransaction`) |
 | Android ≥ 29 | A figura é um HardwareBuffer que a árvore de vistas desenha; antes disso, `SurfaceView`, que pode ficar um quadro atrás |
 | Windows | GPU pronta, espera o monitor começar um quadro, move as janelas e apresenta (DirectComposition) |
+
+No iOS as vistas ficam numa camada sem área segura: quem desvia das barras do sistema é a página, e uma vista que rola sob elas é só cortada.
 
 Só o app que usa `nativeView` paga por isso. Limites: um componente dentro de um grupo translúcido não é cortado; a linha que sai de uma lista
 virtual tem o componente destruído e refeito; `--shot` mostra o buraco, não o componente.

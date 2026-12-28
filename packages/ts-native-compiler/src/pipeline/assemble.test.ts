@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assembleParts } from "./assemble.ts";
+import { assembleParts, assemblyJobs } from "./assemble.ts";
 
 const before = process.env.TS_NATIVE_CACHE;
 let folder = "";
@@ -46,4 +46,12 @@ test("a part that does not assemble is left to be looked at, and nothing is kept
   expect(readFileSync(rejected(1), "utf8")).toContain("not an instruction");
   expect(existsSync(rejected(0))).toBe(false);
   expect(assembleParts([part("a", 1)], driver, 1, rejected)?.made).toBe(1);
+});
+
+test("a computer that is busy still assembles in half of its processors", () => {
+  expect(assemblyJobs(8, 0.4)).toBe(7);
+  expect(assemblyJobs(8, 3)).toBe(5);
+  expect(assemblyJobs(8, 40)).toBe(4);
+  expect(assemblyJobs(24, 1)).toBe(12);
+  expect(assemblyJobs(1, 9)).toBe(1);
 });

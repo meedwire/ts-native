@@ -76,14 +76,14 @@ export class ScenePage {
   // What links opened outside of the app.
   opened: string[] = [];
 
-  constructor(app: UINode, sheet: Stylesheet, width: number, height: number, scale: number, assets: Record<string, SceneTestImageAsset>) {
+  constructor(app: UINode, sheet: Stylesheet, width: number, height: number, scale: number, assets: Record<string, SceneTestImageAsset>, dark = false) {
     this.app = app;
     this.sheet = sheet;
     this.assets = assets;
     ntuiInputModelReset();
     placeEveryElement(true);
     setLinks((address: string): void => { if (isInternalHref(address)) push(address); else this.opened.push(address); });
-    this.screen = new Screen(app, sheet, width, height, scale);
+    this.screen = new Screen(app, sheet, width, height, scale, dark);
     this.frames();
   }
   close(): void {
@@ -199,7 +199,7 @@ export class ScenePage {
     for (let place = target; place !== undefined; place = screen.above(place)) {
       const e = place.element;
       if (e === undefined) continue;
-      const press = e.props.onPress !== undefined, control = e.tagName === "input" || e.tagName === "label";
+      const press = e.props.onPress !== undefined, control = e.tagName === "input" || e.tagName === "textarea" || e.tagName === "label";
       if (!press && !control && e.props.onClick === undefined) continue;
       if (disabledOf(e)) break;
       out.handled = true;
@@ -224,7 +224,10 @@ export class ScenePage {
     this.frames();
   }
   release(): void { this.screen.pointer(POINTER_UP, 1, this.screen.x, this.screen.y, this.clock, true); this.frames(); }
-  hover(x: number, y: number): void { this.screen.hover(x, y); this.frames(); }
+  // With no button, as a host says it: the host id of what is down, if something is, and another one if not.
+  hover(x: number, y: number): void { this.screen.pointer(POINTER_MOVE, this.screen.finger < 0 ? 0 : 1, x, y, this.clock, true); this.frames(); }
+  // A finger of its own, of those of a touch screen.
+  finger(what: number, x: number, y: number, id: number): void { this.clock += 16; this.screen.pointer(what, id, x, y, this.clock, false); this.frames(); }
   // Returns what moved, if anything did.
   wheel(x: number, y: number, dx: number, dy: number): Place | undefined {
     const places = this.screen.tree.places.slice(), from: number[] = [];
@@ -235,6 +238,7 @@ export class ScenePage {
     this.frames();
     return moved;
   }
+  showDark(on: boolean): void { this.screen.showDark(on); this.frames(); }
   undo(): void { this.screen.undo(false); this.frames(); }
   paste(text: string): void { this.screen.paste(text); this.frames(); }
   type(text: string): void { this.screen.insert(text); this.frames(); }

@@ -14,11 +14,14 @@
     "packages/ts-native-compiler/src/features/os/README.md"
   ],
   "fixtures": [
-    "fixtures/checks/native-os/os_basics.ts"
+    "fixtures/checks/native-os/os_basics.ts",
+    "fixtures/checks/native-os/os_system.ts"
   ],
   "matrixIds": [
     "native_os_basics",
-    "native_os_basics_o2"
+    "native_os_basics_o2",
+    "native_os_system",
+    "native_os_system_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

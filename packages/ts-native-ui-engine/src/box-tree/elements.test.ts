@@ -188,6 +188,31 @@ test("what a person opened stays open while the app says the same", () => {
   });
 });
 
+test("the field that loses the focus is told before the click, and the click finds what that wrote", () => {
+  const text = signal("old"), did: string[] = [], shown = signal(true);
+  const Save = (): UINode => { const now = text.get(); return shown.get() ? jsx("button", { id: "save", className: "in", onClick: () => { did.push("saved " + now); } }) : null; };
+  const Extra = (): UINode => (text.get() === "new" ? jsx("div", { id: "extra", className: "in" }) : null);
+  const App = (): UINode => jsx("div", { id: "root", children: [
+    jsx("input", { id: "write", className: "in", onFocus: () => { did.push("focus"); }, onBlur: () => { did.push("blur"); text.set("new"); } }), jsx(Extra, {}), jsx(Save, {}),
+  ] });
+  open(App, ".in{display:block;margin:0;padding:0;border:0;height:20px;width:100px}", (screen) => {
+    let at = 2000;
+    const press = (y: number, mouse: boolean): void => { at += 1000; screen.pointer(POINTER_DOWN, 1, 10, y, at, mouse); screen.pointer(POINTER_UP, 1, 10, y, at + 20, mouse); screen.frame(at + 400); };
+    for (const mouse of [false, true]) {
+      text.set("old");
+      screen.frame(at + 500);
+      press(10, mouse); press(30, mouse);
+      expect([mouse, did.splice(0)]).toEqual([mouse, ["focus", "blur", "saved new"]]);
+    }
+  });
+  // What the blur takes away gets no click.
+  const Gone = (): UINode => jsx("div", { id: "root", children: [jsx("input", { id: "write", className: "in", onBlur: () => shown.set(false) }), jsx(Save, {})] });
+  open(Gone, ".in{display:block;margin:0;padding:0;border:0;height:20px;width:100px}", (screen) => {
+    for (const y of [10, 30]) { screen.pointer(POINTER_DOWN, 1, 10, y, 9000 + y, false); screen.pointer(POINTER_UP, 1, 10, y, 9001 + y, false); }
+    expect(did).toEqual([]);
+  });
+});
+
 test("any element with `tabIndex` takes the focus", () => {
   const did: string[] = [], note = (what: string) => (): void => { did.push(what); };
   const App = (): UINode => jsx("div", { id: "root", children: [
@@ -224,6 +249,6 @@ test("any element with `tabIndex` takes the focus", () => {
     expect(now()).toBe(undefined);
     click(50, 30);
     expect(now()).toBe("button");
-    expect(did).toEqual(["out", "box", "in", "inner", "out", "button"]);
+    expect(did).toEqual(["out", "in", "box", "out", "inner", "button"]);
   });
 });

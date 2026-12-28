@@ -1,11 +1,25 @@
 /** RSA public signature verification over the exact bytes supplied by X.509. */
+import { foreign, type i32, type ptr } from "native:ffi";
+import { mem } from "native:mem";
 import { Bytes } from "../bytes";
 import { copyBytes, setByte, sha256, constantTimeEqual, wipe, zeroBytes } from "./crypto";
+import { hashOf, type HashName } from "./hash";
+import { montgomeryRaw } from "./rsa-montgomery-raw";
+import { compareRaw, copyIntegerRaw, limbsToBytesRaw, radixSquaredRaw } from "./rsa-owner-raw";
 
-const LIMB_BASE = 65536;
+const invokePublicProduct = foreign.indirect<(a: ptr, b: ptr, modulus: ptr, output: ptr, workspace: ptr, length: i32) => void>();
+const publicProductAddress = foreign.addressOf(montgomeryRaw);
+const invokePublicCopy = foreign.indirect<(input: ptr, start: i32, end: i32, output: ptr, length: i32) => void>();
+const publicCopyAddress = foreign.addressOf(copyIntegerRaw);
+const invokePublicCompare = foreign.indirect<(a: ptr, b: ptr, length: i32) => i32>();
+const publicCompareAddress = foreign.addressOf(compareRaw);
+const invokePublicRadix = foreign.indirect<(modulus: ptr, output: ptr, scratch: ptr, length: i32) => void>();
+const publicRadixAddress = foreign.addressOf(radixSquaredRaw);
+const invokePublicBytes = foreign.indirect<(input: ptr, output: ptr, byteLength: i32) => void>();
+const publicBytesAddress = foreign.addressOf(limbsToBytesRaw);
 const RSA_OID = [42, 134, 72, 134, 247, 13, 1, 1, 1];
 // RFC 8017, Appendix B.1 SHA-256 DigestInfo DER prefix.
-const SHA256_DIGEST_INFO = [
+export const SHA256_DIGEST_INFO = [
   48, 49, 48, 13, 6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 1, 5, 0, 4, 32,
 ];
 
@@ -81,109 +95,44 @@ function parseRsaSpki(spki: Bytes): RsaKey {
   return { modulus: limbs, exponent: exponentBytes, modulusBytes, modulusBits };
 }
 
-function zeroLimbs(length: number): number[] {
-  const limbs: number[] = [];
-  for (let i = 0; i < length; i++) limbs.push(0);
-  return limbs;
-}
-function compareLimbs(a: number[], b: number[]): number {
-  for (let i = a.length - 1; i >= 0; i--) {
-    if (a[i] < b[i]) return -1;
-    if (a[i] > b[i]) return 1;
-  }
-  return 0;
-}
-function subtractMod(value: number[], modulus: number[]): void {
-  let borrow = 0;
-  for (let i = 0; i < modulus.length; i++) {
-    let difference = value[i] - modulus[i] - borrow;
-    borrow = difference < 0 ? 1 : 0;
-    if (borrow !== 0) difference = difference + LIMB_BASE;
-    value[i] = difference;
-  }
-}
-function doubleMod(value: number[], modulus: number[]): void {
-  let carry = 0;
-  for (let i = 0; i < modulus.length; i++) {
-    const doubled = value[i] * 2 + carry;
-    value[i] = doubled % LIMB_BASE;
-    carry = Math.floor(doubled / LIMB_BASE);
-  }
-  if (carry !== 0 || compareLimbs(value, modulus) >= 0) subtractMod(value, modulus);
-}
-function montgomeryInverse(low: number): number {
-  let inverse = 1;
-  for (let i = 0; i < 4; i++) {
-    inverse = (inverse * (2 - low * inverse)) % LIMB_BASE;
-    if (inverse < 0) inverse = inverse + LIMB_BASE;
-  }
-  return (LIMB_BASE - inverse) % LIMB_BASE;
-}
-
-/** CIOS Montgomery multiplication in 16-bit limbs; all intermediates fit exact JS integers. */
-function montgomeryMultiply(a: number[], b: number[], modulus: number[], inverse: number): number[] {
-  const length = modulus.length;
-  const work = zeroLimbs(length + 2);
-  for (let i = 0; i < length; i++) {
-    let carry = 0;
-    for (let j = 0; j < length; j++) {
-      const value = work[j] + a[j] * b[i] + carry;
-      work[j] = value % LIMB_BASE;
-      carry = Math.floor(value / LIMB_BASE);
-    }
-    let value = work[length] + carry;
-    work[length] = value % LIMB_BASE;
-    work[length + 1] = work[length + 1] + Math.floor(value / LIMB_BASE);
-    const factor = (work[0] * inverse) % LIMB_BASE;
-    carry = 0;
-    for (let j = 0; j < length; j++) {
-      value = work[j] + factor * modulus[j] + carry;
-      work[j] = value % LIMB_BASE;
-      carry = Math.floor(value / LIMB_BASE);
-    }
-    value = work[length] + carry;
-    work[length] = value % LIMB_BASE;
-    work[length + 1] = work[length + 1] + Math.floor(value / LIMB_BASE);
-    for (let j = 0; j <= length; j++) work[j] = work[j + 1];
-    work[length + 1] = 0;
-  }
-  const result = zeroLimbs(length);
-  for (let i = 0; i < length; i++) result[i] = work[i];
-  if (work[length] !== 0 || compareLimbs(result, modulus) >= 0) subtractMod(result, modulus);
-  return result;
-}
-
+/** signature^e mod n in raw words. What is left there may be of a secret (rsaPublicOperation of who encrypts), and is erased. */
 function recoverEncodedMessage(key: RsaKey, signature: Bytes): Bytes | null {
   if (signature.data === 0 || signature.length !== key.modulusBytes) return null;
-  const length = key.modulus.length;
-  const representative = zeroLimbs(length);
-  for (let i = 0; i < signature.length; i++) {
-    const reverse = signature.length - 1 - i;
-    representative[Math.floor(i / 2)] = representative[Math.floor(i / 2)] + signature.at(reverse) * (i % 2 === 0 ? 1 : 256);
-  }
-  if (compareLimbs(representative, key.modulus) >= 0) return null;
-  const inverse = montgomeryInverse(key.modulus[0]);
-  const squaredRadix = zeroLimbs(length); squaredRadix[0] = 1;
-  for (let i = 0; i < length * 32; i++) doubleMod(squaredRadix, key.modulus);
-  const one = zeroLimbs(length); one[0] = 1;
-  const base = montgomeryMultiply(representative, squaredRadix, key.modulus, inverse);
-  let result = montgomeryMultiply(one, squaredRadix, key.modulus, inverse);
-  for (let i = 0; i < key.exponent.length; i++) {
-    const octet = key.exponent[i];
-    for (let bit = 7; bit >= 0; bit--) {
-      result = montgomeryMultiply(result, result, key.modulus, inverse);
-      if ((octet & (1 << bit)) !== 0) result = montgomeryMultiply(result, base, key.modulus, inverse);
-    }
-  }
-  const decoded = montgomeryMultiply(result, one, key.modulus, inverse);
-  const output = new Bytes(key.modulusBytes);
+  const limbs = key.modulus.length;
+  const field = limbs * 2;
+  const arena = new Bytes(field * 8 + 4, "erase");
   try {
-    for (let i = key.modulusBytes - 1; i >= 0; i--) {
-      const limb = decoded[Math.floor(i / 2)];
-      output.push(i % 2 === 0 ? limb % 256 : Math.floor(limb / 256));
+    const modulus = arena.data;
+    const representative = mem.addr(modulus) + field;
+    const squaredRadix = representative + field;
+    const one = squaredRadix + field;
+    const base = one + field;
+    const result = base + field;
+    const workspace = result + field;
+    for (let i = 0; i < limbs; i++) {
+      mem.writeU16(modulus, i * 2, key.modulus[i]);
+      mem.writeU16(one, i * 2, i === 0 ? 1 : 0);
     }
+    invokePublicCopy(publicCopyAddress, signature.data, 0, signature.length, representative, limbs);
+    if (invokePublicCompare(publicCompareAddress, representative, modulus, limbs) >= 0) return null;
+    invokePublicRadix(publicRadixAddress, modulus, squaredRadix, workspace, limbs);
+    const multiply = (left: number, right: number, output: number): void => {
+      invokePublicProduct(publicProductAddress, left, right, modulus, output, workspace, limbs);
+    };
+    multiply(representative, squaredRadix, base);
+    multiply(one, squaredRadix, result);
+    for (let i = 0; i < key.exponent.length; i++) {
+      const octet = key.exponent[i];
+      for (let bit = 7; bit >= 0; bit--) {
+        multiply(result, result, result);
+        if ((octet & (1 << bit)) !== 0) multiply(result, base, result);
+      }
+    }
+    multiply(result, one, result);
+    const output = zeroBytes(key.modulusBytes);
+    invokePublicBytes(publicBytesAddress, result, output.data, key.modulusBytes);
     return output;
-  } catch (error) { wipe(output); throw error; }
+  } finally { arena.close(); }
 }
 
 /** RSAEP (RFC 8017 §5.1.1): m^e mod n over a modulus-length input; null when it is not below the modulus. */
@@ -198,61 +147,78 @@ export function rsaModulusLength(spki: Bytes): number {
 
 /** PKCS#1 v1.5 with an exact SHA-256 DigestInfo DER encoding. */
 export function verifyRsaPkcs1v15Sha256(spki: Bytes, message: Bytes, signature: Bytes): boolean {
-  const key = parseRsaSpki(spki);
-  const encoded = recoverEncodedMessage(key, signature);
+  const digest = sha256(message);
+  try { return verifyRsaPkcs1v15Digest(spki, "sha256", digest, signature); } finally { wipe(digest); }
+}
+
+/** The DigestInfo prefix of each hash: SHA-256's with the lengths and the last byte of the OID its own. */
+function digestInfoByte(index: number, hash: HashName): number {
+  const extra = hash === "sha256" ? 0 : hash === "sha384" ? 16 : 32;
+  if (index === 1 || index === SHA256_DIGEST_INFO.length - 1) return SHA256_DIGEST_INFO[index] + extra;
+  if (index === 14) return hash === "sha256" ? 1 : hash === "sha384" ? 2 : 3;
+  return SHA256_DIGEST_INFO[index];
+}
+
+/** PKCS#1 v1.5 over a digest the caller made: the whole padded block is compared, nothing in it is parsed. */
+export function verifyRsaPkcs1v15Digest(spki: Bytes, hash: HashName, digest: Bytes, signature: Bytes): boolean {
+  const encoded = recoverEncodedMessage(parseRsaSpki(spki), signature);
   if (encoded === null) return false;
   try {
-    const digest = sha256(message);
-    try {
-      const paddingLength = encoded.length - SHA256_DIGEST_INFO.length - digest.length - 3;
-      if (paddingLength < 8) return false;
-      let difference = encoded.at(0) | (encoded.at(1) ^ 1);
-      for (let i = 0; i < paddingLength; i++) difference = difference | (encoded.at(i + 2) ^ 255);
-      difference = difference | encoded.at(paddingLength + 2);
-      const prefixStart = paddingLength + 3;
-      for (let i = 0; i < SHA256_DIGEST_INFO.length; i++) difference = difference | (encoded.at(prefixStart + i) ^ SHA256_DIGEST_INFO[i]);
-      const digestStart = prefixStart + SHA256_DIGEST_INFO.length;
-      for (let i = 0; i < digest.length; i++) difference = difference | (encoded.at(digestStart + i) ^ digest.at(i));
-      return difference === 0;
-    } finally { wipe(digest); }
+    const paddingLength = encoded.length - SHA256_DIGEST_INFO.length - digest.length - 3;
+    if (paddingLength < 8) return false;
+    let difference = encoded.at(0) | (encoded.at(1) ^ 1);
+    for (let i = 0; i < paddingLength; i++) difference = difference | (encoded.at(i + 2) ^ 255);
+    difference = difference | encoded.at(paddingLength + 2);
+    const prefixStart = paddingLength + 3;
+    for (let i = 0; i < SHA256_DIGEST_INFO.length; i++) difference = difference | (encoded.at(prefixStart + i) ^ digestInfoByte(i, hash));
+    const digestStart = prefixStart + SHA256_DIGEST_INFO.length;
+    for (let i = 0; i < digest.length; i++) difference = difference | (encoded.at(digestStart + i) ^ digest.at(i));
+    return difference === 0;
   } finally { wipe(encoded); }
 }
 
 /** RSA-PSS with SHA-256, MGF1-SHA-256 and an explicit expected salt length. */
 export function verifyRsaPssSha256(spki: Bytes, message: Bytes, signature: Bytes, saltLength: number = 32): boolean {
+  return verifyRsaPssHash(spki, "sha256", message, signature, saltLength);
+}
+
+/** RSA-PSS with one hash for the message and MGF1; the salt is as long as the hash unless `salt` says otherwise. */
+export function verifyRsaPssHash(spki: Bytes, hash: HashName, message: Bytes, signature: Bytes, salt: number = -1): boolean {
   const key = parseRsaSpki(spki);
+  const hashLength = hash === "sha256" ? 32 : hash === "sha384" ? 48 : 64;
+  const saltLength = salt === -1 ? hashLength : salt;
   const emBits = key.modulusBits - 1;
   const emLength = Math.ceil(emBits / 8);
-  if (saltLength < 0 || saltLength % 1 !== 0 || saltLength > emLength - 34) return false;
+  if (saltLength < 0 || saltLength % 1 !== 0 || saltLength > emLength - hashLength - 2) return false;
   const encoded = recoverEncodedMessage(key, signature);
   if (encoded === null) return false;
   const start = encoded.length - emLength;
-  const dbLength = emLength - 33;
+  const dbLength = emLength - hashLength - 1;
   if (start < 0 || (start === 1 && encoded.at(0) !== 0) || encoded.at(encoded.length - 1) !== 188) {
     wipe(encoded); return false;
   }
   try {
     const db = copyBytes(encoded, start, dbLength);
     try {
-      const h = copyBytes(encoded, start + dbLength, 32);
+      const h = copyBytes(encoded, start + dbLength, hashLength);
       try {
         const hashInput = copyBytes(h);
         try {
           hashInput.push(0); hashInput.push(0); hashInput.push(0); hashInput.push(0);
-          const messageHash = sha256(message);
+          const messageHash = hashOf(hash, message);
           try {
             const unusedBits = emLength * 8 - emBits;
             const lowMask = 255 >>> unusedBits;
             if ((db.at(0) & (255 ^ lowMask)) !== 0) return false;
             let counter = 0;
-            for (let offset = 0; offset < dbLength; offset += 32) {
-              setByte(hashInput, 32, Math.floor(counter / 16777216));
-              setByte(hashInput, 33, Math.floor(counter / 65536));
-              setByte(hashInput, 34, Math.floor(counter / 256));
-              setByte(hashInput, 35, counter);
-              const mask = sha256(hashInput);
+            for (let offset = 0; offset < dbLength; offset += hashLength) {
+              setByte(hashInput, hashLength, Math.floor(counter / 16777216));
+              setByte(hashInput, hashLength + 1, Math.floor(counter / 65536));
+              setByte(hashInput, hashLength + 2, Math.floor(counter / 256));
+              setByte(hashInput, hashLength + 3, counter);
+              const mask = hashOf(hash, hashInput);
               try {
-                for (let i = 0; i < 32 && offset + i < dbLength; i++) setByte(db, offset + i, db.at(offset + i) ^ mask.at(i));
+                for (let i = 0; i < hashLength && offset + i < dbLength; i++) setByte(db, offset + i, db.at(offset + i) ^ mask.at(i));
               } finally { wipe(mask); }
               counter++;
             }
@@ -266,7 +232,7 @@ export function verifyRsaPssSha256(spki: Bytes, message: Bytes, signature: Bytes
             try {
               mPrime.append(messageHash);
               mPrime.append(db, dbLength - saltLength, saltLength);
-              const expected = sha256(mPrime);
+              const expected = hashOf(hash, mPrime);
               try { return constantTimeEqual(h, expected); }
               finally { wipe(expected); }
             } finally { wipe(mPrime); }

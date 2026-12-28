@@ -4,7 +4,7 @@ export { inlineStyleCss } from "./inline-style.ts";
 export type { InlineStyle } from "./inline-style.ts";
 export type {
   UIAnimationEvent, UIAnimationEventHandler, UICheckedEvent, UICheckedEventHandler, UICheckedTarget, UIEventHandler, UIImageEvent, UIImageEventHandler, UIToggleEvent, UIToggleHandler,
-  UILayoutEvent, UILayoutEventHandler, UIPointerEvent, UIScrollEvent, UIScrollEventHandler, UITransitionEvent, UITransitionEventHandler,
+  UILayoutEvent, UILayoutEventHandler, UIPointerEvent, UIPointerInputEvent, UIPointerInputHandler, UIScrollEvent, UIScrollEventHandler, UITransitionEvent, UITransitionEventHandler,
 } from "./events.ts";
 export { computed, effect, getContentRevision, reactive, runReactiveTransaction, signal } from "./signals.ts";
 export type { ReactiveScalar, Signal } from "./signals.ts";

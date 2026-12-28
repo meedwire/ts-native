@@ -6,6 +6,8 @@
 export type AsmPlatform = "darwin" | "linux" | "android" | "ios" | "ios-simulator" | "windows";
 export type AsmObjectFormat = "macho" | "elf" | "coff";
 export type ArtifactMode = "executable" | "shared";
+/** Where a program writes: 1 is its output, 2 its errors. */
+export type OutputStream = 1 | 2;
 
 export interface AsmTarget {
   platform: AsmPlatform;
@@ -187,7 +189,7 @@ export interface ArchBackend {
   /** Emit write(1, bufLabel, len) syscall. Caller must add .data with bufLabel. */
   writeStdout(lines: string[], bufLabel: string, len: number): void;
   /** Emit itoa + write for register value (decimal). Uses nextTemp for scratch. labelId for unique labels. */
-  writeStdoutNumber(lines: string[], reg: string, nextTemp: () => string, labelId: number): void;
+  writeStdoutNumber(lines: string[], reg: string, nextTemp: () => string, labelId: number, stream: OutputStream): void;
   /** Load 64-bit value from memory at label into dst reg. May use nextTemp for address calc. */
   loadMem(lines: string[], dst: string, label: string, nextTemp: () => string): void;
   /** Store 64-bit value from src reg to memory at label. May use nextTemp for address calc. */
@@ -208,7 +210,7 @@ export interface ArchBackend {
   /** Emit call to external symbol. Return value in returnReg. */
   call(lines: string[], symbol: string): void;
   /** Emit write(1, ptr, len) for null-terminated string at ptr. Uses nextTemp, labelId for unique labels. */
-  writeStdoutFromPtr(lines: string[], ptrReg: string, nextTemp: () => string, labelId: number): void;
+  writeStdoutFromPtr(lines: string[], ptrReg: string, nextTemp: () => string, labelId: number, stream: OutputStream): void;
   /** Load 64-bit from [baseReg + offset] into dst. May use nextTemp for address materialization. */
   loadFromReg(
     lines: string[],

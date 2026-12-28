@@ -148,6 +148,19 @@ class Renamer {
 }
 
 /**
+ * What an import under a name of its own is lowered to: the name of what it imports, or (`import * as path`) an object of
+ * the names the module exports.
+ */
+function sameImported(first: IRNode, second: IRNode): boolean {
+  if (first.kind === "Identifier") return second.kind === "Identifier" && first.name === second.name;
+  if (first.kind !== "ObjectLiteral" || second.kind !== "ObjectLiteral" || first.properties.length !== second.properties.length) return false;
+  return first.properties.every((property, index) => {
+    const other = second.properties[index];
+    return other !== undefined && property.key === other.key && property.value.kind === "Identifier" && sameImported(property.value, other.value);
+  });
+}
+
+/**
  * Two declarations of the top level with one name would be one binding: the second one, for both. Modules that import
  * the same thing under the same name each declare the same alias of it, and one is enough.
  */
@@ -160,8 +173,7 @@ function oneOfEach(statements: readonly TopLevelStmt[]): TopLevelStmt[] {
       seen.set(stmt.name, stmt);
       return true;
     }
-    if (first.kind === "decl" && stmt.kind === "decl" && first.initializer.kind === "Identifier" &&
-      stmt.initializer.kind === "Identifier" && first.initializer.name === stmt.initializer.name) return false;
+    if (first.kind === "decl" && stmt.kind === "decl" && sameImported(first.initializer, stmt.initializer)) return false;
     throw new Error(`[lower] duas declarações de topo com o mesmo nome: ${stmt.name}`);
   });
 }

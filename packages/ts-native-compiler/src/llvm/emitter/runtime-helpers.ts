@@ -5,11 +5,13 @@
  */
 import type { EmitterContext } from "./context.ts";
 import { emitArrayGrowHelper, emitRuntimeCoreHelpers } from "./runtime-core.ts";
+import { emitStringAppendHelpers } from "./string-append.ts";
 
 export function emitRuntimeHelpers(ctx: EmitterContext): void {
   emitRuntimeCoreHelpers(ctx);
   // The helpers above grow lists too.
   emitArrayGrowHelper(ctx);
+  emitStringAppendHelpers(ctx);
   if (ctx.runtimeStrcatUsed) {
     ctx.asm.emitRuntimeStrcat();
   }

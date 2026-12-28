@@ -7,7 +7,8 @@
   ],
   "runtimeEntries": [
     "runtime/index.ts",
-    "runtime/stats-dates.ts"
+    "runtime/stats-dates.ts",
+    "runtime/read-file.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -18,13 +19,16 @@
   ],
   "fixtures": [
     "fixtures/checks/native-fs/fs_sync_streams.ts",
-    "fixtures/checks/native-fs/fs_stats_dates_chmod.ts"
+    "fixtures/checks/native-fs/fs_stats_dates_chmod.ts",
+    "fixtures/checks/native-fs/fs_read_file_thread.ts"
   ],
   "matrixIds": [
     "native_fs_sync_streams",
     "native_fs_sync_streams_o2",
     "native_fs_stats_dates_chmod",
-    "native_fs_stats_dates_chmod_o2"
+    "native_fs_stats_dates_chmod_o2",
+    "native_fs_read_file_thread",
+    "native_fs_read_file_thread_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

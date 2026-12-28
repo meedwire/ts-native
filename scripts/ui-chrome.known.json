@@ -7,6 +7,22 @@
   "boxes": 0,
   "tiles": 1182
  },
+ "textarea/caixas 0 start": {
+  "boxes": 1,
+  "tiles": 5
+ },
+ "textarea/digitado 0 start": {
+  "boxes": 1,
+  "tiles": 5
+ },
+ "textarea/digitado 1 {\"type\":[\"#typed\",\"primeira linha\\nsegunda linha que quebra pela largura da caixa sem pedir\\n\\nquarta\"]}": {
+  "boxes": 1,
+  "tiles": 5
+ },
+ "textarea/digitado 2 {\"type\":[\"#grows\",\"uma\\nduas\\ntres\"]}": {
+  "boxes": 1,
+  "tiles": 5
+ },
  "ui-reference/texto 1 {\"tap\":\"#nav-texto\"}": {
   "boxes": 0,
   "tiles": 7

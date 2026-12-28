@@ -56,7 +56,7 @@ export const TAG_STYLES: string[] = [
   " button ", "box-sizing:border-box;padding:1px 6px;border:2px outset #000000",
   " select ", "box-sizing:border-box;border:1px solid #767676",
   " input ", "padding:1px 2px;border:2px inset #767676;background-color:white",
-  " textarea ", "font-family:monospace;padding:2px;border:1px solid #767676",
+  " textarea ", "font-family:monospace;padding:2px;border:1px solid #767676;white-space:pre-wrap;overflow-wrap:break-word;overflow:auto",
   " input-checkbox input-radio input-checkbox-plain input-radio-plain ", "display:inline-block;box-sizing:border-box;padding:0",
   " input-checkbox input-checkbox-plain ", "margin:3px 3px 3px 4px",
   " input-radio input-radio-plain ", "margin:3px 3px 0 5px",

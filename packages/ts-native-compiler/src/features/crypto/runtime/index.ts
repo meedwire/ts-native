@@ -4,22 +4,22 @@
  * their RSA- / SHA- spellings), randomBytes, randomUUID, randomInt,
  * timingSafeEqual, getHashes, getFips and constants. Woven only when a source
  * imports these (the hardware kernels of `import { crypto }` need no runtime).
- * SHA-256 is the TLS core's (hardware kernel when present); the others are
- * digests.ts. Errors carry Node's messages and codes.
+ * The digests are digests.ts. Errors carry Node's messages and codes.
  */
 import { Bytes } from "../../tls/runtime/core/bytes";
-import { sha256 } from "../../tls/runtime/core/tls/crypto";
 import { randomBytes as __ntsc_crypto_random } from "../../tls/runtime/core/random";
-import { __ntsc_crypto_Md5, __ntsc_crypto_Sha1, __ntsc_crypto_Sha512 } from "./digests";
+import { __ntsc_crypto_Digest, __ntsc_crypto_digest_of, type __ntsc_crypto_DigestName } from "./digests";
 import { __ntsc_crypto_constants } from "./constants";
 import { __ntsc_crypto_bytes, __ntsc_crypto_text } from "./byte-string";
 import { __ntsc_crypto_KeyObject, __ntsc_crypto_X509Certificate } from "./x509";
 import {
   __ntsc_crypto_Cipheriv, __ntsc_crypto_createCipheriv, __ntsc_crypto_createDecipheriv, __ntsc_crypto_getCiphers, __ntsc_crypto_publicEncrypt,
 } from "./cipher";
-import { __ntsc_buffer_Buffer, __ntsc_buffer_byte_string, __ntsc_buffer_encode_byte_string, __ntsc_buffer_from_byte_string } from "native:buffer";
+import { __ntsc_crypto_Sign, __ntsc_crypto_Verify, __ntsc_crypto_createSign, __ntsc_crypto_createVerify } from "./sign";
+import { __ntsc_buffer_Buffer, __ntsc_buffer_address, __ntsc_buffer_byte_string, __ntsc_buffer_encode_byte_string, __ntsc_buffer_from_byte_string } from "native:buffer";
 import { __ntsc_errors_invalid_arg_type, __ntsc_errors_out_of_range } from "native:errors";
 import { __ntsc_process_set_immediate } from "native:process";
+import { mem } from "native:mem";
 import "native:string";
 
 function __ntsc_crypto_error(code: string, message: string): Error {
@@ -39,19 +39,16 @@ function __ntsc_crypto_buffer(bytes: Bytes): __ntsc_buffer_Buffer {
   return __ntsc_buffer_from_byte_string(__ntsc_crypto_text(bytes));
 }
 
-/** Hash#update's data: a string in `encoding` (utf8 by default) or a view's bytes. */
-function __ntsc_crypto_input(data: unknown, encoding: unknown, name: string): Bytes {
-  if (typeof data === "string") {
-    return __ntsc_crypto_bytes(__ntsc_buffer_encode_byte_string(data, typeof encoding === "string" ? encoding : undefined));
-  }
-  if (data instanceof Uint8Array) return __ntsc_crypto_bytes(__ntsc_buffer_byte_string(data));
-  throw __ntsc_errors_invalid_arg_type(name, "of type string or an instance of Buffer, TypedArray, or DataView", data);
+/** Feeds Hash#update's data to a digest: a string in `encoding` (utf8 by default) or a view's bytes, read where they are. */
+function __ntsc_crypto_feed(digest: __ntsc_crypto_Digest, data: unknown, encoding: unknown, name: string): void {
+  if (typeof data === "string") digest.text(__ntsc_buffer_encode_byte_string(data, typeof encoding === "string" ? encoding : undefined));
+  else if (data instanceof Uint8Array) digest.update(__ntsc_buffer_address(data), data.length);
+  else throw __ntsc_errors_invalid_arg_type(name, "of type string or an instance of Buffer, TypedArray, or DataView", data);
 }
 
 /** digest(encoding): a string in a known encoding, else the Buffer (as Node: an unknown encoding is ignored). */
-function __ntsc_crypto_output(bytes: Bytes, encoding: unknown): unknown {
-  const buffer = __ntsc_crypto_buffer(bytes);
-  bytes.close();
+function __ntsc_crypto_output(bytes: string, encoding: unknown): unknown {
+  const buffer = __ntsc_buffer_from_byte_string(bytes);
   if (typeof encoding !== "string") return buffer;
   const normalized = encoding.toLowerCase();
   if (normalized === "hex" || normalized === "base64" || normalized === "base64url" || normalized === "latin1" ||
@@ -62,8 +59,8 @@ function __ntsc_crypto_output(bytes: Bytes, encoding: unknown): unknown {
   return buffer;
 }
 
-/** OpenSSL's name for a digest Node accepts, or "" (sha256, SHA256, RSA-SHA256, sha-256...). */
-function __ntsc_crypto_digest_name(algorithm: string): string {
+/** OpenSSL's name for a digest Node accepts, or null (sha256, SHA256, RSA-SHA256, sha-256...). */
+function __ntsc_crypto_digest_name(algorithm: string): __ntsc_crypto_DigestName | null {
   let name = algorithm.toLowerCase();
   if (name.startsWith("rsa-")) name = name.byteSlice(4);
   if (name === "sha-1") name = "sha1";
@@ -71,75 +68,7 @@ function __ntsc_crypto_digest_name(algorithm: string): string {
   else if (name === "sha-384") name = "sha384";
   else if (name === "sha-512") name = "sha512";
   if (name === "md5" || name === "sha1" || name === "sha256" || name === "sha384" || name === "sha512") return name;
-  return "";
-}
-
-/** One incremental digest of a supported algorithm. */
-class __ntsc_crypto_Digest {
-  name: string;
-  sha1: __ntsc_crypto_Sha1 | null;
-  md5: __ntsc_crypto_Md5 | null;
-  sha512: __ntsc_crypto_Sha512 | null;
-  /** SHA-256 over the whole input at the end (the TLS core's one-shot kernel). */
-  pending: Bytes | null;
-  constructor(name: string) {
-    this.name = name;
-    this.sha1 = name === "sha1" ? new __ntsc_crypto_Sha1() : null;
-    this.md5 = name === "md5" ? new __ntsc_crypto_Md5() : null;
-    this.sha512 = name === "sha512" ? new __ntsc_crypto_Sha512(512) : name === "sha384" ? new __ntsc_crypto_Sha512(384) : null;
-    this.pending = name === "sha256" ? new Bytes() : null;
-  }
-  blockSize(): number {
-    return this.name === "sha384" || this.name === "sha512" ? 128 : 64;
-  }
-  update(data: Bytes): void {
-    if (this.sha1 !== null) this.sha1.update(data);
-    else if (this.md5 !== null) this.md5.update(data);
-    else if (this.sha512 !== null) this.sha512.update(data);
-    else if (this.pending !== null) this.pending.append(data);
-  }
-  digest(): Bytes {
-    if (this.sha1 !== null) return this.sha1.digest();
-    if (this.md5 !== null) return this.md5.digest();
-    if (this.sha512 !== null) return this.sha512.digest();
-    const all = this.pending!;
-    this.pending = null;
-    try { return sha256(all); }
-    finally { all.close(); }
-  }
-  /** A digest in the same state (Hash#copy). */
-  copy(): __ntsc_crypto_Digest {
-    const twin = new __ntsc_crypto_Digest(this.name);
-    if (this.sha1 !== null) twin.sha1 = __ntsc_crypto_copy_sha1(this.sha1);
-    else if (this.md5 !== null) twin.md5 = __ntsc_crypto_copy_md5(this.md5);
-    else if (this.sha512 !== null) twin.sha512 = __ntsc_crypto_copy_sha512(this.sha512);
-    else if (this.pending !== null) twin.pending!.append(this.pending);
-    return twin;
-  }
-}
-
-function __ntsc_crypto_copy_block(from: { block: number[]; used: number; total: number }, to: { block: number[]; used: number; total: number }): void {
-  for (let i = 0; i < from.block.length; i++) to.block[i] = from.block[i];
-  to.used = from.used;
-  to.total = from.total;
-}
-function __ntsc_crypto_copy_sha1(from: __ntsc_crypto_Sha1): __ntsc_crypto_Sha1 {
-  const to = new __ntsc_crypto_Sha1();
-  for (let i = 0; i < 5; i++) to.h[i] = from.h[i];
-  __ntsc_crypto_copy_block(from.buffer, to.buffer);
-  return to;
-}
-function __ntsc_crypto_copy_md5(from: __ntsc_crypto_Md5): __ntsc_crypto_Md5 {
-  const to = new __ntsc_crypto_Md5();
-  for (let i = 0; i < 4; i++) to.h[i] = from.h[i];
-  __ntsc_crypto_copy_block(from.buffer, to.buffer);
-  return to;
-}
-function __ntsc_crypto_copy_sha512(from: __ntsc_crypto_Sha512): __ntsc_crypto_Sha512 {
-  const to = new __ntsc_crypto_Sha512(from.outLength === 48 ? 384 : 512);
-  for (let i = 0; i < 8; i++) { to.hi[i] = from.hi[i]; to.lo[i] = from.lo[i]; }
-  __ntsc_crypto_copy_block(from.buffer, to.buffer);
-  return to;
+  return null;
 }
 
 /** Node's Hash: update(data, inputEncoding?) and digest(outputEncoding?), once; copy() before it. */
@@ -149,15 +78,13 @@ export class __ntsc_crypto_Hash {
   constructor(algorithm: unknown, _options?: unknown) {
     if (typeof algorithm !== "string") throw __ntsc_errors_invalid_arg_type("algorithm", "of type string", algorithm);
     const name = __ntsc_crypto_digest_name(algorithm);
-    if (name === "") throw new Error("Digest method not supported");
+    if (name === null) throw new Error("Digest method not supported");
     this.__ntsc_digest = new __ntsc_crypto_Digest(name);
     this.__ntsc_finalized = false;
   }
   update(data: unknown, inputEncoding?: unknown): this {
     if (this.__ntsc_finalized) throw __ntsc_crypto_error("ERR_CRYPTO_HASH_FINALIZED", "Digest already called");
-    const bytes = __ntsc_crypto_input(data, inputEncoding, "data");
-    try { this.__ntsc_digest.update(bytes); }
-    finally { bytes.close(); }
+    __ntsc_crypto_feed(this.__ntsc_digest, data, inputEncoding, "data");
     return this;
   }
   digest(outputEncoding?: unknown): unknown {
@@ -176,8 +103,7 @@ export class __ntsc_crypto_Hash {
 /** Node's Hmac (RFC 2104): a second digest() gives "" (Node keeps no state for it). */
 export class __ntsc_crypto_Hmac {
   __ntsc_inner: __ntsc_crypto_Digest;
-  __ntsc_outer_key: Bytes;
-  __ntsc_name: string;
+  __ntsc_outer: __ntsc_crypto_Digest;
   __ntsc_finalized: boolean;
   constructor(hmac: unknown, key: unknown, _options?: unknown) {
     if (typeof hmac !== "string") throw __ntsc_errors_invalid_arg_type("hmac", "of type string", hmac);
@@ -185,46 +111,31 @@ export class __ntsc_crypto_Hmac {
       throw __ntsc_errors_invalid_arg_type("key", "of type string or an instance of ArrayBuffer, Buffer, TypedArray, DataView, KeyObject, or CryptoKey", key);
     }
     const name = __ntsc_crypto_digest_name(hmac);
-    if (name === "") throw __ntsc_crypto_type_error("ERR_CRYPTO_INVALID_DIGEST", "Invalid digest: " + hmac);
-    this.__ntsc_name = name;
+    if (name === null) throw __ntsc_crypto_type_error("ERR_CRYPTO_INVALID_DIGEST", "Invalid digest: " + hmac);
     this.__ntsc_finalized = false;
-    const blockSize = new __ntsc_crypto_Digest(name).blockSize();
-    let keyBytes = __ntsc_crypto_input(key, undefined, "key");
-    if (keyBytes.length > blockSize) {
-      const hashed = new __ntsc_crypto_Digest(name);
-      hashed.update(keyBytes);
-      keyBytes.close();
-      keyBytes = hashed.digest();
-    }
-    const inner = new Bytes(blockSize);
-    this.__ntsc_outer_key = new Bytes(blockSize);
-    for (let i = 0; i < blockSize; i++) {
-      const byte = i < keyBytes.length ? keyBytes.at(i) : 0;
-      inner.push(byte ^ 0x36);
-      this.__ntsc_outer_key.push(byte ^ 0x5c);
-    }
-    keyBytes.close();
     this.__ntsc_inner = new __ntsc_crypto_Digest(name);
-    this.__ntsc_inner.update(inner);
-    inner.close();
+    this.__ntsc_outer = new __ntsc_crypto_Digest(name);
+    const blockSize = this.__ntsc_inner.blockSize;
+    let keyText: string = typeof key === "string" ? __ntsc_buffer_encode_byte_string(key, undefined) : __ntsc_buffer_byte_string(key);
+    if (keyText.byteLength > blockSize) keyText = __ntsc_crypto_digest_of(name, keyText);
+    const pad = new Bytes(blockSize, "erase");
+    mem.fill(pad.data, 0x36, blockSize);
+    for (let i = 0; i < keyText.byteLength; i++) mem.writeU8(pad.data, i, keyText.byteAt(i) ^ 0x36);
+    this.__ntsc_inner.update(pad.data, blockSize);
+    for (let i = 0; i < blockSize; i++) mem.writeU8(pad.data, i, mem.readU8(pad.data, i) ^ 0x6a);
+    this.__ntsc_outer.update(pad.data, blockSize);
+    pad.close();
   }
   update(data: unknown, inputEncoding?: unknown): this {
     if (this.__ntsc_finalized) throw __ntsc_crypto_error("ERR_CRYPTO_HASH_FINALIZED", "Digest already called");
-    const bytes = __ntsc_crypto_input(data, inputEncoding, "data");
-    try { this.__ntsc_inner.update(bytes); }
-    finally { bytes.close(); }
+    __ntsc_crypto_feed(this.__ntsc_inner, data, inputEncoding, "data");
     return this;
   }
   digest(outputEncoding?: unknown): unknown {
-    if (this.__ntsc_finalized) return __ntsc_crypto_output(new Bytes(), outputEncoding);
+    if (this.__ntsc_finalized) return __ntsc_crypto_output("", outputEncoding);
     this.__ntsc_finalized = true;
-    const innerDigest = this.__ntsc_inner.digest();
-    const outer = new __ntsc_crypto_Digest(this.__ntsc_name);
-    outer.update(this.__ntsc_outer_key);
-    outer.update(innerDigest);
-    innerDigest.close();
-    this.__ntsc_outer_key.close();
-    return __ntsc_crypto_output(outer.digest(), outputEncoding);
+    this.__ntsc_outer.text(this.__ntsc_inner.digest());
+    return __ntsc_crypto_output(this.__ntsc_outer.digest(), outputEncoding);
   }
 }
 
@@ -349,27 +260,6 @@ export function __ntsc_crypto_getFips(): number {
   return 0;
 }
 
-const __ntsc_crypto = {
-  Hash: __ntsc_crypto_Hash,
-  KeyObject: __ntsc_crypto_KeyObject,
-  X509Certificate: __ntsc_crypto_X509Certificate,
-  Cipheriv: __ntsc_crypto_Cipheriv,
-  createCipheriv: __ntsc_crypto_createCipheriv,
-  createDecipheriv: __ntsc_crypto_createDecipheriv,
-  getCiphers: __ntsc_crypto_getCiphers,
-  publicEncrypt: __ntsc_crypto_publicEncrypt,
-  Hmac: __ntsc_crypto_Hmac,
-  createHash: __ntsc_crypto_createHash,
-  createHmac: __ntsc_crypto_createHmac,
-  getHashes: __ntsc_crypto_getHashes,
-  randomBytes: __ntsc_crypto_randomBytes,
-  randomUUID: __ntsc_crypto_randomUUID,
-  randomInt: __ntsc_crypto_randomInt,
-  timingSafeEqual: __ntsc_crypto_timingSafeEqual,
-  getFips: __ntsc_crypto_getFips,
-  constants: __ntsc_crypto_constants,
-};
-
 export {
   __ntsc_crypto_Hash as Hash,
   __ntsc_crypto_KeyObject as KeyObject,
@@ -379,6 +269,10 @@ export {
   __ntsc_crypto_createDecipheriv as createDecipheriv,
   __ntsc_crypto_getCiphers as getCiphers,
   __ntsc_crypto_publicEncrypt as publicEncrypt,
+  __ntsc_crypto_Sign as Sign,
+  __ntsc_crypto_Verify as Verify,
+  __ntsc_crypto_createSign as createSign,
+  __ntsc_crypto_createVerify as createVerify,
   __ntsc_crypto_Hmac as Hmac,
   __ntsc_crypto_createHash as createHash,
   __ntsc_crypto_createHmac as createHmac,
@@ -390,4 +284,3 @@ export {
   __ntsc_crypto_getFips as getFips,
   __ntsc_crypto_constants as constants,
 };
-export default __ntsc_crypto;

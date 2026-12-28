@@ -7,7 +7,14 @@ import ts from "typescript";
 const EMITTED = ["exit", "beforeExit", "uncaughtException", "unhandledRejection", "warning", "message", "disconnect"];
 /** Emitted in a forked child too, and not what a program is told to listen to. */
 const ALSO_EMITTED = ["internalMessage", "error"];
-const KNOWN: ReadonlySet<string> = new Set([...EMITTED, ...ALSO_EMITTED]);
+/** The signals that a program can take (`Signal` of `native:process`). */
+const SIGNALS = ["SIGHUP", "SIGINT", "SIGQUIT", "SIGTERM", "SIGUSR1", "SIGUSR2", "SIGPIPE", "SIGALRM", "SIGCHLD", "SIGCONT", "SIGTSTP", "SIGTTIN", "SIGTTOU",
+  "SIGURG", "SIGXCPU", "SIGXFSZ", "SIGVTALRM", "SIGPROF", "SIGWINCH", "SIGIO"];
+const KNOWN: ReadonlySet<string> = new Set([...EMITTED, ...ALSO_EMITTED, ...SIGNALS]);
+/** The system hands them to nobody. */
+const NOBODY_TAKES: ReadonlySet<string> = new Set(["SIGKILL", "SIGSTOP"]);
+/** A failure of the program itself: the instruction would run again after the listener, forever. */
+const FAILURES: ReadonlySet<string> = new Set(["SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGTRAP", "SIGABRT", "SIGSYS"]);
 const LISTENS: ReadonlySet<string> = new Set(["on", "once", "addListener", "prependListener", "off", "removeListener"]);
 
 /** The name of the method when `node` calls one of `process`. */
@@ -55,6 +62,7 @@ export function unknownProcessEvent(node: ts.Node, program: ts.Program, checker:
   const emitted = emittedByProgram(program, checker);
   const wrong = emitted === null ? undefined : unknown.find((name) => !emitted.has(name));
   if (wrong === undefined) return null;
-  const why = /^SIG[A-Z0-9]+$/.test(wrong) ? `os sinais do sistema ainda não chegam ao programa, e \`${wrong}\` tem o efeito padrão dele` : `nada emite \`${wrong}\``;
-  return `\`process.${method}("${wrong}", …)\`: ${why}, e quem escuta nunca seria chamado. Eventos de \`process\`: ${EMITTED.map((name) => `\`${name}\``).join(", ")}`;
+  const why = NOBODY_TAKES.has(wrong) ? `o sistema não entrega \`${wrong}\` a programa nenhum`
+    : FAILURES.has(wrong) ? `\`${wrong}\` é uma falha do próprio programa, que não tem como continuar` : `nada emite \`${wrong}\``;
+  return `\`process.${method}("${wrong}", …)\`: ${why}, e quem escuta nunca seria chamado. Eventos de \`process\`: ${EMITTED.map((name) => `\`${name}\``).join(", ")} e os sinais do sistema, como \`SIGTERM\``;
 }

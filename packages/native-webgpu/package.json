@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-webgpu",
-  "version": "0.0.2-beta",
+  "version": "0.0.3-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -24,8 +24,10 @@
     "./metal/device": "./src/metal/device.ts",
     "./vulkan/device": "./src/vulkan/device.ts",
     "./vulkan/pipeline-cache": "./src/vulkan/pipeline-cache.ts",
-    "./vulkan/ready-shader": "./src/vulkan/ready-shader.ts",
+    "./ready-shader": "./src/ready-shader.ts",
     "./d3d12/device": "./src/d3d12/device.ts",
+    "./d3d12/d3d": "./src/d3d12/d3d.ts",
+    "./d3d12/pipeline-library": "./src/d3d12/pipeline-library.ts",
     "./tools/platform-init": "./tools/platform-init.ts",
     "./package.json": "./package.json"
   },

@@ -44,8 +44,8 @@ export const C_DECORATION_STYLE = 137, C_DECORATION_THICK = 138, C_UNDERLINE_OFF
 export const C_CONTENT = 140;
 export const C_CLIP_PATH = 141;
 // Only whether it is `none`: what has a marker is a <summary>.
-export const C_LIST_STYLE = 142;
-export const C_COUNT = 143;
+export const C_LIST_STYLE = 142, C_FIELD_SIZING = 143, C_TOUCH_ACTION = 144;
+export const C_COUNT = 145;
 
 const cascadeNames: string[] = [
   "display", "position", "box-sizing", "width", "height", "min-width", "min-height", "max-width", "max-height",
@@ -69,7 +69,7 @@ const cascadeNames: string[] = [
   "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end", "justify-items", "justify-self",
   "translate", "rotate", "scale", "text-overflow", "-webkit-line-clamp", "font-variant-numeric",
   "background-position", "background-size", "background-repeat", "background-origin", "background-clip", "text-shadow", "overflow-wrap", "word-break", "-hint-color", "filter", "backdrop-filter",
-  "text-decoration-style", "text-decoration-thickness", "text-underline-offset", "content", "clip-path", "list-style-type",
+  "text-decoration-style", "text-decoration-thickness", "text-underline-offset", "content", "clip-path", "list-style-type", "field-sizing", "touch-action",
 ];
 const cascadeIds = new Map<string, number>();
 for (let i = 0; i < cascadeNames.length; i++) cascadeIds.set(cascadeNames[i]!, i);
@@ -121,6 +121,8 @@ export interface CascadeSheet {
   makes: Maker[];
   width: number;
   height: number;
+  // Whether the person asks for dark.
+  dark: boolean;
 }
 
 // `unset` leaves a longhand as if nobody had said it: inherited, or the initial value. For what is inherited `initial` is a value like any other, and
@@ -409,7 +411,7 @@ function collectStates(out: Map<string, number>, parts: SelectorPart[]): void {
 export function statesOf(sheet: CascadeSheet, node: SelectorNode): number {
   if (isMadeName(node.tagName)) return 0;
   // The browser itself draws a line around what has the focus, and a link that is pressed in red.
-  const states = sheet.states, own = node.tagName === "input" || node.defaultsName === "summary" || ((node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? SELECTOR_STATE_FOCUS_VISIBLE : node.defaultsName === "a-link" ? SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE : 0;
+  const states = sheet.states, own = node.tagName === "input" || node.tagName === "textarea" || node.defaultsName === "summary" || ((node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? SELECTOR_STATE_FOCUS_VISIBLE : node.defaultsName === "a-link" ? SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE : 0;
   if (states.size === 0) return own;
   let bits = own | (states.get("*") ?? 0) | (states.get(node.tagName) ?? 0) | (node.id.length > 0 ? states.get("#" + node.id) ?? 0 : 0);
   for (const name of node.className.split(" ")) if (name.length > 0) bits |= states.get("." + name) ?? 0;
@@ -430,8 +432,8 @@ function nameOf(components: SelectorComponent[]): string {
   }
   return tag;
 }
-export function loadSheet(source: Stylesheet, width: number, height: number): CascadeSheet {
-  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height };
+export function loadSheet(source: Stylesheet, width: number, height: number, dark = false): CascadeSheet {
+  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height, dark };
   addRules(sheet, source, 0, 0);
   return sheet;
 }
@@ -446,7 +448,7 @@ export function inlineClass(sheet: CascadeSheet, css: string): string {
   return name;
 }
 function addRules(sheet: CascadeSheet, source: Stylesheet, first: number, lift: number): void {
-  const { buckets, ids, placed, states, width, height } = sheet, media = evaluateMediaSignature(source.mediaConditions, { width, height, colorScheme: "light" });
+  const { buckets, ids, placed, states, width, height, dark } = sheet, media = evaluateMediaSignature(source.mediaConditions, { width, height, colorScheme: dark ? "dark" : "light" });
   if (source.moves) sheet.turns = true;
   for (const rule of source.rules) {
     if (rule.mediaId >= 0 && !mediaSignatureActive(media, rule.mediaId)) continue;
@@ -606,7 +608,7 @@ export class CascadeValues {
   put(entries: CascadeEntry[], important: boolean, env: number): void {
     for (const entry of entries) {
       if (entry.important !== important || entry.id === -2) continue;
-      if ((entry.id >= C_OUTLINE_WIDTH && entry.id < C_DECORATION_STYLE) || entry.id === C_CLIP_PATH) this.rare = true;
+      if ((entry.id >= C_OUTLINE_WIDTH && entry.id < C_DECORATION_STYLE) || entry.id === C_CLIP_PATH || entry.id === C_TOUCH_ACTION) this.rare = true;
       if (entry.id >= 0) { this.say(entry.id, entry.value); continue; }
       if (entry.id === C_ALL) {
         const word = generalWord(entry.value);

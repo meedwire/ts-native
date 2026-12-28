@@ -1,6 +1,7 @@
 /**
  * native:process on Windows: kernel32 and the CRT, always linked. The system speaks UTF-16 and
- * the strings here are UTF-8. No descriptor is watched: native:net does not exist on this target.
+ * the strings here are UTF-8. What there is to watch are sockets, and tcp-calls.windows.ts waits for
+ * them: Winsock is another library, which only the programs that open one import.
  */
 import { foreign } from "native:ffi";
 import type { i32, ptr, u32, usize, utf8 } from "native:ffi";
@@ -154,14 +155,34 @@ export function __ntsc_process_os_errno(): number {
   return code === 267 ? 20 : 22;
 }
 
+type __NtscProcessWait = (fds: number[], events: number[], readyFds: number[], readyEvents: number[], timeoutMs: number) => number;
+
+let __ntsc_process_win_sockets: __NtscProcessWait | null = null;
+
+/** `wait` waits for the sockets from now on (called when Winsock starts, before there is one). */
+export function __ntsc_process_os_serve_sockets(wait: __NtscProcessWait): void {
+  __ntsc_process_win_sockets = wait;
+}
+
 export function __ntsc_process_os_watch(_fd: number, _events: number, _previous: number): void {}
 
 export function __ntsc_process_os_watch_child(_pid: number): boolean {
   return false;
 }
 
-/** With nothing to watch it only lets the time go by. */
-export function __ntsc_process_os_wait(_fds: number[], _events: number[], _readyFds: number[], _readyEvents: number[], timeoutMs: number): number {
+/** A paused socket stays in the list with no event, and `select` refuses three empty sets at once instead of waiting. */
+function __ntsc_process_win_watched(events: number[]): boolean {
+  let index = 0;
+  while (index < events.length) {
+    if (events[index] !== 0) return true;
+    index += 1;
+  }
+  return false;
+}
+
+/** With nothing to watch it only lets the time go by, 10 ms at most. */
+export function __ntsc_process_os_wait(fds: number[], events: number[], readyFds: number[], readyEvents: number[], timeoutMs: number): number {
+  if (__ntsc_process_win_sockets !== null && __ntsc_process_win_watched(events)) return __ntsc_process_win_sockets(fds, events, readyFds, readyEvents, timeoutMs);
   __ntsc_process_win_sleep(timeoutMs < 0 || timeoutMs > 10 ? 10 : timeoutMs);
   return 0;
 }
@@ -201,4 +222,33 @@ export function __ntsc_process_os_rss(): number {
   const resident = __ntsc_process_win_memory(__ntsc_process_win_self(), info, 72) !== 0 ? mem.readUsize(info, 16) : -1;
   __ntsc_process_win_free(info);
   return resident;
+}
+
+/** The signals this target has: none, and listening to one or sending one is an error. */
+export const __ntsc_process_os_signals: readonly string[] = [];
+
+export function __ntsc_process_os_kill(_pid: number, _signal: number): number {
+  throw new Error("native:process: os sinais ainda não existem no Windows");
+}
+
+export function __ntsc_process_os_signals_open(): number {
+  throw new Error("native:process: os sinais ainda não existem no Windows");
+}
+
+export function __ntsc_process_os_signal_take(_signal: number): number {
+  return -1;
+}
+
+export function __ntsc_process_os_signal_leave(_signal: number): void {}
+
+export function __ntsc_process_os_signal_next(): number {
+  return 0;
+}
+
+export function __ntsc_process_os_ppid(): number {
+  throw new Error("process.ppid ainda não existe no Windows");
+}
+
+export function __ntsc_process_os_usage(): number[] {
+  throw new Error("process.cpuUsage() e process.resourceUsage() ainda não existem no Windows");
 }

@@ -145,30 +145,40 @@ function isNativeDateType(type: ts.Type): boolean {
   return !type.isUnion() && isNativeModuleType(type, ["Date"], "native:date");
 }
 
-function collectDateLikeLocs(
-  fallbackChecker: ts.TypeChecker,
-  sources: readonly ts.SourceFile[],
-  checkerByFile?: ReadonlyMap<string, ts.TypeChecker>,
-): Set<string> {
-  const locs = new Set<string>();
-  let checker = fallbackChecker;
+/** What a file said to a checker: neither changes, and a program that changes while it runs asks again for all the files of the runtime. */
+const locsOfFile = new WeakMap<ts.SourceFile, { readonly checker: ts.TypeChecker; readonly locs: readonly string[] }>();
+
+function dateLikeLocsOf(source: ts.SourceFile, checker: ts.TypeChecker): readonly string[] {
+  const known = locsOfFile.get(source);
+  if (known?.checker === checker) return known.locs;
+  const locs: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isExpression(node)) {
       const category = tsKindCategory(node);
       if (category) {
         const type = checker.getTypeAtLocation(node);
         if (isNativeDateType(type)) {
-          locs.add(locKeyForTs(node, category));
+          locs.push(locKeyForTs(node, category));
         }
       }
     }
     ts.forEachChild(node, visit);
   };
+  ts.forEachChild(source, visit);
+  locsOfFile.set(source, { checker, locs });
+  return locs;
+}
+
+function collectDateLikeLocs(
+  fallbackChecker: ts.TypeChecker,
+  sources: readonly ts.SourceFile[],
+  checkerByFile?: ReadonlyMap<string, ts.TypeChecker>,
+): Set<string> {
+  const locs = new Set<string>();
   for (const source of sources) {
     if (source.isDeclarationFile) continue;
     // A runtime module's AST belongs to its own program.
-    checker = checkerByFile?.get(source.fileName) ?? fallbackChecker;
-    ts.forEachChild(source, visit);
+    for (const loc of dateLikeLocsOf(source, checkerByFile?.get(source.fileName) ?? fallbackChecker)) locs.add(loc);
   }
   return locs;
 }

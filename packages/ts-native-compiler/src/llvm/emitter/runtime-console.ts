@@ -3,6 +3,7 @@
  *
  * See `./README.md` for maintenance contracts and parity rules.
  */
+import type { OutputStream } from "@meedwire/ts-native-asm";
 import type { IRNode } from "../../ir/nodes.ts";
 import { HeapKind } from "../../runtime/core-types.ts";
 import {
@@ -16,9 +17,9 @@ import { parseFormatString, formatObjectLiteral, formatTable } from "./runtime-v
 import { emitStringOut, emitTruthyFlag } from "./value-tags.ts";
 import { allocFrameSlot, loadSlot, storeSlot } from "./slots.ts";
 
-function writeLiteral(ctx: EmitterContext, text: string): void {
+function writeLiteral(ctx: EmitterContext, text: string, stream: OutputStream): void {
   if (text.length === 0) return;
-  ctx.writeStdoutSafe(ctx.asm.addData(text));
+  ctx.writeStdoutSafe(ctx.asm.addData(text), stream);
 }
 
 function allocScratchReg(
@@ -37,14 +38,14 @@ function emitValueOutput(
   ctx: EmitterContext,
   node: IRNode,
   symtab: Symtab,
-  options: { valueReg?: string; trailingSpace?: boolean; numberFormat?: "console" | "string" } = {},
+  options: { stream: OutputStream; valueReg?: string; trailingSpace?: boolean; numberFormat?: "console" | "string" },
 ): void {
   // Executables format doubles with Number::toString of the globals runtime.
   const jsFormat = ctx.functionNames.has("ntsc_number_format_runtime");
   const numberFormatter = options.numberFormat === "string"
     ? (jsFormat ? "ntsc_number_format_runtime" : "ntsc_number_to_string_runtime")
     : (jsFormat ? "ntsc_number_format_console_runtime" : "ntsc_number_to_console_string_runtime");
-  const trailingSpace = options.trailingSpace ?? true;
+  const { stream } = options, trailingSpace = options.trailingSpace ?? true;
   const reg = options.valueReg ?? ctx.emitExpr(node, symtab);
   if (ctx.inferVarType(node) === "fractional-number") {
     const stringReg = ctx.asm.allocVarReg();
@@ -54,8 +55,8 @@ function emitValueOutput(
     ctx.asm.call(numberFormatter);
     if (stringReg !== ctx.asm.returnReg) ctx.asm.mov(stringReg, ctx.asm.returnReg);
     ctx.asm.loadStringDataPtr(dataReg, stringReg);
-    ctx.asm.writeStdoutFromPtr(dataReg);
-    if (trailingSpace) writeLiteral(ctx, " ");
+    ctx.asm.writeStdoutFromPtr(dataReg, stream);
+    if (trailingSpace) writeLiteral(ctx, " ", stream);
     ctx.asm.releaseTemp(dataReg);
     ctx.asm.releaseTemp(stringReg);
     if (!options.valueReg) ctx.asm.releaseTemp(reg);
@@ -90,11 +91,11 @@ function emitValueOutput(
   ctx.asm.isRefValue(flag, reg);
   ctx.asm.jumpIfNonZero(flag, L("ref"));
 
-  writeLiteral(ctx, "[unknown]");
+  writeLiteral(ctx, "[unknown]", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("nan"));
-  writeLiteral(ctx, "NaN");
+  writeLiteral(ctx, "NaN", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("int"));
@@ -108,35 +109,35 @@ function emitValueOutput(
     ctx.asm.cmp(flag, scratch, aux, "lt");
     ctx.asm.jumpIfNonZero(flag, L("number"));
   }
-  ctx.asm.writeStdoutNumber(scratch);
+  ctx.asm.writeStdoutNumber(scratch, stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("nullish"));
   ctx.asm.movImm(scratch, VALUE_NULL);
   ctx.asm.cmp(flag, reg, scratch, "strictEq");
   ctx.asm.jumpIfNonZero(flag, L("null"));
-  writeLiteral(ctx, "undefined");
+  writeLiteral(ctx, "undefined", stream);
   ctx.asm.jump(L("done"));
   ctx.asm.emitLabel(L("null"));
-  writeLiteral(ctx, "null");
+  writeLiteral(ctx, "null", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("bool"));
   ctx.asm.movImm(scratch, VALUE_TRUE);
   ctx.asm.cmp(flag, reg, scratch, "strictEq");
   ctx.asm.jumpIfNonZero(flag, L("true"));
-  writeLiteral(ctx, "false");
+  writeLiteral(ctx, "false", stream);
   ctx.asm.jump(L("done"));
   ctx.asm.emitLabel(L("true"));
-  writeLiteral(ctx, "true");
+  writeLiteral(ctx, "true", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("pos_inf"));
-  writeLiteral(ctx, "Infinity");
+  writeLiteral(ctx, "Infinity", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("neg_inf"));
-  writeLiteral(ctx, "-Infinity");
+  writeLiteral(ctx, "-Infinity", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("ref"));
@@ -166,13 +167,13 @@ function emitValueOutput(
   ctx.asm.cmp(flag, scratch, aux, "strictEq");
   ctx.asm.jumpIfNonZero(flag, L("function"));
 
-  writeLiteral(ctx, "[ref]");
+  writeLiteral(ctx, "[ref]", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("string"));
   emitStringOut(ctx, aux, reg);
   ctx.asm.loadStringDataPtr(aux, aux);
-  ctx.asm.writeStdoutFromPtr(aux);
+  ctx.asm.writeStdoutFromPtr(aux, stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("number"));
@@ -183,29 +184,29 @@ function emitValueOutput(
   const numberData = ctx.asm.allocVarReg();
   if (numberString !== ctx.asm.returnReg) ctx.asm.mov(numberString, ctx.asm.returnReg);
   ctx.asm.loadStringDataPtr(numberData, numberString);
-  ctx.asm.writeStdoutFromPtr(numberData);
+  ctx.asm.writeStdoutFromPtr(numberData, stream);
   ctx.asm.releaseTemp(numberData);
   ctx.asm.releaseTemp(numberString);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("error"));
-  writeLiteral(ctx, "[Error]");
+  writeLiteral(ctx, "[Error]", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("object"));
-  writeLiteral(ctx, "[object Object]");
+  writeLiteral(ctx, "[object Object]", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("array"));
-  writeLiteral(ctx, "[object Array]");
+  writeLiteral(ctx, "[object Array]", stream);
   ctx.asm.jump(L("done"));
 
   ctx.asm.emitLabel(L("function"));
-  writeLiteral(ctx, "[function]");
+  writeLiteral(ctx, "[function]", stream);
 
   ctx.asm.emitLabel(L("done"));
   if (trailingSpace) {
-    writeLiteral(ctx, " ");
+    writeLiteral(ctx, " ", stream);
   }
 
   ctx.asm.releaseTemp(aux);
@@ -218,7 +219,7 @@ function emitValueOutput(
  * The elements of a run-time list written as `console.log` writes its arguments (a space between them,
  * the newline is the caller's). The list and the index live in frame slots, read by name through `inner`.
  */
-function emitSpreadOutput(ctx: EmitterContext, list: IRNode, symtab: Symtab): void {
+function emitSpreadOutput(ctx: EmitterContext, list: IRNode, symtab: Symtab, stream: OutputStream): void {
   const listSlot = allocFrameSlot(ctx);
   const listValue = ctx.emitExpr(list, symtab);
   storeSlot(ctx, listSlot, listValue);
@@ -253,9 +254,9 @@ function emitSpreadOutput(ctx: EmitterContext, list: IRNode, symtab: Symtab): vo
   const atStart = flagOf(condition("strictEq", { kind: "Literal", value: 0 }));
   ctx.asm.jumpIfNonZero(atStart, first);
   ctx.asm.releaseTemp(atStart);
-  writeLiteral(ctx, " ");
+  writeLiteral(ctx, " ", stream);
   ctx.asm.emitLabel(first);
-  emitValueOutput(ctx, { kind: "MemberAccess", object: listRef, property: index, computed: true }, inner, { trailingSpace: false });
+  emitValueOutput(ctx, { kind: "MemberAccess", object: listRef, property: index, computed: true }, inner, { stream, trailingSpace: false });
   ctx.asm.releaseTemp(ctx.emitExpr({ kind: "Assignment", op: "assign", target: index, value: { kind: "Binary", op: "add", left: index, right: { kind: "Literal", value: 1 } } }, inner));
   ctx.asm.jump(top);
   ctx.asm.emitLabel(done);
@@ -269,51 +270,42 @@ export function createConsoleEmitter(
     symtab: Symtab,
   ): void {
     const method = n.callee.kind === "MemberAccess" ? n.callee.property : "log";
-    const prefixMap: Record<string, string> = {
-      info: "[INFO] ",
-      warn: "[WARN] ",
-      error: "[ERROR] ",
-      debug: "[DEBUG] ",
-      trace: "[TRACE] ",
-      exception: "[EXCEPTION] ",
-    };
-    const prefix = prefixMap[method as string] ?? "";
-    const useRed = method === "error" || method === "exception";
-    if (useRed) writeLiteral(ctx, ANSI.red);
-    if (prefix) writeLiteral(ctx, prefix);
+    // What Node sends to the errors goes there too, and the text is the one it writes: no mark and no color, in a terminal or out of it.
+    const stream: OutputStream = method === "warn" || method === "error" || method === "exception" || method === "trace" || method === "assert" ? 2 : 1;
+    const write = (text: string): void => { writeLiteral(ctx, text, stream); };
+    if (method === "trace") write(n.args.length === 0 ? "Trace" : "Trace: ");
 
     const args = n.args;
     const firstArg = args[0];
 
     // `console.log(...xs)`: the arguments are one run-time list, written element by element.
     if (n.spreadArgs) {
-      emitSpreadOutput(ctx, firstArg!, symtab);
-      if (method === "trace") writeLiteral(ctx, ctx.sourceFile ? `\n    at <anonymous> (${ctx.sourceFile})` : "\n    at <native>");
-      if (useRed) writeLiteral(ctx, ANSI.reset);
-      writeLiteral(ctx, "\n");
+      emitSpreadOutput(ctx, firstArg!, symtab, stream);
+      if (method === "trace") write(ctx.sourceFile ? `\n    at <anonymous> (${ctx.sourceFile})` : "\n    at <native>");
+      write("\n");
       return;
     }
 
     if (method === "dir" && firstArg?.kind === "ObjectLiteral") {
-      writeLiteral(ctx, formatObjectLiteral(firstArg));
-      writeLiteral(ctx, "\n");
+      write(formatObjectLiteral(firstArg));
+      write("\n");
       return;
     }
     if (method === "dirxml" && firstArg?.kind === "StringLiteral") {
-      writeLiteral(ctx, firstArg.value);
-      writeLiteral(ctx, "\n");
+      write(firstArg.value);
+      write("\n");
       return;
     }
     if (method === "table" && firstArg?.kind === "ArrayLiteral") {
       const table = formatTable(firstArg);
       if (table) {
-        writeLiteral(ctx, table);
-        writeLiteral(ctx, "\n");
+        write(table);
+        write("\n");
       }
       return;
     }
     if (method === "clear") {
-      writeLiteral(ctx, ANSI.clear);
+      write(ANSI.clear);
       return;
     }
     if (method === "count" && firstArg?.kind === "StringLiteral") {
@@ -324,9 +316,9 @@ export function createConsoleEmitter(
       ctx.asm.movImm(one, 1);
       ctx.asm.add(counter, counter, one);
       ctx.asm.storeMem(bss, counter);
-      writeLiteral(ctx, `${firstArg.value}: `);
+      write(`${firstArg.value}: `);
       ctx.asm.writeStdoutNumber(counter);
-      writeLiteral(ctx, "\n");
+      write("\n");
       ctx.asm.releaseTemp(one);
       ctx.asm.releaseTemp(counter);
       return;
@@ -343,11 +335,11 @@ export function createConsoleEmitter(
       (method === "group" || method === "groupCollapsed") &&
       firstArg?.kind === "StringLiteral"
     ) {
-      writeLiteral(ctx, `  ${firstArg.value}\n`);
+      write(`  ${firstArg.value}\n`);
       return;
     }
     if (method === "timeStamp" && firstArg?.kind === "StringLiteral") {
-      writeLiteral(ctx, `timestamp: ${firstArg.value}\n`);
+      write(`timestamp: ${firstArg.value}\n`);
       return;
     }
     if (
@@ -355,39 +347,32 @@ export function createConsoleEmitter(
       firstArg?.kind === "StringLiteral"
     ) {
       if (method !== "time") {
-        writeLiteral(ctx, `${firstArg.value}: 0ms\n`);
+        write(`${firstArg.value}: 0ms\n`);
       }
       return;
     }
     if (method === "profile" && firstArg?.kind === "StringLiteral") {
-      writeLiteral(ctx, `[profile] ${firstArg.value}\n`);
+      write(`[profile] ${firstArg.value}\n`);
       return;
     }
     if (method === "profileEnd" && firstArg?.kind === "StringLiteral") {
-      writeLiteral(ctx, `[profileEnd] ${firstArg.value}\n`);
+      write(`[profileEnd] ${firstArg.value}\n`);
       return;
     }
     if (method === "assert") {
+      const failed = args[1]?.kind === "StringLiteral" ? `Assertion failed: ${args[1].value}\n` : "Assertion failed\n";
       const cond = args[0];
       const folded = cond ? ctx.tryConstantFold(cond) : null;
       if (folded === true) return;
       if (folded === false) {
-        const msg =
-          args[1]?.kind === "StringLiteral"
-            ? args[1].value
-            : "Assertion failed";
-        writeLiteral(ctx, `${ANSI.red}Assertion failed: ${msg}${ANSI.reset}\n`);
+        write(failed);
         return;
       }
       const condReg = ctx.emitExpr(cond, symtab);
       const truthy = emitTruthyFlag(ctx, cond, symtab, condReg);
       const skipLabel = `.L_console_assert_skip_${ctx.labelCounter++}`;
       ctx.asm.jumpIfNonZero(truthy, skipLabel);
-      const msg =
-        args[1]?.kind === "StringLiteral"
-          ? args[1].value
-          : "Assertion failed";
-      writeLiteral(ctx, `${ANSI.red}Assertion failed: ${msg}${ANSI.reset}\n`);
+      write(failed);
       ctx.asm.emitLabel(skipLabel);
       ctx.asm.releaseTemp(truthy);
       ctx.asm.releaseTemp(condReg);
@@ -397,9 +382,8 @@ export function createConsoleEmitter(
     // A template is one string: its spans go through ToString (an object's
     // toString, KNOWN_ISSUES §206), not through the console's own value output.
     if (args.length === 1 && firstArg?.kind === "TemplateLiteral") {
-      emitValueOutput(ctx, firstArg, symtab, { trailingSpace: false });
-      if (useRed) writeLiteral(ctx, ANSI.reset);
-      writeLiteral(ctx, "\n");
+      emitValueOutput(ctx, firstArg, symtab, { stream, trailingSpace: false });
+      write("\n");
       return;
     }
 
@@ -428,12 +412,12 @@ export function createConsoleEmitter(
     const output = (index: number, trailingSpace: boolean): void => {
       const slot = preEvaluated.get(index);
       if (slot === undefined) {
-        emitValueOutput(ctx, args[index]!, symtab, { trailingSpace });
+        emitValueOutput(ctx, args[index]!, symtab, { stream, trailingSpace });
         return;
       }
       const value = ctx.asm.temp();
       loadSlot(ctx, value, slot);
-      emitValueOutput(ctx, args[index]!, symtab, { trailingSpace, valueReg: value });
+      emitValueOutput(ctx, args[index]!, symtab, { stream, trailingSpace, valueReg: value });
       ctx.asm.releaseTemp(value);
     };
 
@@ -442,7 +426,7 @@ export function createConsoleEmitter(
       let argIdx = 1;
       for (const seg of segments) {
         if (seg.kind === "lit") {
-          writeLiteral(ctx, seg.value);
+          write(seg.value);
           continue;
         }
         const index = argIdx++;
@@ -461,9 +445,8 @@ export function createConsoleEmitter(
           : ctx.sourceFile
             ? `\n    at <anonymous> (${ctx.sourceFile})`
             : "\n    at <native>";
-      writeLiteral(ctx, traceStr);
+      write(traceStr);
     }
-    if (useRed) writeLiteral(ctx, ANSI.reset);
-    writeLiteral(ctx, "\n");
+    write("\n");
   };
 }

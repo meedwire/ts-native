@@ -8,7 +8,7 @@
  *   bun run support-map --check --quick  only what neither compiles a program nor opens Chrome
  *   bun run support-map --names          asks the Node and the Chrome of this machine for their names again, first
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchFolder } from "../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { CSS } from "./support-map/css.ts";
@@ -70,6 +70,16 @@ function modules(): string[] {
     `**Módulos do Node que ainda não existem:** ${codes(all.filter((one) => one.native === null).map((one) => one.name))}.`, "",
     `**Módulos só do ts-native:** ${codes(own.map(([name]) => `native:${name}`).sort())}, e as pontes ${code("apple:")} e ${code("android:")} para as classes do sistema.`];
 }
+/** The packages that ask something of the system: what each one gives, and on which systems, by the files that it has. */
+function system(): string[] {
+  const systems = [["macos", "macOS"], ["windows", "Windows"], ["android", "Android"], ["ios", "iOS"]] as const, packages = readdirSync(join(ROOT, "packages")).filter((name) => name.startsWith("native-") && existsSync(join(ROOT, "packages", name, "src/index.ts"))).sort();
+  const rows = packages.flatMap((name) => {
+    const files = readdirSync(join(ROOT, "packages", name, "src")), has = systems.filter(([suffix]) => files.some((file) => file.endsWith(`.${suffix}.ts`)));
+    const given = new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(join(ROOT, "packages", name, "src/index.ts"), "utf8")).exports.sort();
+    return name === "@meedwire/native-webgpu" ? [] : [`| ${code(name)} | ${codes(given)} | ${systems.map((one) => has.includes(one) ? "sim" : "ainda não").join(" | ")} |`];
+  });
+  return [`| Pacote | Dá | ${systems.map(([, name]) => name).join(" | ")} |`, `|---|---|${systems.map(() => "---|").join("")}`, ...rows];
+}
 const html = htmlSupport();
 function elements(seen: readonly Seen[]): string[] {
   const all = html.elements.map((one, i) => ({ tag: one.tag, seen: seen[i]! })), same = all.filter((one) => one.seen.state === "yes"), not = all.filter((one) => one.seen.state !== "yes");
@@ -96,7 +106,7 @@ if (nothing.length > 0) throw new Error(`Chrome draws the same without these, an
 const unread = new Set(found.unread), carried = CSS.flatMap((group) => group.drawings).filter((one, i) => found.css?.[i]?.state === "yes" && propertiesOf(one.css).some((name) => unread.has(name))).map((one) => one.name);
 if (carried.length > 0) throw new Error(`these are like Chrome by something else in them, since the engine does not read one of their properties: ${carried.join("; ")}`);
 const sections: Section[] = [
-  { name: "language", lines: answers && pieces(LANGUAGE, answers) }, { name: "library", lines: answers && pieces(LIBRARY, answers) }, { name: "modules", lines: modules() },
+  { name: "language", lines: answers && pieces(LANGUAGE, answers) }, { name: "library", lines: answers && pieces(LIBRARY, answers) }, { name: "modules", lines: modules() }, { name: "system", lines: system() },
   { name: "css", lines: pictures ? drawings(found.css!) : null }, { name: "properties", lines: pictures ? properties(found, found.css!) : null }, { name: "elements", lines: pictures ? elements(found.elements!) : null }, { name: "attributes", lines: attributes() },
 ];
 

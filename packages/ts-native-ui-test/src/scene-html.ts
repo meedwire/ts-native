@@ -281,6 +281,10 @@ function sceneHtmlNodeToUi(node: SceneHtmlNode | undefined): UINode | string {
     props.placeholder = said(node.placeholder);
     props.name = said(node.name);
     if (node.checked) props.defaultChecked = true;
+  } else if (tag === "textarea") {
+    props.placeholder = said(node.placeholder);
+    props.rows = said(sceneReadAttr(node.source, " rows"));
+    props.cols = said(sceneReadAttr(node.source, " cols"));
   } else if (tag === "label") props.htmlFor = said(node.forId);
   else if (tag === "progress" || tag === "meter") {
     props.value = said(sceneReadAttr(node.source, " value"));

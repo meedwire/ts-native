@@ -1,5 +1,5 @@
 /** The module of Swift of a program: the functions that `bridge.ts` left in C, with the types of Swift. */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPlain, swiftSymbol } from "./bridge.ts";
@@ -146,23 +146,39 @@ export function writeSwift(module: string, exports: ProgramExports, hasTimers: b
   return { header, code: [`// Written by ts-native from what the program exports.`, "import Darwin", `@_implementationOnly import ${code}`, SUPPORT.replaceAll("MODULE", module).replaceAll("CODE", code), timers, ...exports.functions.map(swiftFunction), ...shown, ...missing].join("\n") };
 }
 
-/** What goes beside the library, for `import <module>`, and what the library is linked with. */
-export function buildSwift(params: { module: string; exports: ProgramExports; hasTimers: boolean; folder: string; library: string; sdk: string; target: string }): { link: string[]; error?: string } {
+/**
+ * What goes beside the library, for `import <module>`, and what the library is linked with. The compiler of Swift works while whoever asked does
+ * something else: `made` ends with what is wrong, or with nothing.
+ */
+export function buildSwift(params: { module: string; exports: ProgramExports; hasTimers: boolean; folder: string; library: string; sdk: string; target: string }): { link: string[]; made: Promise<string | undefined> } {
   const { module, folder, sdk, target } = params, { header, code } = writeSwift(module, params.exports, params.hasTimers);
   const place = join(folder, `${module}.build`), object = join(place, `${module}.o`), source = join(place, `${module}.swift`), shown = join(folder, `${module}.swiftmodule`);
   const find = (name: string): string => spawnSync("xcrun", ["--sdk", sdk, name === "" ? "--show-sdk-path" : "--find", ...name === "" ? [] : [name]], { encoding: "utf8" }).stdout.trim();
   const swiftc = find("swiftc"), sdkPath = find("");
   const files: [string, string][] = [[source, code], [join(place, `${module}Code.h`), header], [join(place, "module.modulemap"), `module ${module}Code { header "${module}Code.h" export * }\n`], [join(place, "made-by"), `${swiftc}\n${sdkPath}\n${target}\n`]];
+  let made: Promise<string | undefined> = Promise.resolve(undefined);
   // A module that says the same is not written again: whoever is built with it need not be either.
   if (!existsSync(object) || !existsSync(shown) || files.some(([path, text]) => !existsSync(path) || readFileSync(path, "utf8") !== text)) {
     rmSync(place, { recursive: true, force: true });
     mkdirSync(place, { recursive: true });
     for (const [path, text] of files) writeFileSync(path, text);
-    const made = spawnSync(swiftc, ["-parse-as-library", "-O", "-wmo", "-enable-library-evolution", "-swift-version", "5", "-module-name", module, "-target", target, "-sdk", sdkPath, "-I", place, "-emit-object", "-o", object, "-emit-module", "-emit-module-path", shown, source], { encoding: "utf8" });
-    if (made.status !== 0) {
+    made = run(swiftc, ["-parse-as-library", "-O", "-wmo", "-enable-library-evolution", "-swift-version", "5", "-module-name", module, "-target", target, "-sdk", sdkPath, "-I", place, "-emit-object", "-o", object, "-emit-module", "-emit-module-path", shown, source]).then((said) => {
+      if (said === undefined) return undefined;
       rmSync(object, { force: true });
-      return { link: [], error: `the module of Swift does not compile\n${made.stderr || made.stdout}`.trimEnd() };
-    }
+      return `the module of Swift does not compile\n${said}`.trimEnd();
+    });
   }
-  return { link: [object, `-L${join(sdkPath, "usr/lib/swift")}`, `-L${join(swiftc, "../../lib/swift", sdk)}`, `-Wl,-alias,_main,_${module}Code_start`, `-Wl,-install_name,@rpath/${params.library}`] };
+  return { made, link: [object, `-L${join(sdkPath, "usr/lib/swift")}`, `-L${join(swiftc, "../../lib/swift", sdk)}`, `-Wl,-alias,_main,_${module}Code_start`, `-Wl,-install_name,@rpath/${params.library}`] };
+}
+
+/** What the tool said when it did not work. */
+function run(tool: string, args: readonly string[]): Promise<string | undefined> {
+  return new Promise((done) => {
+    const running = spawn(tool, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", errors = "";
+    running.stdout.on("data", (text) => { out += String(text); });
+    running.stderr.on("data", (text) => { errors += String(text); });
+    running.once("error", (error) => { done(error.message); });
+    running.once("close", (status) => { done(status === 0 ? undefined : errors || out); });
+  });
 }

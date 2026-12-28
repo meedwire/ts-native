@@ -3,11 +3,12 @@ import { mem } from "native:mem";
 import { clipsContents, edgedWidth, naturalHeight, overEnds, prepare, ratioHeight, ratioWidth, settle, settleStyled, shrinkWidth, usedWidth } from "./layout";
 import {
   A_JUSTIFY_SELF, GRID_JUSTIFY, RARE_GRID, gridTable, rareOf,
-  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, AUTO, B_OUTSIDE, F_ABSOLUTE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
+  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, AUTO, B_LETS_OUT, B_OUTSIDE, F_ABSOLUTE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
   F_STICKY, FIT_CONTENT, MARGIN, N_BITS, N_EXTRA, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, S_BB, S_BL, S_BOTTOM, S_BR, S_BT, S_FLAGS, S_H, S_IB, S_IL, S_IR, S_IT,
   S_LEFT, S_MAX_H, S_MB, S_MIN_H, S_ML, S_MR, S_MT, S_RATIO, S_RIGHT, S_TOP, S_W,
   clampSize, field, marginTable, resolve, resolveFixed, styleOf, resolveTall,
 } from "./tables";
+import { forgetInk } from "./restyle";
 
 // Lays out a tree in a viewport.
 export function layoutTree(root: number, width: number, height: number): void {
@@ -23,8 +24,10 @@ export function layoutOutside(root: number, width: number, height: number): void
   const end = root + mem.readI32(root, N_SPAN) * NODE;
   let n = root;
   while (n < end) {
-    const s = styleOf(n), flags = mem.readI32(s, S_FLAGS);
+    const s = styleOf(n), flags = mem.readI32(s, S_FLAGS), bits = mem.readI32(n, N_BITS);
     if ((flags & F_NONE) !== 0) { n += mem.readI32(n, N_SPAN) * NODE; continue; }
+    // Those inside it that go out of it come next, and say so again.
+    if ((bits & B_LETS_OUT) !== 0) mem.writeI32(n, N_BITS, bits & ~B_LETS_OUT);
     if ((flags & (F_ABSOLUTE | F_FIXED)) !== 0) placeOutside(root, n, s, flags, width, height);
     n += (mem.readI32(n, N_BITS) & B_OUTSIDE) !== 0 ? NODE : mem.readI32(n, N_SPAN) * NODE;
   }
@@ -34,9 +37,11 @@ function placeOutside(root: number, n: number, s: number, flags: number, viewWid
   const holds = (flags & F_FIXED) !== 0 ? F_HOLDS_FIXED : F_HOLDS_ABSOLUTE, parent = n - mem.readI32(n, N_UP) * NODE;
   // From the corner of the padding box of the containing block to the parent.
   let x = 0, y = 0, width = viewWidth, height = viewHeight, c = parent;
+  const wasX = mem.readI32(n, N_X), wasY = mem.readI32(n, N_Y), wasW = mem.readI32(n, N_W), wasH = mem.readI32(n, N_H);
   while (c !== root && (mem.readI32(styleOf(c), S_FLAGS) & holds) === 0) {
     x += mem.readI32(c, N_X);
     y += mem.readI32(c, N_Y);
+    mem.writeI32(c, N_BITS, mem.readI32(c, N_BITS) | B_LETS_OUT);
     c -= mem.readI32(c, N_UP) * NODE;
   }
   const hs = styleOf(c);
@@ -86,6 +91,7 @@ function placeOutside(root: number, n: number, s: number, flags: number, viewWid
   else atY = y + staticY(n, parent, h, ends) + nonAuto(mt);
   mem.writeI32(n, N_X, atX - x);
   mem.writeI32(n, N_Y, atY - y);
+  if (atX - x !== wasX || atY - y !== wasY || w !== wasW || h !== wasH) forgetInk(parent, root);
 }
 function nonAuto(v: number): number { return v === AUTO ? 0 : v; }
 

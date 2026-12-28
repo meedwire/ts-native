@@ -10,12 +10,23 @@ import { androidJar, androidSdk, joinLibraries } from "./sdk.ts";
 export { compileKotlin, joinJars, KOTLIN_MAIN, kotlinCompiler } from "./kotlin.ts";
 export { androidJar } from "./sdk.ts";
 
-const HOST = resolve(import.meta.dir, "runtime/host.ts"), RUNTIME = resolve(import.meta.dir, "runtime/android.ts"), ACTIVITY = "android/app/Activity", LISTENER = resolve(import.meta.dir, "runtime/Listener.kt");
+const HOST = resolve(import.meta.dir, "runtime/host.ts"), RUNTIME = resolve(import.meta.dir, "runtime/android.ts"), ANSWERS = resolve(import.meta.dir, "runtime/answers.ts"), ACTIVITY = "android/app/Activity", INTENT = "android/content/Intent", LISTENER = resolve(import.meta.dir, "runtime/Listener.kt");
+
+/** Opens another Activity, and `done` gets what it answers. Only a program that names it has it. */
+const START = "startForResult", START_TYPE = "(intent: Intent, done: (result: number, data: Intent | null) => void): void";
+function startModule(classesPath: string): string {
+  return `import { Intent } from "${classesPath}";
+import { askAnotherActivity } from "${ANSWERS}";
+export function ${START}${START_TYPE} {
+  askAnotherActivity(intent.nativeReference, (result: number, data: ptr): void => { done(result, mem.addr(data) === 0 ? null : Intent.nativeWrap(data)); });
+}
+`;
+}
 
 /** The Activity of the app is whichever the host handed over when a member of it is called. */
-function appModule(classesPath: string): string {
+function appModule(classesPath: string, starts: boolean): string {
   return `import type { ptr } from "native:ffi";
-import { NativeObject } from "${NATIVE_OBJECT_SOURCE}";
+${starts ? 'import { mem } from "native:mem";\n' : ""}import { NativeObject } from "${NATIVE_OBJECT_SOURCE}";
 import { Activity } from "${classesPath}";
 import { AndroidHeld } from "${RUNTIME}";
 import { providedActivity } from "${HOST}";
@@ -26,7 +37,7 @@ class ActivityOfTheApp extends Activity {
   override nativeRelease(): void {}
 }
 export const activity: Activity = new ActivityOfTheApp();
-`;
+${starts ? startModule(classesPath) : ""}`;
 }
 
 export const androidFeature: FeatureModule<null, null> = {
@@ -42,9 +53,10 @@ export const androidFeature: FeatureModule<null, null> = {
       if (packages.length === 0 && code.length === 0 && !names.includes("app")) return { files };
       const sdk = androidSdk(), kotlin = code.length === 0 ? undefined : readKotlin(code, androidJar()), library = kotlin === undefined ? sdk : joinLibraries(sdk, kotlin.library), known = new Set([...sdk.names].map((name) => name.slice(0, name.lastIndexOf("/")).replaceAll("/", ".")));
       for (const one of packages) if (!known.has(one)) throw new Error(`android:${one}: the Android SDK has no package of this name`);
-      const { modules, classes, listens } = generateAndroid({ library, packages, code: kotlin?.classes, words, imported, classesPath, roots: names.includes("app") ? [ACTIVITY] : [] });
+      const starts = names.includes("app") && (words === undefined || words.has(START));
+      const { modules, classes, listens } = generateAndroid({ library, packages, code: kotlin?.classes, words, imported, classesPath, roots: [...names.includes("app") ? [ACTIVITY] : [], ...starts ? [INTENT] : []] });
       for (const [name, source] of modules) files.set(path(name), source);
-      if (names.includes("app")) files.set(path("app"), words === undefined ? `import { Activity } from "${classesPath}";\nexport const activity: Activity;\n` : appModule(classesPath));
+      if (names.includes("app")) files.set(path("app"), words === undefined ? `import { Activity, Intent } from "${classesPath}";\nexport const activity: Activity;\n/** Opens another Activity, and \`done\` gets what it answers: \`Activity.RESULT_OK\` and its Intent. */\nexport function ${START}${START_TYPE};\n` : appModule(classesPath, starts));
       return { files: files.set(classesPath, classes), javaClasses: listens === true ? readKotlin([...code, LISTENER], androidJar()).jar : kotlin?.jar };
     },
   },

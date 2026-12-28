@@ -73,7 +73,7 @@ bun run dev        # abre e troca o código a cada arquivo salvo
 - Um sinal posto direto no JSX (`{total}`) refaz só aquele texto. Lido com `.get()` no corpo de um componente, refaz o componente.
 - Troque o valor, não o altere: `lista.set([...lista.get(), novo])`. Um `push` dentro do sinal não avisa a tela.
 - O CSS é CSS: flex, grid, `position: sticky`, transições, filtros, `@media`. Onde o resultado difere do Chrome, é defeito nosso.
-- `title`, `id`, `version`, `icon` e as permissões do Android ficam no `ts-native.json`: [TS_NATIVE_CLI.md](../reference/TS_NATIVE_CLI.md).
+- `title`, `id`, `version`, `icon`, `scheme` (o endereço próprio, `meuapp://`) e as permissões do Android ficam no `ts-native.json`: [TS_NATIVE_CLI.md](../reference/TS_NATIVE_CLI.md).
 
 ## Falar com o sistema
 
@@ -116,6 +116,22 @@ Leve para outra thread o que passa de um ou dois milissegundos: abaixo disso, a 
 | Android arm64 | sim | sim |
 | Windows x64 | sim | sim |
 | Linux arm64 e x64 | sim | não |
-| iOS arm64 | compila; não testado num aparelho | não |
+| iOS arm64 | compila; não testado num aparelho | no simulador; não testado num aparelho |
+
+### iOS
+
+`ts-native run --platform=ios` constrói e abre no simulador, num Mac com o Xcode: o que estiver ligado, ou o de `IOS_SIMULATOR` (nome ou número).
+
+`ts-native build --platform=ios --device` faz o mesmo app para um iPhone, em `dist/ios/<nome>.app`, **sem assinatura**: o aparelho recusa um app assim. O `ts-native` não
+usa a sua conta da Apple. Com um certificado de desenvolvimento e um perfil (`.mobileprovision`) do `id` do app, criados por você no site da Apple ou no Xcode, os passos
+do sistema são estes (não testados aqui):
+
+```sh
+cp perfil.mobileprovision "dist/ios/App.app/embedded.mobileprovision"
+codesign --force --sign "Apple Development: ..." --entitlements direitos.plist "dist/ios/App.app"
+xcrun devicectl device install app --device <aparelho> "dist/ios/App.app"
+```
+
+`direitos.plist` é o `Entitlements` que está dentro do perfil (`security cms -D -i perfil.mobileprovision`).
 
 O que já se sabe que falta ou diverge: [os desafios](challenges.md) e [KNOWN_ISSUES.md](../reference/KNOWN_ISSUES.md).

@@ -9,7 +9,7 @@ import { Aes128, gcmOpen, gcmSeal } from "../../tls/runtime/core/tls/crypto";
 import { randomBytes as __ntsc_crypto_cipher_random } from "../../tls/runtime/core/random";
 import { rsaModulusLength, rsaPublicOperation } from "../../tls/runtime/core/tls/rsa";
 import { parseX509Certificate } from "../../tls/runtime/core/tls/x509";
-import { __ntsc_crypto_Sha1 } from "./digests";
+import { __ntsc_crypto_digest_of } from "./digests";
 import { __ntsc_crypto_bytes, __ntsc_crypto_text } from "./byte-string";
 import { __ntsc_x509_pem_blocks } from "./x509";
 import { __ntsc_buffer_Buffer, __ntsc_buffer_byte_string, __ntsc_buffer_encode_byte_string, __ntsc_buffer_from_byte_string } from "native:buffer";
@@ -17,7 +17,7 @@ import { __ntsc_errors_invalid_arg_type } from "native:errors";
 import { __ntsc_json_plain_get_property_api } from "native:ts";
 import { stringFromByte as __ntsc_cipher_byte } from "native:string";
 
-function __ntsc_cipher_error(code: string, message: string): Error {
+export function __ntsc_cipher_error(code: string, message: string): Error {
   const error = new Error(message);
   (error as unknown as Record<string, unknown>)["code"] = code;
   return error;
@@ -29,20 +29,20 @@ function __ntsc_cipher_range_error(code: string, message: string): RangeError {
   return error;
 }
 
-function __ntsc_cipher_type_error(code: string, message: string): TypeError {
+export function __ntsc_cipher_type_error(code: string, message: string): TypeError {
   const error = new TypeError(message);
   (error as unknown as Record<string, unknown>)["code"] = code;
   return error;
 }
 
 /** A string (utf8, or `encoding`) or a view as a byte string; the error names the argument as Node does. */
-function __ntsc_cipher_input(data: unknown, encoding: unknown, name: string): string {
+export function __ntsc_cipher_input(data: unknown, encoding: unknown, name: string): string {
   if (typeof data === "string") return __ntsc_buffer_encode_byte_string(data, typeof encoding === "string" ? encoding : undefined);
   if (data instanceof Uint8Array) return __ntsc_buffer_byte_string(data);
   throw __ntsc_errors_invalid_arg_type(name, "of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView", data);
 }
 
-function __ntsc_cipher_output(text: string, encoding: unknown): unknown {
+export function __ntsc_cipher_output(text: string, encoding: unknown): unknown {
   const buffer = __ntsc_buffer_from_byte_string(text);
   if (typeof encoding === "string" && encoding !== "buffer") return buffer.toString(encoding);
   return buffer;
@@ -174,7 +174,7 @@ function __ntsc_cipher_der_length(length: number): string {
 }
 
 /** The SubjectPublicKeyInfo DER of a key: a certificate, a PUBLIC KEY, or an RSA PUBLIC KEY (PKCS#1) wrapped. */
-function __ntsc_cipher_public_spki(key: unknown): string {
+export function __ntsc_cipher_public_spki(key: unknown): string {
   const material = typeof key === "object" && key !== null && !(key instanceof Uint8Array)
     ? __ntsc_json_plain_get_property_api<unknown>(key, "key")
     : key;
@@ -217,14 +217,8 @@ function __ntsc_cipher_mgf1(seed: string, length: number): string {
   let out = "";
   let counter = 0;
   while (out.byteLength < length) {
-    const hash = new __ntsc_crypto_Sha1();
-    const input = __ntsc_crypto_bytes(seed + __ntsc_cipher_byte((counter >> 24) & 255) + __ntsc_cipher_byte((counter >> 16) & 255) +
+    out += __ntsc_crypto_digest_of("sha1", seed + __ntsc_cipher_byte((counter >> 24) & 255) + __ntsc_cipher_byte((counter >> 16) & 255) +
       __ntsc_cipher_byte((counter >> 8) & 255) + __ntsc_cipher_byte(counter & 255));
-    hash.update(input);
-    input.close();
-    const digest = hash.digest();
-    out += __ntsc_crypto_text(digest);
-    digest.close();
     counter += 1;
   }
   return out.byteSlice(0, length);
@@ -274,10 +268,7 @@ export function __ntsc_crypto_publicEncrypt(key: unknown, buffer: unknown): __nt
     } else if (padding === __NTSC_RSA_PKCS1_OAEP_PADDING) {
       const hLen = 20;
       if (message.byteLength > k - 2 * hLen - 2) throw __ntsc_cipher_error("ERR_OSSL_RSA_DATA_TOO_LARGE_FOR_KEY_SIZE", "error:0200006E:rsa routines::data too large for key size");
-      const empty = new __ntsc_crypto_Sha1();
-      const labelHash = empty.digest();
-      let db = __ntsc_crypto_text(labelHash);
-      labelHash.close();
+      let db = __ntsc_crypto_digest_of("sha1", "");
       while (db.byteLength < k - hLen - 1 - message.byteLength - 1) db += "\x00";
       db += "\x01" + message;
       const seedBytes = __ntsc_crypto_cipher_random(hLen);

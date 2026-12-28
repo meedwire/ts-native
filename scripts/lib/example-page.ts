@@ -13,7 +13,6 @@ import { inlineStyleCss } from "../../packages/ts-native-ui/src/inline-style.ts"
 import { sceneFrame, ScenePage, type SceneBox } from "../../packages/ts-native-ui-test/src/scene-page.ts";
 import { fontDeclarations, readEntry, readStylesheets, rootRedirect } from "../../packages/ts-native-ui-app/src/entry.ts";
 import { bakeAppFont, defaultFallbackFontPath } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
-import { SHEET_WIDTH } from "../../packages/ts-native-ui-engine/src/box-tree/ink.ts";
 import { gradientCount, gradientTable, GRADIENT } from "../../packages/ts-native-ui-engine/src/box-tree/looks.ts";
 import { reserveRegion } from "../../packages/ts-native-ui-engine/src/box-tree/memory.ts";
 import {
@@ -283,7 +282,7 @@ html, body { margin: 0; padding: 0; } body { font-family: Roboto; font-size: 16p
       [id, one.width, one.height].forEach((v, i) => said.writeInt32LE(v, i * 4));
       return [said, table(one.address, one.width * one.height * 4)];
     });
-    [drawn.width, drawn.height, this.count, spaceCount, matrixCount, gradientCount, groupCount, layerCount, cutCount, SHEET_WIDTH, sheet.height, images.length / 2, patchCount, 0].forEach((v, i) => head.writeInt32LE(v, i * 4));
+    [drawn.width, drawn.height, this.count, spaceCount, matrixCount, gradientCount, groupCount, layerCount, cutCount, sheet.width, sheet.height, images.length / 2, patchCount, 0].forEach((v, i) => head.writeInt32LE(v, i * 4));
     writeFileSync(`${file}.in`, Buffer.concat([
       head, table(quads, this.count * QUAD), table(spaceTable, spaceCount * SPACE), table(matrixTable, matrixCount * MATRIX), table(gradientTable, gradientCount * GRADIENT), table(groupTable, groupCount * GROUP),
       table(cutTable, cutCount * CUT), table(patchTable, patchCount * PATCH), sheet.data, ...images,

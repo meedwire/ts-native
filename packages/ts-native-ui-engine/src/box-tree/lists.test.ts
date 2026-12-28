@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { computed, jsx, signal, type UINode } from "@meedwire/ts-native-ui";
-import { FlatList } from "@meedwire/ts-native-ui-react-native";
+import { FlatList, ScrollView } from "@meedwire/ts-native-ui-react-native";
 import { loadSheet } from "./cascade";
 import { clearTree } from "./compose";
 import { StyleBook } from "./styles";
 import { N_H, N_UP, N_X, N_Y, NODE, PX } from "./tables";
-import { addressOf, Tree, type Place } from "./tree";
+import { addressOf, placesLooked, Tree, type Place } from "./tree";
 
 const CSS = ".ntui-rn-view{display:flex;flex-direction:column;align-items:stretch;flex-shrink:0;position:relative;min-width:0;min-height:0;box-sizing:border-box}"
   + ".ntui-rn-scroll-y{overflow-x:hidden;overflow-y:auto}.view{height:600px;border-top:3px solid red}.gap{gap:6px;padding:11px 0 17px}.t0{height:20px}.t1{height:90px}.t2{height:56px}.t3{height:41.5px}.none{display:none}";
@@ -110,4 +110,65 @@ test("rules about places cost the rows that come and not the others, and count t
     for (const y of [9000, 1e9, 1e9, 1e9, 4000, 0]) { tree.scrollTo(view(), 0, y * PX); for (let i = 0; i < 20; i++) tree.settle(); check(); }
     tree.unmount();
   }
+});
+
+test("a list that does not scroll by itself follows what scrolls around it, and the frames with nothing new look at no place", () => {
+  clearTree();
+  const total = 2000, kinds = Array.from({ length: total }, () => random(4));
+  const Row = (p: { i: number }): UINode => jsx("div", { id: "r" + p.i, className: "t" + kinds[p.i], onClick: () => {}, children: "row " + p.i } as never);
+  const data = kinds.map((_, i) => ({ i })), found = signal("");
+  let made = 0;
+  const App = (): UINode => {
+    const text = found.get(), shown = text === "" ? data : data.filter((item) => String(item.i).includes(text));
+    return jsx(ScrollView as never, { nativeID: "page", className: "view", children: jsx("div", { className: "ntui-rn-view gap", children: [
+      jsx("div", { className: "t1", children: "tools" } as never),
+      jsx(FlatList as never, { nativeID: "list", scrollEnabled: false, contentContainerClassName: "gap", data: shown, keyExtractor: (item: { i: number }) => "k" + item.i, estimatedItemSize: 50,
+        renderItem: (row: { item: { i: number } }) => { made += 1; return jsx(Row as never, { i: row.item.i } as never); } } as never),
+    ] } as never) } as never);
+  };
+  const tree = new Tree(new StyleBook(loadSheet(parse(CSS), 400, 700), { width: 400, height: 700, rootFontSize: 16, time: 0 }), 400, 700);
+  tree.mount(jsx(App as never, {} as never));
+  const view = (): Place => tree.places.find((p) => p.element?.className.includes("view") === true)!;
+  const seen = (): Map<number, number> => {
+    const out = new Map<number, number>();
+    for (const p of tree.places) if (p.element?.id.startsWith("r") === true) out.set(Number(p.element.id.slice(1)), yOf(tree, p.node) - view().y / PX);
+    return out;
+  };
+  const check = (): void => {
+    const rows = [...seen()].sort((a, b) => a[0] - b[0]);
+    expect(rows.length).toBeLessThan(75);
+    for (let k = 1; k < rows.length; k++) expect(rows[k]![1] - rows[k - 1]![1]).toBeCloseTo(heightOf(kinds[rows[k - 1]![0]]!) + 6, 2);
+    const [first, top] = rows[0]!, [last, y] = rows[rows.length - 1]!;
+    if (first > 0) expect(top).toBeLessThanOrEqual(3);
+    if (last < total - 1) expect(y + heightOf(kinds[last]!) + 6).toBeGreaterThanOrEqual(600);
+  };
+  check();
+  expect(made).toBeLessThan(75);
+  // Below the padding of the page, the tools and the padding of the list.
+  expect(seen().get(0)).toBeCloseTo(3 + 11 + 90 + 6 + 11, 2);
+  for (let step = 0; step < 300; step++) {
+    const by = random(9) === 0 ? random(9000) - 4000 : random(260) - 90, before = seen(), at = view().y;
+    const stopped = tree.scrollTo(view(), 0, at + by * PX);
+    tree.settle();
+    check();
+    if (stopped || view().y === 0) continue;
+    const after = seen();
+    for (const [row, y] of before) if (after.has(row) && y > 3 && y < 600 && after.get(row)! < 600 && after.get(row)! > 3) expect(y - after.get(row)!).toBeCloseTo(by, 1);
+  }
+  for (let i = 0; i < 40; i++) { tree.scrollTo(view(), 0, 1e9); tree.settle(); }
+  expect(seen().has(total - 1)).toBe(true);
+  // What was looked for, from the end of the list.
+  made = 0;
+  found.set("77");
+  tree.update();
+  for (let i = 0; i < 20; i++) tree.settle();
+  const left = [...seen().keys()];
+  expect(left.length).toBeGreaterThan(0);
+  expect(left.every((i) => String(i).includes("77"))).toBe(true);
+  expect(made).toBeLessThan(75);
+  tree.update();
+  const looked = placesLooked;
+  for (let i = 0; i < 50; i++) expect(tree.update()).toBe(false);
+  expect(placesLooked - looked).toBe(0);
+  tree.unmount();
 });

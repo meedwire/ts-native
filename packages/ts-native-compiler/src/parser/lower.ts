@@ -1,17 +1,20 @@
 import { isNativeModuleType } from "../optimizer/native-typed-receiver.ts";
-import { typeIsTypedArray } from "./typed-array-type.ts";
+import { typeIsTypedArray, typedElementKind } from "./typed-array-type.ts";
+import { isLogicalCode, logicalNode, operationNode } from "../ir/operation.ts";
 import { enumMemberValue, enumObject, isNamedDeclaration } from "./enum.ts";
 import { constantValue, symbolKey, propertyKeyText } from "./property-key.ts";
 import { isLiteralAccessor, isMadeByLiteralOf } from "./literal-accessor.ts";
 import { functionProperty } from "./function-properties.ts";
 import { heldBy, isUsingList, lowerHeld, newSuppressedError, owes, SUPPRESSED, type Owed } from "./using.ts";
 import { awaitWalk, entersLibraryWalk, iteratorReturns, walksGenerator, ITERATOR_RUNTIME, lowerIteratorLoop, walkKind, type WalkKind } from "./own-iterator.ts";
+import { matchReader, matchReaderAt } from "../features/regexp/match-members.ts";
 import { memberNameKey, privateNameOwner } from "./private-name.ts";
 import { foreignTextNeeded } from "./foreign-text.ts";
 import { arrayMade } from "./array-constructor.ts";
 import { namespaceHasValues } from "./namespace.ts";
 import { liveLoop } from "./live-loop.ts";
 import { assignedToPattern, isBuiltinSetConstructor, nodeIsStringIterable, nodeMayBeString, typeIsString } from "./string-iterable.ts";
+import { assignmentPatternType } from "./pattern-type.ts";
 import { typeIs } from "./type-is.ts";
 import { buildJniExportName } from "../features/jni/symbols.ts";
 import { EVENT_TARGET_GLOBALS, isEventTargetGlobal } from "../features/events/index.ts";
@@ -60,7 +63,7 @@ import {
   jsxExpressionContainsReactiveGetCall,
 } from "../pipeline/tsx.ts";
 import type { WaitingModule } from "../pipeline/module-await.ts";
-import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_FILLED, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TEXT_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS } from "../features/ts/catalog.ts";
+import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_FILLED, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TEXT_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS, NATIVE_POW_RUNTIME, NATIVE_LOGICAL_MEMBER_INTRINSIC } from "../features/ts/catalog.ts";
 import {
   CLASS_SUPER_BINDING,
   CLASS_THIS_BINDING,
@@ -173,6 +176,8 @@ const assignMap: Record<number, AssignOp | undefined> = {
   [ts.SyntaxKind.MinusEqualsToken]: "subAssign",
   [ts.SyntaxKind.AsteriskEqualsToken]: "mulAssign",
   [ts.SyntaxKind.SlashEqualsToken]: "divAssign",
+  [ts.SyntaxKind.PercentEqualsToken]: "modAssign",
+  [ts.SyntaxKind.AsteriskAsteriskEqualsToken]: "powAssign",
   [ts.SyntaxKind.AmpersandEqualsToken]: "bandAssign",
   [ts.SyntaxKind.BarEqualsToken]: "borAssign",
   [ts.SyntaxKind.CaretEqualsToken]: "bxorAssign",
@@ -355,22 +360,36 @@ function objectRest(restName: ts.Node, holder: IRNode, taken: readonly (string |
  * the standard library (as `obj.key` in propertyAccessor): the read calls it.
  * It was a read by name, `undefined` for a getter (`const { signal } = controller`).
  */
-function patternElementRead(pattern: ts.Node, holder: IRNode, key: string, ctx: LoweringContext): IRNode {
-  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
-  if (checker && pattern.pos >= 0) {
-    const property = checker.getPropertyOfType(checker.getTypeAtLocation(pattern), key);
-    const getter = (property?.declarations ?? []).some((declaration) =>
-      ts.isGetAccessorDeclaration(declaration) && !isLiteralAccessor(declaration) && !declaration.getSourceFile().hasNoDefaultLib);
-    if (getter) {
-      return {
-        kind: "Call",
-        callee: { kind: "MemberAccess", object: holder, property: "__ntsc_get_" + key, computed: false },
-        args: [],
-        thisArg: holder,
-      };
-    }
+function patternElementRead(property: ts.Symbol | undefined, holder: IRNode, key: string): IRNode {
+  const reader = matchReader(property);
+  if (reader !== null) return { kind: "Call", callee: { kind: "Identifier", name: reader }, args: [holder] };
+  const getter = (property?.declarations ?? []).some((declaration) =>
+    ts.isGetAccessorDeclaration(declaration) && !isLiteralAccessor(declaration) && !declaration.getSourceFile().hasNoDefaultLib);
+  if (getter) {
+    return {
+      kind: "Call",
+      callee: { kind: "MemberAccess", object: holder, property: "__ntsc_get_" + key, computed: false },
+      args: [],
+      thisArg: holder,
+    };
   }
   return { kind: "MemberAccess", object: holder, property: key, computed: false };
+}
+
+type PatternKey = ts.Identifier | ts.StringLiteral | ts.NumericLiteral;
+
+/** What `key` of a pattern reads from `holder`, whose type is `from`: the element of a list, a getter that is called, or a field. */
+function patternKeyRead(key: PatternKey, from: ts.Type | undefined, holder: IRNode, ctx: LoweringContext): IRNode {
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  if (checker === undefined || key.pos < 0) return patternElementRead(undefined, holder, key.text);
+  const whole = from === undefined ? undefined : checker.getNonNullableType(from);
+  // `const { 0: first } = list`: an element has no name to read it by.
+  if (ts.isNumericLiteral(key) && whole !== undefined && checker.isArrayLikeType(whole)) {
+    return { kind: "MemberAccess", object: holder, property: { kind: "Literal", value: Number(key.text) }, computed: true };
+  }
+  const property = whole !== undefined ? checker.getPropertyOfType(whole, key.text)
+    : ts.isIdentifier(key) ? checker.getPropertySymbolOfDestructuringAssignment(key) : undefined;
+  return patternElementRead(property, holder, key.text);
 }
 
 /**
@@ -406,6 +425,7 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
     out.push(...lowerPatternBinding(binding.name, withDefault, ctx, declare));
   };
   if (ts.isObjectBindingPattern(pattern)) {
+    const from = pattern.pos < 0 ? undefined : ctx.checkerByFile?.get(ctx.sourceFile.fileName)?.getTypeAtLocation(pattern);
     const hasRest = pattern.elements.at(-1)?.dotDotDotToken !== undefined, taken: (string | IRNode)[] = [];
     for (const binding of pattern.elements) {
       if (binding.dotDotDotToken) {
@@ -419,7 +439,7 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
         element(binding, { kind: "MemberAccess", object: holder, property, computed: true });
       } else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)) {
         taken.push(key.text);
-        element(binding, patternElementRead(pattern, holder, key.text, ctx));
+        element(binding, patternKeyRead(key, from, holder, ctx));
       } else {
         throw unsupportedLoweringError("expression", key, ctx);
       }
@@ -457,7 +477,7 @@ function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: Lowe
   }
   const temp = destructureTemp(ctx);
   const holder: IRNode = { kind: "Identifier", name: temp };
-  // The value's type, for getters: the right side of `pattern = value` (a nested pattern reads by name).
+  // The value's type: the right side of `pattern = value`, or null in a nested pattern.
   const sourceTypeNode = assignedToPattern(target);
   const out: TopLevelStmt[] = [{
     kind: "decl",
@@ -487,22 +507,25 @@ function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: Lowe
     }, ctx));
   };
   if (ts.isObjectLiteralExpression(target)) {
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), from = checker === undefined ? undefined : assignmentPatternType(target, checker);
     const last = target.properties.at(-1), hasRest = last !== undefined && ts.isSpreadAssignment(last), taken: (string | IRNode)[] = [];
     for (const property of target.properties) {
       if (ts.isShorthandPropertyAssignment(property)) {
         taken.push(property.name.text);
-        element(property.name, sourceTypeNode !== null ? patternElementRead(sourceTypeNode, holder, property.name.text, ctx) : { kind: "MemberAccess", object: holder, property: property.name.text, computed: false },
+        element(property.name, patternKeyRead(property.name, from, holder, ctx),
           property.objectAssignmentInitializer);
       } else if (ts.isPropertyAssignment(property)) {
         const key = property.name;
-        const calculated = !ts.isComputedPropertyName(key) ? null : hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
-        taken.push(calculated ?? (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text);
-        const access: IRNode = calculated !== null
-          ? { kind: "MemberAccess", object: holder, property: calculated, computed: true }
-          : sourceTypeNode !== null
-            ? patternElementRead(sourceTypeNode, holder, (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text, ctx)
-            : { kind: "MemberAccess", object: holder, property: (key as ts.Identifier | ts.StringLiteral | ts.NumericLiteral).text, computed: false };
-        element(property.initializer, access, undefined);
+        if (ts.isComputedPropertyName(key)) {
+          const calculated = hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
+          taken.push(calculated);
+          element(property.initializer, { kind: "MemberAccess", object: holder, property: calculated, computed: true }, undefined);
+        } else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)) {
+          taken.push(key.text);
+          element(property.initializer, patternKeyRead(key, from, holder, ctx), undefined);
+        } else {
+          throw unsupportedLoweringError("expression", key, ctx);
+        }
       } else if (ts.isSpreadAssignment(property)) {
         out.push(...lowerAssignmentPattern(property.expression, objectRest(property.expression, holder, taken, ctx), ctx));
       } else {
@@ -548,6 +571,8 @@ function isNumberUnion(type: ts.Type): boolean {
 }
 
 function lowerAssignmentTarget(left: ts.Expression, ctx: LoweringContext): IRIdentifier | IRMemberAccess {
+  // `a[i]!` and `(a.x)` name the same place as `a[i]` and `a.x`.
+  if (ts.isNonNullExpression(left) || ts.isParenthesizedExpression(left)) return lowerAssignmentTarget(left.expression, ctx);
   if (ts.isIdentifier(left)) {
     const resolved = bindingReference(renamedText(left, left.text, ctx), ctx, getLoc(left));
     if (resolved.kind !== "Identifier" && resolved.kind !== "MemberAccess") throw unsupportedLoweringError("expression", left, ctx);
@@ -2312,6 +2337,7 @@ const ACCESSOR_COMPOUND_OPS: Partial<Record<ts.SyntaxKind, ArithmeticOp | "band"
   [ts.SyntaxKind.AsteriskEqualsToken]: "mul",
   [ts.SyntaxKind.SlashEqualsToken]: "div",
   [ts.SyntaxKind.PercentEqualsToken]: "mod",
+  [ts.SyntaxKind.AsteriskAsteriskEqualsToken]: "pow",
 };
 
 /**
@@ -2334,7 +2360,7 @@ function lowerAccessorWrite(node: ts.Expression, ctx: LoweringContext): IRNode |
       target = node.left;
       const op = ACCESSOR_COMPOUND_OPS[operator]!;
       const right = node.right;
-      valueOf = (read) => ({ kind: "Binary", op, left: read(), right: lowerExpression(right, ctx), loc } as IRNode);
+      valueOf = (read) => operationNode(op, read(), lowerExpression(right, ctx), loc);
     }
   } else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
     (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) &&
@@ -2571,10 +2597,22 @@ const TYPED_ARRAY_UPDATE_OPS: Partial<Record<ts.SyntaxKind, number>> = {
   [ts.SyntaxKind.LessThanLessThanEqualsToken]: 8,
   [ts.SyntaxKind.GreaterThanGreaterThanEqualsToken]: 9,
   [ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken]: 10,
+  [ts.SyntaxKind.AsteriskAsteriskEqualsToken]: 11,
+  [ts.SyntaxKind.QuestionQuestionEqualsToken]: 12,
+  [ts.SyntaxKind.BarBarEqualsToken]: 13,
+  [ts.SyntaxKind.AmpersandAmpersandEqualsToken]: 14,
 };
 
 function typedCall(name: string, args: IRNode[], loc: SourceLoc | undefined): IRNode {
   return { kind: "Call", callee: { kind: "Identifier", name, loc }, args, loc };
+}
+
+/** A call of an element function of the typed array `expression`, with what its static type proves of the elements. */
+function elementCall(name: string, expression: ts.Expression, args: IRNode[], ctx: LoweringContext, loc: SourceLoc | undefined): IRNode {
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  const typedElement = checker === undefined || expression.pos < 0
+    ? "any" : typedElementKind(checker.getNonNullableType(checker.getTypeAtLocation(expression)), checker);
+  return { kind: "Call", callee: { kind: "Identifier", name, loc }, args, typedElement, loc };
 }
 
 /**
@@ -2592,7 +2630,7 @@ function lowerTypedArrayElementAccess(node: ts.Expression, ctx: LoweringContext)
   if (ts.isElementAccessExpression(node)) {
     const access = typedTarget(node);
     if (access === null) return null;
-    return typedCall("__ntsc_typed_get" + typedFloatSuffix(access.expression, ctx), [lowerExpression(access.expression, ctx), lowerExpression(access.argumentExpression, ctx)], loc);
+    return elementCall("__ntsc_typed_get" + typedFloatSuffix(access.expression, ctx), access.expression, [lowerExpression(access.expression, ctx), lowerExpression(access.argumentExpression, ctx)], ctx, loc);
   }
   if (ts.isBinaryExpression(node)) {
     const operator = node.operatorToken.kind;
@@ -2604,19 +2642,23 @@ function lowerTypedArrayElementAccess(node: ts.Expression, ctx: LoweringContext)
     const index = lowerExpression(access.argumentExpression, ctx);
     const value = lowerExpression(node.right, ctx);
     const floatSuffix = typedFloatSuffix(access.expression, ctx);
-    if (operator === ts.SyntaxKind.EqualsToken) return typedCall("__ntsc_typed_set" + floatSuffix, [object, index, value], loc);
-    return typedCall("__ntsc_typed_update" + (update! <= 3 ? floatSuffix : ""), [object, index, { kind: "Literal", value: update!, loc }, value], loc);
+    if (update !== undefined && isLogicalCode(update) && keepsBothSides(object, index, node.right)) {
+      const read = elementCall("__ntsc_typed_get", access.expression, [object, index], ctx, loc);
+      return logicalNode(update, read, elementCall("__ntsc_typed_set", access.expression, [object, index, value], ctx, loc), loc);
+    }
+    if (operator === ts.SyntaxKind.EqualsToken) return elementCall("__ntsc_typed_set" + floatSuffix, access.expression, [object, index, value], ctx, loc);
+    return elementCall("__ntsc_typed_update" + (update! <= 3 ? floatSuffix : ""), access.expression, [object, index, { kind: "Literal", value: update!, loc }, value], ctx, loc);
   }
   if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
     (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) {
     const access = typedTarget(node.operand);
     if (access === null) return null;
-    return typedCall("__ntsc_typed_incdec" + typedFloatSuffix(access.expression, ctx), [
+    return elementCall("__ntsc_typed_incdec" + typedFloatSuffix(access.expression, ctx), access.expression, [
       lowerExpression(access.expression, ctx),
       lowerExpression(access.argumentExpression, ctx),
       { kind: "Literal", value: node.operator === ts.SyntaxKind.PlusPlusToken ? 1 : -1, loc },
       { kind: "BooleanLiteral", value: ts.isPrefixUnaryExpression(node), loc },
-    ], loc);
+    ], ctx, loc);
   }
   return null;
 }
@@ -2895,7 +2937,7 @@ function expressionIsNumber(expression: ts.Expression, ctx: LoweringContext): bo
     type.isUnion() && type.types.every((member) => (member.getFlags() & ts.TypeFlags.NumberLike) !== 0);
 }
 
-const MATH_RUNTIME_CALLS: Record<string, string> = {
+export const MATH_RUNTIME_CALLS: Record<string, string> = {
   random: "__ntsc_math_random",
   abs: "__ntsc_math_abs",
   round: "__ntsc_math_round",
@@ -2919,10 +2961,18 @@ const MATH_RUNTIME_CALLS: Record<string, string> = {
   hypot: "__ntsc_math_hypot",
   imul: "__ntsc_math_imul",
   clz32: "__ntsc_math_clz32",
+  // features/globals/runtime/math-hyperbolic.ts
+  sinh: "__ntsc_math_sinh",
+  cosh: "__ntsc_math_cosh",
+  tanh: "__ntsc_math_tanh",
+  asinh: "__ntsc_math_asinh",
+  acosh: "__ntsc_math_acosh",
+  atanh: "__ntsc_math_atanh",
+  expm1: "__ntsc_math_expm1",
+  log1p: "__ntsc_math_log1p",
+  fround: "__ntsc_math_fround",
 };
-/** `a ** b` is Number::exponentiate, a function of the globals runtime. */
-export const NATIVE_POW_RUNTIME = "__ntsc_math_pow";
-const MATH_CONSTANTS: Record<string, number> = {
+export const MATH_CONSTANTS: Record<string, number> = {
   PI: Math.PI,
   E: Math.E,
   LN2: Math.LN2,
@@ -3112,6 +3162,25 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
   return null;
 }
 
+/** Reading it twice is reading it once: a name, a literal or a field path of them. */
+function isRepeatableOperand(node: IRNode): boolean {
+  if (node.kind === "MemberAccess") return isRepeatableOperand(node.object) && (typeof node.property === "string" || isRepeatableOperand(node.property));
+  return node.kind === "Identifier" || node.kind === "Literal" || node.kind === "StringLiteral";
+}
+
+/**
+ * Whether `??=` and its kin are written as the read and the assignment: the receiver and the key can be evaluated
+ * twice, or `value` awaits, which only that form leaves unevaluated when the read decides so.
+ */
+function keepsBothSides(object: IRNode, key: string | IRNode, value: ts.Expression): boolean {
+  return isRepeatableOperand(object) && (typeof key === "string" || isRepeatableOperand(key)) || containsAwait(value);
+}
+
+function containsAwait(node: ts.Node): boolean {
+  if (ts.isAwaitExpression(node)) return true;
+  return !ts.isFunctionLike(node) && (ts.forEachChild(node, (child) => containsAwait(child) ? true : undefined) ?? false);
+}
+
 /** `a ??= b`, `a ||= b`, `a &&= b`: the assignment runs only when the read decides so. */
 function lowerLogicalAssignment(node: ts.BinaryExpression, ctx: LoweringContext): IRNode | null {
   const operator = node.operatorToken.kind;
@@ -3123,12 +3192,27 @@ function lowerLogicalAssignment(node: ts.BinaryExpression, ctx: LoweringContext)
     return null;
   }
   const loc = getLoc(node);
-  const target = lowerAssignmentTarget(node.left, ctx);
-  const assign: IRNode = { kind: "Assignment", op: "assign", target, value: lowerExpression(node.right, ctx), loc };
-  if (operator === ts.SyntaxKind.QuestionQuestionEqualsToken) {
-    return { kind: "NullishCoalescing", left: target, right: assign, loc };
+  const code = TYPED_ARRAY_UPDATE_OPS[operator]!;
+  const left = node.left;
+  if (ts.isPropertyAccessExpression(left) && propertyAccessor(left, "set", ctx) && propertyAccessor(left, "get", ctx) && isRepeatableReceiver(left.expression)) {
+    // Through the accessors: the property itself is not where the value lives.
+    const read = (): IRNode => lowerAccessorCall(left, "get", [], ctx);
+    const set = lowerAccessorCall(left, "set", [lowerExpression(node.right, ctx)], ctx);
+    const write: IRNode = { kind: "Call", callee: { kind: "Identifier", name: NATIVE_SEQUENCE_INTRINSIC, loc }, args: [set, read()], loc };
+    return logicalNode(code, read(), write, loc);
   }
-  return { kind: "Binary", op: operator === ts.SyntaxKind.BarBarEqualsToken ? "or" : "and", left: target, right: assign, loc };
+  const target = lowerAssignmentTarget(left, ctx);
+  if (target.kind === "MemberAccess" && !keepsBothSides(target.object, target.property, node.right)) {
+    const key: IRNode = typeof target.property === "string" ? { kind: "StringLiteral", value: target.property, loc } : target.property;
+    return {
+      kind: "Call",
+      callee: { kind: "Identifier", name: NATIVE_LOGICAL_MEMBER_INTRINSIC, loc },
+      args: [target.object, key, { kind: "Literal", value: code, loc }, lowerExpression(node.right, ctx)],
+      loc,
+    };
+  }
+  const assign: IRNode = { kind: "Assignment", op: "assign", target, value: lowerExpression(node.right, ctx), loc };
+  return logicalNode(code, target, assign, loc);
 }
 
 /**
@@ -3384,7 +3468,8 @@ export function lowerExpression(
   if (accessorWrite !== null) return accessorWrite;
   if (ts.isBinaryExpression(node) && assignMap[node.operatorToken.kind]) {
     const op = assignMap[node.operatorToken.kind]!;
-    const left = node.left;
+    let left: ts.Expression = node.left;
+    while (ts.isNonNullExpression(left) || ts.isParenthesizedExpression(left)) left = left.expression;
     let target: IRIdentifier | IRMemberAccess;
     if (ts.isIdentifier(left)) {
       const resolved = bindingReference(renamedText(left, left.text, ctx), ctx, getLoc(left));
@@ -3726,6 +3811,8 @@ export function lowerExpression(
       return { kind: "Call", callee: { kind: "Identifier", name: CONSTRUCTOR_OF_FUNCTION, loc }, args: [lowerExpression(node.expression, ctx)], loc };
     }
     const obj = lowerExpression(node.expression, ctx);
+    const reader = checker === undefined || node.pos < 0 ? null : matchReaderAt(node, checker);
+    if (reader !== null) return typedCall(reader, [obj], getLoc(node));
     const prop = memberNameKey(node.name);
     return {
       kind: "MemberAccess",
@@ -3742,6 +3829,9 @@ export function lowerExpression(
     const arg = node.argumentExpression;
     const walked = symbolKey(arg);
     if (walked !== null) return { kind: "MemberAccess", object: obj, property: walked, computed: false, loc: getLoc(node) } satisfies IRMemberAccess;
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+    const reader = checker !== undefined && node.pos >= 0 ? matchReaderAt(node, checker) : null;
+    if (reader !== null) return typedCall(reader, [obj], getLoc(node));
     const prop = arg ? lowerElementKey(node, ctx) : { kind: "Literal" as const, value: 0 };
     return {
       kind: "MemberAccess",
@@ -4391,7 +4481,14 @@ function lowerStringCodePointLoop(params: {
     alternate: read(names.size),
     loc,
   };
-  const element = intrinsic(NATIVE_TS_STRING_INTRINSICS.sliceNative, [read(names.text), read(names.cursor), read(names.end)]);
+  // An ASCII character is one of the ready strings of the emitter's table: nothing is allocated for it.
+  const element: IRNode = {
+    kind: "Conditional",
+    condition: { kind: "Binary", op: "lt", left: read(names.lead), right: num(128), loc },
+    consequent: intrinsic(NATIVE_TS_STRING_INTRINSICS.fromCodeUnitNative, [read(names.lead)]),
+    alternate: intrinsic(NATIVE_TS_STRING_INTRINSICS.sliceNative, [read(names.text), read(names.cursor), read(names.end)]),
+    loc,
+  };
   const bindElement: TopLevelStmt = { kind: "decl", name: variable, initializer: element };
   return {
     kind: "for",

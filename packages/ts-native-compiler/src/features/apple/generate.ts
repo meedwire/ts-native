@@ -8,9 +8,9 @@ import type { AppleClass, AppleIndex, AppleMember, AppleType } from "./sdk.ts";
 import { answered, encodingOf, fitsCall, layoutOf, readAs, referenceOf, shownName, typeIn, typeOut, writeBlock, writeStruct, writtenAs, type Answer, type Giving } from "./types.ts";
 
 const RUNTIME = resolve(import.meta.dir, "runtime/apple.ts"), LISTENER = resolve(import.meta.dir, "runtime/listener.ts"), CALLED = resolve(import.meta.dir, "runtime/called.ts");
-const LISTENER_NAMES = ["appleAct", "appleAnswerObject", "appleAnswerWith", "appleBlock", "appleBlockKept", "appleGivenAt", "appleHold", "appleListen"];
+const LISTENER_NAMES = ["appleAct", "appleAnswerObject", "appleAnswerWith", "appleBlock", "appleBlockKept", "appleGivenAt", "appleHold", "appleListen", "appleOver", "appleTold", "appleToldBy", "appleToldName", "appleUnder", "appleUnderAnswer"];
 const RUNTIME_NAMES = ["appleAnswer", "appleAnyIn", "appleAt", "appleBytesIn", "appleBytesOrNothingIn", "appleBytesOrNothingOut", "appleBytesOut", "appleCheck", "appleClass", "appleConforms", "appleConstant", "appleEnd", "appleErrorPlace", "appleGive", "appleGivenBack", "appleHeld",
-  "appleIsKind", "appleIsNothing", "appleKept", "appleLettersIn", "appleLettersOrNothingIn", "appleLettersOrNothingOut", "appleLettersOut", "appleListIn", "appleListOut", "appleName", "appleObjectIn", "applePool", "applePresent", "appleProtocol", "appleRequest", "appleRetain", "appleRoom", "appleTextConstant", "appleTextIn", "appleTextOrNothingIn", "appleTextOrNothingOut",
+  "appleIsKind", "appleIsNothing", "appleKept", "appleLettersIn", "appleLettersOrNothingIn", "appleLettersOrNothingOut", "appleLettersOut", "appleListIn", "appleListOut", "appleName", "appleObjectIn", "applePool", "applePresent", "appleProtocol", "appleSelectorOut", "appleRequest", "appleRetain", "appleRoom", "appleTextConstant", "appleTextIn", "appleTextOrNothingIn", "appleTextOrNothingOut",
   "appleTextOut", "appleWholeIn", "appleWholeOut"];
 /** What the compiler does for the program, or what makes no sense outside the language. */
 const HIDDEN = /^(alloc|allocWithZone:|retain|release|autorelease|retainCount|dealloc|finalize|copyWithZone:|mutableCopyWithZone:|load|initialize|zone|self|class|superclass)$|^performSelector/;
@@ -20,6 +20,10 @@ const RESERVED = new Set(["break", "case", "catch", "class", "const", "continue"
 /** The two classes that cross as values also exist as objects, inside a list for example: this is the value of one. */
 const VALUES: Record<string, [type: string, code: string]> = { NSString: ["string", "appleTextOut"], NSData: ["Uint8Array", "appleBytesOut"] };
 
+/** The object and the name of the method that the system tells: one function of the program. */
+const TOLD: Giving = { ts: "() => void", names: [], calls: ["ptr", "ptr"], codes: (value) => [`${value}_told`, "appleToldName()"], stored: ["ptr", (value) => value], pooled: true };
+const isSelector = (type: AppleType | undefined): boolean => type !== undefined && /^SEL\b/.test(type.written);
+const isAny = (type: AppleType | undefined): boolean => type !== undefined && /^id\b(?!\s*<)/.test(type.written);
 /** The place of an `NSError`, which a call takes last. */
 const ERROR_PLACE: Giving = { ts: "ptr", names: [], calls: ["ptr"], codes: (value) => [value], stored: ["ptr", (value) => value], pooled: false };
 
@@ -29,7 +33,7 @@ interface WrittenClass { name: string; key: string; base: string | undefined; me
 
 export interface AppleModules { modules: Map<string, string>; classes: string; /** What the system calls for the blocks of the program, in a file of its own: it makes no value. */ blocks?: string }
 /** A method that the system calls. */
-interface Called { shown: string; selector: string; types: string; params: { out: Answer }[]; answer: Giving | null; isNeeded: boolean }
+interface Called { shown: string; selector: string; types: string; params: { out: Answer }[]; answer: Giving | null; isNeeded: boolean; /** What the one of the system answers, of a method that a class of the system has already. */ under?: Answer }
 
 /** `setString:forType:` is `setStringForType`. */
 export function memberName(selector: string): string {
@@ -77,13 +81,17 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
   const crossing = (what: string, given: readonly { name: string; type: AppleType }[], answer: AppleType, retained: boolean, owner: string, call: (types: string[], answer: string) => string, target: string): { list: string; answer: Answer; body: string; names: string[] } | null => {
     const throws = given.length > 0 && isError(given[given.length - 1]?.type ?? answer);
     const taken = new Set<string>(), list: string[] = [], all: { name: string; giving: Giving }[] = [];
-    for (const one of throws ? given.slice(0, -1) : given) {
-      const giving = typeIn(index, one.type, arch);
+    const told: string[] = [];
+    for (const [at, one] of (throws ? given.slice(0, -1) : given).entries()) {
+      // An object and the name of one of its methods are what the system tells: a function of the program.
+      if (isSelector(one.type) && at > 0 && isAny(given[at - 1]?.type)) continue;
+      const giving = isAny(one.type) && isSelector(given[at + 1]?.type) ? TOLD : typeIn(index, one.type, arch);
       if (giving === null) return null;
       let name = RESERVED.has(one.name) ? `${one.name}_` : one.name;
       while (taken.has(name)) name += "_";
       taken.add(name);
       list.push(`${name}: ${giving.ts}`);
+      if (giving === TOLD) told.push(name);
       all.push({ name, giving });
     }
     // An answer that is nothing is the error itself.
@@ -91,6 +99,8 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
     if (out === null) return null;
     const lines = ["const pool_ = appleHeld === 0 ? applePool() : 0;", "try {"], names = [...all.flatMap((one) => one.giving.names), ...out.names], seen = new Map<string, number>();
     if (throws) lines.push("  const place_ = appleErrorPlace();");
+    for (const name of told) lines.push(`  const ${name}_told = appleTold(${name});`);
+    if (told.length > 0 && !fitsCall(arch, 2, all.map((one) => one.giving))) return null;
     if (out.call !== "struct" && fitsCall(arch, target === "" ? 0 : 2, throws ? [...all.map((one) => one.giving), ERROR_PLACE] : all.map((one) => one.giving))) {
       const cut = target.lastIndexOf(", "), values = target === "" ? [] : [target.slice(0, cut), target.slice(cut + 2)], types: string[] = [];
       for (const { name, giving } of all) {
@@ -122,6 +132,9 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
       lines.push(out.call === "void" ? `  ${run};` : `  const answer_ = ${out.call === "struct" ? run : `mem.${readAs(out.call)}(${run}, 0)`};`);
     }
     noteStructs(names, seen);
+    // Who the program made for it, or who was asked, holds what it tells.
+    const holder = out.call === "ptr" ? "answer_" : /^appleClass_\w+,/.test(target) ? "" : target.slice(0, target.lastIndexOf(", "));
+    if (holder !== "") for (const name of told) lines.push(`  appleToldBy(${holder}, ${name}_told);`);
     if (throws) lines.push(`  appleCheck(${out.call === "u8" ? "answer_ !== 0" : out.call === "ptr" && out.ts !== "number" ? "!appleIsNothing(answer_)" : "true"}, place_, "${what}");`);
     const isTruth = throws && out.ts === "boolean";
     if (out.call !== "void" && !isTruth) lines.push(`  return ${out.code("answer_", what)};`);
@@ -179,45 +192,71 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
   const baseOf = (key: string, known: AppleClass): string | undefined => known.isProtocol ? "NSObject" : known.base;
 
   const called = new Map<string, Called[] | null>();
-  /** What the program answers for a protocol; null when it cannot be one, because it would need what has no form here. */
+  /**
+   * What the program answers for a protocol; null when it cannot be one, because it would need what has no form here. Of a class, the
+   * methods that the program may have in place of the ones of the system: none is needed.
+   */
   const calledOf = (known: AppleClass): Called[] | null => {
     const before = called.get(known.name);
     if (before !== undefined) return before;
     const all: Called[] = [], has = new Set<string>();
-    let isWhole = known.isProtocol;
-    for (const one of [known.name, ...protocolsOf(known)]) for (const member of index.protocols[one]?.members ?? []) {
-      if (member.isStatic || has.has(member.name) || one === "NSObject") continue;
-      has.add(member.name);
-      const isNeeded = member.optional !== true, params = member.kind === "property" ? [] : member.params.map((param) => ({ out: typeOut(index, param.type, "NSObject", false, arch), types: encodingOf(index, param.type) }));
-      const shape = encodingOf(index, member.type), answer = shape === "v" ? null : typeIn(index, member.type, arch), whole = params.flatMap(({ out }) => out === null ? [] : [{ out }]);
-      const can = member.kind === "method" && shape !== null && (shape === "v" || answer !== null) && whole.length === params.length && !member.retained;
-      if (can) all.push({ shown: memberName(member.name), selector: member.name, types: `${shape}@:${params.map((param) => param.types ?? "").join("")}`, params: whole, answer, isNeeded });
-      else if (isNeeded) isWhole = false;
+    let isWhole = true;
+    const add = (selector: string, type: AppleType, given: readonly AppleType[], isNeeded: boolean, isOptional: boolean): void => {
+      const shown = memberName(selector);
+      if (has.has(selector) || !known.isProtocol && (HIDDEN.test(selector) || all.some((one) => one.shown === shown))) return;
+      has.add(selector);
+      const params = given.map((one) => ({ out: typeOut(index, one, "NSObject", false, arch), types: encodingOf(index, one) }));
+      const shape = encodingOf(index, type), answer = shape === "v" ? null : typeIn(index, type, arch), whole = params.flatMap(({ out }) => out === null ? [] : [{ out }]);
+      const under = known.isProtocol || isOptional ? undefined : typeOut(index, type, "NSObject", false, arch);
+      if (shape === null || shape !== "v" && answer === null || whole.length !== params.length || under === null) { if (isNeeded) isWhole = false; return; }
+      // Of an Intel Mac: what answers a structure that no register takes is sent on in another way.
+      const far = arch === "x86_64" && (layoutOf(index, shape.slice(1, shape.indexOf("=")))?.bytes ?? 0) > 16 ? "&" : "";
+      all.push({ shown, selector, types: `${far}${shape}@:${params.map((param) => param.types ?? "").join("")}`, params: whole, answer, isNeeded, under });
+    };
+    const from = new Set<AppleClass>();
+    for (let at: AppleClass | undefined = known; at !== undefined && at.name !== "NSObject"; at = at.isProtocol || at.base === undefined ? undefined : index.classes[at.base]) {
+      from.add(at);
+      for (const one of protocolsOf(at)) { const protocol = index.protocols[one]; if (protocol !== undefined && one !== "NSObject") from.add(protocol); }
+    }
+    for (const { members } of from) for (const member of members) {
+      if (member.isStatic || !known.isProtocol && /^init(?![a-z])/.test(member.name)) continue;
+      const isOptional = member.optional === true, isNeeded = known.isProtocol && !isOptional;
+      if (member.retained) { if (isNeeded) isWhole = false; continue; }
+      if (member.kind === "method") { add(member.name, member.type, member.params.map((param) => param.type), isNeeded, isOptional); continue; }
+      add(member.getter ?? member.name, member.type, [], isNeeded, isOptional);
+      if (member.setter !== undefined) add(member.setter, { written: "void", plain: "void" }, [member.type], isNeeded, isOptional);
     }
     const answer = isWhole && all.length > 0 && new Set(all.map((one) => one.shown)).size === all.length ? all : null;
     called.set(known.name, answer);
     return answer;
   };
   const doesLines: string[] = [];
+  /** `implement` makes an object that answers for a protocol, or one of a class of the system with methods of the program; `conform` is what a protocol adds to the second. */
   const writeImplement = (name: string, known: AppleClass): string[] => {
     const all = calledOf(known) ?? [], named = all.filter((one) => one.isNeeded || used(one.shown));
-    // With no name that is right, the error says which ones are.
-    const mine = named.length === 0 ? all : named;
-    if (mine.length === 0) return [];
-    for (const one of mine) queue.push(...one.params.flatMap(({ out }) => out.names), ...one.answer?.names ?? []);
-    doesLines.push(`${words === undefined ? "" : "export "}interface ${name}_Does { ${mine.map((one) => `${one.shown}${one.isNeeded ? "" : "?"}: (${one.params.map(({ out }, at) => `v${at}: ${out.ts}`).join(", ")}) => ${one.answer?.ts ?? "void"}`).join("; ")} }`);
-    const head = `  static implement(does: ${name}_Does): ${name}`;
-    if (words === undefined) return [`${head};`];
-    const given = mine.map((one, at) => { const text = `"${at === 0 ? "" : " "}${one.selector} ${one.types}"`; return one.isNeeded ? text : `(does.${one.shown} === undefined ? "${at === 0 ? "" : " "}- v@:" : ${text})`; }).join(" + ");
+    // With no name that is right, the error says which ones are. A class has too many for that.
+    const mine = named.length === 0 && known.isProtocol ? all : named, conforms = known.isProtocol && (words === undefined || words.has(`${name}.conform`));
+    if (mine.length === 0 && known.isProtocol) return [];
+    for (const one of mine) queue.push(...one.params.flatMap(({ out }) => out.names), ...one.answer?.names ?? [], ...one.under?.names ?? []);
+    const taken = (one: Called): string => [...one.params.map(({ out }, at) => `v${at}: ${out.ts}`), ...one.under === undefined ? [] : [`base: () => ${one.under.ts}`]].join(", ");
+    doesLines.push(`${words === undefined ? "" : "export "}interface ${name}_Does { ${mine.map((one) => `${one.shown}${one.isNeeded ? "" : "?"}: (${taken(one)}) => ${one.answer?.ts ?? "void"}`).join("; ") || "noneOfThese?: never"} }`);
+    const head = `  static implement(does: ${name}_Does${known.isProtocol ? "" : ", ...also: AppleConforms[]"}): ${name}`, conform = `  static conform(does: ${name}_Does): AppleConforms`;
+    if (words === undefined) return [`${head};`, ...conforms ? [`${conform};`] : []];
+    const given = mine.map((one, at) => { const text = `"${at === 0 ? "" : " "}${one.selector} ${one.types}"`; return one.isNeeded ? text : `(does.${one.shown} === undefined ? "${at === 0 ? "" : " "}- v@:" : ${text})`; }).join(" + ") || '""';
     const cases = mine.map((one, which) => {
-      const what = `${name}.${one.shown}`, { answer } = one;
-      noteStructs([...one.params.flatMap(({ out }) => out.names), ...answer?.names ?? []], new Map());
-      const reads = one.params.map(({ out }, at) => { const place = `appleGivenAt(call_, ${at})`; return `const v${at} = ${out.code(out.call === "struct" ? place : `mem.${readAs(out.call)}(${place}, 0)`, what)};`; });
-      const call = `${one.isNeeded ? "does." : ""}${one.shown}(${one.params.map((_, at) => `v${at}`).join(", ")})`;
+      const what = `${name}.${one.shown}`, { answer, under } = one;
+      noteStructs([...one.params.flatMap(({ out }) => out.names), ...answer?.names ?? [], ...under?.names ?? []], new Map());
+      const valueAt = (out: Answer, place: string): string => out.code(out.call === "struct" ? place : `mem.${readAs(out.call)}(${place}, 0)`, what);
+      const reads = one.params.map(({ out }, at) => `const v${at} = ${valueAt(out, `appleGivenAt(call_, ${at})`)};`);
+      if (under !== undefined) reads.push(`const base_ = (): ${under.ts} => { appleUnder(call_, "${one.selector}");${under.call === "void" ? "" : ` return ${valueAt(under, "appleUnderAnswer(call_)")};`} };`);
+      const call = `${one.isNeeded ? `does.${one.shown}` : "does_"}(${[...one.params.map((_, at) => `v${at}`), ...under === undefined ? [] : ["base_"]].join(", ")})`;
       const run = answer === null ? `${call};` : `const answer_ = ${call}; appleAnswerWith(call_, ${answer.stored[0] === "struct" ? answer.stored[1]("answer_") : `${cell(answer.stored[0])}(${answered(answer, "answer_")})`});`;
-      return `      if (which_ === ${which}) { ${reads.join(" ")} ${one.isNeeded ? run : `const { ${one.shown} } = does; if (${one.shown} !== undefined) { ${run} }`} }`;
+      return `      if (which_ === ${which}) { ${reads.join(" ")} ${one.isNeeded ? run : `const { ${one.shown}: does_ } = does; if (does_ !== undefined) { ${run} }`} }`;
     });
-    return [`${head} {`, `    return ${name}.nativeWrap(appleListen("${known.runtimeName ?? known.name}", ${given}, (which_: number, call_: ptr): void => {`, ...cases, "    }));", "  }"];
+    const body = [`(${mine.length === 0 ? "" : "which_: number, call_: ptr"}): void => {`, ...cases, "    }"].join("\n"), called = known.runtimeName ?? known.name;
+    if (!known.isProtocol) return [`${head} {`, `    return ${name}.nativeWrap(appleOver("${called}", ${given}, ${body}, also));`, "  }"];
+    if (!conforms) return [`${head} {`, `    return ${name}.nativeWrap(appleListen("${called}", ${given}, ${body}));`, "  }"];
+    return [`${conform} {`, `    return { protocol: "${called}", given: ${given}, does: ${body} };`, "  }", `${head} { const { given, does: answers } = ${name}.conform(does); return ${name}.nativeWrap(appleListen("${called}", given, answers)); }`];
   };
 
   const writeClass = (key: string): WrittenClass | undefined => {
@@ -303,7 +342,7 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
     modules.set(framework, `export { ${shown.join(", ")} } from "${params.classesPath}";\n${types.length === 0 ? "" : `export type { ${types.join(", ")} } from "${params.classesPath}";\n`}`);
   }
   const shapes = new Map<string, string>(), implemented = new Map<string, string[]>(), blockLines = new Map<string, string>(), rawLines = new Map<string, string>();
-  const isImplemented = (one: WrittenClass): boolean => one.key.startsWith("@") && (words === undefined || words.has("implement") && words.has(one.name));
+  const isImplemented = (one: WrittenClass): boolean => one.name !== "NSObject" && (words === undefined ? one.key.startsWith("@") || shows(one.name) : (one.key.startsWith("@") ? words.has("implement") && words.has(one.name) || words.has(`${one.name}.conform`) : words.has(`${one.name}.implement`)));
   const next = (): string | undefined => {
     const one = queue.pop();
     if (one !== undefined) return one;
@@ -356,14 +395,15 @@ export function generateApple(params: { index: AppleIndex; frameworks: readonly 
     else if (value !== undefined && used("nativeValue")) lines.push(`  get nativeValue(): ${value[0]} {`, "    const pool_ = appleHeld === 0 ? applePool() : 0;", `    try { return ${value[1]}(nativeReferenceOf(this)); } finally { if (pool_ !== 0) appleEnd(pool_); }`, "  }");
     return [...lines, ...[...one.members.values()].map((member) => member.code), "}"].join("\n");
   });
-  const head = words === undefined ? [`import type { ptr } from "native:ffi";`, `export declare class NativeObject {`, "  protected constructor(reference: ptr);", "  get nativeReference(): ptr;", "  nativeRelease(): void;", "}"] : [
+  const head = words === undefined ? [`import type { ptr } from "native:ffi";`, `export declare class NativeObject {`, "  protected constructor(reference: ptr);", "  get nativeReference(): ptr;", "  nativeRelease(): void;", "}", "export interface AppleConforms { protocol: string; given: string; does: (which: number, call: ptr) => void }"] : [
     `import "native:string";`, `import { foreign } from "native:ffi";`, `import type { f32, f64, i16, i32, i8, isize, ptr, u16, u32, u8, usize } from "native:ffi";`, `import { framework, linkFlag } from "native:link";`, `import { mem } from "native:mem";`,
     `import { NativeObject, nativeReferenceOf } from "${NATIVE_OBJECT_SOURCE}";`, "", ...new Set(frameworks.map((one) => `framework("${one.split("/")[0]}");`)), ...(params.code?.link ?? []).map((one) => `linkFlag(${JSON.stringify(one)});`), `const appleCalls = foreign.lib("c");`, ...calls.values(), ...functions, ...names.values(), ...cells.size === 0 ? [] : ["const appleCell = appleRoom(8);"], ...cells.values(),
   ];
   const body = [...head, ...shapes.values(), ...doesLines, ...classes, ...words === undefined ? [] : blockLines.values(), ...loose].join("\n");
   const from = (names: readonly string[], file: string): string => { const seen = names.filter((name) => new RegExp(`\\b${name}\\b`).test(body)); return seen.length === 0 ? "" : `import { ${seen.join(", ")} } from "${file}";\n`; };
   if (words === undefined) return { modules, classes: body };
+  const conforms = body.includes("AppleConforms") ? `import type { AppleConforms } from "${LISTENER}";\n` : "";
   const raw = [...rawLines.keys()], blocks = raw.length === 0 ? undefined : [
     'import { abi } from "native:ffi";', 'import type { f32, f64, i16, i32, i8, isize, u16, u32, u8, usize } from "native:ffi";', 'import { mem } from "native:mem";', `import { calledBlock, calledRoomBack, calledRoomOf } from "${CALLED}";`, "", '"use raw";', "", ...rawLines.values(), ""].join("\n");
-  return { modules, blocks, classes: `${from(RUNTIME_NAMES, RUNTIME)}${from(LISTENER_NAMES, LISTENER)}${blocks === undefined ? "" : from(raw, params.blocksPath ?? "")}${body}\n` };
+  return { modules, blocks, classes: `${conforms}${from(RUNTIME_NAMES, RUNTIME)}${from(LISTENER_NAMES, LISTENER)}${blocks === undefined ? "" : from(raw, params.blocksPath ?? "")}${body}\n` };
 }

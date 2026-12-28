@@ -5,6 +5,7 @@ import { findTopLevelSeparator, splitTopLevel } from "../utils/split";
 import { isCustomPropertyName, textUsesVar, VAR_PENDING_VALUE } from "../values/custom-properties";
 import { startsWithMathFunction } from "../values/parse-math";
 import { parseValue } from "../values/parse-value";
+import { touchPans } from "../values/touch-action";
 import { splitLogical } from "./logical-sides";
 import { normalizePropertyName } from "../values/properties";
 import { parseSelector } from "../selectors/parse-selector";
@@ -138,6 +139,11 @@ export function parseDeclarationSet(text: string): ParsedDeclarationSet {
 }
 
 function valueIsInvalid(property: string, value: ParsedValue): boolean {
+  if (property === "touch-action") {
+    const items = value.kind === "list" ? value.items : [value], words: string[] = [];
+    for (const item of items) words.push(item.kind === "keyword" || item.kind === "string" ? item.value : "?");
+    return touchPans(words) < 0;
+  }
   // `aspect-ratio` que nao e `auto` nem <ratio> (parse-value.ts) sai com a palavra `invalid`.
   if (property === "aspect-ratio" && value.kind === "keyword" && value.value === "invalid") return true;
   if (value.kind === "keyword") return startsWithMathFunction(value.value);

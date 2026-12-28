@@ -104,7 +104,7 @@ function __ntsc_string_seek(value: string, unit: number, byte: number): void {
     at = size;
     seen = units;
   }
-  while (seen > unit || at > byte) {
+  while (at > 0 && (seen > unit || at > byte)) {
     at = at - 1;
     let lead = __ntsc_string_byte_at_native(value, at);
     while (lead < 0xc0 && lead >= 0x80 && at > 0) {
@@ -113,6 +113,7 @@ function __ntsc_string_seek(value: string, unit: number, byte: number): void {
     }
     seen = seen - (lead < 0xf0 ? 1 : 2);
   }
+  if (at === 0) seen = 0;
   while (seen < unit && at < byte) {
     const lead = __ntsc_string_byte_at_native(value, at);
     if (lead < 0x80) {
@@ -127,6 +128,8 @@ function __ntsc_string_seek(value: string, unit: number, byte: number): void {
       seen = seen + 2;
     }
   }
+  // A string can carry bytes that are not text: the last character may be cut, and the place found stays inside.
+  if (at > size) at = size;
   __ntsc_string_cursor_byte = at;
   __ntsc_string_cursor_unit = seen;
 }
@@ -224,7 +227,7 @@ function __ntsc_string_unit_find(value: string, search: string, from: number, st
  * a string): Node's TypeError. The data of a non-string was read as a string's
  * before, and the process crashed (SIGSEGV, KNOWN_ISSUES §229).
  */
-function __ntsc_string_nullish_receiver(value: unknown, name: string): never {
+export function __ntsc_string_nullish_receiver(value: unknown, name: string): never {
   throw new TypeError("Cannot read properties of " + (value === null ? "null" : "undefined") + " (reading '" + name + "')");
 }
 
@@ -444,87 +447,6 @@ export function __ntsc_string_includes_api(
   return __ntsc_string_index_of_api(value, search, position) >= 0;
 }
 
-/* The other case of a letter past ASCII: Latin, Greek, Cyrillic, Armenian and Vietnamese, whose two cases take the same bytes in UTF-8. */
-/* What JavaScript writes with more letters (U+0149, U+0390), the final sigma and the rarer letters stay as they are.                    */
-function __ntsc_string_other_case(c: number, upper: boolean): number {
-  // Pairs one after the other, the capital first: on even numbers, or on odd ones.
-  if ((c >= 0x100 && c <= 0x137 && c !== 0x130 && c !== 0x131) || (c >= 0x14a && c <= 0x177) || (c >= 0x1a0 && c <= 0x1a5) || (c >= 0x1de && c <= 0x1ef) ||
-    (c >= 0x1f8 && c <= 0x21f) || (c >= 0x222 && c <= 0x233) || (c >= 0x246 && c <= 0x24f) || (c >= 0x3d8 && c <= 0x3ef) || (c >= 0x460 && c <= 0x481) ||
-    (c >= 0x48a && c <= 0x4bf) || (c >= 0x4d0 && c <= 0x52f) || (c >= 0x1e00 && c <= 0x1e95) || (c >= 0x1ea0 && c <= 0x1eff)) {
-    if (upper) return c % 2 === 1 ? c - 1 : c;
-    return c % 2 === 0 ? c + 1 : c;
-  }
-  if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17e) || c === 0x1af || c === 0x1b0 || (c >= 0x1cd && c <= 0x1dc) || (c >= 0x4c1 && c <= 0x4ce)) {
-    if (upper) return c % 2 === 0 ? c - 1 : c;
-    return c % 2 === 1 ? c + 1 : c;
-  }
-  if (upper) {
-    if ((c >= 0xe0 && c <= 0xfe && c !== 0xf7) || (c >= 0x3b1 && c <= 0x3cb && c !== 0x3c2) || (c >= 0x430 && c <= 0x44f)) return c - 32;
-    if (c >= 0x450 && c <= 0x45f) return c - 80;
-    if (c >= 0x561 && c <= 0x586) return c - 48;
-    if (c >= 0x3ad && c <= 0x3af) return c - 37;
-    if (c === 0xff) return 0x178;
-    if (c === 0x3ac) return 0x386;
-    if (c === 0x3c2) return 0x3a3;
-    if (c === 0x3cc) return 0x38c;
-    if (c === 0x3cd || c === 0x3ce) return c - 63;
-    if (c === 0x4cf) return 0x4c0;
-    return c;
-  }
-  if ((c >= 0xc0 && c <= 0xde && c !== 0xd7) || (c >= 0x391 && c <= 0x3ab && c !== 0x3a2) || (c >= 0x410 && c <= 0x42f)) return c + 32;
-  if (c >= 0x400 && c <= 0x40f) return c + 80;
-  if (c >= 0x531 && c <= 0x556) return c + 48;
-  if (c >= 0x388 && c <= 0x38a) return c + 37;
-  if (c === 0x178) return 0xff;
-  if (c === 0x386) return 0x3ac;
-  if (c === 0x38c) return 0x3cc;
-  if (c === 0x38e || c === 0x38f) return c + 63;
-  if (c === 0x4c0) return 0x4cf;
-  return c;
-}
-
-function __ntsc_string_map_case(value: string, upper: boolean): string {
-  const length = __ntsc_string_byte_length_native(value), first = upper ? 97 : 65, last = first + 25, shift = upper ? -32 : 32;
-  let i = 0, longer = false;
-  while (i < length) {
-    const code = __ntsc_string_byte_at_native(value, i);
-    if ((code >= first && code <= last) || code >= 0xc3) break;
-    i = i + 1;
-  }
-  if (i >= length) return value;
-  // One copy, and only the letters that change are written in it: nobody else has it yet. Joining letter by letter copied the text once per
-  // letter (128 KB took over a second).
-  const out = __ntsc_string_slice_native(value, 0, length), bytes = __ntsc_string_data_address_native(out);
-  while (i < length) {
-    const code = __ntsc_string_byte_at_native(value, i);
-    if (code >= first && code <= last) mem.writeU8(bytes, i, code + shift);
-    else if (code >= 0xc3 && code <= 0xd6 && i + 1 < length) {
-      const at = (code - 0xc0) * 64 + __ntsc_string_byte_at_native(value, i + 1) - 128, to = __ntsc_string_other_case(at, upper);
-      // ß is written SS: as many bytes, and one more character.
-      if (upper && at === 0xdf) { mem.writeU8(bytes, i, 83); mem.writeU8(bytes, i + 1, 83); longer = true; }
-      else if (to !== at) { mem.writeU8(bytes, i, 0xc0 + Math.floor(to / 64)); mem.writeU8(bytes, i + 1, 128 + to % 64); }
-      i = i + 1;
-    } else if (code === 0xe1 && i + 2 < length) {
-      const at = 0x1000 + (__ntsc_string_byte_at_native(value, i + 1) - 128) * 64 + __ntsc_string_byte_at_native(value, i + 2) - 128;
-      const to = __ntsc_string_other_case(at, upper);
-      if (to !== at) { mem.writeU8(bytes, i + 1, 128 + Math.floor((to - 0x1000) / 64)); mem.writeU8(bytes, i + 2, 128 + to % 64); }
-      i = i + 2;
-    }
-    i = i + 1;
-  }
-  return longer ? __ntsc_string_seal_native(out) : out;
-}
-
-export function __ntsc_string_to_lower_case_api(value: string): string {
-  if ((value as unknown) === undefined || (value as unknown) === null) __ntsc_string_nullish_receiver(value, "toLowerCase");
-  return __ntsc_string_map_case(value, false);
-}
-
-export function __ntsc_string_to_upper_case_api(value: string): string {
-  if ((value as unknown) === undefined || (value as unknown) === null) __ntsc_string_nullish_receiver(value, "toUpperCase");
-  return __ntsc_string_map_case(value, true);
-}
-
 /** The bytes of the JavaScript WhiteSpace or LineTerminator at byte `at`, or 0. */
 function __ntsc_string_space_at(value: string, at: number): number {
   const lead = __ntsc_string_byte_at_native(value, at);
@@ -681,35 +603,45 @@ export function __ntsc_string_replace_api(value: string, search: string, replace
     __ntsc_string_slice_native(value, found + __ntsc_string_byte_length_native(search), length);
 }
 
+/** The texts of LIST from FROM to TO, one after the other, in halves: appending one by one copies all that is already there each time. */
+function __ntsc_string_pieces(list: string[], from: number, to: number): string {
+  if (to - from > 2) {
+    const middle = from + ((to - from) >> 1);
+    return __ntsc_string_pieces(list, from, middle) + __ntsc_string_pieces(list, middle, to);
+  }
+  if (to === from) return "";
+  return to - from === 1 ? list[from]! : list[from]! + list[from + 1]!;
+}
+
 export function __ntsc_string_replace_all_api(value: string, search: string, replacement: string): string {
   if ((value as unknown) === undefined || (value as unknown) === null) __ntsc_string_nullish_receiver(value, "replaceAll");
   const length = __ntsc_string_byte_length_native(value);
   const searchLength = __ntsc_string_byte_length_native(search);
   if (searchLength === 0) {
     const units = __ntsc_string_length_native(value);
-    let spaced = replacement;
+    const spaced: string[] = [replacement];
     let i = 0;
     while (i < units) {
-      spaced = spaced + __ntsc_string_char_at_api(value, i) + replacement;
+      __ntsc_array_push_native(spaced, __ntsc_string_char_at_api(value, i) + replacement);
       i = i + 1;
     }
-    return spaced;
+    return __ntsc_string_pieces(spaced, 0, spaced.length);
   }
-  let out = "";
+  const out: string[] = [];
   let start = 0;
   if (__ntsc_string_splits_pair(search)) {
     const units = __ntsc_string_length_native(search);
     while (true) {
       const at = __ntsc_string_index_of_api(value, search, start);
-      if (at < 0) return out + __ntsc_string_slice_api(value, start);
-      out = out + __ntsc_string_slice_api(value, start, at) + replacement;
+      if (at < 0) return __ntsc_string_pieces(out, 0, out.length) + __ntsc_string_slice_api(value, start);
+      __ntsc_array_push_native(out, __ntsc_string_slice_api(value, start, at) + replacement);
       start = at + units;
     }
   }
   while (true) {
     const found = __ntsc_string_find(value, search, start);
-    if (found < 0) return out + __ntsc_string_slice_native(value, start, length);
-    out = out + __ntsc_string_slice_native(value, start, found) + replacement;
+    if (found < 0) return start === 0 ? value : __ntsc_string_pieces(out, 0, out.length) + __ntsc_string_slice_native(value, start, length);
+    __ntsc_array_push_native(out, __ntsc_string_slice_native(value, start, found) + replacement);
     start = found + searchLength;
   }
 }
@@ -808,7 +740,8 @@ export function __ntsc_string_well_formed_utf8(value: string): string {
   if (index >= end) return text;
   const replacement = __ntsc_string_from_code_unit_native(0xef) + __ntsc_string_from_code_unit_native(0xbf) +
     __ntsc_string_from_code_unit_native(0xbd);
-  let out = __ntsc_string_slice_native(text, 0, index);
+  // Counted again: with bytes that are not UTF-8 the units of `text` may equal its bytes, and a slice would take it for ASCII.
+  let out = __ntsc_string_seal_native(__ntsc_string_slice_native(text, 0, index));
   while (index < end) {
     if (__ntsc_string_utf8_sequence(text, index) > 0) {
       const start = index;
@@ -817,7 +750,7 @@ export function __ntsc_string_well_formed_utf8(value: string): string {
         if (size === 0) break;
         index += size;
       }
-      out = out + __ntsc_string_slice_native(text, start, index);
+      out = out + __ntsc_string_seal_native(__ntsc_string_slice_native(text, start, index));
       continue;
     }
     // Maximal subpart: a lead byte and the continuation bytes that could still follow it.

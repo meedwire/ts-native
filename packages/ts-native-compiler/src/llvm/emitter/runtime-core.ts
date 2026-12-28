@@ -708,6 +708,14 @@ function emitPropertyProbe(ctx: EmitterContext, access: "read" | "write", next: 
     ctx.asm.loadFromReg(key, site, 0);
     ctx.asm.addImm(key, key, -PROPERTY_SITE_EMPTY);
     ctx.asm.jumpIfNonZero(key, L("taught"));
+    // An object's own descriptor goes with the object, and a place only learns once: one that was learned says so, and
+    // its address never comes back (features/objects/runtime/expando.ts). The entry has no more use here.
+    ctx.asm.loadFromReg(key, shape, -2 * ctx.asm.wordSize);
+    ctx.asm.movImm(entry, OWN_DESCRIPTOR_MAGIC);
+    ctx.asm.cmp(key, key, entry, "strictNe");
+    ctx.asm.jumpIfNonZero(key, L("teach"));
+    ctx.asm.storeToReg(shape, -4 * ctx.asm.wordSize, entry);
+    ctx.asm.emitLabel(L("teach"));
     ctx.asm.storeToReg(site, 8, at);
     ctx.asm.storeToReg(site, 0, shape);
     ctx.asm.emitLabel(L("taught"));
@@ -727,7 +735,75 @@ function emitPropertyProbe(ctx: EmitterContext, access: "read" | "write", next: 
   ctx.asm.emitLabel(L("refused"));
   ctx.asm.loadFromReg(key, entry, 8);
   ctx.asm.emitLabel(L("unknown"));
-  if (next !== null) ctx.asm.jump(next);
+  if (next === null) return;
+  ctx.asm.loadFromReg(at, site, 0);
+  ctx.asm.addImm(at, at, -PROPERTY_SITE_EMPTY);
+  ctx.asm.jumpIfNonZero(at, next);
+  emitTeachingPropertyCall(ctx, access);
+}
+
+/**
+ * The first access of a place, when the table has no answer: the whole work, and then what it wrote in the table goes to the place
+ * at once. Waiting for the table to answer the second time never ends where two names of a hot path share a place in it: each one
+ * puts the other out, and both walk the shape with strcmp at every access (50 accesses per request in a `native:http` server).
+ * An object's own descriptor is left for the table to teach: most die with the object, and a place learns only once.
+ */
+function emitTeachingPropertyCall(ctx: EmitterContext, access: "read" | "write"): void {
+  const id = ctx.labelCounter++;
+  const done = `.L_rtcore_property_taught_done_${id}`;
+  const object = ctx.asm.arg(0), key = ctx.asm.arg(1), site = ctx.asm.arg(2), test = ctx.asm.arg(3);
+  const shape = ctx.asm.arg(4), entry = ctx.asm.arg(5), at = ctx.asm.returnReg;
+  ctx.asm.enterFrame(32);
+  ctx.asm.storeToReg(ctx.asm.frameReg, -8, object);
+  ctx.asm.storeToReg(ctx.asm.frameReg, -16, key);
+  ctx.asm.storeToReg(ctx.asm.frameReg, -24, ctx.asm.arg(access === "read" ? 2 : 3));
+  ctx.asm.call(access === "read" ? RUNTIME_CORE_SYMBOLS.getProperty : RUNTIME_CORE_SYMBOLS.setProperty);
+  ctx.asm.storeToReg(ctx.asm.frameReg, -32, ctx.asm.returnReg);
+  ctx.asm.loadFromReg(object, ctx.asm.frameReg, -8);
+  ctx.asm.andImm(test, object, 7);
+  ctx.asm.jumpIfNonZero(test, done);
+  ctx.asm.jumpIfZero(object, done);
+  ctx.asm.loadHeapShape(shape, object);
+  ctx.asm.jumpIfZero(shape, done);
+  ctx.asm.loadFromReg(key, ctx.asm.frameReg, -16);
+  emitPropertyEntryAddress(ctx, entry, shape, key, test);
+  ctx.asm.loadFromReg(test, entry, 0);
+  ctx.asm.cmp(test, test, shape, "strictNe");
+  ctx.asm.jumpIfNonZero(test, done);
+  ctx.asm.loadFromReg(test, entry, 8);
+  ctx.asm.cmp(test, test, key, "strictNe");
+  ctx.asm.jumpIfNonZero(test, done);
+  // -1 is an absent name; from the header's slot count on, a key added later lives outside the object.
+  ctx.asm.loadFromReg(entry, entry, 16);
+  ctx.asm.movImm(test, 0);
+  ctx.asm.cmp(test, entry, test, "lt");
+  ctx.asm.jumpIfNonZero(test, done);
+  ctx.asm.loadHeapSize(test, object);
+  ctx.asm.cmp(test, entry, test, "ge");
+  ctx.asm.jumpIfNonZero(test, done);
+  if (access === "write") {
+    ctx.asm.loadFromReg(test, shape, 0);
+    ctx.asm.shlImm(test, test, 4);
+    ctx.asm.add(test, test, shape);
+    ctx.asm.loadFromReg(test, test, ctx.asm.wordSize);
+    ctx.asm.jumpIfNonZero(test, done);
+  }
+  ctx.asm.loadFromReg(test, shape, -2 * ctx.asm.wordSize);
+  ctx.asm.movImm(key, OWN_DESCRIPTOR_MAGIC);
+  ctx.asm.cmp(test, test, key, "strictEq");
+  ctx.asm.jumpIfNonZero(test, done);
+  // The byte offset of the slot, after the header and the words that say which optional fields the object has.
+  ctx.asm.loadFromReg(test, object, 8);
+  ctx.asm.add(entry, entry, test);
+  ctx.asm.shlImm(entry, entry, 3);
+  ctx.asm.addImm(entry, entry, 32);
+  ctx.asm.loadFromReg(site, ctx.asm.frameReg, -24);
+  ctx.asm.storeToReg(site, 8, entry);
+  ctx.asm.storeToReg(site, 0, shape);
+  ctx.asm.emitLabel(done);
+  ctx.asm.loadFromReg(at, ctx.asm.frameReg, -32);
+  ctx.asm.leaveFrame();
+  ctx.asm.ret();
 }
 
 export function emitFallbackPropertyRead(
@@ -3108,6 +3184,8 @@ function emitHasPropertyHelper(ctx: EmitterContext): void {
   ctx.asm.ret();
 }
 
+/** What stands before the descriptor of an object that gained a key (features/objects/runtime/expando.ts, __NTSC_EXPANDO_MAGIC). */
+const OWN_DESCRIPTOR_MAGIC = 87395438548312;
 /** Value-ABI function of the objects runtime that adds a key to an object. */
 const OBJECT_ADD_KEY_RUNTIME = "ntsc_object_add_key_runtime";
 /** The functions of `get`/`set` in an object literal (features/objects/runtime/accessors.ts), in the programs that write one. */
@@ -3223,6 +3301,10 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.leaveFrame();
     ctx.asm.ret();
   }
+  // Properties added after creation (see features/objects/runtime/expando.ts):
+  // only when the program has the runtime that builds the object's descriptor, which also empties the table of known names.
+  const expandoEnabled = ctx.functionNames.has(OBJECT_ADD_KEY_RUNTIME);
+  if (expandoEnabled) ctx.asm.addBss(GETPROP_IC_TABLE_LABEL, GETPROP_IC_TABLE_BYTES);
   if (!needsHeapCoreRuntime(ctx.runtimeCapabilities.dynamic)) return;
   if (ctx.runtimePropertyPresenceCallEmitted) emitHasPropertyHelper(ctx);
   if (ctx.runtimeMethodEnvironmentUsed) emitMethodEnvironmentHelper(ctx);
@@ -3233,9 +3315,6 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     // porquê deste desenho não pedir temps ao pool. Gates: smoke Android
     // 5/5 + smoke macOS + matriz completa + bench A/B (doc 08 fase B).
     const emitGetpropIc = process.env.NTSC_GETPROP_IC !== "0";
-    // Properties added after creation (see features/objects/runtime/expando.ts):
-    // only when the program has the runtime that builds the object's descriptor.
-    const expandoEnabled = ctx.functionNames.has(OBJECT_ADD_KEY_RUNTIME);
     const helperId = ctx.labelCounter++;
     const loopLabel = `.L_rtcore_get_property_loop_${helperId}`;
     const hitLabel = `.L_rtcore_get_property_hit_${helperId}`;
@@ -3409,11 +3488,12 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     //
     // Entry de 32B: +0 shapePtr, +8 keyPtr DA SHAPE (literal estático imortal —
     // anti-ABA), +16 índice cru, +24 padding. O mapeamento chave→slot de uma
-    // shape é imutável ⇒ a memoização nunca fica stale, sem invalidação.
+    // shape é imutável; o descritor próprio de um objeto morre com ele, e a
+    // tabela é zerada antes de o endereço voltar a ser usado (expando.ts).
     // GC-safe: só ponteiros estáticos (.data/.rodata) + ints pequenos, que o
     // scan conservador de roots ignora por estarem fora do range do heap.
     if (emitGetpropIc) {
-      ctx.asm.addBss(GETPROP_IC_TABLE_LABEL, GETPROP_IC_TABLE_BYTES);
+      if (!expandoEnabled) ctx.asm.addBss(GETPROP_IC_TABLE_LABEL, GETPROP_IC_TABLE_BYTES);
       const a0 = ctx.asm.arg(0);
       const a1 = ctx.asm.arg(1);
       const a2 = ctx.asm.arg(2);

@@ -7,7 +7,7 @@ import { loadSheet } from "./cascade";
 import { clearTree, nodeEnd } from "./compose";
 import { StyleBook } from "./styles";
 import { F_ATOMIC, F_INLINE, F_NONE, N_H, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, S_FLAGS, styleOf } from "./tables";
-import { Tree } from "./tree";
+import { candidatesSeen, Tree } from "./tree";
 
 let seed = 1;
 function random(n: number): number { seed = (seed * 48271) % 2147483647; return seed % n; }
@@ -152,6 +152,33 @@ test("another screen costs its components, not each against all of the old ones"
   // Written once, and told apart from the old ones without comparing pair by pair.
   expect(asked).toBeLessThan(COUNT * 8);
   tree.unmount();
+});
+
+// The rows of a real list are given objects and functions, and have parts that are alike in all of them.
+test("the same for a list in place of another, whatever its rows are given", () => {
+  let asked = 0;
+  const beat = signal(0), press = (): void => {};
+  const Part = (p: { name: string; onPress: () => void }): UINode => jsx("div", { className: "box", children: p.name + String(beat.get()) });
+  const Row = (p: { item: { name: string }; onPress: () => void; children: UINode }): UINode => { beat.get(); return jsx("div", { className: "row", children: [p.item.name, p.children, jsx(Part, { name: "open", onPress: press })] }); };
+  const rowsOf = (count: number, tag: string): UINode[] => Array.from({ length: count }, (_, i) => {
+    const item = { name: tag + String(i) }, props = { get item(): { name: string } { asked += 1; return item; }, onPress: (): void => {}, children: jsx(Part, { name: "same", onPress: press }) };
+    return jsx(Row as never, props as never);
+  });
+  const cost = (count: number, turn: (rows: UINode[]) => UINode[]): number => {
+    const rows = signal<UINode[]>(rowsOf(count, "a")), tree = treeOf(jsx("div", { children: rows as unknown as UINode }));
+    asked = 0;
+    const seen = candidatesSeen;
+    rows.set(turn(rows.get()));
+    tree.update();
+    const total = asked + candidatesSeen - seen;
+    tree.unmount();
+    return total;
+  };
+  const turns: [string, (rows: UINode[]) => UINode[]][] = [["others", (rows) => rowsOf(rows.length, "b")], ["the other way round", (rows) => [...rows].reverse()], ["one more", (rows) => [...rowsOf(1, "c"), ...rows]]];
+  for (const [name, turn] of turns) {
+    const few = cost(50, turn), many = cost(400, turn);
+    expect(many, name + ": " + String(few) + " for 50 rows, " + String(many) + " for 400").toBeLessThanOrEqual(few * 8 + 20);
+  }
 });
 
 // What is said of a place that left cannot be heard by the one that got its number: an element has no nodes of its own to replace, and came twice.

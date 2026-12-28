@@ -40,7 +40,7 @@ test("somebody imports every file", () => {
   for (const name of NAMES) for (const file of sourcesOf(name)) {
     if (DOORS.test(file) || file.endsWith(".css")) continue;
     const path = resolve(PACKAGES, name, "src", file).replace(/\.tsx?$/, "");
-    if (!used.has(path) && !used.has(path.replace(/\.(macos|android|windows)$/, ""))) alone.push(`${name}/${file}`);
+    if (!used.has(path) && !used.has(path.replace(/\.(macos|ios|android|windows)$/, ""))) alone.push(`${name}/${file}`);
   }
   expect(alone).toEqual([]);
 });

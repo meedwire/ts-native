@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { androidVersionCode } from "./hosts.ts";
-import { androidIcon, macIcon, versionNumbers, windowsResources } from "./icon.ts";
+import { androidIcon, iosIcon, macIcon, versionNumbers, windowsResources } from "./icon.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ts-native-icon-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -27,6 +27,11 @@ test("Windows: the pictures, their list and the version", async () => {
 test("Android: the icon the system cuts, and the one of before", async () => {
   await androidIcon(dot, join(root, "res"));
   for (const file of ["mipmap-xxxhdpi/ic_launcher.png", "drawable-xxxhdpi/ic_launcher_whole.png", "mipmap-anydpi-v26/ic_launcher.xml"]) expect(existsSync(join(root, "res", file))).toBe(true);
+});
+
+test("iOS: the sizes of the phone and of the tablet", async () => {
+  await iosIcon(dot, root);
+  for (const name of ["60x60@2x", "60x60@3x", "76x76@2x~ipad", "83.5x83.5@2x~ipad"]) expect(existsSync(join(root, `icon${name}.png`))).toBe(true);
 });
 
 test("a version, in numbers", () => {

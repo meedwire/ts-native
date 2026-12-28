@@ -62,6 +62,7 @@ export function __ntsc_fs_os_errno_code(errno: number): string {
   if (errno === 2) return "ENOENT";
   if (errno === 5) return "EIO";
   if (errno === 9) return "EBADF";
+  if (errno === 12) return "ENOMEM";
   if (errno === 13) return "EACCES";
   if (errno === 16) return "EBUSY";
   if (errno === 17) return "EEXIST";

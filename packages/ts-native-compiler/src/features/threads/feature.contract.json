@@ -14,12 +14,15 @@
     "packages/ts-native-compiler/src/features/threads/README.md"
   ],
   "fixtures": [
+    "fixtures/checks/native-threads/native_threads_read_file.ts",
     "fixtures/checks/native-threads/native_threads_api.ts",
     "fixtures/checks/native-threads/native_threads_cancel_and_many.ts",
     "fixtures/checks/native-threads/native_threads_memory.ts",
     "fixtures/checks/native-threads/native_threads_refused_capture.ts"
   ],
   "matrixIds": [
+    "native_threads_read_file",
+    "native_threads_read_file_o2",
     "native_threads_api",
     "native_threads_cancel_and_many",
     "native_threads_memory",

@@ -14,8 +14,8 @@
 //  - all buffers live in host-visible, host-coherent memory (mobile GPUs share memory).
 import { useConfiguredExtent } from "./surface-extent.ts";
 import { VulkanPipelineCache } from "./pipeline-cache.ts";
-import { readyBytes, readyStagesOf, writeReadyWords } from "./ready-shader.ts";
-import type { ReadyStage } from "./ready-shader.ts";
+import { readyBytes, readyStagesOf, writeReadyWords } from "../ready-shader.ts";
+import type { ReadyStage } from "../ready-shader.ts";
 import { VulkanAcquireSlots } from "./acquire-slot.ts";
 import { VulkanCompletedCommandSlot } from "./command-buffer-slot.ts";
 import { VulkanImageFramebuffer } from "./framebuffer-cache.ts";

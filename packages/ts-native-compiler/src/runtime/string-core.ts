@@ -7,6 +7,8 @@ import { boxIntImmediate } from "./value-core.ts";
 export const STRING_FLAG_STATIC_UTF8_CSTR = 1;
 /** The text may hold half of a surrogate pair, stored as three bytes (ED A0..BF xx, as in WTF-8). */
 export const STRING_FLAG_HAS_SURROGATE = 2;
+/** Only one variable holds this text, and what is added to it goes at its end (`ntsc_string_append`). Never seen outside that variable. */
+export const STRING_FLAG_GROWING = 4;
 
 interface StringCoreAsm {
   addData(value: string): string;

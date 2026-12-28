@@ -10,7 +10,9 @@
 Everything a calendar needs is arithmetic, and it is written here in TS:
 `MakeTime`/`MakeDay`/`MakeDate`/`TimeClip`, the proleptic Gregorian conversion
 (`days_from_civil` / `civil_from_days`), the field accessors, `toISOString`,
-`toUTCString`, the Date Time String Format parser and the legacy parser.
+`toUTCString`. `runtime/parse.ts` reads the text of a date, token by token, with
+V8's rules both for the Date Time String Format and for what goes past it
+(`Nov 8, 2026 10:20 PM EST`); a new form is only added when Node reads it.
 
 Calendar field extraction uses Euclidean modulo, whose zero result is always
 positive. ECMAScript `%` correctly preserves a negative dividend's zero sign;

@@ -68,6 +68,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `values/parse-color.ts`, `values/color-keywords.ts` | Cores |
 | `values/parse-grid.ts` | Trilhas, áreas, linhas e atalhos de `display: grid` |
 | `values/parse-border.ts`, `values/parse-outline.ts`, `values/parse-background.ts`, `values/parse-flex.ts`, `values/parse-list.ts`, `values/parse-text.ts`, `values/parse-animation.ts`, `values/parse-content.ts`, `values/parse-clip.ts` | Os atalhos de cada família, o `content` e o `clip-path` |
+| `values/touch-action.ts` | `touch-action`: os eixos que o dedo pode rolar; `rules.ts` descarta a que não vale |
 | `values/custom-properties.ts` | `--nome`, `var()`, `env()` |
 | `utils/char.ts`, `utils/split.ts`, `utils/string.ts` | Caracteres, divisão no nível de cima, texto |
 
@@ -77,7 +78,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 
 | Arquivo | O que faz | É chamado por |
 | --- | --- | --- |
-| `box-tree/memory.ts`, `box-tree/memory.macos.ts`, `box-tree/memory.windows.ts` | Reserva faixas de memória zerada que só ocupam o que é escrito | todas as tabelas |
+| `box-tree/memory.ts`, `box-tree/memory.macos.ts`, `box-tree/memory.ios.ts`, `box-tree/memory.windows.ts` | Reserva faixas de memória zerada que só ocupam o que é escrito | todas as tabelas |
 | `box-tree/memory-fault.windows.ts` | No Windows, traz a página de memória na primeira escrita | sistema |
 | `box-tree/tables.ts` | Forma dos registros de nó e de estilo; mover e soltar faixas | motor inteiro |
 | `box-tree/cascade.ts` | Regras da folha em lista de propriedades longas, e quais alcançam um elemento | `styles` |
@@ -98,6 +99,8 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `box-tree/pictures.ts` | Imagens e SVG da página, por número: tamanho, leitura, o que está na GPU | `compose`, `paint`, `screen` |
 | `box-tree/natives.ts` | Componentes do sistema: cria, atualiza, põe no lugar e tira, depois de cada pintura | `pictures`, `tree`, `quad-window` |
 | `box-tree/layout.ts` | Tamanho e posição de toda caixa: blocos, linhas, flex, grid | `tree`, `update` |
+| `box-tree/field-lines.ts` | Onde está o texto de um campo: parágrafos do `<textarea>`, linhas vistas, coluna e índice | `screen` |
+| `box-tree/text-input.ts` | O que o sistema de texto do iOS pergunta e muda no campo em foco: texto, seleção, lugar de cada índice e o que o campo pede ao teclado | host do iOS |
 | `box-tree/fragments.ts` | Caixas de cada linha e pilha dos layouts em andamento | `layout`, `paint` |
 | `box-tree/grid-tracks.ts` | Contas de uma grade: que células cada item ocupa e a largura das trilhas | `layout` |
 | `box-tree/out-of-flow.ts` | Absolutos e fixos, depois do resto; posição final na página | `layout`, `update` |
@@ -112,6 +115,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `box-tree/momentum.ts` | Curva do arremesso e velocidade do dedo | `screen` |
 | `box-tree/paint.ts` | Tabelas para quads; e a mesma caminhada para achar quem está num ponto | `screen` |
 | `box-tree/screen.ts` | Janela com uma página: entrada, foco, relógio, handlers | `QuadWindow`, testes |
+| `box-tree/pointers.ts` | Pointer Events (`onPointer*`, captura) e `touch-action` | `screen` |
 | `box-tree/page-scroll.ts` | Página que abre começa no início; a que volta, onde estava | `screen`, `routes` |
 | `box-tree/routes.tsx` | Página de cada endereço, mantendo o layout comum | programa gerado |
 | `box-tree/as-new.ts` | Para testes: a tela alterada é igual à feita do zero? | testes |
@@ -144,14 +148,17 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | Arquivo | O que faz |
 | --- | --- |
 | `quad-window.ts` | Tudo o que um host chama; um quadro do começo ao fim |
-| `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema, arquivos do app e decodificação de imagem |
+| `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema |
+| `quad-picture-file.android.ts`, `quad-picture-file.windows.ts` | Imagem do app ou baixada: o tamanho na hora, os pontos por uma thread |
+| `quad-pictures.ts` | Traz as imagens da página: quais pedir e quando, quantas por vez, de que tamanho, e o que falhou de novo mais tarde |
+| `far-pictures.ts` | Baixa uma imagem da rede (`fetch`); só entra no app que mostra uma |
 | `quad-picture-thread.windows.ts` | Decodificação de imagem fora da thread da interface |
 | `quad-renderer.ts` | Envia as tabelas do quadro, faz os desenhos e cria cada programa quando é preciso |
 | `quad-frame.ts` | O que o quadro leva do motor para a GPU, e o tamanho de cada registro |
 | `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
-| `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts` | Os programas da GPU, os dos filtros num módulo à parte; o SPIR-V deles pronto (`scripts/generate/gen-quad-spirv.ts`) |
+| `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts`, `generated/quad-dxbc.ts`, `generated/filter-dxbc.ts` | Os programas da GPU, os dos filtros num módulo à parte; deles prontos, o SPIR-V (`scripts/generate/gen-quad-spirv.ts`) e o DXBC do Windows (`scripts/generate/gen-quad-dxbc.ts`, que compila num PC) |
 | `quad-gc.ts` | Quando coletar o lixo |
-| `arena.ts`, `arena.macos.ts`, `arena.windows.ts` | Memória bruta para envio |
+| `arena.ts`, `arena.macos.ts`, `arena.ios.ts`, `arena.windows.ts` | Memória bruta para envio |
 
 `packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android).
 
@@ -175,7 +182,9 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `hosts.ts` | Monta, abre e fotografa o app em cada sistema |
 | `icon.ts` | O ícone do app nos tamanhos de cada sistema |
 | `android-permissions.ts` | Os nomes de permissão que o Android conhece, para recusar um escrito errado em `ts-native.json` |
+| `app-links.ts` | O esquema dos endereços do app (`meuapp://`): confere o nome e escreve o registro do `Info.plist` |
 | `live/server.ts` | No computador, com `ts-native dev`: olha a pasta e leva o que mudou ao app aberto (`HOT_RELOAD.md`) |
+| `live/kept.ts` | No computador: o que fica de um `ts-native dev` para o próximo (o app, as trocas e os arquivos de que vieram; `HOT_RELOAD.md` §5) |
 | `live/client.ts` | No app de desenvolvimento: recebe código e folha de estilo e refaz a página. O build comum não o tem |
 | `live/wire.ts`, `live/wire.android.ts` | A conexão e o carregar de biblioteca, pedidos ao sistema |
 
@@ -186,6 +195,12 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/MainActivity.kt` | Activity, toque, teclado, vsync |
 | `packages/ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/App.kt` | Processo: carrega a biblioteca (os módulos) numa thread própria enquanto a Activity nasce |
 | `packages/ts-native-ui-macos/host/main.swift` | Janela, entrada, relógio e modo de captura (`--shot`); chama o app pelo módulo `NativeApp`, que o compilador escreve |
+| `packages/ts-native-ui-ios/src/window.ts` | Janela, toque, área segura e relógio no iOS, em TypeScript por `apple:UIKit` |
+| `packages/ts-native-ui-ios/src/keyboard.ts` | Teclado, composição, menu de copiar e colar e a altura que o teclado cobre no iOS (`UITextInput`) |
+| `packages/ts-native-ui-ios/src/timer-thread.ts` | Acorda a thread principal do iOS quando um timer vence |
+| `packages/ts-native-ui-ios/src/native-layer.ts` | Põe, move e tira os componentes do sistema na janela do iOS |
+| `packages/ts-native-ui-macos/src/pictures.ts` | Lê o tamanho de uma imagem no macOS e no iOS, do app ou baixada, e pede os pixels a uma thread |
+| `packages/ts-native-ui-macos/src/picture-thread.ts` | A thread que decodifica a imagem por ImageIO |
 | `packages/ts-native-ui-windows/src/window.ts` | Janela, entrada e relógio no Windows |
 | `packages/ts-native-ui-windows/src/window-proc.ts` | Mensagens do sistema para inteiros de 32 bits |
 | `packages/ts-native-ui-windows/src/child-proc.ts` | Mensagens de um componente do sistema: mouse sob a página e roda vão para a janela |

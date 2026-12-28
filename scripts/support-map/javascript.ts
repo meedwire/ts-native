@@ -110,7 +110,7 @@ export const LIBRARY: Group[] = [
     "length (texto ASCII)": "show(`${'abc'.length}`);", "length (acento e emoji, em UTF-16)": "show(`${'é😀'.length}`);", localeCompare: "show(`${'a'.localeCompare('b')}`);", match: "show(`${'a1b2'.match(/\\d/g)?.join()}`);",
     matchAll: "for (const m of 'a1b2'.matchAll(/[a-z](\\d)/g)) show(`${m[1]}`);", normalize: "show(`${'e\\u0301'.normalize('NFC') === 'é'}`);", padEnd: "show('a'.padEnd(3, '-'));", padStart: "show('7'.padStart(3, '0'));", repeat: "show('ab'.repeat(2));",
     "replace (texto e regex)": "show('a-b'.replace('-', '+') + 'x1'.replace(/\\d/, (d) => `<${d}>`));", replaceAll: "show('a-b-c'.replaceAll('-', '+'));", search: "show(`${'ab1'.search(/\\d/)}`);", slice: "show('abcd'.slice(1, -1));", "split (texto e regex)": "show('a,b;c'.split(/[,;]/).join('|') + 'a b'.split(' ').length);",
-    startsWith: "show(`${'abc'.startsWith('b', 1)}`);", substring: "show('abcd'.substring(3, 1));", toLowerCase: "show('ABC'.toLowerCase());", toUpperCase: "show('abc'.toUpperCase());", "maiúscula e minúscula de letra acentuada": "show('éÇ'.toUpperCase() + 'ÉÇ'.toLowerCase());", trim: "show(' a '.trim() + ' b'.trimStart() + 'c '.trimEnd());",
+    startsWith: "show(`${'abc'.startsWith('b', 1)}`);", substring: "show('abcd'.substring(3, 1));", toLocaleLowerCase: "show('ÁREA'.toLocaleLowerCase('pt-BR'));", toLocaleUpperCase: "show('ação'.toLocaleUpperCase('pt-BR'));", toLowerCase: "show('ABC'.toLowerCase());", toUpperCase: "show('abc'.toUpperCase());", "maiúscula e minúscula de letra acentuada": "show('éÇ'.toUpperCase() + 'ÉÇ'.toLowerCase());", trim: "show(' a '.trim() + ' b'.trimStart() + 'c '.trimEnd());",
     "String.fromCharCode": "show(String.fromCharCode(65, 66));", "String.fromCodePoint": "show(String.fromCodePoint(128512));", "String.raw": "show(String.raw`a\\n${1}`);",
   }),
   group("Number, Math e BigInt", {
@@ -160,7 +160,7 @@ export const LIBRARY: Group[] = [
   group("RegExp", {
     "test, exec, grupos, flags `g`, `i`, `m`, `s`": "const r = /(\\w)(\\d)/gi; let m = r.exec('A1 b2'); while (m !== null) { show(`${m[1]}${m[2]} ${r.lastIndex}`); m = r.exec('A1 b2'); } show(`${/^b.$/ms.test('a\\nbc')}`);",
     "preguiçoso, `(?:)`, `(?=)`, `(?!)`, `\\b`, `\\1`": "show(`${'<a><b>'.match(/<.+?>/)?.[0]} ${/a(?=b)/.test('ab')} ${/a(?!b)/.test('ab')} ${/(a)\\1/.test('aa')} ${/\\bx\\b/.test('a x')}`);",
-    "olhar para trás (`(?<=)`, `(?<!)`)": "show(`${/(?<=\\$)\\d+/.exec('$42')?.[0]}`);", "grupo com nome (`(?<nome>)`)": "show(`${/(?<ano>\\d{4})/.exec('2024')?.groups?.ano}`);", "`match.index`": "show(`${/b/.exec('ab')?.index}`);",
+    "olhar para trás (`(?<=)`, `(?<!)`)": "show(`${/(?<=\\$)\\d+/.exec('$42')?.[0]}`);", "grupo com nome (`(?<nome>)`)": "show(`${/(?<ano>\\d{4})/.exec('2024')?.groups?.ano}`);", "`match.index`": "show(`${/b/.exec('ab')?.index}`);", "`match.indices` (flag `d`)": "show(`${/a(b)/d.exec('ab')?.indices?.[1]?.join()}`);",
     "flag `u` e `\\p{…}`": "show(`${/^\\p{L}+$/u.test('é')}`);", "flag `y`": "const r = /b/y; r.lastIndex = 1; show(`${r.test('ab')}`);", "`new RegExp(texto)`": "const t = 'a+'; show(`${new RegExp(t, 'g').test('caat')}`);",
   }),
   group("Bytes, texto e rede", {

@@ -7,6 +7,7 @@ import { symbolKey, propertyKeyText } from "../parser/property-key.ts";
 import ts from "typescript";
 import { ASYNC_DISPOSE_KEY, DISPOSE_KEY, ITERATOR_KEY } from "../ir/private-key.ts";
 import { narrowParameter } from "../features/ffi/foreign-call.ts";
+import { propertyProblem } from "../features/regexp/properties.ts";
 import { isNativeModuleType } from "../optimizer/native-typed-receiver.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { isUsingList } from "../parser/using.ts";
@@ -249,9 +250,8 @@ export function unfaithfulSyntax(node: ts.Node, checker: ts.TypeChecker): string
     if (ts.isVariableStatement(node.parent) && (ts.isSourceFile(node.parent.parent) || ts.isCaseOrDefaultClause(node.parent.parent))) return "`using` fora de um bloco ainda não é suportado; ponha em um bloco o trecho que usa o recurso: `{ using x = …; … }`";
     if (node.declarations.some((one) => freesBySystem(checker.getTypeAtLocation(one), checker))) return FREED_BY_SYSTEM;
   }
-  if (ts.isRegularExpressionLiteral(node) && /\/[a-z]*[uv][a-z]*$/.test(node.text) && /\\p\{/i.test(node.text)) {
-    return "`\\p{…}` em expressão regular ainda não é suportado; escreva as faixas de letras (`[a-zà-ú]`)";
-  }
+  const property = propertyProblem(node, checker);
+  if (property !== null) return property;
   if (ts.isBinaryExpression(node) && asksPointerForNull(node, checker)) {
     return "um `ptr` é um número e nunca é `null` nem `undefined`: o ponteiro nulo de C é o endereço 0; compare com `=== 0`";
   }

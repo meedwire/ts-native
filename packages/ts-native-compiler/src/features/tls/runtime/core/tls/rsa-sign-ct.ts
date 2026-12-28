@@ -1,9 +1,10 @@
-/** RSA-PSS/SHA-256 signing with erased private-key and CRT ownership. */
+/** RSA signing (PSS and PKCS#1 v1.5, SHA-256) with erased private-key and CRT ownership. */
 import { Bytes } from "../bytes";
 import { randomBytes } from "../random";
 import { copyBytes, setByte, sha256, wipe, zeroBytes } from "./crypto";
 import { foreign, type i32, type ptr } from "native:ffi";
 import { mem } from "native:mem";
+import { SHA256_DIGEST_INFO } from "./rsa";
 import { modPowRaw, montgomeryRaw } from "./rsa-montgomery-raw";
 import { addMaskedRaw, addRaw, compareRaw, copyExponentRaw, copyIntegerRaw,
   equalRaw, exponentMinusTwoRaw, limbsToBytesRaw, multiplyLongRaw, nonzeroRaw,
@@ -107,6 +108,21 @@ function encodedPss(message: Bytes, salt: Bytes, modulusBits: number, modulusByt
     if (h !== null) wipe(h);
     if (db !== null) wipe(db);
   }
+}
+/** EMSA-PKCS1-v1_5 (RFC 8017 9.2): 00 01 FF..FF 00 DigestInfo. The leading zero keeps it below the modulus. */
+function encodedPkcs1v15(message: Bytes, modulusBytes: number): Bytes {
+  const digest = sha256(message);
+  const encoded = new Bytes(modulusBytes);
+  try {
+    const paddingLength = modulusBytes - SHA256_DIGEST_INFO.length - digest.length - 3;
+    encoded.push(0); encoded.push(1);
+    for (let i = 0; i < paddingLength; i++) encoded.push(255);
+    encoded.push(0);
+    for (let i = 0; i < SHA256_DIGEST_INFO.length; i++) encoded.push(SHA256_DIGEST_INFO[i]);
+    encoded.append(digest);
+    return encoded;
+  } catch (error) { wipe(encoded); throw error; }
+  finally { wipe(digest); }
 }
 const invokeCopyInteger = foreign.indirect<(input: ptr, start: i32, end: i32, output: ptr, length: i32) => void>();
 const invokeCopyExponent = foreign.indirect<(input: ptr, start: i32, end: i32, output: ptr, length: i32) => void>();
@@ -307,7 +323,17 @@ export class RsaPrivateKeyCt {
   signPssSha256(message: Bytes, salt: Bytes): Bytes {
     if (this.closed) throw new Error("RSA_SIGN_CLOSED");
     if (message.data === 0 || salt.data === 0 || salt.length !== RSA_PSS_SALT_LENGTH) throw new Error("RSA_SIGN_SALT_LENGTH");
-    const encoded = encodedPss(message, salt, this.modulusBits, this.modulusBytes);
+    return this.signEncoded(encodedPss(message, salt, this.modulusBits, this.modulusBytes));
+  }
+
+  /** RSASSA-PKCS1-v1_5 with SHA-256 (RS256): deterministic. */
+  signPkcs1v15Sha256(message: Bytes): Bytes {
+    if (this.closed) throw new Error("RSA_SIGN_CLOSED");
+    return this.signEncoded(encodedPkcs1v15(message, this.modulusBytes));
+  }
+
+  /** The private operation over an encoded message below the modulus, blinded and checked with the public one. Wipes `encoded`. */
+  private signEncoded(encoded: Bytes): Bytes {
     let arena: Bytes | null = null;
     try {
       const slotBytes = Math.max(this.nCount + 2, this.pCount + this.qCount + 1) * 2;
@@ -337,7 +363,7 @@ export class RsaPrivateKeyCt {
       const pR2 = this.pR2!.data; const qR2 = this.qR2!.data; const nR2 = this.nR2!.data;
       const exponent = this.publicExponent!.data; const exponentLength = this.publicExponent!.length;
       invokeCopyInteger(copyIntegerAddress, encoded.data, 0, encoded.length, representative, this.nCount);
-      // EMSA-PSS uses emBits = modulusBits-1, so representative < modulus by construction.
+      // PSS uses emBits = modulusBits-1 and PKCS#1 v1.5 starts with a zero byte: representative < modulus by construction.
       invokeReduceBytes(reduceBytesAddress, encoded.data, encoded.length, p, baseP, scratch, this.pCount);
       invokeReduceBytes(reduceBytesAddress, encoded.data, encoded.length, q, baseQ, scratch, this.qCount);
       randomResidueOwned(p, randomP, scratch, this.pCount, this.entropySource);

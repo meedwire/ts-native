@@ -145,6 +145,86 @@ function __ntsc_http_trim_ows_end(text: string): string {
   return end === text.byteLength ? text : text.byteSlice(0, end);
 }
 
+// --- a whole request head at once ----------------------------------------------
+//
+// These read numbers and bytes only, so they compile to a loop over the bytes, without a call for each one.
+
+/** Where the token that starts at `at` ends. */
+function __ntsc_http_token_end(data: string, at: number): number {
+  let end = at;
+  while (end < data.byteLength && __ntsc_http_is_tchar(data.byteAt(end))) end += 1;
+  return end;
+}
+
+function __ntsc_http_url_end(data: string, at: number): number {
+  let end = at;
+  while (end < data.byteLength && __ntsc_http_is_url_char(data.byteAt(end))) end += 1;
+  return end;
+}
+
+/** Where a header value ends, trailing whitespace included: at its CR, or at a byte it cannot have. */
+function __ntsc_http_value_end(data: string, at: number): number {
+  let end = at;
+  while (end < data.byteLength && __ntsc_http_is_value_char(data.byteAt(end), false)) end += 1;
+  return end;
+}
+
+function __ntsc_http_skip_ows(data: string, at: number): number {
+  let start = at;
+  while (start < data.byteLength && __ntsc_http_is_ows(data.byteAt(start))) start += 1;
+  return start;
+}
+
+function __ntsc_http_trimmed_end(data: string, start: number, end: number): number {
+  let last = end;
+  while (last > start && __ntsc_http_is_ows(data.byteAt(last - 1))) last -= 1;
+  return last;
+}
+
+/** CR and LF at `at`. */
+function __ntsc_http_line_ends(data: string, at: number): boolean {
+  return at + 1 < data.byteLength && data.byteAt(at) === 13 && data.byteAt(at + 1) === 10;
+}
+
+/** The bytes of `data` in [start, end) are `text`. */
+function __ntsc_http_same_bytes(data: string, start: number, end: number, text: string): boolean {
+  if (end - start !== text.byteLength) return false;
+  let index = 0;
+  while (index < text.byteLength) {
+    if (data.byteAt(start + index) !== text.byteAt(index)) return false;
+    index += 1;
+  }
+  return true;
+}
+
+/** The minor version of the "HTTP/1.0" or "HTTP/1.1" at `at`, or -1. */
+function __ntsc_http_minor_version(data: string, at: number): number {
+  if (at + 8 > data.byteLength) return -1;
+  // H T T P / 1 .
+  if (data.byteAt(at) !== 72 || data.byteAt(at + 1) !== 84 || data.byteAt(at + 2) !== 84 || data.byteAt(at + 3) !== 80) return -1;
+  if (data.byteAt(at + 4) !== 47 || data.byteAt(at + 5) !== 49 || data.byteAt(at + 6) !== 46) return -1;
+  const minor = data.byteAt(at + 7) - 48;
+  return minor === 0 || minor === 1 ? minor : -1;
+}
+
+/** 1 to 15 digits. */
+function __ntsc_http_is_plain_length(data: string, start: number, end: number): boolean {
+  if (end === start || end - start > 15) return false;
+  let index = start;
+  while (index < end) {
+    const code = data.byteAt(index);
+    if (code < 48 || code > 57) return false;
+    index += 1;
+  }
+  return true;
+}
+
+/** `text`, when the bytes in [start, end) are the same: the messages of a connection repeat most of their head. */
+function __ntsc_http_slice_or(data: string, start: number, end: number, text: string | undefined): string {
+  if (text !== undefined && __ntsc_http_same_bytes(data, start, end, text)) return text;
+  return data.byteSlice(start, end);
+}
+
 export class __ntsc_http_Parser {
   kind: number;
   maxHeaderSize: number;
@@ -169,6 +249,10 @@ export class __ntsc_http_Parser {
   shouldKeepAlive: boolean;
   upgraded: boolean;
   inTrailers: boolean;
+
+  /** The previous message's, to take the same strings again. */
+  __ntsc_last_url: string;
+  __ntsc_last_headers: string[];
 
   headerName: string;
   headerKind: number;
@@ -229,6 +313,8 @@ export class __ntsc_http_Parser {
     this.shouldKeepAlive = false;
     this.upgraded = false;
     this.inTrailers = false;
+    this.__ntsc_last_url = "";
+    this.__ntsc_last_headers = [];
     this.headerName = "";
     this.headerKind = __NTSC_HH_OTHER;
     this.headerSize = 0;
@@ -465,7 +551,8 @@ export class __ntsc_http_Parser {
         if (this.remaining === 0) this.state = __NTSC_HP_CHUNK_DATA_CR;
         continue;
       }
-      const step = this.step(data, index, code);
+      const whole = state === __NTSC_HP_START && this.kind === __NTSC_HTTP_PARSER_REQUEST && !this.lenient && this.__ntsc_read_head(data, index);
+      const step = whole ? this.headersComplete(this.cursor) : this.step(data, index, code);
       if (step < 0) return -1;
       if (this.upgraded) return step;
       index = step;
@@ -475,6 +562,77 @@ export class __ntsc_http_Parser {
       if (this.maxHeaderSize > 0 && this.headerSize + this.token.byteLength >= this.maxHeaderSize) return this.overflow(length);
     }
     return length;
+  }
+
+  /**
+   * Reads the head of a request that is whole in this chunk and has nothing unusual, and leaves `cursor` after its empty line.
+   * False, with the message as it was, for anything else: `step` reads the same bytes one at a time, and it alone reports
+   * errors, folded lines, Transfer-Encoding, Upgrade and heads near the size limit.
+   */
+  __ntsc_read_head(data: string, start: number): boolean {
+    const methodEnd = __ntsc_http_token_end(data, start);
+    let method = "";
+    let known = 0;
+    while (known < __ntsc_http_parser_methods.length && method === "") {
+      const candidate = __ntsc_http_parser_methods[known]!;
+      if (__ntsc_http_same_bytes(data, start, methodEnd, candidate)) method = candidate;
+      known += 1;
+    }
+    if (method === "" || methodEnd >= data.byteLength || data.byteAt(methodEnd) !== 32) return false;
+    const urlStart = methodEnd + 1;
+    const urlEnd = __ntsc_http_url_end(data, urlStart);
+    if (urlEnd === urlStart || urlEnd >= data.byteLength || data.byteAt(urlEnd) !== 32) return false;
+    const minor = __ntsc_http_minor_version(data, urlEnd + 1);
+    if (minor < 0 || !__ntsc_http_line_ends(data, urlEnd + 9)) return false;
+    const last = this.__ntsc_last_headers;
+    const headers: string[] = [];
+    let at = urlEnd + 11;
+    let count = 0;
+    while (!__ntsc_http_line_ends(data, at)) {
+      const nameEnd = __ntsc_http_token_end(data, at);
+      if (nameEnd === at || nameEnd >= data.byteLength || data.byteAt(nameEnd) !== 58) return this.__ntsc_forget_head();
+      const valueStart = __ntsc_http_skip_ows(data, nameEnd + 1);
+      const valueEnd = __ntsc_http_value_end(data, valueStart);
+      if (!__ntsc_http_line_ends(data, valueEnd)) return this.__ntsc_forget_head();
+      const end = __ntsc_http_trimmed_end(data, valueStart, valueEnd);
+      const name = __ntsc_http_slice_or(data, at, nameEnd, last[count]);
+      const value = __ntsc_http_slice_or(data, valueStart, end, last[count + 1]);
+      const kind = this.classifyHeader(name);
+      if (kind !== __NTSC_HH_OTHER) {
+        if (kind === __NTSC_HH_TRANSFER_ENCODING || kind === __NTSC_HH_UPGRADE) return this.__ntsc_forget_head();
+        if (kind === __NTSC_HH_CONTENT_LENGTH && (this.hasContentLength || !__ntsc_http_is_plain_length(data, valueStart, end))) return this.__ntsc_forget_head();
+        if (this.__ntsc_frame(kind, value, valueEnd + 2) < 0) return this.__ntsc_forget_head();
+      }
+      __ntsc_array_push_native(headers, name);
+      __ntsc_array_push_native(headers, value);
+      count += 2;
+      at = valueEnd + 2;
+      // A folded line.
+      if (at < data.byteLength && __ntsc_http_is_ows(data.byteAt(at))) return this.__ntsc_forget_head();
+    }
+    // An upper bound of what `trackHeader` counts.
+    if (this.maxHeaderSize > 0 && at - start >= this.maxHeaderSize) return this.__ntsc_forget_head();
+    const url = __ntsc_http_slice_or(data, urlStart, urlEnd, this.__ntsc_last_url);
+    this.onMessageBegin();
+    this.method = method;
+    this.url = url;
+    this.versionMajor = 1;
+    this.versionMinor = minor;
+    this.headers = headers;
+    this.__ntsc_last_url = url;
+    this.__ntsc_last_headers = headers;
+    this.cursor = at + 2;
+    return true;
+  }
+
+  /** What `__ntsc_frame` noted of a head that `step` will read. */
+  __ntsc_forget_head(): boolean {
+    this.contentLength = 0;
+    this.hasContentLength = false;
+    this.connectionClose = false;
+    this.connectionKeepAlive = false;
+    this.connectionUpgrade = false;
+    return false;
   }
 
   /** One byte of the start line, the headers or the chunk framing; the next index, or -1. */
@@ -845,7 +1003,11 @@ export class __ntsc_http_Parser {
     }
     __ntsc_array_push_native(this.headers, this.headerName);
     __ntsc_array_push_native(this.headers, value);
-    const kind = this.headerKind;
+    return this.__ntsc_frame(this.headerKind, value, at);
+  }
+
+  /** What a header of this kind says of the message's framing. */
+  __ntsc_frame(kind: number, value: string, at: number): number {
     if (kind === __NTSC_HH_CONTENT_LENGTH) {
       if (value.byteLength === 0) return this.fail("HPE_INVALID_CONTENT_LENGTH", "Empty Content-Length", at);
       let length = 0;
@@ -1008,6 +1170,9 @@ function __ntsc_http_pool_parser(parser: __ntsc_http_Parser): void {
   parser.onHeadersComplete = (): number => 0;
   parser.onBody = (_bytes: string): void => {};
   parser.onMessageComplete = (): void => {};
+  // Nor does it keep the last request's text (cookies, tokens) while it waits.
+  parser.__ntsc_last_url = "";
+  parser.__ntsc_last_headers = [];
   if (parser.__ntsc_pooled) return;
   if (__ntsc_http_parser_pool.list.length >= __ntsc_http_parser_pool.max) return;
   parser.__ntsc_pooled = true;

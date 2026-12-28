@@ -1,0 +1,11 @@
+{
+  "entry": "ui.tsx",
+  "viewport": {"width":360,"height":720},
+  "screens": [
+    {"name":"caixas","steps":[]},
+    {"name":"digitado","steps":[
+      {"type":["#typed","primeira linha\nsegunda linha que quebra pela largura da caixa sem pedir\n\nquarta"]},
+      {"type":["#grows","uma\nduas\ntres"]}
+    ]}
+  ]
+}

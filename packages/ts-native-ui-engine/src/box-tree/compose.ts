@@ -1,5 +1,6 @@
 // From elements to the node table: one record per box, in document order. A text that is the only content of a box lives in
 // the box itself.
+import { Map } from "native:map";
 import "native:string";
 import { mem } from "native:mem";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
-import { bareTextStyle, hintTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
+import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import { INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
 import { BAR, MARKER, TRIANGLE, barName, hasBar, isHead } from "./gauge";
 import { freeFragments } from "./fragments";
@@ -89,7 +90,26 @@ export function classText(e: UIElement): string { return e.className.length > 0 
 // The width or height of a drawing, when it is a number. In any other unit it is the natural size of the picture.
 function plainPixels(text: string): number { const px = Number(text); return px > 0 ? px : 0; }
 function pixelText(text: string): number { const px = parseFloat(text); return px > 0 ? px : 0; }
-export function fieldValue(e: UIElement): string { return textOf(e.props.value); }
+export function fieldValue(e: UIElement): string {
+  if (e.props.value !== undefined && e.props.value !== null) return textOf(e.props.value);
+  // A field nobody gives a value starts with its `defaultValue`; a textarea, also with what is written inside it.
+  if (e.props.defaultValue !== undefined) return textOf(e.props.defaultValue);
+  if (e.tagName !== "textarea") return textOf(e.props.value);
+  let out = "";
+  for (const child of e.children) if (typeof child === "string" || typeof child === "number") out += child;
+  return out;
+}
+// The paragraphs of what a textarea shows, as its nodes have them: an empty one still has the height of a line.
+export function shownLines(text: string): string[] {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) if (lines[i] === "") lines[i] = " ";
+  return lines;
+}
+// `cols` and `rows`, or what a browser takes without them.
+function countOf(e: UIElement, name: "rows" | "cols", without: number): number {
+  const n = parseInt(attributeText(e, name), 10);
+  return n > 0 ? n : without;
+}
 export interface FieldText { text: string; hint: boolean }
 // A field without anything to show still has the height of a line.
 export function fieldShows(e: UIElement, value: string): FieldText {
@@ -182,28 +202,26 @@ export function cased(text: string, how: number): string {
 }
 
 // A component that is run before its place is reached, to count its elements. The run is used once.
-const earlyRuns: { node: UIComponentNode; run: OwnedRun<UINode>; scope: OwnerScope }[] = [];
+export interface EarlyRun { run: OwnedRun<UINode>; scope: OwnerScope }
+const earlyRuns = new Map<UIComponentNode, EarlyRun>();
 function runEarly(node: UIComponentNode): OwnedRun<UINode> {
-  for (const known of earlyRuns) if (known.node === node) return known.run;
+  const known = earlyRuns.get(node);
+  if (known !== undefined) return known.run;
   const scope = newOwnerScope(), run = runComponent(node, scope);
-  earlyRuns.push({ node, run, scope });
+  earlyRuns.set(node, { run, scope });
   return run;
 }
-export interface EarlyRun { run: OwnedRun<UINode>; scope: OwnerScope }
 export function takeEarlyRun(node: UIComponentNode): EarlyRun | undefined {
-  for (let i = 0; i < earlyRuns.length; i++) {
-    const known = earlyRuns[i]!;
-    if (known.node !== node) continue;
-    earlyRuns.splice(i, 1);
-    return known;
-  }
-  return undefined;
+  if (earlyRuns.size === 0) return undefined;
+  const known = earlyRuns.get(node);
+  earlyRuns.delete(node);
+  return known;
 }
 
 // Those of components that were known already, or that are inside one that was.
 export function dropEarlyRuns(): void {
-  for (const { scope } of earlyRuns) releaseOwnerScope(scope);
-  earlyRuns.length = 0;
+  for (const early of earlyRuns.values()) releaseOwnerScope(early.scope);
+  earlyRuns.clear();
 }
 
 // Writes the nodes of a signal or of a component; without one, their value now is written like anything else.
@@ -373,6 +391,14 @@ export class Composer {
     this.writeContent(node, shown.text, own);
     this.finish(node, false);
   }
+  areaText(e: UIElement, at: number, own: ComputedStyle): void {
+    const shown = fieldShows(e, fieldValue(e)), style = shown.hint ? lineHintTextStyle(own) : lineTextStyle(own);
+    for (const line of shownLines(shown.text)) {
+      const node = this.newNode(style, at, 0);
+      this.writeContent(node, line, own);
+      this.finish(node, false);
+    }
+  }
   // The box that an element makes before or after what it has. Its text is a node of its own, there when a rule can give it one.
   make(kind: StyleKind, which: number, parent: number, words: boolean): boolean {
     const own = this.book.madeKind(kind, which), { style } = own, at = this.newNode(style.id, parent, B_ELEMENT);
@@ -396,7 +422,7 @@ export class Composer {
     const defaults = defaultsOf(e, tag, control), state = statesIn(stateOf(e, tag), inside.node);
     const node = this.plain ? undefined : this.selectorNode(e, above, state, defaults);
     const kind = node === undefined ? this.book.kindFor(inside, tag, defaults, idTextOf(e), this.className(e), state) : this.book.kindOf(inside, node);
-    const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : own.id, parent, tag === "br" ? B_ELEMENT | B_BREAK : B_ELEMENT);
+    const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : tag === "textarea" ? pictureStyle(own, AREA, 0, 0, countOf(e, "cols", 20), countOf(e, "rows", 2)) : own.id, parent, tag === "br" ? B_ELEMENT | B_BREAK : B_ELEMENT);
     const out = own.outside, only = count === 1 ? e.children[0]! : undefined;
     const makes = this.book.sheet.makes.length === 0 || (control === 0 && " input img svg br native textarea select iframe progress meter ".includes(` ${tag} `)) ? 0 : this.book.makesFor(kind), words = (makes & M_WORDS) !== 0;
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, kind.at);
@@ -406,6 +432,7 @@ export class Composer {
     if (heads) this.bar(kind, MARKER, at);
     let outside = (makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words);
     if (tag === "input" && control === 0) this.fieldText(e, at, own);
+    else if (tag === "textarea") this.areaText(e, at, own);
     else if (hasBar(tag)) this.bar(kind, barName(e), at);
     else if (count === 0 && !(this.rows !== undefined && isListContent(e))) {
       const text = control === 1 || control === 2 ? "" : tag === "img" ? this.alt : fieldValue(e);

@@ -8,10 +8,12 @@ import { symbolKey, propertyKeyText } from "../parser/property-key.ts";
 import ts from "typescript";
 import { automaticJsxRuntime, readTsxRuntimeBindings, sourceFileContainsJsx } from "../pipeline/tsx.ts";
 import { isLibErrorToString } from "../parser/lower.ts";
+import { unicodeStringProblem } from "../features/string/index.ts";
 import { typeIsString } from "../parser/string-iterable.ts";
 import { typeIs } from "../parser/type-is.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { unsupportedLibMember } from "./lib-members.ts";
+import { MATCH_TYPES, matchReaderAt, memberOf } from "../features/regexp/match-members.ts";
 import { unknownProcessEvent } from "./process-events.ts";
 import { unfaithfulSyntax } from "./unfaithful-syntax.ts";
 import { unsupportedSyntax } from "./unsupported-syntax.ts";
@@ -587,6 +589,8 @@ export function collectTsNativeStrongViolations(params: {
     "includes",
     "toLowerCase",
     "toUpperCase",
+    "toLocaleLowerCase",
+    "toLocaleUpperCase",
     "trim",
     "trimStart",
     "trimEnd",
@@ -597,6 +601,8 @@ export function collectTsNativeStrongViolations(params: {
     "replace",
     "replaceAll",
     "at",
+    "normalize",
+    "localeCompare",
     // With a RegExp (or a pattern string): the regexp runtime (parser/lower.ts lowerRegExpStringCall).
     "match",
     "matchAll",
@@ -733,6 +739,10 @@ export function collectTsNativeStrongViolations(params: {
   };
 
   const validateTypedPropertyWrite = (target: ts.Expression): void => {
+    if ((ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) && matchReaderAt(target, checker) !== null) {
+      push(target, `"index" e "indices" do resultado de uma RegExp só podem ser lidos no modo TS Native Strong`);
+      return;
+    }
     if (ts.isPropertyAccessExpression(target)) {
       // `value.#x` that no class around declares is already an error of the type checker.
       if (ts.isPrivateIdentifier(target.name)) return;
@@ -1172,6 +1182,11 @@ export function collectTsNativeStrongViolations(params: {
       }
     }
 
+    if (ts.isCallExpression(node)) {
+      const why = unicodeStringProblem(node, checker);
+      if (why !== null) push(node, why);
+    }
+
     if (ts.isPropertyAccessExpression(node) && node.name.text === "__proto__") {
       push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong");
     }
@@ -1231,6 +1246,15 @@ export function collectTsNativeStrongViolations(params: {
       const key = node.propertyName ?? node.name, from = checker.getTypeAtLocation(node.parent);
       const why = ts.isIdentifier(key) ? unsupportedLibMember(params.program, from, checker.getPropertyOfType(checker.getApparentType(from), key.text), false, null) : null;
       if (why !== null) push(node, why);
+    }
+
+    // `m["groups"]`: as `m.groups`.
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+      const from = checker.getTypeAtLocation(node.expression);
+      if (MATCH_TYPES.includes(checker.getNonNullableType(from).symbol?.name)) {
+        const why = unsupportedLibMember(params.program, from, memberOf(node.expression, node.argumentExpression.text, checker), false, null);
+        if (why !== null) push(node, why);
+      }
     }
 
     if (ts.isElementAccessExpression(node) && node.argumentExpression) {

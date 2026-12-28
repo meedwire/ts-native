@@ -1,7 +1,7 @@
 // Many programs of the renderer draw with the same vertex stage: the device makes each stage once. Android only: run by `quad-programs.test.ts`.
 import { console } from "native:console";
 import { createVulkanDeviceSync } from "@meedwire/native-webgpu/vulkan/device";
-import { addReadyShader } from "@meedwire/native-webgpu/vulkan/ready-shader";
+import { addReadyShader } from "@meedwire/native-webgpu/ready-shader";
 import { QUAD_STAGES } from "../src/generated/quad-spirv.ts";
 import { QuadRenderer } from "../src/quad-renderer.ts";
 import { QUAD_WGSL } from "../src/quad-shader.ts";

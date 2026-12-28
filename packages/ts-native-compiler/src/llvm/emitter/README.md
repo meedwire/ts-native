@@ -549,6 +549,12 @@ guarda para `_env.k`. KNOWN_ISSUES §245; nota `hint-reevaluated-in-other-scope`
 - Escrita (`tryEmitTypedElementWrite`) só quando `ctx.discardedExpr === node` (o valor da atribuição é descartado: `statements-core.ts`, `program.ts`, update de `for`); o endereço fica num slot do frame (1 slot; o orçamento de `frame-planner.ts` já conta args+1 por `Call`), o novo valor é avaliado em d0 e `emitElementStoreFromSlot` grava, pulando se o endereço é 0. O deslocamento de `mem.*` na lane tem de caber em -256..255 (o backend pede temporário do pool fora disso: armadilha do §306).
 - `ctx.discardedExpr` é identidade de nó: quem emite a raiz da instrução o liga e desliga em volta de `emitExpr`; nenhum outro código deve escrevê-lo.
 
+### Elemento de array tipado inteiro em linha (`typed-element.ts`, 2026-12-27)
+
+- A guarda é de execução e não guarda forma: objeto `HeapKind.Object` com pelo menos os campos de `__ntsc_TypedArray`, `__ntsc_kind` igual a `TYPED_KIND_BASE + tipo` (manter igual aos `__NTSC_TYPED_*` do runtime), índice inteiro menor que `length` sem sinal, `__ntsc_address` inteiro. As posições dos campos são as de `TYPED_ARRAY_FIELDS`: mudou a ordem da classe, mude a lista.
+- Entre calcular o endereço e acessar nada é chamado: tudo em `arg(0..4)`. Os operandos vão para slots quando índice ou valor não são nome nem literal (`frame-planner.ts` conta os slots por `typedElement`).
+- O caminho lento é a própria chamada do lowering, emitida ao lado, com os operandos já avaliados. Canário: `typed-element.test.ts`.
+
 ## Convenção FP interna (`f64-abi.ts`, `NTSC_F64_ABI`)
 - Só funções PRIVADAS (`ctx.functionSymbol(n) !== n`) cujas referências são todas chamadas diretas com a aridade exata (mundo fechado). Closures, métodos, async, generators, `try`, rest, `this`, parâmetro padrão, `arguments` e função usada como valor ficam em `Value`.
 - Parâmetros `number` em d{k}/xmm{k} (até 6), retorno em d0/xmm0; o planejador (`planF64Abi`) reescreve o corpo: leitura do parâmetro vira `__ntsc_f64_slot(id)`, que só a lane (`number-lane.ts`, folhas `f64slot`/`fcall`/`select`) entende; em contexto `Value` ela re-boxa (`emitBoxD0`) — por isso um parâmetro só é FP se TODOS os usos são de lane (R3: leitura em Value alocaria uma caixa por leitura).
@@ -627,6 +633,8 @@ Contracts:
 - **Calls out.** A function outside the lane does not take its callers out of it: the lane boxes the arguments and calls the general version
   (`outside` in `tree.ts`). A value it does not understand crosses as it is, an opaque `value`, and is only passed on, stored or returned.
   A throw from outside passes through, and what the lane holds is on the stack for the collector.
+- **The runtime too.** The functions `__ntsc_*` of the TypeScript runtime join the lane like any other. The emitter calls some of them by
+  name, from assembly that is not in the IR, so all of them keep the entry and the general version.
 - **Refused on purpose.** String literals, objects, closures, exceptions, `await`, and `%` whose operands are not proved integers.
 
 - **x86-64.** The lane uses the System V convention on every system, Windows included; a call of the C library goes through `Symbols.host`, which
@@ -661,7 +669,9 @@ Contract: whoever needs the boolean as a value calls the usual expression path. 
 
 Each place of the program that reads or writes a constant name owns two words: the shape it saw first and the offset of the property there.
 A hit is a compare and a load, without a call. A miss calls `ntsc_get_property_at` / `ntsc_set_property_at`, which answer from the table of
-known names and teach the place once: a place that sees many shapes keeps the first. The words hold no references, so they live in a section
+known names and teach the place once: a place that sees many shapes keeps the first. When the table has no answer, the full search runs and
+an empty place learns from it at once: two names of a hot path that share a place in the table would put each other out for ever. An
+object's own descriptor is taught only by the table (KNOWN_ISSUES §497). The words hold no references, so they live in a section
 that the collector does not scan. `NTSC_GETPROP_IC=0` turns it off.
 
 ### Members whose environment is the receiver (`receiver-members.ts`)

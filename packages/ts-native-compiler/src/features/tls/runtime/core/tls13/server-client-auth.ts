@@ -1,7 +1,7 @@
 /**
- * Client authentication on the server side of TLS 1.3 (RFC 8446 section 4.4): the CertificateRequest the server
- * sends and the client's Certificate / CertificateVerify the server checks. rsa_pss_rsae_sha256 (RSA leaf) or
- * ecdsa_secp256r1_sha256 (P-256 leaf); the scheme must match the leaf's key type.
+ * Client authentication on the server side of TLS 1.3 (RFC 8446 section 4.4) and of TLS 1.2 (RFC 5246 section 7.4.8): the
+ * CertificateRequest the server sends and the client's Certificate / CertificateVerify the server checks. The scheme must
+ * match the leaf's key type.
  *
  * Security invariant: `authenticated` is true only when the client presented a certificate, `judge` accepted its
  * chain AND the CertificateVerify signature over the transcript was verified with that certificate's key. Every
@@ -10,9 +10,7 @@
 import "native:string";
 import { Bytes } from "../bytes";
 import { copyBytes, sha256, wipe } from "../tls/crypto";
-import { verifyEcdsaP256Sha256 } from "../tls/p256";
-import { verifyRsaPssSha256 } from "../tls/rsa";
-import { SCHEME_ECDSA_P256_SHA256, SCHEME_RSA_PSS_SHA256 } from "../tls/signer";
+import { OFFERED_SIGNATURES, handshakeAlgorithm, signatureAlgorithm, signatureHolds } from "../tls/signature";
 import { parseX509Certificate } from "../tls/x509";
 import { certificateVerifyInput, isEmptyCertificate, parseServerCertificate, parseServerCertificateVerify } from "./certificate";
 
@@ -25,11 +23,13 @@ const MAX_TRANSCRIPT = 65536;
  */
 export type ClientAuthPolicy = { reject: boolean; judge: (chain: Bytes[]) => string };
 
-/** The CertificateRequest message: empty context, signature_algorithms = ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256. */
+/** The CertificateRequest message: an empty context and the signature_algorithms this side checks. */
 export function certificateRequest(): Bytes {
-  const bytes = [13, 0, 0, 13, 0, 0, 10, 0, 13, 0, 6, 0, 4, 4, 3, 8, 4];
-  const message = new Bytes(bytes.length);
+  const list = OFFERED_SIGNATURES.length * 2;
+  const bytes = [13, 0, 0, list + 9, 0, 0, list + 6, 0, 13, 0, list + 2, 0, list];
+  const message = new Bytes(bytes.length + list);
   for (let i = 0; i < bytes.length; i++) message.push(bytes[i]!);
+  for (let i = 0; i < OFFERED_SIGNATURES.length; i++) { message.push(OFFERED_SIGNATURES[i]! >>> 8); message.push(OFFERED_SIGNATURES[i]! & 255); }
   return message;
 }
 
@@ -51,8 +51,8 @@ export class ClientAuth {
   authenticated: boolean;
   private policy: ClientAuthPolicy;
   private leafSpki: Bytes | null;
-  /** The scheme the leaf's key type requires: the CertificateVerify must use exactly this one. */
-  private leafScheme: number;
+  /** The CertificateVerify must use a scheme of this kind of key. */
+  private leafKeyType: string;
   private signatureVerified: boolean;
 
   constructor(policy: ClientAuthPolicy) {
@@ -63,7 +63,7 @@ export class ClientAuth {
     this.authenticated = false;
     this.policy = policy;
     this.leafSpki = null;
-    this.leafScheme = 0;
+    this.leafKeyType = "";
     this.signatureVerified = false;
   }
 
@@ -76,29 +76,44 @@ export class ClientAuth {
   /** The client's Certificate message (borrowed); `transcript` is extended with it once accepted. */
   onCertificate(message: Bytes, transcript: Bytes): void {
     if (this.stage !== 0 || message.at(0) !== 11) throw new Error("TLS13_SERVER_CLIENT_AUTH_ORDER");
-    if (isEmptyCertificate(message)) {
+    const chain: Bytes[] = [];
+    if (!isEmptyCertificate(message)) {
+      const parsed = parseServerCertificate(message);
+      try { for (const entry of parsed.entries) chain.push(copyBytes(entry.der, 0, -1)); } finally { parsed.close(); }
+    }
+    this.present(chain);
+    appendChecked(transcript, message);
+  }
+
+  /** The certificates the client presents, leaf first (they become this object's). */
+  present(chain: Bytes[]): void {
+    this.chain = chain;
+    if (chain.length === 0) {
       // RFC 8446 section 4.4.2.4: a server that requires a certificate answers certificate_required.
       if (this.policy.reject) throw this.failure(116, "TLS13_SERVER_CLIENT_CERT_REQUIRED");
       this.verifyError = "UNABLE_TO_GET_ISSUER_CERT";
       this.stage = 2;
-      appendChecked(transcript, message);
       return;
     }
-    const parsed = parseServerCertificate(message);
+    const leaf = parseX509Certificate(chain[0]!);
     try {
-      for (let i = 0; i < parsed.entries.length; i++) this.chain.push(copyBytes(parsed.entries[i].der, 0, -1));
-    } finally { parsed.close(); }
-    const leaf = parseX509Certificate(this.chain[0]);
-    try {
-      if (leaf.keyType !== "rsa" && leaf.keyType !== "ec-p256") throw this.failure(43, "TLS13_SERVER_CLIENT_CERT_KEY");
-      this.leafScheme = leaf.keyType === "rsa" ? SCHEME_RSA_PSS_SHA256 : SCHEME_ECDSA_P256_SHA256;
+      this.leafKeyType = leaf.keyType;
       this.leafSpki = leaf.spkiDer();
     } finally { leaf.close(); }
     // Node (SSL_VERIFY_PEER with a callback that always continues): a chain that does not verify does not abort the
     // handshake; the verdict reaches the caller, which decides (rejectUnauthorized) once the handshake is done.
-    this.verifyError = this.policy.judge(this.chain);
-    appendChecked(transcript, message);
+    this.verifyError = this.policy.judge(chain);
     this.stage = 1;
+  }
+
+  /** The signature of a TLS 1.2 CertificateVerify, over every message before it. All is borrowed. */
+  prove12(scheme: number, transcript: Bytes, signature: Bytes): void {
+    const algorithm = signatureAlgorithm(scheme);
+    if (this.stage !== 1 || this.leafSpki === null) throw new Error("TLS13_SERVER_CLIENT_AUTH_ORDER");
+    if (algorithm === null) throw new Error("TLS12_SIGNATURE_SCHEME");
+    if (!signatureHolds(this.leafKeyType, this.leafSpki, algorithm, transcript, signature)) throw new Error("TLS12_SIGNATURE");
+    this.signatureVerified = true;
+    this.stage = 2;
   }
 
   /** The client's CertificateVerify message (borrowed): its signature over the transcript up to its Certificate. */
@@ -106,15 +121,13 @@ export class ClientAuth {
     if (this.stage !== 1 || message.at(0) !== 15 || this.leafSpki === null) throw new Error("TLS13_SERVER_CLIENT_AUTH_ORDER");
     const proof = parseServerCertificateVerify(message);
     try {
-      if (proof.scheme.code !== this.leafScheme) throw this.failure(47, "TLS13_SERVER_CLIENT_CERT_VERIFY_SCHEME");
+      const algorithm = handshakeAlgorithm(proof.scheme.code, this.leafKeyType);
+      if (algorithm === null) throw this.failure(47, "TLS13_SERVER_CLIENT_CERT_VERIFY_SCHEME");
       const digest = sha256(transcript);
       try {
         const signed = certificateVerifyInput(digest, "client");
         try {
-          const valid = this.leafScheme === SCHEME_RSA_PSS_SHA256
-            ? verifyRsaPssSha256(this.leafSpki, signed, proof.signature, 32)
-            : verifyEcdsaP256Sha256(this.leafSpki, signed, proof.signature);
-          if (!valid) {
+          if (!signatureHolds(this.leafKeyType, this.leafSpki, algorithm, signed, proof.signature)) {
             throw this.failure(51, "TLS13_SERVER_CLIENT_CERT_VERIFY_SIGNATURE");
           }
         } finally { wipe(signed); }

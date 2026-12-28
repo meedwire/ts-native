@@ -3,7 +3,7 @@
  * do `cli.ts`) e atende pedidos em sequência, sem pagar a partida do Bun, a
  * carga do compilador e o resto do custo fixo a cada compilação.
  *
- *   NTSC_BUILD_TRACE_WORKER=1 bun --preload=scripts/build-cache/trace-preload.ts \
+ *   NTSC_BUILD_TRACE_WORKER=1 bun --preload=packages/ts-native-compiler/src/reuse/trace-preload.ts \
  *     scripts/build-cache/compile-worker.ts <módulo> <export>
  *
  * Protocolo: um pedido JSON por linha no stdin `{ id, argv, traceOut }`; uma
@@ -19,7 +19,7 @@
  */
 import { writeFileSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { collectBuildTrace, resetBuildTrace } from "./trace-state.ts";
+import { collectBuildTrace, resetBuildTrace } from "../../packages/ts-native-compiler/src/reuse/trace-state.ts";
 
 export interface CommandIo {
   stdout(text: string): void;

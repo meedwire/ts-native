@@ -239,6 +239,7 @@ export interface SceneFailureExpectation {
   toContain(expected: string[]): void;
 }
 
+export type SceneFingerStep = "down" | "move" | "up" | "cancel";
 export interface SceneActionContext {
   expectFrame(): SceneFrameExpectation;
   expectFrameToMatch(expected: SceneExpectedFrame): void;
@@ -252,11 +253,15 @@ export interface SceneActionContext {
   release(): void;
   // Aperta em `from`, anda ate `to` e solta: arrasta, ou escolhe texto num campo.
   drag(from: string | { x: number; y: number }, to: { x: number; y: number }): void;
+  // Um dedo da tela de toque, como o host manda: `id` separa dois dedos. `drag`/`press` sao o mouse.
+  finger(what: SceneFingerStep, target: string | { x: number; y: number }, id?: number): void;
   // Avanca o relogio de animacao (CSS Transitions/Animations) em `ms` e refaz o quadro: o unico relogio da cena e este.
   advanceTime(ms: number): void;
   type(text: string): void;
   paste(text: string): void;
   undo(): void;
+  // The person, or the hour, changes `prefers-color-scheme`.
+  colorScheme(scheme: SceneTestColorScheme): void;
   key(keyCode: number): void;
   keyWithModifiers(keyCode: number, modifiers: number): void;
   scroll(target: string | { x: number; y: number }, delta: SceneScrollTarget): void;

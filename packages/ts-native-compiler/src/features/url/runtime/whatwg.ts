@@ -10,8 +10,19 @@
  * lowercased), setters of URL components (the fields are plain values computed
  * when the URL is parsed), `URL.canParse`/`URL.parse` statics' full option set.
  */
-import { stringFromByte } from "native:string";
-import { __ntsc_array_push_native, __ntsc_json_object_keys_api, __ntsc_json_plain_get_property_api, __ntsc_string_out_native } from "native:ts";
+import { mem } from "native:mem";
+import { __ntsc_string_well_formed_utf8 } from "native:string";
+import {
+  __ntsc_array_push_native,
+  __ntsc_json_object_keys_api,
+  __ntsc_json_plain_get_property_api,
+  __ntsc_string_data_address_native,
+  __ntsc_string_from_bytes_native,
+  __ntsc_string_out_native,
+  __ntsc_string_seal_native,
+  __ntsc_string_slice_native,
+} from "native:ts";
+import { __ntsc_querystring_unescape_bytes } from "../../querystring/runtime/core.ts";
 
 // --- errors ------------------------------------------------------------------
 
@@ -50,30 +61,12 @@ export function __ntsc_url_is_digit(code: number): boolean {
   return code >= 48 && code <= 57;
 }
 
-export function __ntsc_url_percent(code: number): string {
-  return "%" + __NTSC_URL_HEX.charAt(code >> 4) + __NTSC_URL_HEX.charAt(code & 15);
-}
-
-/** Percent-decoding of the WHATWG URL standard: an invalid escape stays as it is. */
-export function __ntsc_url_percent_decode(text: string): string {
-  if (text.byteIndexOf("%") < 0) return text;
-  let out = "";
-  let index = 0;
-  while (index < text.byteLength) {
-    const code = text.byteAt(index);
-    if (code === 37 && index + 2 < text.byteLength) {
-      const high = __ntsc_url_hex_value(text.byteAt(index + 1));
-      const low = __ntsc_url_hex_value(text.byteAt(index + 2));
-      if (high >= 0 && low >= 0) {
-        out = out + stringFromByte(high * 16 + low);
-        index += 3;
-        continue;
-      }
-    }
-    out = out + text.byteSlice(index, index + 1);
-    index += 1;
-  }
-  return out;
+/**
+ * Percent-decoding, then "UTF-8 decode without BOM" of the WHATWG URL standard: an invalid escape stays as it is, `+` is a
+ * space in a form, and bytes that are not UTF-8 are U+FFFD (one for each maximal subpart).
+ */
+function __ntsc_url_decode(text: string, form: boolean): string {
+  return __ntsc_string_well_formed_utf8(__ntsc_querystring_unescape_bytes(text, form));
 }
 
 // Percent-encode sets of the URL standard, as a predicate per byte.
@@ -85,8 +78,17 @@ const __NTSC_URL_SET_PATH = 4;
 const __NTSC_URL_SET_USERINFO = 5;
 const __NTSC_URL_SET_COMPONENT = 6;
 const __NTSC_URL_SET_FORM = 7;
+// Those of Node's older API (index.ts), which leave what is not ASCII as it is: what url.parse escapes, and what url.format does in a path and a search.
+export const __NTSC_URL_SET_LEGACY = 8;
+export const __NTSC_URL_SET_LEGACY_PATH = 9;
+export const __NTSC_URL_SET_LEGACY_SEARCH = 10;
 
 function __ntsc_url_in_set(code: number, set: number): boolean {
+  if (set === __NTSC_URL_SET_LEGACY) {
+    return code === 9 || code === 10 || code === 13 || code === 32 || code === 34 || code === 39 || code === 60 || code === 62 || code === 92 ||
+      code === 94 || code === 96 || (code >= 123 && code <= 125);
+  }
+  if (set > __NTSC_URL_SET_LEGACY) return code === 35 || (code === 63 && set === __NTSC_URL_SET_LEGACY_PATH);
   if (code < 0x20 || code > 0x7e) return true;
   if (set === __NTSC_URL_SET_C0) return false;
   if (set === __NTSC_URL_SET_FORM) {
@@ -110,43 +112,42 @@ function __ntsc_url_in_set(code: number, set: number): boolean {
   return userinfo || code === 36 || code === 37 || code === 38 || code === 43 || code === 44;
 }
 
+/** The bytes of the set as %XX, and in a form a space as `+`, written in a text of the size it will have. */
 export function __ntsc_url_encode_set(given: string, set: number): string {
   const text: string = __ntsc_string_out_native(given);
-  let out = "";
+  const length = text.byteLength, form = set === __NTSC_URL_SET_FORM;
+  let size = length, spaces = 0;
   let index = 0;
-  while (index < text.byteLength) {
+  while (index < length) {
     const code = text.byteAt(index);
-    out = out + (__ntsc_url_in_set(code, set) ? __ntsc_url_percent(code) : text.byteSlice(index, index + 1));
+    if (form && code === 32) spaces += 1;
+    else if (__ntsc_url_in_set(code, set)) size += 2;
     index += 1;
   }
-  return out;
+  if (size === length && spaces === 0) return text;
+  const out: string = __ntsc_string_from_bytes_native(0, size), bytes = __ntsc_string_data_address_native(out);
+  let at = 0;
+  index = 0;
+  while (index < length) {
+    const code = text.byteAt(index);
+    if (form && code === 32) {
+      mem.writeU8(bytes, at, 43);
+    } else if (__ntsc_url_in_set(code, set)) {
+      mem.writeU8(bytes, at, 37);
+      mem.writeU8(bytes, at + 1, __NTSC_URL_HEX.byteAt(code >> 4));
+      mem.writeU8(bytes, at + 2, __NTSC_URL_HEX.byteAt(code & 15));
+      at += 2;
+    } else {
+      mem.writeU8(bytes, at, code);
+    }
+    at += 1;
+    index += 1;
+  }
+  // The sets of the standard leave only ASCII.
+  return set >= __NTSC_URL_SET_LEGACY ? __ntsc_string_seal_native(out) : out;
 }
 
 // --- querystring (the legacy API's `query` object and URLSearchParams) -----------
-
-function __ntsc_url_form_decode(text: string): string {
-  let plus = "";
-  let index = 0;
-  while (index < text.byteLength) {
-    const code = text.byteAt(index);
-    plus = plus + (code === 43 ? " " : text.byteSlice(index, index + 1));
-    index += 1;
-  }
-  return __ntsc_url_percent_decode(plus);
-}
-
-function __ntsc_url_form_encode(given: string): string {
-  const text: string = __ntsc_string_out_native(given);
-  let out = "";
-  let index = 0;
-  while (index < text.byteLength) {
-    const code = text.byteAt(index);
-    if (code === 32) out = out + "+";
-    else out = out + (__ntsc_url_in_set(code, __NTSC_URL_SET_FORM) ? __ntsc_url_percent(code) : text.byteSlice(index, index + 1));
-    index += 1;
-  }
-  return out;
-}
 
 /** `a=1&b=2&a=3` as name/value lists (application/x-www-form-urlencoded parsing). */
 function __ntsc_url_parse_pairs(text: string, names: string[], values: string[]): void {
@@ -159,8 +160,8 @@ function __ntsc_url_parse_pairs(text: string, names: string[], values: string[])
       const equals = part.byteIndexOf("=");
       const name = equals < 0 ? part : part.byteSlice(0, equals);
       const value = equals < 0 ? "" : part.byteSlice(equals + 1);
-      __ntsc_array_push_native(names, __ntsc_url_form_decode(name));
-      __ntsc_array_push_native(values, __ntsc_url_form_decode(value));
+      __ntsc_array_push_native(names, __ntsc_url_decode(name, true));
+      __ntsc_array_push_native(values, __ntsc_url_decode(value, true));
     }
     start = end + 1;
   }
@@ -376,7 +377,7 @@ export class __ntsc_url_URLSearchParams {
     let index = 0;
     while (index < this.__ntsc_names.length) {
       if (index > 0) out = out + "&";
-      out = out + __ntsc_url_form_encode(this.__ntsc_names[index]!) + "=" + __ntsc_url_form_encode(this.__ntsc_values[index]!);
+      out = out + __ntsc_url_encode_set(this.__ntsc_names[index]!, __NTSC_URL_SET_FORM) + "=" + __ntsc_url_encode_set(this.__ntsc_values[index]!, __NTSC_URL_SET_FORM);
       index += 1;
     }
     return out;
@@ -408,15 +409,18 @@ function __ntsc_url_strip(given: string): string {
   let end = input.byteLength;
   while (start < end && __ntsc_url_is_c0_space(input.byteAt(start))) start += 1;
   while (end > start && __ntsc_url_is_c0_space(input.byteAt(end - 1))) end -= 1;
-  let out = "";
-  let index = start;
-  while (index < end) {
-    const code = input.byteAt(index);
-    // ASCII tab and newline are removed anywhere in the input.
-    if (code !== 9 && code !== 10 && code !== 13) out = out + input.byteSlice(index, index + 1);
-    index += 1;
+  const text = input.byteSlice(start, end);
+  // ASCII tab and newline are removed anywhere in the input.
+  if (text.byteIndexOf("\t") < 0 && text.byteIndexOf("\n") < 0 && text.byteIndexOf("\r") < 0) return text;
+  const out: string = __ntsc_string_slice_native(text, 0, text.byteLength), bytes = __ntsc_string_data_address_native(out);
+  let at = 0;
+  for (let index = 0; index < text.byteLength; index++) {
+    const code = text.byteAt(index);
+    if (code === 9 || code === 10 || code === 13) continue;
+    mem.writeU8(bytes, at, code);
+    at += 1;
   }
-  return out;
+  return __ntsc_string_seal_native(__ntsc_string_slice_native(out, 0, at));
 }
 
 /** The scheme at the start (`http:`), lowercased, or "" when the input has none. */
@@ -523,8 +527,9 @@ function __ntsc_url_parse_host(input: string, special: boolean): string {
     return "[" + inner + "]";
   }
   if (!special) return __ntsc_url_encode_set(input, __NTSC_URL_SET_C0);
-  const domain = __ntsc_url_percent_decode(input).toLowerCase();
-  if (domain.byteLength === 0) return "!";
+  const domain = __ntsc_url_decode(input, false).toLowerCase();
+  // U+FFFD, written or left by bytes that are not UTF-8, is not a character of a host.
+  if (domain.byteLength === 0 || domain.byteIndexOf("\ufffd") >= 0) return "!";
   let index = 0;
   while (index < domain.byteLength) {
     const code = domain.byteAt(index);

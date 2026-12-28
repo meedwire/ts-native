@@ -42,6 +42,23 @@ test("iOS rejects unsupported architecture, executable mode and malformed deploy
 });
 
 
+test("a program of iOS is the library, linked with its main as the entry and without what nothing reaches", () => {
+  if (process.platform !== "darwin") return;
+  const dir = mkdtempSync(join(tmpdir(), "ntsc-ios-program-"));
+  try {
+    const ntsc = (...args: string[]): void => {
+      const ran = spawnSync("bun", ["run", "cli.ts", ...args, "--arch=arm64", "--platform=ios-simulator"], { cwd: root, encoding: "utf8" });
+      expect(ran.status, ran.stdout + ran.stderr).toBe(0);
+    };
+    ntsc("compile", fixture, "--artifact=shared", "--no-link", "-o", join(dir, "app"));
+    ntsc("link", join(dir, "app.s"), "--artifact=executable", "-o", join(dir, "app"));
+    expect(spawnSync("file", [join(dir, "app")], { encoding: "utf8" }).stdout).toContain("Mach-O 64-bit executable arm64");
+    expect(spawnSync("xcrun", ["vtool", "-show-build", join(dir, "app")], { encoding: "utf8" }).stdout).toContain("platform IOSSIMULATOR\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120000);
+
 test("Apple C ABI boxes i32 inputs and preserves mixed floating scalars at runtime", () => {
   if (process.platform !== "darwin") return;
   const dir = mkdtempSync(join(tmpdir(), "ntsc-apple-abi-"));

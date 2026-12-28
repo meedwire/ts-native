@@ -1,6 +1,7 @@
 // The way of a transform in numbers against the one the text gives, and the ends of what moves.
 import { expect, test } from "bun:test";
 import { mem } from "native:mem";
+import { anyBehind } from "./looks";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { signal, type Signal, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
@@ -200,12 +201,13 @@ test("what only slides is painted in place, without a matrix, and a group is as 
   };
   run("#box{transform:translateX(-100%)} #box.on{transform:none}", (count) => { expect(matrixCount).toBe(1); expect(lefts(count)).toEqual([-57, -57, -48]); });
   run("#box{opacity:0;transform:scale(.5)} #box.on{opacity:1;transform:none}", () => {
-    expect([matrixCount, groupCount]).toEqual([2, 1]);
+    // Where any page had something behind its box, each context is gone through twice.
+    expect([matrixCount, groupCount]).toEqual([anyBehind === 0 ? 2 : 3, 1]);
     const at = (i: number): number => mem.readF32(groupTable, 16 + i * 4);
     expect(at(0)).toBeGreaterThan(8); expect(at(1)).toBeGreaterThan(5); expect(at(2)).toBeLessThan(92); expect(at(3)).toBeLessThan(56);
   });
   // At rest between two pixels it stays there, as in Chrome.
-  run("#box.on{transform:translateX(3.5px);transition:none}", () => expect(matrixCount).toBe(2));
+  run("#box.on{transform:translateX(3.5px);transition:none}", () => expect(matrixCount).toBe(anyBehind === 0 ? 2 : 3));
   run("#box.on{transform:translateX(3px);transition:none}", (count) => { expect(matrixCount).toBe(1); expect(lefts(count)).toEqual([3, 3, 12]); });
 });
 

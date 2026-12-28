@@ -32,6 +32,7 @@
  * who asked (`features/async/runtime/generator.ts`), and it may be resumed to return, which goes to the `finally` around the `yield`.
  */
 
+import { operationNode } from "../ir/operation.ts";
 import { writtenOrder } from "../ir/object-literal.ts";
 import { mapChildren } from "../ir/map-children.ts";
 import { sourcePlace } from "../ir/source-place.ts";
@@ -125,6 +126,8 @@ const COMPOUND_TO_BINARY: Record<Exclude<AssignOp, "assign">, IRBinary["op"]> = 
   subAssign: "sub",
   mulAssign: "mul",
   divAssign: "div",
+  modAssign: "mod",
+  powAssign: "pow",
   bandAssign: "band",
   borAssign: "bor",
   bxorAssign: "bxor",
@@ -692,7 +695,7 @@ class AsyncFlattener {
           return {
             ...node,
             op: "assign",
-            value: { kind: "Binary", op: COMPOUND_TO_BINARY[node.op], left: old, right: value },
+            value: operationNode(COMPOUND_TO_BINARY[node.op], old, value),
           };
         }
         const target = this.hoistMember(node.target, true) as typeof node.target;
@@ -703,7 +706,7 @@ class AsyncFlattener {
           ...node,
           op: "assign",
           target,
-          value: { kind: "Binary", op: COMPOUND_TO_BINARY[node.op], left: old, right: value },
+          value: operationNode(COMPOUND_TO_BINARY[node.op], old, value),
         };
       }
 

@@ -1,6 +1,6 @@
 /**
  * Another thread wakes the program through a timer. Apart from kernel.ts so
- * that only a runtime with threads of its own (features/web) carries it.
+ * that only a runtime with threads of its own (features/web, features/fs) carries it.
  */
 import { abi, foreign } from "native:ffi";
 import type { i32, ptr, usize } from "native:ffi";

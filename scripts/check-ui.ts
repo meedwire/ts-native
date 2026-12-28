@@ -70,8 +70,7 @@ async function check(fixture: UiFixture): Promise<string> {
   if (missing !== undefined) return `does not print ${missing}`;
   if (extra !== undefined) return `prints ${extra}`;
   if (apart.has(fixture.id)) return "";
-  // `console.error` of an executable goes to its output, in red; that of Bun does not.
-  const lines = native.out.split("\n").filter((line) => !line.startsWith("\u001b[31m[ERROR]")), wanted = (await runUiFixture(fixture)).stdout.split("\n"), at = wanted.findIndex((line, i) => line !== lines[i]);
+  const lines = native.out.split("\n"), wanted = (await runUiFixture(fixture)).stdout.split("\n"), at = wanted.findIndex((line, i) => line !== lines[i]);
   return at < 0 && wanted.length === lines.length ? "" : `line ${at + 1}: native ${JSON.stringify(lines[at]?.slice(0, 90))}, Bun ${JSON.stringify(wanted[at]?.slice(0, 90))}`;
 }
 

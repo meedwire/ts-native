@@ -1,6 +1,7 @@
 /** TLS 1.3 AES-128-GCM record protection with a bounded single-key epoch. */
 import { Bytes } from "../bytes";
 import { Aes128, copyBytes, gcmOpen, gcmSeal, setByte, wipe } from "../tls/crypto";
+import { TLS13, type RecordTraffic } from "../tls/record-traffic";
 
 export const TLS13_PLAINTEXT_LIMIT = 16384;
 export const TLS13_CIPHERTEXT_LIMIT = TLS13_PLAINTEXT_LIMIT + 256;
@@ -11,7 +12,8 @@ export const TLS13_KEY_UPDATE_AFTER_RECORDS = TLS13_EPOCH_RECORD_LIMIT / 2;
 
 export type Tls13Plaintext = { type: number; content: Bytes };
 
-export class Tls13Traffic {
+export class Tls13Traffic implements RecordTraffic {
+  readonly version: number;
   aes: Aes128;
   iv: Bytes;
   sequence: number;
@@ -21,6 +23,7 @@ export class Tls13Traffic {
 
   constructor(key: Bytes, iv: Bytes) {
     if (key.length !== 16 || iv.length !== 12) throw new Error("TLS13_TRAFFIC_KEY");
+    this.version = TLS13;
     const aes = new Aes128(key);
     try { this.iv = copyBytes(iv, 0, -1, "erase"); }
     catch (error) { aes.close(); throw error; }

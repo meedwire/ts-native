@@ -26,6 +26,7 @@ export {
 } from "./selectors/state-bits";
 export { normalizePropertyName } from "./values/properties";
 export { parseValue } from "./values/parse-value";
+export { PAN_X, PAN_Y, touchPans } from "./values/touch-action";
 export { splitSpaceTopLevel, splitTopLevel } from "./utils/split";
 export { customEnvIsValid, customEnvLookup, customEnvValue, extendCustomEnv, isCustomPropertyName, resolveVarText, textUsesVar, VAR_PENDING_VALUE } from "./values/custom-properties";
 export { parseDeclarationBlock, parseDeclarationSet } from "./stylesheet/rules";

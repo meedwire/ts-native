@@ -7,8 +7,8 @@ export function finalizeX86ElfAssembly(assembly: string, shared = false): string
   const source = assembly.split("\n").map(line => {
     const fragments = line.split(/("(?:[^"\\]|\\.)*"|#.*$)/);
     return fragments.map((fragment, index) => index % 2 ? fragment : fragment.replace(
-      /(?<![\w.$])(_[A-Za-z][\w$]*|___snprintf_chk)(?![\w$])/g,
-      symbol => symbol === "_start" ? symbol : symbol.slice(1),
+      /(?<![\w.$])_[A-Za-z][\w$]*(?![\w$])/g,
+      symbol => symbol.slice(1),
     )).join("");
   }).join("\n");
   const visibleSource = shared ? source.replace(/^([ \t]*)\.globl ([A-Za-z_][\w$]*)$/gm,

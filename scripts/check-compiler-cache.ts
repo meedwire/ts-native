@@ -21,14 +21,15 @@ import { createHash } from "crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "fs";
 import { release, tmpdir } from "os";
 import { basename, dirname, isAbsolute, join, resolve } from "path";
-import { DepStates, depsFromTrace, readBuildTrace, readBuildTraceTree, type Dep } from "./build-cache/deps.ts";
+import { DepStates, depsFromTrace, readBuildTrace, readBuildTraceTree, type Dep } from "../packages/ts-native-compiler/src/reuse/deps.ts";
 import { openBuildCacheStore, removeStoreFiles, storeFileBytes, type BuildCacheStore } from "./build-cache/store.ts";
 import { cacheRoot, scratchFolder, scratchRoot } from "../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 
 export const CHECK_COMPILER_CACHE_VERSION = "v2";
 
 const BUILD_CACHE_DIR = resolve(import.meta.dir, "build-cache");
-const TRACE_PRELOAD = join(BUILD_CACHE_DIR, "trace-preload.ts");
+const TRACER_DIR = resolve(import.meta.dir, "../packages/ts-native-compiler/src/reuse");
+const TRACE_PRELOAD = join(TRACER_DIR, "trace-preload.ts");
 /** Variantes de lista de dependências guardadas por compilação (ida e volta de branch). */
 const MAX_DEP_VARIANTS = 4;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -192,9 +193,11 @@ export function createCheckCompilerCache(options: CacheOptions): CheckCompilerCa
   const harness = (): string =>
     (harnessHash ??= hashFiles([
       ...options.harnessFiles,
-      ...readdirSync(BUILD_CACHE_DIR)
-        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-        .map((name) => join(BUILD_CACHE_DIR, name)),
+      ...[BUILD_CACHE_DIR, TRACER_DIR].flatMap((folder) =>
+        readdirSync(folder)
+          .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+          .map((name) => join(folder, name)),
+      ),
     ]));
   const manifestKey = (compileInput: unknown): string => sha256(stableStringify({ salt: salt(), compileInput }));
   const resultKey = (mkey: string, digest: string, resultInput: unknown): string =>
@@ -299,7 +302,7 @@ export function createCheckCompilerCache(options: CacheOptions): CheckCompilerCa
         stats.untraced += 1;
         return false;
       }
-      const ignore = [compile.traceDir ?? dirname(compile.tracePath!), BUILD_CACHE_DIR, machine];
+      const ignore = [compile.traceDir ?? dirname(compile.tracePath!), BUILD_CACHE_DIR, TRACER_DIR, machine];
       const traced = depsFromTrace(trace, options.root, ignore, scratch);
       const digest = timed(() =>
         states.stableSince(traced, compile.startedAtMs) ? states.digest(traced.deps) : null,

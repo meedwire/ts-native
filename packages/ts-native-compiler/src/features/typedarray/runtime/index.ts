@@ -3,8 +3,9 @@
  * numeric typed arrays (Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32,
  * Uint32, Float32, Float64) and DataView. Storage is the memory of
  * a byte string the buffer holds, so the collector frees it with the buffer; a view keeps its buffer, byte offset and length. Element access `a[i]` of a
- * value whose type is a typed array is lowered to `__ntsc_typed_get/set/
- * update/incdec` (parser/lower.ts), which read and write the bytes with the
+ * value whose type is a typed array is lowered to `__ntsc_typed_get/set`
+ * (parser/lower.ts), which the emitter does in place for integer elements
+ * (llvm/emitter/typed-element.ts) and otherwise read and write the bytes with the
  * element type's conversion (ToUint8, ToInt16, clamping, f32 rounding...).
  *
  * The globals of the standard library (`Uint8Array`, `ArrayBuffer`, ...) are
@@ -23,16 +24,17 @@ const __ntsc_typed_calloc = __ntsc_typed_libc.fn<(count: usize, size: usize) => 
 /** 8 bytes de rascunho do DataView para ler/gravar float fora da ordem do host (um so; o runtime e single-thread). */
 const __ntsc_dataview_scratch = mem.addr(__ntsc_typed_calloc(8, 1));
 
-// Element kinds.
-const __NTSC_TYPED_INT8 = 0;
-const __NTSC_TYPED_UINT8 = 1;
-const __NTSC_TYPED_UINT8_CLAMPED = 2;
-const __NTSC_TYPED_INT16 = 3;
-const __NTSC_TYPED_UINT16 = 4;
-const __NTSC_TYPED_INT32 = 5;
-const __NTSC_TYPED_UINT32 = 6;
-const __NTSC_TYPED_FLOAT32 = 7;
-const __NTSC_TYPED_FLOAT64 = 8;
+// Element kinds. They start far from any count because `__ntsc_kind` is also what proves to the emitter's inline
+// element access that an object is a typed array of that kind (llvm/emitter/typed-element.ts, keep equal).
+const __NTSC_TYPED_INT8 = 1518206976;
+const __NTSC_TYPED_UINT8 = 1518206977;
+const __NTSC_TYPED_UINT8_CLAMPED = 1518206978;
+const __NTSC_TYPED_INT16 = 1518206979;
+const __NTSC_TYPED_UINT16 = 1518206980;
+const __NTSC_TYPED_INT32 = 1518206981;
+const __NTSC_TYPED_UINT32 = 1518206982;
+const __NTSC_TYPED_FLOAT32 = 1518206983;
+const __NTSC_TYPED_FLOAT64 = 1518206984;
 
 function __ntsc_typed_element_size(kind: number): number {
   if (kind <= __NTSC_TYPED_UINT8_CLAMPED) return 1;
@@ -341,11 +343,20 @@ class __ntsc_TypedArray {
   }
 
   join(separator?: string): string {
-    const glue = separator === undefined ? "," : separator;
+    return this.__ntsc_join_range(separator === undefined ? "," : separator, 0, this.length);
+  }
+
+  /** In halves, as the join of an array: appending every item would copy the whole text each time. */
+  private __ntsc_join_range(glue: string, from: number, to: number): string {
+    if (to - from > 16) {
+      const middle = (from + to) >> 1;
+      const head = this.__ntsc_join_range(glue, from, middle) + glue;
+      return head + this.__ntsc_join_range(glue, middle, to);
+    }
     let out = "";
-    let index = 0;
-    while (index < this.length) {
-      if (index > 0) out = out + glue;
+    let index = from;
+    while (index < to) {
+      if (index > from) out = out + glue;
       out = out + this.__ntsc_get(index);
       index += 1;
     }
@@ -805,35 +816,6 @@ export function __ntsc_typed_set(array: __ntsc_TypedArray, index: number, value:
     __ntsc_typed_write(array.__ntsc_kind, array.__ntsc_address, index * array.BYTES_PER_ELEMENT, number);
   }
   return value;
-}
-
-/** `a[i] op= v` (op: + - * / % & | ^ << >> >>> as 0..10): the new value. */
-export function __ntsc_typed_update(array: __ntsc_TypedArray, index: number, op: number, operand: number): number {
-  const current = __ntsc_typed_get(array, index);
-  const left = current === undefined ? NaN : current;
-  let result = 0;
-  if (op === 0) result = left + operand;
-  else if (op === 1) result = left - operand;
-  else if (op === 2) result = left * operand;
-  else if (op === 3) result = left / operand;
-  else if (op === 4) result = left % operand;
-  else if (op === 5) result = left & operand;
-  else if (op === 6) result = left | operand;
-  else if (op === 7) result = left ^ operand;
-  else if (op === 8) result = left << operand;
-  else if (op === 9) result = left >> operand;
-  else result = left >>> operand;
-  __ntsc_typed_set(array, index, result);
-  return result;
-}
-
-/** `a[i]++` / `++a[i]` / `--`: the old value (postfix) or the new one (prefix). */
-export function __ntsc_typed_incdec(array: __ntsc_TypedArray, index: number, delta: number, prefix: boolean): number {
-  const current = __ntsc_typed_get(array, index);
-  const old = current === undefined ? NaN : current;
-  const updated = old + delta;
-  __ntsc_typed_set(array, index, updated);
-  return prefix ? updated : old;
 }
 
 // --- element access of Float64Array / Float32Array (lane de double do emitter) ------------

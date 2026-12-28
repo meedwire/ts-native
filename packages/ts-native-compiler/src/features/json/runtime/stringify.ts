@@ -7,11 +7,14 @@ import {
   __ntsc_json_value_kind_api,
   __ntsc_number_to_string_native,
   __ntsc_string_byte_at_native,
-  __ntsc_string_from_code_unit_native,
+  __ntsc_string_data_address_native,
+  __ntsc_string_from_bytes_native,
   __ntsc_string_byte_length_native,
   __ntsc_string_length_native,
+  __ntsc_string_seal_native,
   __ntsc_string_slice_native,
 } from "native:ts";
+import { mem } from "native:mem";
 
 const __NTSC_JSON_VALUE_KIND_UNDEFINED = 0;
 const __NTSC_JSON_VALUE_KIND_NULL = 1;
@@ -27,8 +30,6 @@ const __NTSC_JSON_VALUE_KIND_ERROR = 9;
 const __NTSC_JSON_CONTEXT_TOP = 0;
 const __NTSC_JSON_CONTEXT_ARRAY = 1;
 const __NTSC_JSON_CONTEXT_OBJECT = 2;
-
-const __ntsc_json_omit = { __ntsc_json_omit: true };
 
 /** The objects that are being written, the innermost first: finding one again is a circle. */
 type __NtscJsonOpen = { value: unknown; outer: __NtscJsonOpen | null };
@@ -78,10 +79,6 @@ function __ntsc_json_own_form(key: string, value: unknown): unknown {
   }
   if (__ntsc_json_value_kind_api((value as { toJSON: unknown }).toJSON) !== __NTSC_JSON_VALUE_KIND_FUNCTION) return value;
   return (value as { toJSON: (key: string) => unknown }).toJSON(key);
-}
-
-function __ntsc_json_hex_char(value: number): string {
-  return __ntsc_string_from_code_unit_native(value < 10 ? 48 + value : 87 + value);
 }
 
 function __ntsc_json_string_array_contains(values: string[], key: string): boolean {
@@ -198,27 +195,91 @@ function __ntsc_json_utf8_sequence_length(value: string, index: number, length: 
   return 4;
 }
 
-/** What replaces the byte `code` in a JSON text; "" when it goes as it is. */
-function __ntsc_json_escape_of(code: number): string {
-  if (code === 34) return "\\\"";
-  if (code === 92) return "\\\\";
-  if (code >= 32 && code < 128) return "";
-  if (code === 8) return "\\b";
-  if (code === 12) return "\\f";
-  if (code === 10) return "\\n";
-  if (code === 13) return "\\r";
-  if (code === 9) return "\\t";
-  return "\\u00" + __ntsc_json_hex_char((code >> 4) & 15) + __ntsc_json_hex_char(code & 15);
+/** The JSON that is being written: one text with room to grow. Joining piece by piece copied all of it again at each piece. */
+type __NtscJsonOut = { room: string; bytes: number; size: number; at: number };
+
+function __ntsc_json_out(size: number): __NtscJsonOut {
+  const room: string = __ntsc_string_from_bytes_native(0, size);
+  return { room, bytes: __ntsc_string_data_address_native(room), size, at: 0 };
 }
 
-/** The text between two escapes is one slice: a string without any costs one copy. */
-export function __ntsc_json_quote_string_api(value: string): string {
+/** Makes room for `more` bytes. The text doubles, so what is copied to grow is never more than what was written. */
+function __ntsc_json_reserve(out: __NtscJsonOut, more: number): void {
+  const needed = out.at + more;
+  if (needed <= out.size) return;
+  const size = needed > out.size * 2 ? needed : out.size * 2;
+  const room: string = __ntsc_string_from_bytes_native(0, size), bytes = __ntsc_string_data_address_native(room);
+  mem.copy(bytes, out.bytes, out.at);
+  out.room = room;
+  out.bytes = bytes;
+  out.size = size;
+}
+
+function __ntsc_json_put_byte(out: __NtscJsonOut, byte: number): void {
+  __ntsc_json_reserve(out, 1);
+  mem.writeU8(out.bytes, out.at, byte);
+  out.at = out.at + 1;
+}
+
+function __ntsc_json_put(out: __NtscJsonOut, text: string): void {
+  const length = __ntsc_string_byte_length_native(text);
+  if (length === 0) return;
+  __ntsc_json_reserve(out, length);
+  mem.copy(out.bytes + out.at, __ntsc_string_data_address_native(text), length);
+  out.at = out.at + length;
+}
+
+function __ntsc_json_written(out: __NtscJsonOut): string {
+  return __ntsc_string_seal_native(__ntsc_string_slice_native(out.room, 0, out.at));
+}
+
+function __ntsc_json_hex_digit(value: number): number {
+  return value < 10 ? 48 + value : 87 + value;
+}
+
+/** The letter of an escape of two characters; 0 for a byte that has none. */
+function __ntsc_json_escape_letter(code: number): number {
+  if (code === 34 || code === 92) return code;
+  if (code === 8) return 98;
+  if (code === 12) return 102;
+  if (code === 10) return 110;
+  if (code === 13) return 114;
+  if (code === 9) return 116;
+  return 0;
+}
+
+function __ntsc_json_put_unicode_escape(out: __NtscJsonOut, unit: number): void {
+  __ntsc_json_reserve(out, 6);
+  const bytes = out.bytes, at = out.at;
+  mem.writeU8(bytes, at, 92);
+  mem.writeU8(bytes, at + 1, 117);
+  mem.writeU8(bytes, at + 2, __ntsc_json_hex_digit((unit >> 12) & 15));
+  mem.writeU8(bytes, at + 3, __ntsc_json_hex_digit((unit >> 8) & 15));
+  mem.writeU8(bytes, at + 4, __ntsc_json_hex_digit((unit >> 4) & 15));
+  mem.writeU8(bytes, at + 5, __ntsc_json_hex_digit(unit & 15));
+  out.at = at + 6;
+}
+
+/** What is between two escapes goes as it is, in one copy. */
+function __ntsc_json_put_run(out: __NtscJsonOut, value: string, from: number, to: number): void {
+  if (to <= from) return;
+  __ntsc_json_reserve(out, to - from);
+  mem.copy(out.bytes + out.at, __ntsc_string_data_address_native(value) + from, to - from);
+  out.at = out.at + to - from;
+}
+
+function __ntsc_json_put_quoted(out: __NtscJsonOut, value: string): void {
   const length = __ntsc_string_byte_length_native(value);
-  let out = "\"";
+  __ntsc_json_reserve(out, length + 2);
+  __ntsc_json_put_byte(out, 34);
   let from = 0;
   let i = 0;
   while (i < length) {
     const code = __ntsc_string_byte_at_native(value, i);
+    if (code >= 35 && code !== 92 && code < 128 || code === 32 || code === 33) {
+      i = i + 1;
+      continue;
+    }
     if (code >= 128) {
       const width = __ntsc_json_utf8_sequence_length(value, i, length);
       if (width > 0) {
@@ -228,28 +289,31 @@ export function __ntsc_json_quote_string_api(value: string): string {
       const second = code === 237 && i + 2 < length ? __ntsc_string_byte_at_native(value, i + 1) : 0;
       if (second >= 160 && second <= 191) {
         // Half of a surrogate pair: \ud83d.
-        const half = 0xd000 | ((second & 63) << 6) | (__ntsc_string_byte_at_native(value, i + 2) & 63);
-        if (i > from) out = out + __ntsc_string_slice_native(value, from, i);
-        out = out + "\\u" + __ntsc_json_hex_char((half >> 12) & 15) + __ntsc_json_hex_char((half >> 8) & 15) + __ntsc_json_hex_char((half >> 4) & 15) + __ntsc_json_hex_char(half & 15);
+        __ntsc_json_put_run(out, value, from, i);
+        __ntsc_json_put_unicode_escape(out, 0xd000 | ((second & 63) << 6) | (__ntsc_string_byte_at_native(value, i + 2) & 63));
         i = i + 3;
         from = i;
         continue;
       }
     }
-    if (code >= 35 && code !== 92 && code < 128) {
-      i = i + 1;
-      continue;
-    }
-    const escaped = __ntsc_json_escape_of(code);
-    if (escaped !== "") {
-      if (i > from) out = out + __ntsc_string_slice_native(value, from, i);
-      out = out + escaped;
-      from = i + 1;
+    __ntsc_json_put_run(out, value, from, i);
+    const letter = __ntsc_json_escape_letter(code);
+    if (letter === 0) __ntsc_json_put_unicode_escape(out, code);
+    else {
+      __ntsc_json_put_byte(out, 92);
+      __ntsc_json_put_byte(out, letter);
     }
     i = i + 1;
+    from = i;
   }
-  if (from === 0) return "\"" + value + "\"";
-  return out + __ntsc_string_slice_native(value, from, length) + "\"";
+  __ntsc_json_put_run(out, value, from, length);
+  __ntsc_json_put_byte(out, 34);
+}
+
+export function __ntsc_json_quote_string_api(value: string): string {
+  const out = __ntsc_json_out(__ntsc_string_byte_length_native(value) + 2);
+  __ntsc_json_put_quoted(out, value);
+  return __ntsc_json_written(out);
 }
 
 function __ntsc_json_stringify_indent(gap: string, indent: string): string {
@@ -266,7 +330,9 @@ function __ntsc_json_stringify_apply_replacer(
   return replacerFn(key, value);
 }
 
+/** Writes `value`; false when there is nothing to write, which only a property may be: its object takes the name back. */
 function __ntsc_json_stringify_value(
+  out: __NtscJsonOut,
   key: string,
   value: unknown,
   replacerFn: ((key: string, value: unknown) => unknown) | null,
@@ -275,39 +341,46 @@ function __ntsc_json_stringify_value(
   indent: string,
   context: number,
   outer: __NtscJsonOpen | null,
-): string | typeof __ntsc_json_omit {
+): boolean {
   const own = __ntsc_json_value_kind_api(value) === __NTSC_JSON_VALUE_KIND_OBJECT ? __ntsc_json_own_form(key, value) : value;
   const current = __ntsc_json_stringify_apply_replacer(key, own, replacerFn);
   const kind = __ntsc_json_value_kind_api(current);
 
-  if (kind === __NTSC_JSON_VALUE_KIND_UNDEFINED) {
-    if (context === __NTSC_JSON_CONTEXT_OBJECT) return __ntsc_json_omit;
-    if (context === __NTSC_JSON_CONTEXT_ARRAY) return "null";
-    return __ntsc_json_stringify_fail_api();
-  }
-  if (kind === __NTSC_JSON_VALUE_KIND_NULL) return "null";
-  if (kind === __NTSC_JSON_VALUE_KIND_BOOLEAN) return current === true ? "true" : "false";
-  if (kind === __NTSC_JSON_VALUE_KIND_INT || kind === __NTSC_JSON_VALUE_KIND_NUMBER) {
-    return __ntsc_number_to_string_native(current as number);
-  }
   if (kind === __NTSC_JSON_VALUE_KIND_STRING) {
-    return __ntsc_json_quote_string_api(current as string);
+    __ntsc_json_put_quoted(out, current as string);
+    return true;
   }
-  if (kind === __NTSC_JSON_VALUE_KIND_ERROR) return "{}";
-  if (kind === __NTSC_JSON_VALUE_KIND_FUNCTION) {
-    if (context === __NTSC_JSON_CONTEXT_OBJECT) return __ntsc_json_omit;
-    if (context === __NTSC_JSON_CONTEXT_ARRAY) return "null";
-    return __ntsc_json_stringify_fail_api();
+  if (kind === __NTSC_JSON_VALUE_KIND_INT || kind === __NTSC_JSON_VALUE_KIND_NUMBER) {
+    __ntsc_json_put(out, __ntsc_number_to_string_native(current as number));
+    return true;
+  }
+  if (kind === __NTSC_JSON_VALUE_KIND_NULL) {
+    __ntsc_json_put(out, "null");
+    return true;
+  }
+  if (kind === __NTSC_JSON_VALUE_KIND_BOOLEAN) {
+    __ntsc_json_put(out, current === true ? "true" : "false");
+    return true;
+  }
+  if (kind === __NTSC_JSON_VALUE_KIND_ERROR) {
+    __ntsc_json_put(out, "{}");
+    return true;
   }
   if (kind === __NTSC_JSON_VALUE_KIND_ARRAY) {
     const nextIndent = __ntsc_json_stringify_indent(gap, indent);
     const length = (current as unknown[]).length;
-    if (length === 0) return "[]";
+    if (length === 0) {
+      __ntsc_json_put(out, "[]");
+      return true;
+    }
     const open = __ntsc_json_enter(current, outer);
-    let out = gap === "" ? "[" : "[\n";
+    __ntsc_json_put_byte(out, 91);
     let i = 0;
     while (i < length) {
-      const rendered = __ntsc_json_stringify_value(
+      if (i > 0) __ntsc_json_put_byte(out, 44);
+      __ntsc_json_put_line(out, gap, nextIndent);
+      __ntsc_json_stringify_value(
+        out,
         __ntsc_number_to_string_native(i),
         __ntsc_json_plain_get_index_api(current, i),
         replacerFn,
@@ -317,32 +390,34 @@ function __ntsc_json_stringify_value(
         __NTSC_JSON_CONTEXT_ARRAY,
         open,
       );
-      if (i > 0) {
-        out = out + (gap === "" ? "," : ",\n");
-      }
-      if (gap !== "") out = out + nextIndent;
-      out = out + (rendered === __ntsc_json_omit ? "null" : rendered);
       i = i + 1;
     }
-    if (gap === "") return out + "]";
-    out = out + "\n";
-    out = out + indent;
-    return out + "]";
+    __ntsc_json_put_line(out, gap, indent);
+    __ntsc_json_put_byte(out, 93);
+    return true;
   }
   if (kind === __NTSC_JSON_VALUE_KIND_OBJECT) {
     const nextIndent = __ntsc_json_stringify_indent(gap, indent);
     const keys = propertyList ?? __ntsc_json_collect_object_keys(current);
-    if (__ntsc_json_is_collection(keys)) return "{}";
+    if (__ntsc_json_is_collection(keys)) {
+      __ntsc_json_put(out, "{}");
+      return true;
+    }
     const open = __ntsc_json_enter(current, outer);
-    let out = gap === "" ? "{" : "{\n";
+    __ntsc_json_put_byte(out, 123);
     let wrote = false;
     let i = 0;
     while (i < keys.length) {
       const prop = keys[i] as string;
-      const propValue = __ntsc_json_plain_get_property_api(current, prop);
-      const rendered = __ntsc_json_stringify_value(
+      const before = out.at;
+      if (wrote) __ntsc_json_put_byte(out, 44);
+      __ntsc_json_put_line(out, gap, nextIndent);
+      __ntsc_json_put_quoted(out, prop);
+      __ntsc_json_put(out, gap === "" ? ":" : ": ");
+      const there = __ntsc_json_stringify_value(
+        out,
         prop,
-        propValue,
+        __ntsc_json_plain_get_property_api(current, prop),
         replacerFn,
         propertyList,
         gap,
@@ -350,32 +425,34 @@ function __ntsc_json_stringify_value(
         __NTSC_JSON_CONTEXT_OBJECT,
         open,
       );
-      if (rendered !== __ntsc_json_omit) {
-        if (__ntsc_json_is_runtime_key(prop)) return __ntsc_json_stringify_fail_api();
-        const renderedText = rendered as string;
-        if (wrote) {
-          out = out + (gap === "" ? "," : ",\n");
-        }
-        if (gap !== "") out = out + nextIndent;
-        const quotedProp = __ntsc_json_quote_string_api(prop);
-        out = out + quotedProp;
-        out = out + (gap === "" ? ":" : ": ");
-        out = out + renderedText;
+      if (there) {
+        if (__ntsc_json_is_runtime_key(prop)) __ntsc_json_stringify_fail_api();
         wrote = true;
+      } else {
+        out.at = before;
       }
       i = i + 1;
     }
-    if (!wrote) return "{}";
-    if (gap === "") return out + "}";
-    out = out + "\n";
-    out = out + indent;
-    return out + "}";
+    if (wrote) __ntsc_json_put_line(out, gap, indent);
+    __ntsc_json_put_byte(out, 125);
+    return true;
   }
 
-  if (context === __NTSC_JSON_CONTEXT_OBJECT) return __ntsc_json_omit;
-  if (context === __NTSC_JSON_CONTEXT_ARRAY) return "null";
-  return __ntsc_json_stringify_fail_api();
+  // Undefined, a function and what JSON has no form for.
+  if (context === __NTSC_JSON_CONTEXT_OBJECT) return false;
+  if (context === __NTSC_JSON_CONTEXT_TOP) __ntsc_json_stringify_fail_api();
+  __ntsc_json_put(out, "null");
+  return true;
 }
+
+function __ntsc_json_put_line(out: __NtscJsonOut, gap: string, indent: string): void {
+  if (gap === "") return;
+  __ntsc_json_put_byte(out, 10);
+  __ntsc_json_put(out, indent);
+}
+
+/** Where a small object fits without growing. */
+const __NTSC_JSON_FIRST_ROOM = 128;
 
 export function __ntsc_json_stringify_extended_api(
   value: unknown,
@@ -389,7 +466,9 @@ export function __ntsc_json_stringify_extended_api(
   } else {
     propertyList = __ntsc_json_collect_property_list(replacer);
   }
-  const rendered = __ntsc_json_stringify_value(
+  const out = __ntsc_json_out(__NTSC_JSON_FIRST_ROOM);
+  __ntsc_json_stringify_value(
+    out,
     "",
     value,
     replacerFn,
@@ -399,13 +478,13 @@ export function __ntsc_json_stringify_extended_api(
     __NTSC_JSON_CONTEXT_TOP,
     null,
   );
-  return rendered === __ntsc_json_omit
-    ? __ntsc_json_stringify_fail_api()
-    : rendered as string;
+  return __ntsc_json_written(out);
 }
 
 export function __ntsc_json_stringify_api(value: unknown): unknown {
-  const rendered = __ntsc_json_stringify_value(
+  const out = __ntsc_json_out(__NTSC_JSON_FIRST_ROOM);
+  __ntsc_json_stringify_value(
+    out,
     "",
     value,
     null,
@@ -415,9 +494,7 @@ export function __ntsc_json_stringify_api(value: unknown): unknown {
     __NTSC_JSON_CONTEXT_TOP,
     null,
   );
-  return rendered === __ntsc_json_omit
-    ? __ntsc_json_stringify_fail_api()
-    : rendered as string;
+  return __ntsc_json_written(out);
 }
 
 export function __ntsc_json_stringify_fail_api(): string {

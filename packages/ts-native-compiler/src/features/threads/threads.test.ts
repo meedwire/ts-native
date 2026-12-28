@@ -41,6 +41,13 @@ describe("what a task may take", () => {
     `)).toBe("");
   }, 60000);
 
+  test("the calls of native:fs that wait, by whatever name the module has", () => {
+    expect(errorsOf(`
+      import fs, { readFileSync } from "native:fs"; import * as files from "native:fs"; import * as path from "native:path";
+      export const read = (): Promise<number> => background(() => readFileSync(path.join("/a", "b")).length + fs.readFileSync("/a").length + files.readFileSync("/a").length + fs.constants.O_RDONLY);
+    `)).toBe("");
+  }, 60000);
+
   test("one generic function can wrap the call", () => {
     expect(errorsOf("export function later<T extends string | { id: number }>(value: T): Promise<T> { return background(() => value); }")).toBe("");
   }, 60000);
@@ -76,6 +83,12 @@ describe("what a task may not take says the variable and the reason", () => {
     ["a result that is a function", "export function run(): void { void background(() => () => 1); }", "what the task returns cannot come back from its thread: it is a function"],
     ["items with functions", "export function run(list: Array<{ go: () => void }>): void { void parallel(list, () => 1); }", "the items of `parallel` cannot go to another thread: `go` is a function"],
     ["a task known only when the program runs", "export function run(task: () => number): void { void background(task); }", "the task of `background` must be written in the call"],
+    ["readFile in a function that the task calls", "import { readFile } from \"native:fs\";\nclass Files { load(): number { readFile(\"/a\", () => {}); return 1; } }\nfunction load(): number { return new Files().load(); }\nexport function run(): void { void background(() => load()); }", "`readFile` of native:fs belongs to the program's thread", "at 3:32"],
+    ["readFile of the default", "import fs from \"native:fs\";\nexport function run(): void { void background(() => { fs.readFile(\"/a\", () => {}); return 1; }); }", "`readFile` of native:fs belongs to the program's thread"],
+    ["readFile of the module", "import * as fs from \"native:fs\";\nexport function run(): void { void background(() => { fs.readFile(\"/a\", () => {}); return 1; }); }", "`readFile` of native:fs belongs to the program's thread"],
+    ["readFile by a key", "import fs from \"native:fs\";\nexport function run(): void { void background(() => { fs[\"readFile\"](\"/a\", () => {}); return 1; }); }", "`readFile` of native:fs belongs to the program's thread"],
+    ["the whole of the files", "import * as fs from \"native:fs\";\nexport function run(): void { void background(() => { const { readFile } = fs; readFile(\"/a\", () => {}); return 1; }); }", "`fs` is the whole of native:fs"],
+    ["a request by a key", "import * as http from \"native:http\";\nexport function run(): void { void background(() => { http[\"get\"](\"http://a\", () => {}); return 1; }); }", "`get` of native:http belongs to the program's thread"],
     ["a call without a name", "export const calls = [background];", "`background` can only be called"],
   ];
   for (const [name, source, ...expected] of cases) {

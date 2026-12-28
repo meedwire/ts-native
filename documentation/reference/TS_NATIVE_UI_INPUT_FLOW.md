@@ -11,7 +11,7 @@ host ─► Screen.insert("a")            texto pronto
         Screen.key(código, mods)      setas, apagar, Enter, Tab, Esc
      ─► text-editing                  valor, cursor, seleção, desfazer
      ─► edited ─► onInput do app ─► sinais
-     ─► syncFocused ─► Tree.showField ─► mede só o texto do campo
+     ─► syncFocused ─► Tree.showField ─► mede só o texto do campo (no <textarea>, só os parágrafos que mudaram)
      ─► showCaret, antes de pintar: posição do cursor e rolagem do campo
 ```
 
@@ -30,35 +30,80 @@ O texto digitado mora no modelo, por campo. O elemento recebe só o que mostrar.
 - `text-align` vale para o valor e para a dica enquanto o texto cabe; o que não cabe começa no início e rola dali. O cursor e o clique partem da
   posição do texto.
 
+### `<textarea>`
+
+É o mesmo campo, com várias linhas. O elemento é a caixa que rola, e cada parágrafo (o que há entre dois Enter) é um nó de texto em bloco, filho dela e em
+sequência; um parágrafo vazio mostra um espaço, para ter altura. `Tree.showLines` compara o começo e o fim com o que já estava e só mede o que mudou;
+parágrafo novo ou removido desloca os nós seguintes. Quebra pela largura, placeholder e `text-align` são os do texto comum.
+
+- Valor inicial: `value`, `defaultValue` ou o texto escrito dentro. Quebras coladas viram `\n`; num `<input>` viram espaço.
+- Enter insere uma quebra (e `onInput`), não envia o formulário. `onChange` só ao sair do campo.
+- Tamanho: `cols` (20) e `rows` (2), como o Chrome, com a largura da barra de rolagem quando pode rolar; `width`/`height` do CSS vencem. Com
+  `field-sizing: content` o tamanho é o do que está escrito (`rows`/`cols` não contam).
+- Setas para cima e para baixo (`NTUI_INPUT_KEY_UP`/`DOWN`) mantêm a coluna, inclusive atravessando linha curta; Home/End vão ao começo e ao fim da linha
+  vista; com Ctrl/Cmd, ao começo e ao fim do texto. No campo de uma linha, para cima é Home e para baixo é End.
+- A rolagem segue o cursor quando ele, o valor ou o tamanho mudam; a roda não é desfeita.
+- `box-tree/field-lines.ts` diz onde começa e acaba cada linha vista; `paint.ts` pinta seleção, sublinhado do IME e cursor como uma barra por linha.
+
+`<TextInput multiline>` do pacote `ts-native-ui-react-native` é um `<textarea>`: sem `numberOfLines` cresce com o texto; com ele, tem essa altura.
+
 ## 3. Foco
 
-- Recebem foco: `<input>`, `<a href>`, o `<summary>` de um `<details>` e qualquer elemento com `tabIndex`; `<button>` só com `tabIndex`. O que está desligado ou fora da tela, não.
+- Recebem foco: `<input>`, `<textarea>`, `<a href>`, o `<summary>` de um `<details>` e qualquer elemento com `tabIndex`; `<button>` só com `tabIndex`. O que está desligado ou fora da tela, não.
 - Tab segue `tabIndex` e depois a ordem da página (`-1` fica fora); `autoFocus` vale ao abrir. O clique dá o foco ao campo ou ao elemento com `tabIndex` mais próximo, sem
   `:focus-visible` (que o campo de texto tem sempre). Enter e espaço apertam só o que é controle: num `<div tabIndex={0}>` não fazem nada, como no navegador.
-- `blur` e `focus` são avisados depois de tudo o que o clique faz, ou ao soltar o mouse quando não houve clique.
+- Ao soltar, `blur` e `focus` são avisados antes do clique, como no navegador, e o clique já encontra a tela com o que eles escreveram: um campo que guarda o valor no `onBlur` e um "Salvar" pedem um toque só. Se o aviso tirou da tela o elemento tocado, não há clique.
 - Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques escolhem a palavra.
 - `<label>` com `htmlFor` ou em volta do campo repassa o clique.
 
 ## 4. Edição
 
 Letra é o que a pessoa vê como letra (acento combinado, emoji com ligação e bandeira contam uma). Movimento por palavra e por linha, com Shift
-para selecionar. Colar é um passo próprio de desfazer.
+para selecionar. Palavra e linha param na quebra. Colar é um passo próprio de desfazer.
 
 ## 5. Teclado do celular
 
 `Screen.typing` diz ao host se mostra o teclado. O host devolve por `cover` a altura coberta, e a página sobe só o necessário para o campo em
 foco continuar à vista (`setPan`), sem refazer o layout.
 
+No iOS quem escreve é o sistema de texto (`UITextInput`), que pergunta e muda o campo por índice. As respostas são de `box-tree/text-input.ts` e o host é
+`ts-native-ui-ios/src/keyboard.ts`: uma `UIView` por cima da página, que não mostra nada e deixa o toque passar. Composição entra por `Screen.compose`/`commit`, e a
+tecla Enter por `Screen.key`, como nos outros. Quando o app ou um toque muda o texto ou a seleção, `followText` avisa o teclado, depois do evento e de cada quadro; sem campo em
+foco ele sai na primeira linha. Fechar o teclado tira o foco do campo.
+
+O campo diz o que quer do teclado por `type`, `inputMode`, `enterKeyHint`, `autoCapitalize`, `autoComplete`, `autoCorrect` e `spellCheck` (só o iOS lê, KNOWN_ISSUES 546).
+
 ## 6. Caixa de marcar e escolha
 
 O desenho é o do Chrome, em `styles.ts` (`controlRules`), com `accent-color`. O clique propõe o valor (`event.target.checked`); com `checked` dado pelo app, vale
 o que ele responder.
 
-## 7. O que falta
+## 7. Ponteiro (Pointer Events) e `touch-action`
 
-`<textarea>` e `<select>`; ponteiro de texto do mouse; leitor de tela; campo seguro do sistema no macOS.
+`onPointerDown`, `onPointerMove`, `onPointerUp` e `onPointerCancel` recebem `UIPointerInputEvent` e borbulham até `stopPropagation`. O código é
+`box-tree/pointers.ts`; `Screen.pointer` entrega a ele cada ponto do host, de todos os dedos, antes do que a página faz com o primeiro.
 
-## 8. Provas
+| Regra | Como é |
+| --- | --- |
+| Captura | O dedo fica preso onde tocou. O mouse não: vai para o que está embaixo, também sem botão. `setPointerCapture`/`releasePointerCapture` são chamados no evento e valem para o `currentTarget`, do próximo evento em diante. Com o mouse capturado, o clique é de quem o capturou |
+| Números | `pointerId` 1 é o mouse; cada dedo ganha o seguinte. `isPrimary` só o primeiro dedo de um gesto. `clientX`/`clientY` em px da janela; 0 no `pointercancel` |
+| Rolagem | Passados 8 px num eixo que `touch-action` deixa, todos os dedos recebem `pointercancel` e mais nada, mesmo que nada role naquele sentido (o Chrome faz assim) |
+| `touch-action` | `none`, `pan-x`, `pan-y`, `auto`, `manipulation`. Vale a interseção do elemento e dos de fora até a primeira caixa que rola; numa caixa de linha não vale; não herda. Lido ao tocar, antes de o app ouvir o `pointerdown`: esconder o elemento ali não devolve a rolagem. Roda e trackpad não olham |
+| Um por quadro | Os `pointermove` entre dois quadros viram um, com a última posição, entregue antes do quadro e sempre antes do `pointerup`, do `pointercancel` e de outro `pointerdown`. `pointerdown`, `pointerup` e `pointercancel` saem na hora |
+| `preventDefault` | No `pointerdown`, o campo não ganha foco, o cursor não anda e o mouse não seleciona texto. O clique continua. A rolagem só se impede com `touch-action` |
 
-`screen.test.ts`, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
+Quem não usa não paga: sem nenhum `onPointer*` na tela (`Tree.hears`), `Screen.pointer` testa um campo e segue; sem `touch-action` no CSS
+(`anyTouchAction`), o toque não sobe a árvore. O elemento que só tem `onPointer*` ganha `Place`. O código entra no binário de todo app de UI
+(87 KB, 1%, medidos em `ts_native_ui_textarea_lines` arm64 `-O2`). Nas cenas, `finger("down" | "move" | "up" | "cancel", alvo, id)` é um dedo;
+`press`, `drag`, `hover` e `release` são o mouse. Limites em [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 590.
+
+## 8. O que falta
+
+No iOS: alças para arrastar as pontas da seleção (segurar e arrastar a estende), lupa, desfazer por gesto, e o menu de copiar e colar antes do iOS 16.
+
+`<select>`; ponteiro de texto do mouse; puxador de `resize` do `<textarea>`, PageUp/PageDown e Shift+clique (os hosts não mandam modificadores com o ponteiro); leitor de tela; campo seguro do sistema no macOS.
+
+## 9. Provas
+
+`text-input.test.ts`, `pointers.test.ts`, `ts_native_ui_pointer_events` (também compilada), `screen.test.ts`, `textarea.test.ts`, `ts_native_ui_textarea_lines` (também compilada), a tela `fixtures/screens/textarea` contra o Chrome, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
 Form Lab do exemplo pelo conferidor de tela alterada.

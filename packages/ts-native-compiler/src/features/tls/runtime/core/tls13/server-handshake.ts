@@ -1,12 +1,25 @@
-/** Bounded TLS 1.3 server handshake messages for the X25519/RSA-PSS profile. */
+/** The ClientHello of TLS 1.3 and TLS 1.2 as a server reads it, and the messages a TLS 1.3 server sends. */
 import "native:string";
 import { Bytes, bytesFromText } from "../bytes";
-import { copyBytes, wipe } from "../tls/crypto";
+import { copyBytes, wipe, zeroBytes } from "../tls/crypto";
+import { GROUPS, GROUP_P256, GROUP_X25519, shareLength } from "../tls/ecdhe";
+import { TLS12, TLS13, type VersionRange } from "../tls/record-traffic";
 
 export type ParsedClientHello = {
   random: Bytes;
   sessionId: Bytes;
+  /** The version chosen: the highest both ends take. */
+  version: number;
+  /** For TLS 1.3, the client's public value in `group`; empty otherwise. */
   keyShare: Bytes;
+  group: number;
+  suites: number[];
+  /** supported_groups, in the client's order. */
+  groups: number[];
+  /** The client can bind the master secret to the handshake (RFC 7627). */
+  extendedMaster: boolean;
+  /** The client knows secure renegotiation (RFC 5746), by the extension or by its signalling suite. */
+  secureRenegotiation: boolean;
   serverName: string;
   protocol: string;
   /** Every protocol the client offered, in its order (what a server `ALPNCallback` chooses from). */
@@ -42,15 +55,35 @@ function handshake(kind: number, body: Bytes): Bytes {
   return message;
 }
 
+const RENEGOTIATION_SCSV = 0x00ff;
+/** A client that lowered its own offer after a failed connection says so (RFC 7507). */
+const FALLBACK_SCSV = 0x5600;
+
+/** The highest version in `versions` that the client takes, by supported_versions or, without it, by the old field. */
+function chosenVersion(listed: number[], legacy: number, versions: VersionRange): number {
+  if (versions.min > versions.max) throw new Error("TLS_NO_PROTOCOLS");
+  for (const version of [TLS13, TLS12]) {
+    if (version < versions.min || version > versions.max) continue;
+    if (listed.length > 0 ? listed.indexOf(version) >= 0 : version === TLS12 && legacy >= TLS12) return version;
+  }
+  throw new Error("TLS_UNSUPPORTED_PROTOCOL");
+}
+
 /** Returns owned key material copied from a complete borrowed handshake message. */
-export function parseClientHello(message: Bytes, supportedProtocols: string[], chosenByCallback: boolean = false): ParsedClientHello {
-  if (message.length < 4 + 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 ||
+export function parseClientHello(message: Bytes, supportedProtocols: string[], chosenByCallback: boolean = false,
+  versions: VersionRange = { min: TLS12, max: TLS13 }): ParsedClientHello {
+  if (message.length < 4 + 2 + 32 + 1 + 2 + 2 + 1 + 1 ||
     message.length > 65536 || message.at(0) !== 1 ||
     read24(message, 1, message.length) !== message.length - 4 ||
-    read16(message, 4, message.length) !== 0x0303) throw new Error("TLS13_CLIENT_HELLO_LENGTH");
+    message.at(4) !== 3) throw new Error("TLS13_CLIENT_HELLO_LENGTH");
   const random = copyBytes(message, 6, 32);
   let sessionId: Bytes | null = null;
-  let keyShare: Bytes | null = null;
+  const shares: { group: number; value: Bytes }[] = [];
+  const suites: number[] = [];
+  const groups: number[] = [];
+  const listed: number[] = [];
+  let extendedMaster = false;
+  let secureRenegotiation = false;
   let serverName = "";
   let protocol = "";
   const offered: string[] = [];
@@ -66,20 +99,20 @@ export function parseClientHello(message: Bytes, supportedProtocols: string[], c
     if (cipherLength < 2 || cipherLength % 2 !== 0 || offset + cipherLength + 1 > message.length) {
       throw new Error("TLS13_CLIENT_HELLO_CIPHERS");
     }
-    let cipherSupported = false;
-    for (let i = offset; i < offset + cipherLength; i += 2) {
-      if (read16(message, i, message.length) === 0x1301) cipherSupported = true;
-    }
-    if (!cipherSupported) throw new Error("TLS13_CLIENT_HELLO_CIPHERS");
+    for (let i = offset; i < offset + cipherLength; i += 2) suites.push(read16(message, i, message.length));
     offset += cipherLength;
     const compressionLength = message.at(offset++);
-    if (compressionLength !== 1 || offset + compressionLength + 2 > message.length || message.at(offset) !== 0) {
-      throw new Error("TLS13_CLIENT_HELLO_COMPRESSION");
-    }
+    if (compressionLength < 1 || offset + compressionLength > message.length) throw new Error("TLS13_CLIENT_HELLO_COMPRESSION");
+    let uncompressed = false;
+    for (let i = offset; i < offset + compressionLength; i++) uncompressed = uncompressed || message.at(i) === 0;
+    if (!uncompressed) throw new Error("TLS13_CLIENT_HELLO_COMPRESSION");
     offset += compressionLength;
-    const extensionLength = read16(message, offset, message.length); offset += 2;
-    if (offset + extensionLength !== message.length) throw new Error("TLS13_CLIENT_HELLO_LENGTH");
-    let versionSeen = false; let signatureSeen = false; let alpnSeen = false;
+    // An old client may end here.
+    if (offset < message.length) {
+      const extensionLength = read16(message, offset, message.length); offset += 2;
+      if (offset + extensionLength !== message.length) throw new Error("TLS13_CLIENT_HELLO_LENGTH");
+    }
+    let signatureSeen = false; let alpnSeen = false;
     const seen: number[] = [];
     while (offset < message.length) {
       if (seen.length >= 64 || offset + 4 > message.length) throw new Error("TLS13_CLIENT_HELLO_EXTENSION");
@@ -94,9 +127,17 @@ export function parseClientHello(message: Bytes, supportedProtocols: string[], c
         if (length < 3 || message.at(offset) !== length - 1 || (length - 1) % 2 !== 0) {
           throw new Error("TLS13_CLIENT_HELLO_VERSION");
         }
-        for (let i = offset + 1; i < end; i += 2) {
-          if (read16(message, i, end) === 0x0304) versionSeen = true;
-        }
+        for (let i = offset + 1; i < end; i += 2) listed.push(read16(message, i, end));
+      } else if (kind === 10) {
+        if (length < 4 || length % 2 !== 0 || read16(message, offset, end) !== length - 2) throw new Error("TLS13_CLIENT_HELLO_GROUPS");
+        for (let i = offset + 2; i < end; i += 2) groups.push(read16(message, i, end));
+      } else if (kind === 23) {
+        if (length !== 0) throw new Error("TLS13_CLIENT_HELLO_EXTENSION");
+        extendedMaster = true;
+      } else if (kind === 0xff01) {
+        // The first handshake of a connection renegotiates nothing.
+        if (length !== 1 || message.at(offset) !== 0) throw new Error("TLS13_CLIENT_HELLO_EXTENSION");
+        secureRenegotiation = true;
       } else if (kind === 13) {
         if (length < 4 || read16(message, offset, end) !== length - 2 || (length - 2) % 2 !== 0) {
           throw new Error("TLS13_CLIENT_HELLO_SIGNATURE");
@@ -112,9 +153,9 @@ export function parseClientHello(message: Bytes, supportedProtocols: string[], c
           const size = read16(message, pos + 2, end);
           pos += 4;
           if (pos + size > end) throw new Error("TLS13_CLIENT_HELLO_KEY_SHARE");
-          if (group === 29) {
-            if (keyShare !== null || size !== 32) throw new Error("TLS13_CLIENT_HELLO_KEY_SHARE");
-            keyShare = copyBytes(message, pos, 32);
+          if (GROUPS.indexOf(group) >= 0) {
+            if (size !== shareLength(group) || shares.some((share) => share.group === group)) throw new Error("TLS13_CLIENT_HELLO_KEY_SHARE");
+            shares.push({ group, value: copyBytes(message, pos, size) });
           }
           pos += size;
         }
@@ -151,16 +192,27 @@ export function parseClientHello(message: Bytes, supportedProtocols: string[], c
     const negotiates = supportedProtocols.length > 0;
     if (!negotiates && !chosenByCallback) { alpnSeen = false; protocol = ""; }
     else if (!alpnSeen) protocol = "http/1.1";
-    if (!versionSeen || !signatureSeen || keyShare === null || (negotiates && protocol.byteLength === 0)) {
+    const version = chosenVersion(listed, read16(message, 4, message.length), versions);
+    if (version < versions.max && suites.indexOf(FALLBACK_SCSV) >= 0) throw new Error("TLS_INAPPROPRIATE_FALLBACK");
+    if (version === TLS13 && suites.indexOf(0x1301) < 0) throw new Error("TLS_NO_SHARED_CIPHER");
+    let keyShare: { group: number; value: Bytes } | undefined = undefined;
+    if (version === TLS13) keyShare = shares.find((share) => share.group === GROUP_X25519) ?? shares.find((share) => share.group === GROUP_P256);
+    if (!signatureSeen || (version === TLS13 && keyShare === undefined) || (negotiates && protocol.byteLength === 0)) {
       throw new Error("TLS13_CLIENT_HELLO_UNSUPPORTED");
     }
-    return { random, sessionId, keyShare, serverName, protocol, offered, alpnOffered: alpnSeen, signatures };
-  } catch (error) { wipe(random); if (sessionId !== null) wipe(sessionId); if (keyShare !== null) wipe(keyShare); throw error; }
+    for (const share of shares) if (share !== keyShare) share.value.close();
+    return {
+      random, sessionId, version, keyShare: keyShare !== undefined ? keyShare.value : zeroBytes(0), group: keyShare !== undefined ? keyShare.group : 0,
+      suites, groups, extendedMaster, secureRenegotiation: secureRenegotiation || suites.indexOf(RENEGOTIATION_SCSV) >= 0,
+      serverName, protocol, offered, alpnOffered: alpnSeen, signatures,
+    };
+  } catch (error) { wipe(random); if (sessionId !== null) wipe(sessionId); for (const share of shares) wipe(share.value); throw error; }
 }
 
-/** Encodes a complete, owned ServerHello message for transcript use. */
+/** Encodes a complete, owned ServerHello message for transcript use. `keyShare` is of the group of its length. */
 export function serverHello(random: Bytes, sessionId: Bytes, keyShare: Bytes): Bytes {
-  if (random.length !== 32 || sessionId.length > 32 || keyShare.length !== 32) {
+  const group = keyShare.length === shareLength(GROUP_X25519) ? GROUP_X25519 : GROUP_P256;
+  if (random.length !== 32 || sessionId.length > 32 || keyShare.length !== shareLength(group)) {
     throw new Error("TLS13_SERVER_HELLO_CONFIG");
   }
   const body = new Bytes(128);
@@ -170,8 +222,8 @@ export function serverHello(random: Bytes, sessionId: Bytes, keyShare: Bytes): B
       const version = new Bytes(2);
       try { push16(version, 0x0304); extension(extensions, 43, version); }
       finally { version.close(); }
-      const share = new Bytes(36);
-      try { push16(share, 29); push16(share, 32); share.append(keyShare); extension(extensions, 51, share); }
+      const share = new Bytes(4 + keyShare.length);
+      try { push16(share, group); push16(share, keyShare.length); share.append(keyShare); extension(extensions, 51, share); }
       finally { share.close(); }
       push16(body, 0x0303);
       body.append(random);

@@ -129,11 +129,11 @@ function take(path: string): boolean {
 
 function removeAbandoned(): number {
   let freed = 0;
-  const root = scratchRoot();
+  const root = scratchRoot(), starts = new Map<number, number>();
   for (const name of namesIn(root)) {
     const path = join(root, name), owner = Number(name.split("-")[0]);
     try {
-      if (owner === process.pid && mine.has(path) || isAlive(owner, statSync(path).birthtimeMs)) continue;
+      if (owner === process.pid && mine.has(path) || isAlive(owner, statSync(path).birthtimeMs, starts)) continue;
       const bytes = bytesOf(path);
       rmSync(path, { recursive: true, force: true });
       freed += bytes;
@@ -142,15 +142,22 @@ function removeAbandoned(): number {
   return freed;
 }
 
-/** Whether the process that made a folder at `made` still runs. The system gives the number of a process that ended to a new one. */
-function isAlive(pid: number, made: number): boolean {
+/**
+ * Whether the process that made a folder at `made` still runs. The system gives the number of a process that ended to a new one.
+ * `starts` has when each process began: a process leaves many folders, and asking the system starts a program.
+ */
+function isAlive(pid: number, made: number, starts: Map<number, number>): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "EPERM")) return false;
   }
   if (process.platform === "win32") return true;
-  const said = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
-  const started = Date.parse((said.stdout ?? "").trim());
+  let started = starts.get(pid);
+  if (started === undefined) {
+    const said = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    started = Date.parse((said.stdout ?? "").trim());
+    starts.set(pid, started);
+  }
   // `ps` counts in whole seconds. Some disks do not know when a folder was made.
   return Number.isNaN(started) || made <= 0 || started <= made + 2000;
 }

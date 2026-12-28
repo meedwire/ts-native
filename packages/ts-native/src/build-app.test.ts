@@ -10,12 +10,12 @@ const root = mkdtempSync(join(tmpdir(), "ts-native-manifest-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("the manifest says how a system presents the app", async () => {
-  const about = { name: "demo", template: "app", entry: "ui.tsx", platforms: ["macos"], title: "My demo", id: "com.example.demo", version: "2.1.0", icon: "icon.png" };
+  const about = { name: "demo", template: "app", entry: "ui.tsx", platforms: ["macos"], title: "My demo", id: "com.example.demo", version: "2.1.0", icon: "icon.png", scheme: "demo" };
   const write = (changes: object): Promise<number> => Bun.write(join(root, "ts-native.json"), JSON.stringify({ ...about, ...changes }));
   await Promise.all([Bun.write(join(root, "ui.tsx"), ""), Bun.write(join(root, "icon.png"), ""), write({})]);
   const app = (): object => appBuildOf({ root, manifest: readManifest(root) }, "macos", { optLevel: "O0" });
-  expect(app()).toMatchObject({ name: "My demo", id: "com.example.demo", version: "2.1.0", icon: resolve(root, "icon.png") });
-  for (const wrong of [{ id: "demo" }, { id: "com.my-app" }, { version: "one" }, { icon: "none.png" }]) {
+  expect(app()).toMatchObject({ name: "My demo", id: "com.example.demo", version: "2.1.0", icon: resolve(root, "icon.png"), scheme: "demo" });
+  for (const wrong of [{ id: "demo" }, { id: "com.my-app" }, { version: "one" }, { icon: "none.png" }, { scheme: "https" }, { scheme: "My App" }, { scheme: 1 }]) {
     await write(wrong);
     expect(app).toThrow(/ts-native\.json/);
   }

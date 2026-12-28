@@ -33,6 +33,17 @@ test("the program has the stylesheet read, not its text", () => {
   expect(program!.source).not.toContain("padding: 3px");
 });
 
+// A name that the library does not have stops the app only when the Activity first calls it.
+test("the Android library has every function that the Activity declares", () => {
+  const app = mkdtempSync(join(tmpdir(), "ntui-program-")), java = join(root, "packages/ts-native-ui-android/host/app/src/main/java");
+  writeFileSync(join(app, "ui.tsx"), "export default function App() { return <div />; }");
+  const [program] = createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "android", env: { NTUI_ANDROID_JAVA_ROOT: java } });
+  const declared = [...readFileSync(join(java, "dev/nativets/ui/MainActivity.kt"), "utf8").matchAll(/external fun (\w+)/g)].map(([, name]) => name ?? "");
+  expect(declared).toContain("nativeTick");
+  // Only a program that waits for the answer of another Activity has `nativeActivityResult`, and the host goes on without it.
+  expect(declared.filter((name) => name !== "nativeActivityResult" && !(program?.source.includes(` static ${name}(`) || program?.source.includes(`_${name}(`)))).toEqual([]);
+});
+
 // `dlsym` sees only what the library of the app is linked to: without this no picture of a file shows on Android, and nothing says why.
 test("the Android library is linked to what decodes the pictures", () => {
   const cmake = readFileSync(join(root, "packages/ts-native-ui-android/host/app/CMakeLists.txt"), "utf8");
@@ -46,7 +57,9 @@ test("a program has what changes it while it runs only when the compiler is aske
   const of = (platform: "darwin" | "windows", live?: { channel: string }): string =>
     createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform, env: { NTSC_LIVE_CHANNEL: `1:${key}:${key}` }, ...(live ? { live } : {}) })[0]!.source;
   for (const platform of ["darwin", "windows"] as const) expect(of(platform)).not.toMatch(/live/i);
-  expect(of("darwin", { channel: `1:${key}:${key}` })).toContain("startLive({\n  port: 1, says:");
+  expect(of("darwin", { channel: `1:${key}:${key}` })).toContain(`startLive({\n  channel: "1:${key}:${key}",`);
+  // On the Mac the program is the same in the next session: it says where the keys are, and not which.
+  expect(of("darwin", { channel: "/app/.kept/channel" })).toContain('startLive({\n  channel: "/app/.kept/channel",');
   expect(() => of("darwin", { channel: '1:"+evil+":x' })).toThrow();
 });
 
@@ -73,4 +86,15 @@ test("what opens a link is in the program of an app that has one, and in no othe
   expect(of("<article><abbr /></article>")).not.toMatch(/openLink|setLinks/);
   expect(of('<a href="/orders">Orders</a>')).toMatch(/import \{ openLink \} from "[^"]*native-app\/src\/index\.ts"/);
   expect(of('<a\n href="/orders">Orders</a>')).toContain("else openLink(address)");
+});
+
+// On iOS the app is one program, and `runWindow` never comes back: nothing after it runs.
+test("the program of iOS ends by giving the thread to its window, and the other systems have no part of it", () => {
+  const app = mkdtempSync(join(tmpdir(), "ntui-program-"));
+  writeFileSync(join(app, "ui.tsx"), "export default function App() { return <div />; }");
+  const of = (platform: "ios" | "ios-simulator" | "darwin" | "windows" | "android"): string =>
+    createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform, env: { NTUI_ANDROID_JAVA_ROOT: join(root, "packages/ts-native-ui-android/host/app/src/main/java") } })[0]?.source ?? "";
+  expect(of("ios").trim().split("\n").at(-1)).toMatch(/^runWindow\(shown, /);
+  expect(of("ios-simulator")).toBe(of("ios"));
+  for (const platform of ["darwin", "windows", "android"] as const) expect(of(platform)).not.toContain("ts-native-ui-ios");
 });

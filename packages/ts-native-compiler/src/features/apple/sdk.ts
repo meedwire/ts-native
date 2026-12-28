@@ -58,7 +58,7 @@ export interface AppleFunction { framework: string; type: AppleType; params: { n
 export interface AppleSdk { path: string; version: string; name: string; target: string }
 
 /** Raise it when what is kept changes. */
-const FORMAT = 7;
+const FORMAT = 8;
 
 const sdks = new Map<string, AppleSdk>();
 export function appleSdk(platform: string): AppleSdk {
@@ -226,7 +226,7 @@ function addDeclaration(index: AppleIndex, node: ClangNode, framework: string, u
     } else if (one.kind === "ObjCMethodDecl") {
       const params = paramsOf(one);
       if (params.length !== one.name.split(":").length - 1) continue;
-      known.members.push({ kind: "method", name: one.name, isStatic: one.instance !== true, type: typeOf(one.returnType), params, retained: isRetained(one.name, one), optional });
+      known.members.push({ kind: "method", name: one.name, isStatic: one.instance !== true, type: typeOf(one.returnType), params, retained: one.returnType?.qualType !== "void" && isRetained(one.name, one), optional });
     }
   }
 }
@@ -244,7 +244,7 @@ function optionalsOf(header: string, protocol: ClangNode): (member: ClangNode) =
     return before.lastIndexOf("@optional") > before.lastIndexOf("@required");
   };
 }
-/** The rule of names of Objective-C: who asks for `new…`, `copy…` and `init…` owns the answer. */
+/** The rule of names of Objective-C: who asks for `new…`, `copy…` and `init…` owns the answer. `copy:` of a menu answers nothing. */
 function isRetained(selector: string, node: ClangNode): boolean {
   const says = (kind: string): boolean => node.inner?.some((attribute) => attribute.kind === kind) === true;
   if (says("NSReturnsRetainedAttr")) return true;

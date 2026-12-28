@@ -1,5 +1,5 @@
 /**
- * Non-blocking TCP over the POSIX socket API, for the runtimes that implement
+ * Non-blocking TCP over the socket API of each system (tcp-calls.ts, tcp-os.ts), for the runtimes that implement
  * Node's net/http on the process event loop (`__ntsc_loop_watch`). Woven only
  * when a runtime imports one of these functions. IPv4 and IPv6 (KNOWN_ISSUES
  * §124): an empty host listens on `::` dual-stack (0.0.0.0 when the system has
@@ -8,8 +8,6 @@
  * Results: a descriptor or count >= 0; -1 would block; -2 failed, with the
  * errno in `__ntsc_tcp_last_error()`. A read also sets `__ntsc_tcp_last_status()`.
  */
-import { foreign } from "native:ffi";
-import type { i32, isize, ptr, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { __ntsc_string_from_bytes_native } from "native:ts";
 import {
@@ -48,31 +46,31 @@ import {
   __ntsc_tcp_os_eai_name,
   __ntsc_tcp_os_etimedout,
 } from "./tcp-os.ts";
-
-const __ntsc_tcp_libc = foreign.lib("c");
-const __ntsc_tcp_socket = __ntsc_tcp_libc.fn<(domain: i32, type: i32, protocol: i32) => i32>("socket");
-const __ntsc_tcp_bind = __ntsc_tcp_libc.fn<(fd: i32, address: ptr, length: i32) => i32>("bind");
-const __ntsc_tcp_listen_os = __ntsc_tcp_libc.fn<(fd: i32, backlog: i32) => i32>("listen");
-const __ntsc_tcp_accept_os = __ntsc_tcp_libc.fn<(fd: i32, address: ptr, length: ptr) => i32>("accept");
-const __ntsc_tcp_connect_os = __ntsc_tcp_libc.fn<(fd: i32, address: ptr, length: i32) => i32>("connect");
-const __ntsc_tcp_recv = __ntsc_tcp_libc.fn<(fd: i32, buffer: ptr, size: usize, flags: i32) => isize>("recv");
-const __ntsc_tcp_read_os = __ntsc_tcp_libc.fn<(fd: i32, buffer: ptr, size: usize) => isize>("read");
-const __ntsc_tcp_isatty = __ntsc_tcp_libc.fn<(fd: i32) => i32>("isatty");
-const __ntsc_tcp_lseek = __ntsc_tcp_libc.fn<(fd: i32, offset: isize, whence: i32) => isize>("lseek");
-const __ntsc_tcp_send = __ntsc_tcp_libc.fn<(fd: i32, text: utf8, size: usize, flags: i32) => isize>("send");
-const __ntsc_tcp_close_os = __ntsc_tcp_libc.fn<(fd: i32) => i32>("close");
-const __ntsc_tcp_shutdown_os = __ntsc_tcp_libc.fn<(fd: i32, how: i32) => i32>("shutdown");
-const __ntsc_tcp_unlink_os = __ntsc_tcp_libc.fn<(path: utf8) => i32>("unlink");
-const __ntsc_tcp_setsockopt = __ntsc_tcp_libc.fn<(fd: i32, level: i32, name: i32, value: ptr, length: i32) => i32>("setsockopt");
-const __ntsc_tcp_getsockopt = __ntsc_tcp_libc.fn<(fd: i32, level: i32, name: i32, value: ptr, length: ptr) => i32>("getsockopt");
-const __ntsc_tcp_getsockname = __ntsc_tcp_libc.fn<(fd: i32, address: ptr, length: ptr) => i32>("getsockname");
-const __ntsc_tcp_getpeername = __ntsc_tcp_libc.fn<(fd: i32, address: ptr, length: ptr) => i32>("getpeername");
-const __ntsc_tcp_get_flags = __ntsc_tcp_libc.fn<(fd: i32, command: i32) => i32>("fcntl", { variadicFixedArity: 2 });
-const __ntsc_tcp_set_flags = __ntsc_tcp_libc.fn<(fd: i32, command: i32, flags: i32) => i32>("fcntl", { variadicFixedArity: 2 });
-const __ntsc_tcp_malloc = __ntsc_tcp_libc.fn<(size: usize) => ptr>("malloc");
-const __ntsc_tcp_getaddrinfo = __ntsc_tcp_libc.fn<(node: utf8, service: ptr, hints: ptr, result: ptr) => i32>("getaddrinfo");
-const __ntsc_tcp_freeaddrinfo = __ntsc_tcp_libc.fn<(info: ptr) => void>("freeaddrinfo");
-const __ntsc_tcp_free = __ntsc_tcp_libc.fn<(address: ptr) => void>("free");
+import {
+  __ntsc_tcp_socket,
+  __ntsc_tcp_bind,
+  __ntsc_tcp_listen_os,
+  __ntsc_tcp_accept_os,
+  __ntsc_tcp_connect_os,
+  __ntsc_tcp_recv,
+  __ntsc_tcp_read_os,
+  __ntsc_tcp_isatty,
+  __ntsc_tcp_lseek,
+  __ntsc_tcp_send,
+  __ntsc_tcp_close_os,
+  __ntsc_tcp_shutdown_os,
+  __ntsc_tcp_unlink_os,
+  __ntsc_tcp_setsockopt,
+  __ntsc_tcp_getsockopt,
+  __ntsc_tcp_getsockname,
+  __ntsc_tcp_getpeername,
+  __ntsc_tcp_get_flags,
+  __ntsc_tcp_set_flags,
+  __ntsc_tcp_malloc,
+  __ntsc_tcp_getaddrinfo,
+  __ntsc_tcp_freeaddrinfo,
+  __ntsc_tcp_free,
+} from "./tcp-calls.ts";
 
 const __NTSC_TCP_AF_INET = 2;
 const __NTSC_TCP_SOCK_STREAM = 1;

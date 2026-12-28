@@ -72,7 +72,7 @@ export function __ntsc_errors_inspect_string(text: string): string {
   return out + "'";
 }
 
-function __ntsc_errors_with_code<T extends Error>(error: T, code: string): T {
+export function __ntsc_errors_with_code<T extends Error>(error: T, code: string): T {
   (error as unknown as Record<string, unknown>).code = code;
   return error;
 }

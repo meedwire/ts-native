@@ -575,6 +575,16 @@ function ntsc_timer_active_count_runtime(): number {
   return timerTag(count);
 }
 
+/** Milliseconds, modulo 2^30: for the difference between two readings. */
+@abi("value")
+function ntsc_timer_clock_runtime(): number {
+  const cb = ensureInit();
+  lockCB(cb);
+  const ms = nowUs(cb) / 1000;
+  unlockCB(cb);
+  return timerTag(ms & 0x3fffffff);
+}
+
 @abi("value")
 function ntsc_timer_shutdown_runtime(): void {
   const cb = ensureInit();

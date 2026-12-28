@@ -6,7 +6,8 @@
     "native:time"
   ],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/index.ts",
+    "runtime/parse.ts"
   ],
   "capability": {
     "mode": "none"
@@ -20,6 +21,7 @@
     "fixtures/checks/date/date_coercion_contract.ts",
     "fixtures/checks/date/date_local_contract.ts",
     "fixtures/checks/date/date_parse_contract.ts",
+    "fixtures/checks/date/date_parse_grammar.ts",
     "fixtures/checks/date/date_string_output_contract.ts",
     "fixtures/checks/date/date_supported_contract.ts",
     "fixtures/checks/date/date_time_value_contract.ts",
@@ -30,6 +32,8 @@
     "date_supported_contract",
     "date_alias",
     "date_parse_contract",
+    "date_parse_grammar",
+    "date_parse_grammar_o2",
     "date_time_value_contract",
     "date_string_output_contract",
     "date_coercion_contract",

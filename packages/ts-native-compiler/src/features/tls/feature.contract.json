@@ -34,7 +34,13 @@
     "fixtures/checks/native-tls/tls_server_parent_options.ts",
     "fixtures/checks/native-tls/tls_cipher_list_rules.ts",
     "fixtures/checks/native-tls/tls_sni_callback.ts",
-    "fixtures/checks/native-tls/tls_create_secure_pair.ts"
+    "fixtures/checks/native-tls/tls_create_secure_pair.ts",
+    "fixtures/checks/native-tls/tls_chain_building.ts",
+    "fixtures/checks/native-tls/tls_attacks.ts",
+    "fixtures/checks/native-tls/tls_12.ts",
+    "fixtures/checks/native-tls/tls_12_attacks.ts",
+    "fixtures/checks/native-tls/tls_attack_curves.ts",
+    "fixtures/checks/native-tls/tls_system_authorities.ts"
   ],
   "matrixIds": [
     "native_tls_echo",
@@ -66,9 +72,26 @@
     "native_tls_sni_callback",
     "native_tls_sni_callback_o2",
     "native_tls_create_secure_pair",
-    "native_tls_create_secure_pair_o2"
+    "native_tls_create_secure_pair_o2",
+    "native_tls_chain_building",
+    "native_tls_chain_building_o2",
+    "native_tls_attacks",
+    "native_tls_attacks_o2",
+    "native_tls_12",
+    "native_tls_12_o2",
+    "native_tls_12_attacks",
+    "native_tls_12_attacks_o2",
+    "native_tls_attack_curves",
+    "native_tls_attack_curves_o2",
+    "native_tls_system_authorities",
+    "native_tls_system_authorities_o2"
   ],
   "tests": [
-    "tests/compiler.test.ts"
+    "tests/compiler.test.ts",
+    "packages/ts-native-compiler/src/features/tls/runtime/core/tls/chain-verdict.test.ts",
+    "packages/ts-native-compiler/src/features/tls/runtime/core/tls/signature.test.ts",
+    "packages/ts-native-compiler/src/features/tls/runtime/core/tls12/handshake.test.ts",
+    "packages/ts-native-compiler/src/features/tls/runtime/core/tls13/handshake-attacks.test.ts",
+    "packages/ts-native-compiler/src/features/tls/runtime/system-bundle.test.ts"
   ]
 }

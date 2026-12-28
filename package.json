@@ -53,6 +53,8 @@
     "@types/bun": "latest",
     "@meedwire/native-app": "workspace:*",
     "@meedwire/native-clipboard": "workspace:*",
+    "@meedwire/native-file-picker": "workspace:*",
+    "@meedwire/native-image": "workspace:*",
     "@meedwire/native-secrets": "workspace:*",
     "@meedwire/otpauth": "workspace:*",
     "@meedwire/ts-native-ui": "workspace:*",

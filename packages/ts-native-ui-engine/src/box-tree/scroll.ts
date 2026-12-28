@@ -3,20 +3,59 @@ import { mem } from "native:mem";
 import { FRAGMENT, G_CUT, G_H, G_W, G_X, G_Y, fragmentTable } from "./fragments";
 import { reserveRegion } from "./memory";
 import {
-  AUTO, N_BASE, N_LAST, S_DOWN, S_INDENT, S_UP, B_ESCAPES, B_INSIDE, B_KNOWN, B_OUTSIDE, F_PAN_X, F_PAN_Y, B_INK, L_FILTERED, L_MOVED, L_OUTLINE, L_SHADOW, S_GLOW, RARE_ALIGN, RARE_MARGINS, RARE_PADS, RARE_SNAP, S_BL, S_BT, S_PAINT, S_RARE, rareOf, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_REVERSE, F_HOLDS_ABSOLUTE, F_INLINE, F_NONE, MARGIN, nodeTable, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, NODE, PX,
+  AUTO, N_BASE, N_LAST, S_DOWN, S_INDENT, S_UP, PAST_MOST, PAST_SHIFT, B_COLUMN, B_ESCAPES, B_KNOWN, B_LETS_OUT, B_ROWS, F_STICKY, N_UP, F_PAN_X, F_PAN_Y, B_INK, L_FILTERED, L_MOVED, L_OUTLINE, L_SHADOW, S_GLOW, RARE_ALIGN, RARE_MARGINS, RARE_PADS, RARE_SNAP, S_BL, S_BT, S_PAINT, S_RARE, rareOf, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_REVERSE, F_HOLDS_ABSOLUTE, F_INLINE, F_NONE, MARGIN, nodeTable, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, NODE, PX,
   S_BB, S_BR, S_FLAGS, S_IB, S_IL, S_IR, S_IT, S_MB, S_ML, S_MR, S_MT, marginTable, resolve, resolveFixed, styleOf,
 } from "./tables";
 import { dotsLength, TEXT, T_LETTERS, T_WIDTH, textLength, textTable } from "./text";
 
-// Whether nothing in the subtree is painted outside the box, shadows and the overhang of letters apart. A transform may take a box anywhere, and a filter its ink. Kept in the node until its layout
-// changes.
-export function staysInside(n: number): boolean {
+// How far out of N, in units, something in it is painted, shadows and the overhang of letters to the sides apart: out of view by more than that, it is passed over whole. ANYWHERE is for what
+// a transform, a filter or a box around N places. Kept in the node until its layout changes.
+export const ANYWHERE = 1023 * PX;
+export function goesPast(n: number): number { return (mem.readI32(n, N_BITS) & B_LETS_OUT) !== 0 ? ANYWHERE : past(n); }
+export function staysInside(n: number): boolean { return goesPast(n) === 0; }
+// Where the boxes are, whoever places them.
+function past(n: number): number {
   const bits = mem.readI32(n, N_BITS);
-  if ((bits & B_KNOWN) !== 0) return (bits & B_INSIDE) !== 0;
-  const s = styleOf(n), clips = (mem.readI32(s, S_FLAGS) & F_CLIPS) !== 0, inside = (bits & B_OUTSIDE) === 0 && (clips || fitsInside(n));
+  if ((bits & B_KNOWN) !== 0) return ((bits >>> PAST_SHIFT) & PAST_MOST) * PX;
+  const s = styleOf(n), clips = (mem.readI32(s, S_FLAGS) & F_CLIPS) !== 0 && (bits & B_LETS_OUT) === 0, by = clips ? 0 : Math.min(ANYWHERE, Math.ceil(pastBox(n) / PX) * PX);
   const ink = (mem.readI32(s, S_PAINT) & (L_SHADOW | L_OUTLINE)) !== 0 || (!clips && (mem.readI32(s, S_GLOW) !== 0 || inkInside(n)));
-  mem.writeI32(n, N_BITS, (bits & ~(B_INSIDE | B_INK)) | B_KNOWN | (inside ? B_INSIDE : 0) | (ink ? B_INK : 0));
-  return inside;
+  mem.writeI32(n, N_BITS, (bits & ~((PAST_MOST << PAST_SHIFT) | B_INK)) | B_KNOWN | ((by / PX) << PAST_SHIFT) | (ink ? B_INK : 0));
+  return by;
+}
+// Whether the children of N go down one after the other, with little out of any of them. In a list, those in view are then together: the paint goes to the first and stops at the last.
+export const SPILL = 64 * PX;
+export function goesDown(n: number): boolean {
+  const bits = mem.readI32(n, N_BITS), end = n + mem.readI32(n, N_SPAN) * NODE;
+  if ((bits & B_ROWS) !== 0) return (bits & B_COLUMN) !== 0;
+  let column = true, top = -2147483648, bottom = top;
+  for (let c = n + NODE; c < end && column; c += mem.readI32(c, N_SPAN) * NODE) {
+    if (!hasBox(c)) continue;
+    const s = styleOf(c), y = mem.readI32(c, N_Y), last = y + mem.readI32(c, N_H);
+    column = y >= top && last >= bottom && (mem.readI32(s, S_FLAGS) & (F_ABSOLUTE | F_FIXED | F_STICKY | F_INLINE)) === 0 && (mem.readI32(s, S_PAINT) & (L_MOVED | L_FILTERED)) === 0 && goesPast(c) <= SPILL;
+    top = y;
+    bottom = last;
+  }
+  mem.writeI32(n, N_BITS, (mem.readI32(n, N_BITS) & ~B_COLUMN) | B_ROWS | (column ? B_COLUMN : 0));
+  return column;
+}
+function hasBox(n: number): boolean { return (mem.readI32(styleOf(n), S_FLAGS) & F_NONE) === 0 && mem.readI32(n, N_W) !== AUTO; }
+// The child of a column the last search ended at. Only a place to start from: any child of N will do.
+const NEARS = 256;
+const nearTable = reserveRegion(NEARS * 4);
+// The first child of N, whose children go down, that ends below `top`; the end of N if there is none.
+export function firstBelow(n: number, top: number): number {
+  const end = n + mem.readI32(n, N_SPAN) * NODE, at = nearTable + (((n - nodeTable) / NODE) & (NEARS - 1)) * 4, last = nodeTable + mem.readI32(at, 0);
+  let c = last > n && last < end && last - mem.readI32(last, N_UP) * NODE === n ? last : n + NODE;
+  for (let before = c; before > n + NODE;) {
+    before -= NODE;
+    while (before - mem.readI32(before, N_UP) * NODE !== n) before -= mem.readI32(before, N_UP) * NODE;
+    if (!hasBox(before)) continue;
+    if (mem.readI32(before, N_Y) + mem.readI32(before, N_H) <= top) break;
+    c = before;
+  }
+  while (c < end && (!hasBox(c) || mem.readI32(c, N_Y) + mem.readI32(c, N_H) <= top)) c += mem.readI32(c, N_SPAN) * NODE;
+  if (c < end) mem.writeI32(at, 0, c - nodeTable);
+  return c;
 }
 // Whether something in N, that has all of its boxes inside, paints a shadow or an outline, which may go out of it.
 function inkInside(n: number): boolean {
@@ -26,23 +65,27 @@ function inkInside(n: number): boolean {
 }
 // Whether N, that clips, has nothing to cut.
 export function cutsNothing(n: number): boolean { return mem.readI32(styleOf(n), S_GLOW) === 0 && fitsInside(n) && !inkInside(n); }
-export function fitsInside(n: number): boolean {
+function fitsInside(n: number): boolean { return pastBox(n) === 0; }
+function pastBox(n: number): number {
   const s = styleOf(n), w = mem.readI32(n, N_W), h = mem.readI32(n, N_H), text = mem.readI32(n, N_TEXT), end = n + mem.readI32(n, N_SPAN) * NODE;
+  let most = 0;
   if (text !== 0 && (mem.readI32(s, S_FLAGS) & (F_INLINE | F_ATOMIC)) !== F_INLINE) {
-    const record = textTable + text * TEXT, base = mem.readI32(n, N_BASE), one = mem.readI32(n, N_EXTRA) === 0 && base !== AUTO;
-    if (one && (base < mem.readI32(s, S_UP) || base + mem.readI32(s, S_DOWN) > h
-      || resolveFixed(mem.readI32(s, S_IL)) + mem.readI32(s, S_INDENT) + textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s) > w - resolveFixed(mem.readI32(s, S_BR)))) return false;
+    const record = textTable + text * TEXT, base = mem.readI32(n, N_BASE);
+    if (mem.readI32(n, N_EXTRA) === 0 && base !== AUTO) {
+      const wide = resolveFixed(mem.readI32(s, S_IL)) + mem.readI32(s, S_INDENT) + textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s);
+      most = Math.max(most, Math.max(mem.readI32(s, S_UP) - base, base + mem.readI32(s, S_DOWN) - h), Math.ceil(wide) - w + resolveFixed(mem.readI32(s, S_BR)));
+    }
     for (let g = mem.readI32(n, N_EXTRA); g !== 0; g = mem.readI32(fragmentTable, g * FRAGMENT)) {
-      const at = fragmentTable + g * FRAGMENT, room = mem.readI32(at, G_CUT);
-      if (mem.readI32(at, G_X) < 0 || (room >= 0 && mem.readI32(at, G_X) + (room === 0 ? mem.readI32(at, G_W) : room + dotsLength(s)) > w) || mem.readI32(at, G_Y) + mem.readI32(at, G_H) > h) return false;
+      const at = fragmentTable + g * FRAGMENT, room = mem.readI32(at, G_CUT), x = mem.readI32(at, G_X), wide = room === 0 ? mem.readI32(at, G_W) : room + dotsLength(s);
+      most = Math.max(most, -x, room >= 0 ? Math.ceil(x + wide) - w : 0, mem.readI32(at, G_Y) + mem.readI32(at, G_H) - h);
     }
   }
-  for (let c = n + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
-    if ((mem.readI32(styleOf(c), S_FLAGS) & F_NONE) !== 0 || mem.readI32(c, N_W) === AUTO) continue;
-    const x = mem.readI32(c, N_X), y = mem.readI32(c, N_Y);
-    if (x < 0 || y < 0 || x + mem.readI32(c, N_W) > w || y + mem.readI32(c, N_H) > h || (mem.readI32(styleOf(c), S_PAINT) & (L_MOVED | L_FILTERED)) !== 0 || !staysInside(c)) return false;
+  for (let c = n + NODE; c < end && most < ANYWHERE; c += mem.readI32(c, N_SPAN) * NODE) {
+    if (!hasBox(c)) continue;
+    const x = mem.readI32(c, N_X), y = mem.readI32(c, N_Y), out = Math.max(-x, -y, x + mem.readI32(c, N_W) - w, y + mem.readI32(c, N_H) - h);
+    most = (mem.readI32(styleOf(c), S_PAINT) & (L_MOVED | L_FILTERED)) !== 0 ? ANYWHERE : Math.max(most, out + past(c));
   }
-  return true;
+  return most;
 }
 
 

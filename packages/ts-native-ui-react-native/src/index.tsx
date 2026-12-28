@@ -1,6 +1,6 @@
 import { jsx, jsxs, Fragment, type UIChildren, type UIScalarProp } from "@meedwire/ts-native-ui/jsx-runtime";
 import {
-  NODE_LIST, isElement, jsxComponent, type InlineStyle, type UIEventHandler, type UILayoutEventHandler, type UIListContent, type UINode, type UIPointerEvent, type UIScrollEventHandler,
+  NODE_LIST, isElement, jsxComponent, type InlineStyle, type UIEventHandler, type UILayoutEventHandler, type UIListContent, type UINode, type UIPointerEvent, type UIPointerInputHandler, type UIScrollEventHandler,
 } from "@meedwire/ts-native-ui";
 export type { InlineStyle } from "@meedwire/ts-native-ui";
 
@@ -17,6 +17,11 @@ interface NativeProps {
 export interface ViewProps extends NativeProps {
   leaveClassName?: string;
   onScroll?: UIScrollEventHandler;
+  // Those of React Native, which are the ones of the web.
+  onPointerDown?: UIPointerInputHandler;
+  onPointerMove?: UIPointerInputHandler;
+  onPointerUp?: UIPointerInputHandler;
+  onPointerCancel?: UIPointerInputHandler;
   children?: UIChildren;
 }
 
@@ -35,12 +40,28 @@ export interface TextInputProps extends NativeProps {
   value?: UIScalarProp;
   placeholder?: string;
   secureTextEntry?: boolean;
-  inputMode?: "text" | "email" | "search" | "tel" | "url";
+  // Varias linhas: Enter insere uma, e nao ha `onSubmitEditing`. Sem `numberOfLines` a caixa cresce com o texto.
+  multiline?: boolean;
+  numberOfLines?: number;
+  maxLength?: number;
+  defaultValue?: string;
+  inputMode?: "none" | "text" | "decimal" | "numeric" | "email" | "search" | "tel" | "url";
+  // O que se pede ao teclado do sistema. Hoje so o iOS le.
+  returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoComplete?: string;
+  autoCorrect?: boolean;
+  spellCheck?: boolean;
   onFocus?: UIEventHandler;
   onBlur?: UIEventHandler;
   onSubmitEditing?: UIEventHandler;
   onChangeText?: (text: string) => void;
 }
+
+// Os outros modos so mudam as teclas: o campo continua de texto.
+function rnInputType(mode: TextInputProps["inputMode"]): "text" | "email" | "search" | "tel" | "url" { return mode === "email" || mode === "search" || mode === "tel" || mode === "url" ? mode : "text"; }
+function rnCorrects(on: boolean | undefined): "on" | "off" | undefined { return on === undefined ? undefined : on ? "on" : "off"; }
+function rnEnterKey(kind: TextInputProps["returnKeyType"]): "enter" | "done" | "go" | "next" | "search" | "send" | undefined { return kind === "default" ? "enter" : kind; }
 
 function rnClassName(base: string, extra?: string): string {
   return extra ? base + " " + extra : base;
@@ -61,6 +82,10 @@ function rnView(props: ViewProps, layoutCandidate: boolean): UINode {
       onPress={rnPressHandler(props)}
       onLayout={props.onLayout}
       onScroll={props.onScroll}
+      onPointerDown={props.onPointerDown}
+      onPointerMove={props.onPointerMove}
+      onPointerUp={props.onPointerUp}
+      onPointerCancel={props.onPointerCancel}
     >
       {props.children}
     </div>
@@ -113,14 +138,49 @@ export function TextInput(props: TextInputProps): UINode {
     if (onChangeText && event.value !== undefined) onChangeText(event.value);
   }
 
+  if (props.multiline) {
+    return (
+      <textarea
+        style={props.style}
+        id={props.nativeID ?? props.testID}
+        className={rnClassName(props.numberOfLines === undefined ? "ntui-rn-grows" : "ntui-rn-lines", props.className)}
+        rows={props.numberOfLines}
+        value={props.value}
+        defaultValue={props.defaultValue}
+        placeholder={props.placeholder}
+        maxLength={props.maxLength}
+        inputMode={props.inputMode}
+        enterKeyHint={rnEnterKey(props.returnKeyType)}
+        autoCapitalize={props.autoCapitalize}
+        autoComplete={props.autoComplete}
+        autoCorrect={rnCorrects(props.autoCorrect)}
+        spellCheck={props.spellCheck}
+        disabled={props.disabled}
+        onPress={rnPressHandler(props)}
+        onLayout={props.onLayout}
+        onInput={onChangeText ? handleInput : undefined}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
+      />
+    );
+  }
+
   return (
     <input
       style={props.style}
       id={props.nativeID ?? props.testID}
       className={props.className}
-      type={props.secureTextEntry ? "password" : props.inputMode ?? "text"}
+      type={props.secureTextEntry ? "password" : rnInputType(props.inputMode)}
       value={props.value}
+      defaultValue={props.defaultValue}
       placeholder={props.placeholder}
+      maxLength={props.maxLength}
+      inputMode={props.inputMode}
+      enterKeyHint={rnEnterKey(props.returnKeyType)}
+      autoCapitalize={props.autoCapitalize}
+      autoComplete={props.autoComplete}
+      autoCorrect={rnCorrects(props.autoCorrect)}
+      spellCheck={props.spellCheck}
       disabled={props.disabled}
       onPress={rnPressHandler(props)}
       onLayout={props.onLayout}
@@ -165,6 +225,8 @@ export interface FlatListProps<T> extends ScrollViewProps {
   contentContainerStyle?: InlineStyle;
   contentContainerClassName?: string;
   ListEmptyComponent?: UINode;
+  // False: it takes the height of its rows, and what scrolls is what it is in. Only the rows in view of that one exist.
+  scrollEnabled?: boolean;
 }
 
 export function FlatList<T>(props: FlatListProps<T>): UINode {
@@ -172,6 +234,12 @@ export function FlatList<T>(props: FlatListProps<T>): UINode {
   if (props.horizontal !== true && owner && props.data.length > 0 &&
       props.keyExtractor && props.estimatedItemSize && props.estimatedItemSize > 0) {
     return windowedList(props, owner, props.keyExtractor, props.estimatedItemSize);
+  }
+  if (props.scrollEnabled === false) {
+    return View({
+      ...listBox(props), nativeID: owner, onPress: rnPressHandler(props), onLayout: props.onLayout,
+      children: props.data.length === 0 ? props.ListEmptyComponent : props.data.map((item, index) => props.renderItem({ item, index })),
+    });
   }
   return (
     <ScrollView
@@ -190,9 +258,16 @@ export function FlatList<T>(props: FlatListProps<T>): UINode {
   );
 }
 
+// The box of the rows of a list that does not scroll: the list and its content are one.
+function listBox<T>(props: FlatListProps<T>): { className: string; style: InlineStyle } {
+  return { className: rnClassName(props.contentContainerClassName ?? "", props.className), style: { ...props.contentContainerStyle, ...props.style } };
+}
+
 // The page chooses which rows exist: the list only says their keys, a height to start from, and how to make one.
 function windowedList<T>(props: FlatListProps<T>, owner: string, keyOf: (item: T, index: number) => string, estimate: number): UINode {
-  const content = View({ className: props.contentContainerClassName, style: props.contentContainerStyle });
+  const scrolls = props.scrollEnabled !== false;
+  const content = scrolls ? View({ className: props.contentContainerClassName, style: props.contentContainerStyle })
+    : View({ ...listBox(props), nativeID: owner, onPress: rnPressHandler(props), onLayout: props.onLayout });
   if (!isElement(content)) return content;
   const Row = (row: { index: number }): UINode => {
     const item = props.data[row.index];
@@ -203,5 +278,6 @@ function windowedList<T>(props: FlatListProps<T>, owner: string, keyOf: (item: T
     scrollOwner: owner, rowKeys: props.data.map((item, index) => keyOf(item, index)), rowEstimate: estimate,
     rowNode: (index) => jsxComponent(Row, { index }),
   };
+  if (!scrolls) return list;
   return ScrollView({ nativeID: owner, className: props.className, style: props.style, onPress: rnPressHandler(props), onScroll: props.onScroll, onLayout: props.onLayout, children: list });
 }

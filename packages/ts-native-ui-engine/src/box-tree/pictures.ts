@@ -3,7 +3,7 @@
 import "native:string";
 import { Map } from "native:map";
 import { mem } from "native:mem";
-import { ntuiImageDecideSource } from "../image-policy.ts";
+import { NTUI_IMAGE_SCHEME_HTTPS, NTUI_IMAGE_SCHEME_HTTP, ntuiImageClassifyScheme, ntuiImageDecideSource } from "../image-policy.ts";
 import { ntuiImageSelectedDensity, ntuiImageSelectFromSrcset } from "../image-source.ts";
 import type { NtuiSvgNode } from "../svg/svg-document.ts";
 import { MARK, MASK_WIDTH, forgetLayers, layMarks, markCount, markTable, maskHeight, maskRight, maskTable, shapeCount, writeColors } from "../svg/svg-marks.ts";
@@ -35,11 +35,21 @@ export interface Picture {
   state: number;
   reason: string;
   covers: PictureCover[];
+  // Of the network. It is only asked for once a box that shows it was painted: SEEN is the last painting that did (0 = none), and ACROSS x DOWN
+  // the most device px it took, Infinity for all it has. ASKED: the largest side it was asked for with, 0 = not yet.
+  far: boolean;
+  seen: number;
+  across: number;
+  down: number;
+  asked: number;
 }
+// A file that was opened. It is WIDTH x HEIGHT, and its texels, ACROSS x DOWN of them, are known when it is decoded. ROOM: the bytes at ADDRESS.
+// JOB is where the thread says how it goes.
+export interface PictureFile { width: number; height: number; across: number; down: number; address: number; room: number; job: number }
 // A texture to make, in place of another one (0 = none).
 export interface PictureUpload { image: number; width: number; height: number; address: number; drops: number }
 
-const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [] };
+const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [], far: false, seen: 0, across: 0, down: 0, asked: 0 };
 // What an element that is a component of the system shows: the page is open there.
 export const HOLE = 1;
 export const pictures: Picture[] = [NO_PICTURE, { ...NO_PICTURE, id: HOLE, state: 1 }];
@@ -52,14 +62,18 @@ const coverTable = reserveRegion(COVER_BYTES);
 let coverTop = 0, imageCount = 0;
 // How many pictures are there or will never be.
 export let picturesSettled = 0;
+// How many times the page was painted, and how many times a painting found a picture of the network that has to be asked for.
+let paintings = 0;
+export let picturesSeen = 0;
 // The covers in the sheet, by the number a copy has for them.
 export const sheetCovers: PictureCover[] = [];
 
 function addPicture(key: string, source: string, svg: number, density: number): number {
-  const id = pictures.length, no = svg < 0 ? ntuiImageDecideSource(source, false, []).reason : "";
+  const id = pictures.length, no = svg < 0 ? ntuiImageDecideSource(source, false, []).reason : "", scheme = svg < 0 ? ntuiImageClassifyScheme(source) : 0;
   pictures.push({
     id, source, svg, density, sized: svg < 0 || ntuiSvgDocSized(svg), state: svg >= 0 ? 1 : no.length > 0 ? -1 : 0, reason: no, inked: svg >= 0 && ntuiSvgDocUsesCurrentColor(svg),
     width: svg < 0 ? 0 : ntuiSvgDocNaturalWidth(svg), height: svg < 0 ? 0 : ntuiSvgDocNaturalHeight(svg), covers: [],
+    far: scheme === NTUI_IMAGE_SCHEME_HTTPS || scheme === NTUI_IMAGE_SCHEME_HTTP, seen: 0, across: 0, down: 0, asked: 0,
   });
   pictureIds.set(key, id);
   if (pictures[id]!.state === 0) wantedPictures.push(pictures[id]!); else picturesSettled += 1;
@@ -81,16 +95,55 @@ export function pictureSized(id: number, width: number, height: number): void {
   picture.width = width / picture.density;
   picture.height = height / picture.density;
 }
-// A file that was read: rgba8 texels that stay where they are until they are uploaded.
-export function pictureRead(id: number, width: number, height: number, address: number): void {
+export function paintingStarts(): void { paintings += 1; }
+// A box of ACROSS x DOWN device px shows a picture of the network: `sideFor` says how large it is asked for.
+export function seePicture(picture: Picture, across: number, down: number): void {
+  if (across > picture.across) picture.across = across;
+  if (down > picture.down) picture.down = down;
+  if (picture.state === 0) {
+    if (picture.seen === 0) picturesSeen += 1;
+    picture.seen = paintings;
+    return;
+  }
+  const cover = picture.covers[0];
+  if (picture.state < 0 || cover === undefined || picture.asked === 0) return;
+  const most = sideFor(picture, Math.round(picture.width * picture.density), Math.round(picture.height * picture.density));
+  if (most <= picture.asked) return;
+  picture.asked = most;
+  picture.seen = paintings;
+  picturesSeen += 1;
+  wantedPictures.push(picture);
+}
+// The largest side to decode a file of WIDTH x HEIGHT to, so that it covers the boxes that show it. By powers of two: a box that grows does not
+// ask for a size a frame. A box that waits for the size of the file shows all of it.
+export function sideFor(picture: Picture, width: number, height: number): number {
+  const whole = Math.max(width, height);
+  if (picture.across === 0 || picture.down === 0) return whole;
+  const enough = whole * Math.min(1, Math.max(picture.across / width, picture.down / height));
+  let side = 64;
+  while (side < enough) side *= 2;
+  return Math.min(side, whole);
+}
+// One that was lost is asked for again.
+export function pictureWanted(id: number): void {
+  const picture = pictures[id];
+  if (picture === undefined || picture.state >= 0) return;
+  picture.state = 0;
+  picture.reason = "";
+  wantedPictures.push(picture);
+}
+// A file that was read: rgba8 texels, ACROSS x DOWN of them, that stay where they are until they are uploaded. The file is WIDTH x HEIGHT.
+export function pictureRead(id: number, width: number, height: number, address: number, across = width, down = height): void {
   const picture = pictures[id];
   if (picture === undefined) return;
   pictureSized(id, width, height);
+  // The same picture with more texels is no news for the app.
+  if (picture.state !== 1) picturesSettled += 1;
   picture.state = 1;
-  picturesSettled += 1;
   imageCount += 1;
-  picture.covers = [{ width, height, ink: 0, address, room: width * height * 4, image: imageCount, count: 0, marks: 0, across: 0, down: 0, apart: false, source: 0, placed: -1, left: 0, top: 0 }];
-  pictureUploads.push({ image: imageCount, width, height, address, drops: 0 });
+  const drops = picture.covers[0]?.image ?? 0;
+  picture.covers = [{ width: across, height: down, ink: 0, address, room: across * down * 4, image: imageCount, count: 0, marks: 0, across: 0, down: 0, apart: false, source: 0, placed: -1, left: 0, top: 0 }];
+  pictureUploads.push({ image: imageCount, width: across, height: down, address, drops });
 }
 
 export function pictureLost(id: number, reason: string): void {

@@ -115,3 +115,22 @@ test("a package of the workspace is known by where it really is, whatever link l
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the stylesheet of an installed package is the file its `exports` says", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ntsc-workspace-modules-")));
+  try {
+    const installed = join(dir, "node_modules", "@loja", "pecas");
+    mkdirSync(join(installed, "src"), { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "projeto-externo", private: true }));
+    writeFileSync(join(installed, "package.json"), JSON.stringify({ name: "@loja/pecas", exports: { "./style.css": "./src/style.css" } }));
+    writeFileSync(join(installed, "src", "style.css"), ".peca { color: red }\n");
+    const resolved = (moduleName: string): string | undefined =>
+      resolveCompilerModule({ moduleName, containingFile: join(dir, "entry.ts"), compilerOptions: {}, resolutionHost: resolutionHost(), projectRoot: dir })?.resolvedFileName;
+
+    expect(resolved("@loja/pecas/style.css")).toBe(join(installed, "src", "style.css"));
+    expect(resolved("@loja/pecas/outra.css")).toBeUndefined();
+    expect(resolved("@loja/outro/style.css")).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

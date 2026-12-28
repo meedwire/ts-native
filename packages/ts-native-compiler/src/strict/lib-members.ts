@@ -6,7 +6,8 @@
 import { functionProperty } from "../parser/function-properties.ts";
 import ts from "typescript";
 import { ARRAY_METHOD_TO_RUNTIME } from "../features/array/methods.ts";
-import { OBJECT_STATIC_CALLS } from "../parser/lower.ts";
+import { isPartlyOfMatch, MATCH_TYPES } from "../features/regexp/match-members.ts";
+import { MATH_CONSTANTS, MATH_RUNTIME_CALLS, OBJECT_STATIC_CALLS } from "../parser/lower.ts";
 
 interface Members {
   called: ReadonlySet<string>;
@@ -29,9 +30,11 @@ const SUPPORTED = new Map<string, Members>([
   ["NewableFunction", FUNCTION],
   ["Object", { called: NONE, read: new Set(["constructor"]) }],
   ["ObjectConstructor", { called: new Set(Object.keys(OBJECT_STATIC_CALLS)), read: NONE }],
-  // A match is a plain list of texts: a list carries no other property (`features/regexp`).
-  ["RegExpExecArray", { called: NONE, read: NONE }],
-  ["RegExpMatchArray", { called: NONE, read: NONE }],
+  // Four of them are written in place by the emitter.
+  ["Math", { called: new Set([...Object.keys(MATH_RUNTIME_CALLS), "floor", "ceil", "max", "min"]), read: new Set(Object.keys(MATH_CONSTANTS)) }],
+  // A match is a list of texts, and the runtime keeps these two with it (`features/regexp`).
+  ...MATCH_TYPES.map((name): [string, Members] => [name, { called: NONE, read: new Set(["index", "indices"]) }]),
+  ["RegExpIndicesArray", { called: NONE, read: NONE }],
   // `xs.entries()` is the array it walks (`features/array`): for `for...of`, spread and `Array.from`.
   ["ArrayIterator", { called: NONE, read: NONE }],
   ...OTHER_TYPED_ARRAYS.map((name): [string, Members] => [`${name}Constructor`, TYPED_ARRAY_CLASS]),
@@ -40,7 +43,6 @@ const KNOWN_ONLY = "o nome da própria função (`function f` ou `const f = …`
 const INSTEAD = new Map([
   ["Function.name", KNOWN_ONLY],
   ["Function.length", KNOWN_ONLY],
-  ["RegExpExecArray.index", "regexp.lastIndex com a flag g"],
   ["Object.hasOwnProperty", "Object.hasOwn(objeto, chave)"],
   ["Object.toString", "um template `${valor}`"],
   ...OTHER_TYPED_ARRAYS.flatMap((name): [string, string][] => ["from", "of"].map((made) => [`${name}Constructor.${made}`, `new ${name}(lista)`])),
@@ -64,6 +66,7 @@ function isClassValue(checker: ts.TypeChecker, type: ts.Type, from: ts.Expressio
 export function unsupportedLibMember(program: ts.Program, receiver: ts.Type, symbol: ts.Symbol | undefined, called: boolean, from: ts.Expression | null): string | null {
   const name = symbol?.name;
   if (symbol === undefined || name === undefined) return null;
+  if (isPartlyOfMatch(symbol)) return `${name} de uma união em que só uma parte é o resultado de uma RegExp ainda não é suportado no modo TS Native Strong; separe os tipos antes de ler`;
   for (const declaration of symbol.declarations ?? []) {
     if (!program.isSourceFileDefaultLibrary(declaration.getSourceFile())) continue;
     const plain = program.getTypeChecker().getNonNullableType(receiver);

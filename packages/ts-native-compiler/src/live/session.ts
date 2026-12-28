@@ -30,6 +30,7 @@ import { collectSemanticErrors, collectSyntacticErrors, formatTsDiagnostic } fro
 import { awaitsOutsideFunctions, lateNames } from "../pipeline/module-await.ts";
 import { collectFeatureExportNamesById, collectNativeImportAliasSourceByFile, collectTypedLayoutPassCheckers, selectTypedLayoutPassSources, transformStatementsByFeatures } from "../pipeline/features.ts";
 import { collectCapturedVars } from "../pipeline/lowering.ts";
+import { automaticJsxRuntime } from "../pipeline/tsx.ts";
 import { planNativeObjects } from "../features/native-object/index.ts";
 import { buildImportAliasPreludes, checkExports, orderedProgramSources } from "../runtime/module-p1.ts";
 import type { RuntimeCapabilityManifest } from "../runtime/capability-types.ts";
@@ -208,7 +209,11 @@ export class LiveSession {
   }
 
   /** Does ahead what the first change would wait for, once the program is on its way. */
-  warm(): void { if (this.parts !== undefined) this.readBindings(this.parts); }
+  warm(): void {
+    if (this.parts === undefined) return;
+    this.readBindings(this.parts);
+    this.threads?.warm();
+  }
 
   /** What each open file declares and reads. Made at the first change, or before it by `warm`: a start does not wait for it. */
   private readBindings(parts: CompiledParts): void {
@@ -261,7 +266,9 @@ export class LiveSession {
       const source = old.program.getSourceFile(file), text = read(file);
       if (source === undefined) continue;
       if (text === undefined) return refuse(`${file} is gone`);
-      const made = this.withJsxRuntime(ts.createSourceFile(file, text, source.languageVersion, true));
+      // The runtime of the JSX makes another one, and this one goes away: only what stays needs its parents.
+      const parse = (parents: boolean): ts.SourceFile => ts.createSourceFile(file, text, source.languageVersion, parents);
+      const first = parse(!automaticJsxRuntime(source)), given = this.withJsxRuntime(first), made = given === first && automaticJsxRuntime(source) ? parse(true) : given;
       if (made.text === source.text) continue;
       if (!this.isOpen(file)) return refuse(`${file} is not of the project`);
       texts.set(file, made);

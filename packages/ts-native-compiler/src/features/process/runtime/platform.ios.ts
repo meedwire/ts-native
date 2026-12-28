@@ -18,4 +18,12 @@ export {
   __ntsc_process_os_getgid,
   __ntsc_process_os_hrtime,
   __ntsc_process_os_rss,
+  __ntsc_process_os_signals,
+  __ntsc_process_os_kill,
+  __ntsc_process_os_ppid,
+  __ntsc_process_os_usage,
+  __ntsc_process_os_signal_leave,
+  __ntsc_process_os_signal_next,
+  __ntsc_process_os_signals_open,
+  __ntsc_process_os_signal_take,
 } from "./platform.macos.ts";

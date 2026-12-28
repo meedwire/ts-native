@@ -7,7 +7,7 @@
 import { __ntsc_array_push_native, __ntsc_json_object_keys_api, __ntsc_json_plain_get_property_api, __ntsc_json_plain_set_property_api } from "native:ts";
 import { __ntsc_querystring_parse, __ntsc_querystring_stringify } from "native:querystring";
 import {
-  __ntsc_url_type_error, __ntsc_url_is_alpha, __ntsc_url_is_digit, __ntsc_url_percent, __ntsc_url_percent_decode, __ntsc_url_encode_set, __ntsc_url_URLSearchParams, __ntsc_url_push_path, __ntsc_url_join_path, __ntsc_url_URL,
+  __ntsc_url_type_error, __ntsc_url_is_alpha, __ntsc_url_is_digit, __ntsc_url_encode_set, __NTSC_URL_SET_LEGACY, __NTSC_URL_SET_LEGACY_PATH, __NTSC_URL_SET_LEGACY_SEARCH, __ntsc_url_URLSearchParams, __ntsc_url_push_path, __ntsc_url_join_path, __ntsc_url_URL,
 } from "./whatwg.ts";
 
 // --- legacy url.parse / format / resolve -------------------------------------------
@@ -21,23 +21,6 @@ function __ntsc_url_slashed_protocol(protocol: string): boolean {
 
 function __ntsc_url_hostless_protocol(protocol: string): boolean {
   return protocol === "javascript" || protocol === "javascript:";
-}
-
-/** Characters url.parse escapes in the path, query and hash (Node's autoEscape). */
-function __ntsc_url_auto_escape(text: string): string {
-  let out = "";
-  let index = 0;
-  while (index < text.byteLength) {
-    const code = text.byteAt(index);
-    if (code === 9 || code === 10 || code === 13 || code === 32 || code === 34 || code === 39 || code === 60 ||
-      code === 62 || code === 92 || code === 94 || code === 96 || code === 123 || code === 124 || code === 125) {
-      out = out + __ntsc_url_percent(code);
-    } else {
-      out = out + text.byteSlice(index, index + 1);
-    }
-    index += 1;
-  }
-  return out;
 }
 
 function __ntsc_url_is_host_char(code: number): boolean {
@@ -80,15 +63,10 @@ class __ntsc_url_Url {
     let end = url.byteLength;
     while (start < end && url.byteAt(start) <= 32) start += 1;
     while (end > start && url.byteAt(end - 1) <= 32) end -= 1;
-    let rest = "";
-    let inQuery = false;
-    let index = start;
-    while (index < end) {
-      const code = url.byteAt(index);
-      if (code === 63 || code === 35) inQuery = true;
-      rest = rest + (!inQuery && code === 92 ? "/" : url.byteSlice(index, index + 1));
-      index += 1;
-    }
+    let query = start;
+    while (query < end && url.byteAt(query) !== 63 && url.byteAt(query) !== 35) query += 1;
+    const path = url.byteSlice(start, query);
+    let rest = (path.byteIndexOf("\\") < 0 ? path : path.split("\\").join("/")) + url.byteSlice(query, end);
 
     // Protocol.
     let lowerProto = "";
@@ -184,7 +162,7 @@ class __ntsc_url_Url {
       }
     }
 
-    if (lowerProto !== "javascript:") rest = __ntsc_url_auto_escape(rest);
+    if (lowerProto !== "javascript:") rest = __ntsc_url_encode_set(rest, __NTSC_URL_SET_LEGACY);
 
     const hashAt = rest.byteIndexOf("#");
     let beforeHash = rest;
@@ -215,20 +193,8 @@ class __ntsc_url_Url {
   format(): string {
     let auth = "";
     if (this.auth !== null) {
-      const encoded = encodeURIComponent(this.auth);
       // ':' stays readable in the auth.
-      let out = "";
-      let index = 0;
-      while (index < encoded.byteLength) {
-        if (encoded.byteSlice(index, index + 3) === "%3A") {
-          out = out + ":";
-          index += 3;
-        } else {
-          out = out + encoded.byteSlice(index, index + 1);
-          index += 1;
-        }
-      }
-      auth = out + "@";
+      auth = encodeURIComponent(this.auth).split("%3A").join(":") + "@";
     }
     let protocol = this.protocol === null ? "" : this.protocol;
     let pathname = this.pathname === null ? "" : this.pathname;
@@ -247,14 +213,7 @@ class __ntsc_url_Url {
       if (text.length > 0) search = "?" + text;
     }
     if (protocol.byteLength > 0 && !protocol.endsWith(":")) protocol = protocol + ":";
-    let escapedPath = "";
-    let index = 0;
-    while (index < pathname.byteLength) {
-      const code = pathname.byteAt(index);
-      escapedPath = escapedPath + (code === 35 ? "%23" : code === 63 ? "%3F" : pathname.byteSlice(index, index + 1));
-      index += 1;
-    }
-    pathname = escapedPath;
+    pathname = __ntsc_url_encode_set(pathname, __NTSC_URL_SET_LEGACY_PATH);
     if (this.slashes === true || (__ntsc_url_slashed_protocol(protocol) && host.byteLength > 0) ||
       (__ntsc_url_slashed_protocol(protocol) && this.host === null && this.hostname === null && protocol === "file:")) {
       if (this.slashes === true || host.byteLength > 0) {
@@ -264,13 +223,7 @@ class __ntsc_url_Url {
     }
     if (hash.byteLength > 0 && !hash.startsWith("#")) hash = "#" + hash;
     if (search.byteLength > 0 && !search.startsWith("?")) search = "?" + search;
-    let escapedSearch = "";
-    index = 0;
-    while (index < search.byteLength) {
-      escapedSearch = escapedSearch + (search.byteAt(index) === 35 ? "%23" : search.byteSlice(index, index + 1));
-      index += 1;
-    }
-    return protocol + host + pathname + escapedSearch + hash;
+    return protocol + host + pathname + __ntsc_url_encode_set(search, __NTSC_URL_SET_LEGACY_SEARCH) + hash;
   }
 
   resolve(relative: string): string {
@@ -415,7 +368,8 @@ function __ntsc_url_urlToHttpOptions(url: __ntsc_url_URL): __NtscUrlHttpOptions 
 function __ntsc_url_fileURLToPath(url: string | __ntsc_url_URL): string {
   const parsed = typeof url === "string" ? new __ntsc_url_URL(url) : url;
   if (parsed.protocol !== "file:") throw __ntsc_url_type_error("ERR_INVALID_URL_SCHEME", "The URL must be of scheme file");
-  return __ntsc_url_percent_decode(parsed.pathname);
+  // Node's decodeURIComponent: an escape that is not UTF-8 names no path, and is a URIError.
+  return decodeURIComponent(parsed.pathname);
 }
 
 function __ntsc_url_pathToFileURL(path: string): __ntsc_url_URL {

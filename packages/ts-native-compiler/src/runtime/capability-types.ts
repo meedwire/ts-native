@@ -73,10 +73,15 @@ export interface NativeTimeRuntimeCapabilities {
   nan: boolean;
 }
 
+/** Files of features/string/runtime that carry Unicode tables. */
+export type StringUnicodeRuntime = "case" | "normalize" | "normalize-compat" | "collate";
+
 export interface NativeStringRuntimeCapabilities {
   enabled: boolean;
   /** A woven runtime source calls a string method on an any/unknown receiver: weave runtime/dynamic.ts. */
   dynamicMethods: boolean;
+  /** Runtimes of `toLowerCase`, `normalize` and `localeCompare` that a source of the program calls (features/string/unicode.ts), and the first by a woven runtime. */
+  unicode: StringUnicodeRuntime[];
 }
 
 export interface NativeJsonRuntimeCapabilities {
@@ -111,6 +116,8 @@ export interface NativeGlobalsRuntimeCapabilities {
   numberMethods: boolean;
   /** A source calls Math.sin/cos/tan/asin/acos/atan/atan2/cbrt/hypot/imul/clz32 (runtime/math.ts). */
   mathAngles: boolean;
+  /** A source calls Math.sinh/cosh/tanh/asinh/acosh/atanh/expm1/log1p/fround (runtime/math-hyperbolic.ts). */
+  mathHyperbolic: boolean;
   /** A source turns a value of object type into text (runtime/value-text.ts: valueOf/toString). */
   valueText: boolean;
 }
@@ -157,6 +164,10 @@ export interface NativeTimersPromisesRuntimeCapabilities {
 /** native:crypto's Node API (createHash, randomBytes...); the hardware kernels need no runtime. */
 export interface NativeCryptoRuntimeCapabilities {
   nodeApi: boolean;
+  /** scryptSync is imported by name, or the namespace is. */
+  scrypt: boolean;
+  /** The default export (or the namespace) is imported: one object with every name. */
+  defaultObject: boolean;
 }
 
 export interface NativePathRuntimeCapabilities {
@@ -209,6 +220,8 @@ export interface NativeQuerystringRuntimeCapabilities {
 export interface NativeRegExpRuntimeCapabilities {
   /** A source has a regex literal or names RegExp (or matches a string). */
   used: boolean;
+  /** One of them has a `\p{…}`, or a pattern that can have one. */
+  properties: boolean;
 }
 
 export interface NativeTypedArrayRuntimeCapabilities {
@@ -220,6 +233,10 @@ export interface NativeProcessRuntimeCapabilities {
   used: boolean;
   /** A runtime uses the TCP layer (runtime/tcp.ts). */
   tcp: boolean;
+  /** A runtime waits for descriptors. */
+  watches: boolean;
+  /** The program is a library: a host has its thread, and there is no loop of its own at the end of `main`. */
+  hosted: boolean;
 }
 
 export interface NativeAsyncRuntimeCapabilities {
@@ -408,6 +425,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     nativeString: {
       enabled: false,
       dynamicMethods: false,
+      unicode: [],
     },
     nativeJson: {
       stringify: false,
@@ -429,11 +447,14 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       numberFormat: false,
       numberMethods: false,
       mathAngles: false,
+      mathHyperbolic: false,
       valueText: false,
     },
     nativeProcess: {
       used: false,
       tcp: false,
+      watches: false,
+      hosted: false,
     },
     nativeObjects: {
       expando: false,
@@ -452,6 +473,8 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     },
     nativeCrypto: {
       nodeApi: false,
+      scrypt: false,
+      defaultObject: false,
     },
     nativeTimersPromises: {
       used: false,
@@ -500,6 +523,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     },
     nativeRegExp: {
       used: false,
+      properties: false,
     },
     nativeAsync: {
       hasAsync: false,

@@ -4,7 +4,7 @@
 install `setTimeout` or `setInterval` as globals.
 
 V1 uses an internal POSIX timer kernel and dispatches TypeScript callbacks only
-from the runtime thread through `__ntsc_timers_drain_ready()` or
+from the runtime thread through `__ntsc_timers_drain_turn()` (host) or
 `__ntsc_timers_run_until_idle()`. The native TimerThread never stores TS
 closures and never calls TS callbacks directly.
 
@@ -38,12 +38,19 @@ immediate waits for the next turn.
 In executables with `native:process`, the loop drains timers by phase
 (`__ntsc_timers_phase_begin`/`__ntsc_timers_phase_next`, Node/libuv rule): a
 timer created while the timers phase runs waits for the next turn even when its
-delay already elapsed, and jobs are drained after each callback. The host-tick
-drain (`__ntsc_timers_drain_ready`) is unchanged.
+delay already elapsed, and jobs are drained after each callback.
+
+## The host tick
+
+With a window, the host calls `ntui_tick` and draws after it. The tick runs `__ntsc_timers_drain_turn`: at least one ready timer, then more
+until 8 ms have passed (`__NTSC_TIMERS_TURN_MS`). What is left stays in the ready ring, in order, and `ntsc_timer_wait_ready_host` returns at
+once while the ring is not empty, so the host asks for another tick. Work cut in slices (`setTimeout(next, 0)`) therefore lets the window draw
+between slices, however many chains of slices there are. One long callback still blocks: only the program can cut it. Checked by
+`features/process/host-loop.test.ts`.
 
 ## Promise jobs between timers (2026-10-02)
 
-`__ntsc_timers_drain_ready` (run-until-idle and the host tick) calls the weak
+`__ntsc_timers_drain_ready` (run-until-idle) and `__ntsc_timers_drain_turn` (the host tick) call the weak
 hook `__ntsc_timers_hook_microtasks` after each callback. When the async
 scheduler is woven, the transform gives the hook a body (`__ntsc_async_drain`),
 so the promise jobs a callback queued run before the next timer, as in Node.

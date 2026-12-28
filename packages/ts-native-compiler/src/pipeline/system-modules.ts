@@ -70,6 +70,7 @@ export function createSystemProgram(params: {
 
   const words = new Set<string>(), errors: string[] = [], javaClasses: string[] = [], files = new Map<string, string>();
   for (const source of first.getSourceFiles()) if (!source.isDeclarationFile) for (const word of source.text.match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []) words.add(word);
+  for (const source of first.getSourceFiles()) if (!source.isDeclarationFile) for (const pair of source.text.match(/\p{Lu}[\p{L}\p{N}_$]*\.[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []) words.add(pair);
   for (const [provider, { names, code }] of imported) {
     if (!provider.platforms.includes(platform)) {
       errors.push(`${names.size > 0 ? `${provider.scheme}:${[...names][0]}` : relative(projectRoot, [...code][0] ?? "")} exists on ${provider.platforms.join(" and ")} only, and this program is for ${platform}; import it from a file of its own platform`);

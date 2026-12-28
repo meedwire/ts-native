@@ -8,6 +8,8 @@ export const X509_CERTIFICATE_LIMIT = 65536;
 const OID_RSA = [42, 134, 72, 134, 247, 13, 1, 1, 1];
 const OID_EC = [42, 134, 72, 206, 61, 2, 1];
 const OID_P256 = [42, 134, 72, 206, 61, 3, 1, 7];
+const OID_P384 = [43, 129, 4, 0, 34];
+const OID_P521 = [43, 129, 4, 0, 35];
 const OID_SAN = [85, 29, 17];
 const OID_BASIC_CONSTRAINTS = [85, 29, 19];
 const OID_KEY_USAGE = [85, 29, 15];
@@ -52,6 +54,13 @@ function integer(bytes: Bytes, value: DerSpan, max: number): void {
   const length = value.end - value.content;
   if (value.tag !== 2 || length < 1 || length > max || (bytes.at(value.content) & 128) !== 0) throw new Error("X509_INTEGER");
   if (length > 1 && bytes.at(value.content) === 0 && (bytes.at(value.content + 1) & 128) === 0) throw new Error("X509_INTEGER");
+}
+/** Certificates that systems trust have a negative one, and who reads them is to take it (RFC 5280, 4.1.2.2). */
+function serialNumber(bytes: Bytes, value: DerSpan): void {
+  const length = value.end - value.content;
+  if (value.tag !== 2 || length < 1 || length > 20) throw new Error("X509_INTEGER");
+  const second = length > 1 ? bytes.at(value.content + 1) & 128 : -1;
+  if ((bytes.at(value.content) === 0 && second === 0) || (bytes.at(value.content) === 255 && second === 128)) throw new Error("X509_INTEGER");
 }
 function oid(bytes: Bytes, value: DerSpan): void {
   if (value.tag !== 6 || value.content === value.end) throw new Error("X509_OID");
@@ -163,6 +172,8 @@ export class ParsedX509Certificate {
   rsaModulus: DerSpan;
   signature: DerSpan;
   signatureAlgorithm: DerSpan;
+  /** 0 is version 1 (no extensions), 2 is version 3. */
+  version: number;
   notBeforeMs: number;
   notAfterMs: number;
   keyType: string;
@@ -187,7 +198,7 @@ export class ParsedX509Certificate {
     const empty: DerSpan = { tag: 0, start: 0, content: 0, end: 0 };
     this.tbs = empty; this.serial = empty; this.issuer = empty; this.subject = empty; this.spki = empty;
     this.publicKey = empty; this.rsaModulus = empty; this.signature = empty; this.signatureAlgorithm = empty;
-    this.notBeforeMs = 0; this.notAfterMs = 0; this.keyType = "";
+    this.version = 0; this.notBeforeMs = 0; this.notAfterMs = 0; this.keyType = "";
     this.dnsNames = []; this.ipAddresses = [];
     this.isCa = false; this.keyUsage = -1; this.ekuServerAuth = true; this.ekuClientAuth = true; this.sanCritical = false;
     this.lenient = lenient;
@@ -215,6 +226,10 @@ export class ParsedX509Certificate {
 function copySpan(bytes: Bytes, value: DerSpan): Bytes { return copyBytes(bytes, value.start, value.end - value.start); }
 export function parseX509Certificate(source: Bytes, lenient: boolean = false): ParsedX509Certificate { return new ParsedX509Certificate(source, lenient); }
 
+/** "" for a curve no signature here is checked with. */
+function ecKeyType(bytes: Bytes, curve: DerSpan): string {
+  return same(bytes, curve, OID_P256) ? "ec-p256" : same(bytes, curve, OID_P384) ? "ec-p384" : same(bytes, curve, OID_P521) ? "ec-p521" : "";
+}
 function parseSpki(cert: ParsedX509Certificate): void {
   const bytes = cert.der; const spki = cert.spki;
   const algorithm = expect(bytes, spki.content, spki.end, 48);
@@ -233,9 +248,11 @@ function parseSpki(cert: ParsedX509Certificate): void {
     const exponent = expect(bytes, modulus.end, encoded.end, 2); integer(bytes, exponent, 8);
     if (exponent.end !== encoded.end) throw new Error("X509_SPKI");
     cert.keyType = "rsa";
-  } else if (same(bytes, type, OID_EC) && same(bytes, parameters, OID_P256)) {
-    if (key.end - key.content !== 66 || bytes.at(key.content + 1) !== 4) throw new Error("X509_SPKI");
-    cert.keyType = "ec-p256";
+  } else if (same(bytes, type, OID_EC) && ecKeyType(bytes, parameters) !== "") {
+    cert.keyType = ecKeyType(bytes, parameters);
+    // An uncompressed point: 4, then the two coordinates.
+    const coordinate = cert.keyType === "ec-p256" ? 32 : cert.keyType === "ec-p384" ? 48 : 66;
+    if (key.end - key.content !== 2 + 2 * coordinate || bytes.at(key.content + 1) !== 4) throw new Error("X509_SPKI");
   } else if (!cert.lenient) throw new Error(same(bytes, type, OID_EC) ? "X509_SPKI" : "X509_SPKI_UNSUPPORTED");
 }
 function parseSan(cert: ParsedX509Certificate, value: DerSpan): void {
@@ -245,14 +262,11 @@ function parseSan(cert: ParsedX509Certificate, value: DerSpan): void {
   let pos = sequence.content; let count = 0;
   while (pos < sequence.end) {
     const entry = span(bytes, pos, sequence.end); pos = entry.end; count++;
-    if (count > 64) throw new Error("X509_SAN_LIMIT");
+    if (count > 1024) throw new Error("X509_SAN_LIMIT");
     if (entry.tag === 130) {
       const text = lowerAscii(bytes.ascii(entry.content, entry.end));
-      if (!validDnsName(text, true)) {
-        if (cert.lenient) continue;
-        throw new Error("X509_SAN_DNS");
-      }
-      cert.dnsNames.push(text);
+      // A name no host can have (an underscore, "*.localhost") authenticates nothing; it does not spoil the others.
+      if (validDnsName(text, true)) cert.dnsNames.push(text);
     } else if (entry.tag === 135) {
       if (entry.end - entry.content !== 4 && entry.end - entry.content !== 16) {
         if (cert.lenient) continue;
@@ -329,8 +343,9 @@ function parseCertificate(cert: ParsedX509Certificate): void {
     const number = expect(bytes, version.content, version.end, 2);
     if (number.end !== version.end || number.end - number.content !== 1 || bytes.at(number.content) > 2) throw new Error("X509_VERSION");
     versionNumber = bytes.at(number.content);
+    cert.version = versionNumber;
   }
-  const serial = expect(bytes, pos, tbs.end, 2); integer(bytes, serial, 20); pos = serial.end; cert.serial = serial;
+  const serial = expect(bytes, pos, tbs.end, 2); serialNumber(bytes, serial); pos = serial.end; cert.serial = serial;
   const innerAlgorithm = expect(bytes, pos, tbs.end, 48); pos = innerAlgorithm.end;
   if (!equalRange(bytes, algorithm, innerAlgorithm)) throw new Error("X509_SIGNATURE_ALGORITHM");
   cert.issuer = expect(bytes, pos, tbs.end, 48); name(bytes, cert.issuer); pos = cert.issuer.end;

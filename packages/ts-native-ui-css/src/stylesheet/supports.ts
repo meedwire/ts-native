@@ -63,7 +63,7 @@ function supportsCloseParen(text: string, open: number): number {
 const otherKnown = [
   "all", "transform", "transform-origin", "translate", "rotate", "scale", "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
   "animation", "animation-name", "animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode",
-  "animation-play-state", "aspect-ratio", "object-fit", "object-position", "pointer-events", "visibility", "outline", "place-items", "place-content", "place-self", "appearance", "font-weight",
+  "animation-play-state", "aspect-ratio", "object-fit", "object-position", "pointer-events", "touch-action", "visibility", "outline", "place-items", "place-content", "place-self", "appearance", "font-weight",
   "filter", "backdrop-filter",
 ];
 function supportsIsKnownProperty(property: string): boolean {

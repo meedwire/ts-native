@@ -282,17 +282,8 @@ __ntsc_shared_ctor:
 .hidden _main
 _main:`;
     }
-    // exit_group: the plain exit (60) ends only this thread, and the others would keep the process.
-    if (isElf) return `.text
-.globl _start
-_start:
-  andq $-16, %rsp
-  call _main
-  movq %rax, %rdi
-  movq $231, %rax
-  syscall
-.globl _main
-_main:`;
+    // The libc's startup code has `_start`: it sets up the libc, calls `main` and ends every thread with the code that `main` returns.
+    if (isElf) return ".text\n.globl _main\n_main:";
     // macOS: exit = 0x2000001 (Unix class + SYS_exit)
     return `.section __TEXT,__text
 .globl _start
@@ -1141,11 +1132,12 @@ _main:`;
     lines.push("leaq -80(%rbp), %rdi");
     lines.push("movsd -16(%rbp), %xmm0");
     lines.push("movl $64, %esi");
-    lines.push("xorl %edx, %edx");
-    lines.push("movq $-1, %rcx");
-    lines.push("leaq L_ntsc_number_fmt(%rip), %r8");
-    lines.push("movb $1, %al");
-    lines.push("call ___snprintf_chk");
+    if (isElf) {
+      // musl has no __snprintf_chk.
+      lines.push("leaq L_ntsc_number_fmt(%rip), %rdx", "movb $1, %al", "call _snprintf");
+    } else {
+      lines.push("xorl %edx, %edx", "movq $-1, %rcx", "leaq L_ntsc_number_fmt(%rip), %r8", "movb $1, %al", "call ___snprintf_chk");
+    }
     lines.push("leaq -80(%rbp), %rdi");
     lines.push("L_ntsc_number_to_string_made:");
     lines.push("call _ntsc_string_from_cstr");
@@ -1543,7 +1535,7 @@ ret`.trim().split("\n"));
     lines.push(target.platform === "windows" ? "call _write" : "syscall");
   },
 
-  writeStdoutNumber(lines, reg, _nextTemp, id: number) {
+  writeStdoutNumber(lines, reg, _nextTemp, id, stream) {
     const L = `.L_itoa${id}`;
     // Value in reg -> decimal string in _itoa_buf. Use only rax,rbx,r10,r11 to avoid clobbering var regs (r12-r15).
     lines.push(`movq ${reg}, %r10`);
@@ -1559,7 +1551,7 @@ ret`.trim().split("\n"));
     lines.push(`jnz ${L}_loop`);
     lines.push(`movb $48, (%r11)`);
     lines.push(`mov $${isElf ? 1 : 33554436}, %rax`);
-    lines.push(`mov $1, %rdi`);
+    lines.push(`mov $${stream}, %rdi`);
     lines.push(`mov %r11, %rsi`);
     lines.push(`mov $1, %rdx`);
     lines.push(target.platform === "windows" ? "call _write" : "syscall");
@@ -1586,7 +1578,7 @@ ret`.trim().split("\n"));
     lines.push(`subq %r11, %rcx`);
     lines.push(`movq %rcx, %rdx`);
     lines.push(`mov $${isElf ? 1 : 33554436}, %rax`);
-    lines.push(`mov $1, %rdi`);
+    lines.push(`mov $${stream}, %rdi`);
     lines.push(`mov %r11, %rsi`);
     lines.push(target.platform === "windows" ? "call _write" : "syscall");
     lines.push(`${L}_done:`);
@@ -1615,7 +1607,7 @@ ret`.trim().split("\n"));
     const sym = symbol.startsWith("_") || symbol.startsWith(".") ? symbol : `_${symbol}`;
     lines.push(`call ${sym}`);
   },
-  writeStdoutFromPtr(lines, ptrReg, nextTemp, id: number) {
+  writeStdoutFromPtr(lines, ptrReg, nextTemp, id, stream) {
     const L = (s: string) => `.L_wsp${id}_${s}`;
     const cnt = nextTemp();
     const tmp = nextTemp();
@@ -1634,7 +1626,7 @@ ret`.trim().split("\n"));
     // the syscall number (or fd) into a register that can alias that temp.
     lines.push(`movq ${cnt}, %rdx`);
     lines.push(`mov $${isElf ? 1 : 33554436}, %rax`);
-    lines.push(`mov $1, %rdi`);
+    lines.push(`mov $${stream}, %rdi`);
     lines.push(target.platform === "windows" ? "call _write" : "syscall");
   },
   loadFromReg(lines, dst, baseReg, offset, _nextTemp) {

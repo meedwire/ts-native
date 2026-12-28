@@ -161,7 +161,7 @@ execução em host ARMv7 não faz parte desse canário.
 ### x86_64 (System V / Darwin)
 - Args: `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9`
 - Retorno: `%rax`
-- Entrada do programa:
+- Entrada do programa: no Linux é `main`, chamado pelo `_start` da libc (x86_64 e arm64); no macOS:
   - `_start` chama `_main`
   - syscall de saída no fim de `_start`
 
@@ -265,6 +265,7 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
 - `_ntsc_gc_telemetry(selector)` — raw selector view of the last/current cycle phase timing and work counters (`1..14`; unknown selectors return `0`)
 - `_ntsc_gc_last_mark_us`, `_ntsc_gc_last_sweep_us`, `_ntsc_gc_last_release_us`, `_ntsc_gc_last_rebuild_us` — no-arg raw phase timing getters
 - `_ntsc_gc_last_root_words`, `_ntsc_gc_last_mark_values`, `_ntsc_gc_last_marked_allocations`, `_ntsc_gc_last_mark_slots`, `_ntsc_gc_last_sweep_headers`, `_ntsc_gc_last_dead_headers`, `_ntsc_gc_last_release_chunks`, `_ntsc_gc_last_released_chunks`, `_ntsc_gc_last_rebuild_chunks`, `_ntsc_gc_last_rebuild_headers` — no-arg raw work getters
+- `_ntsc_gc_expando_take()` — raw address of the first descriptor of the dead objects that gained keys (linked by `descriptor - 16`), or `0`; the list becomes the caller's. The sweep only fills it after the first call
 - `_ntsc_gc_cycles`
 - `_ntsc_gc_collected_bytes`
 - `_ntsc_gc_roots_start` — start of the module variables: the constant data (literals, shapes, numbers) is outside the roots
@@ -304,6 +305,8 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
 - `_ntsc_get_index`
 - `_ntsc_get_property_at` (arg2: endereço das duas palavras do lugar) e `_ntsc_set_property_at` (arg3): respondem e ensinam a forma ao lugar
 - `_ntsc_array_grow` (lista, lugares pedidos): espaço novo com o dobro da capacidade, no mínimo 4 e no mínimo o pedido; o que a lista ainda não preencheu fica zerado, porque o coletor lê o espaço até o fim. Emitido só quando algum ponto do programa faz uma lista crescer.
+- `_ntsc_string_append` (texto, parte): `texto + parte`. Um texto com a marca `STRING_FLAG_GROWING` (bit 2 de flags) recebe os bytes no fim, num bloco que dobra quando enche, e é a resposta; qualquer outro dá um texto novo, marcado. Só o emissor chama, no `Assignment` marcado `append` (IR_SPEC).
+- `_ntsc_string_settle` (texto): o mesmo texto sem a marca; o que sobra de mais de 48 bytes e de um quarto do texto é devolvido. Nenhum texto com a marca sai da variável que o monta. Os dois são emitidos só quando algum ponto do programa monta um texto em laço.
 - `_ntsc_method_environment` (método, receptor): o ambiente de um método de classe; o próprio receptor quando a função tem `ReceiverEnvironment`
 - `_ntsc_trap_not_function` (arg0: string estática da mensagem, só com try/throw no programa; nunca retorna: lança `TypeError` ou aborta com exit 1)
 - `_ntsc_timer_reserve_runtime`
@@ -334,6 +337,8 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
   o formato do shape estático (contagem, pares `(keyPtr, keyObject)`, ponteiro
   da tabela de presença e a tabela, com `-1` para as chaves acrescentadas).
   Índice `>= size` do header = valor externo.
+  Antes do descritor, por palavra: `- 4` diferente de 0 se um lugar do programa aprendeu o endereço (nunca é devolvido), `- 3` bloco do descritor
+  que este substituiu, `- 2` a palavra mágica, `- 1` os valores externos (a palavra antes deles é o buffer que eles substituíram).
   A chave de um nome privado (`__ntsc_#x@<classe>`) tem `keyObject` 0: o acesso por texto a acha, e `__ntsc_json_object_keys_api` a pula (esse
   pulo só é emitido em programa que tem algum nome privado).
   O par de `get b`/`set b` de um object literal são duas chaves vizinhas: `__ntsc_get_b`, com `keyObject` = "b", e `__ntsc_set_b`, com `keyObject` 0.
@@ -343,8 +348,8 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
   `ntsc_set_property` e `ntsc_has_property` as chamam depois de nenhum lugar ter o nome, só em programa que escreve `get`/`set` em object literal.
 - `__ntsc_object_delete(target, key) -> true` (TS, `expando.ts`): o `delete`
   (KNOWN_ISSUES §114). Remove do descritor próprio uma chave acrescentada
-  (descritor novo, valores externos seguintes uma casa abaixo; os descritores
-  feitos pelo runtime ficam registrados). Desliga o bit de presença de campo
+  (descritor novo, valores externos seguintes uma casa abaixo; o trocado
+  espera a morte do objeto). Desliga o bit de presença de campo
   opcional, ou põe `undefined` em chave do shape estático. Tecido em executável
   que usa `delete`.
 - `__ntsc_fnval_<n>_<nome>` (BSS, 8 bytes): o objeto-função único de uma
@@ -520,6 +525,7 @@ Observação:
 Observação:
 - `native:timers` V1 reserva os símbolos `ntsc_timer_*_runtime` para a ponte entre o runtime TS e o TimerKernel C interno. O kernel usa `pthread`, mutex, condvar e clock monotônico como detalhe de implementação da feature, sem expor esses primitives para app code.
 - `ntsc_timer_wait_ready_host` e `ntsc_timer_shutdown_waiters` são helpers de host para artifacts `shared`/UI: o waiter nativo bloqueia até haver timer pronto ou shutdown e o host apenas agenda o próximo frame/tick. Callback TS continua restrito ao runtime thread por `ntui_tick`/drain.
+- `ntsc_host_wait_start`, `ntsc_host_wait_next` e `ntsc_host_wait_main` são do runtime de `native:process` num artifact `shared` que vigia descritores: a thread que dorme até um deles ficar pronto e chama `ntsc_timer_signal`. O host não os chama.
 - Os intrínsecos `__ntsc_timer_*_native` pertencem ao catálogo `native:ts`, mas a surface pública recomendada é `native:timers`. App code não deve chamar os intrínsecos diretamente para bypassar a tabela TS de callbacks.
 
 Observação:
@@ -690,7 +696,7 @@ No macOS o host as recebe pelo módulo `NativeApp`, escrito por `--module=Native
 | `ntui_host_frame(ms, us)` | `nativeRenderFrame` | um quadro; o retorno diz quando voltar |
 | `ntui_host_frame_gc`, `ntui_host_idle_gc(parado)` | `nativeFrameGc`, `nativeIdleGc` | uma fatia do coletor e, com a página parada há um tempo, um programa da GPU que falta (`QuadWindow.rest`); `1` = ainda há trabalho |
 | `ntui_host_visible(on)` | — | a página passou a ser vista (1) ou deixou de ser (0); `isAppVisible()` responde por aqui. No Android ainda vale sempre 1 |
-| `ntui_host_tick()` | — | roda só os timers vencidos, sem desenhar: é o que o host chama com a página escondida |
+| `ntui_host_tick()` | `nativeTick` | roda só os timers vencidos, sem desenhar: é o que o host chama com a página escondida |
 | `ntui_host_pointer(que, id, x, y, ms, mouse)` | `nativePointer` | toque e ponteiro |
 | `ntui_host_wheel` | `nativeWheel` | roda e trackpad |
 | `ntui_host_key(código, modificadores)` | `nativeKey` | `1` = o app usou a tecla |
@@ -700,6 +706,7 @@ No macOS o host as recebe pelo módulo `NativeApp`, escrito por `--module=Native
 | `ntui_host_cover(altura)` | `nativeCover` | altura coberta pelo teclado |
 | `ntui_host_copy(cortar)`, `ntui_host_copied(i)` | | copiar: tamanho, depois byte a byte |
 | | `nativeBack` | `1` = voltou uma página |
+| | `nativeActivityResult(pedido, resultado, dados)` | a resposta de outra Activity. Não é um símbolo do programa: `startForResult`, de `android:app`, o entrega por `RegisterNatives` no primeiro pedido, e sem ele o host ignora a resposta |
 | | `nativeTimersWaitReady` | espera um timer noutra thread; não toca em valores |
 
 No Windows não há fronteira: a janela (`ts-native-ui-windows/src/window.ts`) está no mesmo programa. `ntui_tick` existe para o compilador drenar os timers no começo do quadro

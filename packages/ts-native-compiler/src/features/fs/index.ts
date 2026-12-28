@@ -17,11 +17,13 @@ interface FsBindings {
   imported: boolean;
   /** A source reads Stats.atime/mtime/ctime/birthtime (runtime/stats-dates.ts). */
   usesStatsDates: boolean;
+  /** A source says `readFile` (runtime/read-file.ts). */
+  usesReadFile: boolean;
 }
 
 const STATS_DATES = new Set(["atime", "mtime", "ctime", "birthtime"]);
-const DATE_HOOK = "__ntsc_fs_hook_date";
-const DATE_IMPL = "__ntsc_fs_stats_date";
+/** An empty function of runtime/index.ts, and the function of another file that takes its place when it is woven. */
+const HOOKS = new Map([["__ntsc_fs_hook_date", "__ntsc_fs_stats_date"], ["__ntsc_fs_hook_read_file", "__ntsc_fs_read_file"]]);
 
 function sourceImportsFs(source: ts.SourceFile): boolean {
   return source.statements.some((stmt) =>
@@ -58,13 +60,20 @@ function sourceReadsStatsDates(source: ts.SourceFile, checker: ts.TypeChecker): 
   return found;
 }
 
-/** The weak hook gets a body only when the date runtime was woven. */
+/** `readFile` as an import, a member (`fs.readFile`, `fs["readFile"]`) or a name taken from the module. */
+function sourceSaysReadFile(node: ts.Node): boolean {
+  if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === "readFile") return true;
+  return ts.forEachChild(node, sourceSaysReadFile) ?? false;
+}
+
+/** A weak hook gets a body only when the file that has it was woven. */
 function fillWeakHooks(statements: TopLevelStmt[]): TopLevelStmt[] {
-  if (!statements.some((stmt) => stmt.kind === "function" && stmt.name === DATE_IMPL)) return statements;
+  const functions = new Set(statements.map((stmt) => stmt.kind === "function" ? stmt.name : ""));
   return statements.map((stmt) => {
-    if (stmt.kind !== "function" || stmt.name !== DATE_HOOK) return stmt;
+    const target = stmt.kind === "function" ? HOOKS.get(stmt.name) : undefined;
+    if (stmt.kind !== "function" || target === undefined || !functions.has(target)) return stmt;
     const args: IRNode[] = stmt.params.map((name) => ({ kind: "Identifier", name }));
-    return { ...stmt, body: [{ kind: "return", value: { kind: "Call", callee: { kind: "Identifier", name: DATE_IMPL }, args } }] };
+    return { ...stmt, body: [{ kind: "return", value: { kind: "Call", callee: { kind: "Identifier", name: target }, args } }] };
   });
 }
 
@@ -73,9 +82,11 @@ export const nativeFsFeature: FeatureModule<FsBindings, NativeFsRuntimeCapabilit
   collectBindings(program: ts.Program): FsBindings {
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
+    const imported = sources.some(sourceImportsFs);
     return {
-      imported: sources.some(sourceImportsFs),
+      imported,
       usesStatsDates: sources.some((source) => sourceReadsStatsDates(source, checker)),
+      usesReadFile: imported && sources.some(sourceSaysReadFile),
     };
   },
   collectRuntimeCapabilities(params): void {
@@ -91,6 +102,7 @@ export const nativeFsFeature: FeatureModule<FsBindings, NativeFsRuntimeCapabilit
     if (!params.capabilities.used) return [];
     const modules = [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
     if (params.bindings.usesStatsDates) modules.push({ entryPath: resolve(import.meta.dir, "runtime/stats-dates.ts") });
+    if (params.bindings.usesReadFile) modules.push({ entryPath: resolve(import.meta.dir, "runtime/read-file.ts") });
     return modules;
   },
   transformStatements(params) {

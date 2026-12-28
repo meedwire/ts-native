@@ -30,6 +30,7 @@
     "packages/ts-native-compiler/src/features/http/README.md"
   ],
   "fixtures": [
+    "fixtures/checks/native-http/http_listen_reuse_port.ts",
     "fixtures/checks/native-http/http_server_client.ts",
     "fixtures/checks/native-http/http_write_head_invalid_status.ts",
     "fixtures/checks/native-http/http_write_early_hints.ts",
@@ -48,6 +49,8 @@
     "fixtures/checks/native-http/http_server_custom_request_classes.ts"
   ],
   "matrixIds": [
+    "native_http_listen_reuse_port",
+    "native_http_listen_reuse_port_o2",
     "native_http_write_head_invalid_status",
     "native_http_write_early_hints",
     "native_http_write_early_hints_o2",

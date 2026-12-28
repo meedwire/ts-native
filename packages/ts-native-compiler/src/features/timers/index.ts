@@ -17,7 +17,7 @@ import type { FeatureModule } from "../contracts.ts";
 
 export type { NativeTimersBindings } from "./bindings.ts";
 
-const TIMER_DRAIN_READY = "__ntsc_timers_drain_ready";
+const TIMER_DRAIN_TURN = "__ntsc_timers_drain_turn";
 const TIMER_RUN_UNTIL_IDLE = "__ntsc_timers_run_until_idle";
 const TEST_FINALIZE = "__ntsc_test_finalize";
 
@@ -127,7 +127,7 @@ function timerDrainUiStatements(): TopLevelStmt[] {
       name: drainedName,
       initializer: {
         kind: "Call",
-        callee: { kind: "Identifier", name: TIMER_DRAIN_READY },
+        callee: { kind: "Identifier", name: TIMER_DRAIN_TURN },
         args: [],
       },
     },

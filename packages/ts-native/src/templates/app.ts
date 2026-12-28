@@ -160,13 +160,14 @@ Um objeto alterado no lugar e o mesmo objeto, e a tela nao fica sabendo.
 O \`ts-native.json\` diz como cada sistema apresenta o app: \`title\` (o nome sob o
 icone), \`id\` (\`com.empresa.app\`), \`version\` e \`icon\` (um PNG quadrado, de 1024
 pixels). Area de transferencia: \`native-clipboard\`. Segredos:
-\`native-secrets\`. Links e sair do app: \`native-app\`.
+\`native-secrets\`. Escolher arquivos: \`native-file-picker\`. Links e sair do
+app: \`native-app\`.
 
 Permissoes do Android: \`"android": { "permissions": ["android.permission.CAMERA"] }\`.
 A da rede entra sozinha quando o programa usa \`fetch\` ou outra API de rede.
 
 Quem abre a janela e do motor, e nao aparece aqui. Para mudar a propria janela,
-traga uma copia para dentro do projeto:
+traga uma copia para dentro do projeto (no Windows e no iOS ela e do proprio programa):
 
     ts-native eject --platform macos
     ts-native eject --platform android

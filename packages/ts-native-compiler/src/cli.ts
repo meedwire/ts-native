@@ -9,6 +9,8 @@ import { joinJars } from "./features/android/index.ts";
 import { buildKotlin, buildSwift } from "./features/exports/index.ts";
 import { OLDEST_MACOS } from "./features/apple/index.ts";
 import { androidLinker, isInside, liveTarget, macLinker, serveLive, type PatchLinker } from "./live/serve.ts";
+import { digestOf } from "./reuse/record.ts";
+import { endBuildTrace } from "./reuse/trace-state.ts";
 import { LiveSession } from "./live/session.ts";
 import { typesOfSystem } from "./types.ts";
 import { registerExportedSymbolPrefix, type AsmObjectFormat, type AsmPlatform } from "@meedwire/ts-native-asm";
@@ -17,7 +19,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "fs";
 import { spawnSync } from "child_process";
 import { availableParallelism, loadavg } from "os";
 import { partitionAssembly } from "@meedwire/ts-native-asm/parallel-assemble";
-import { assembleParts } from "./pipeline/assemble.ts";
+import { assembleParts, assemblyJobs } from "./pipeline/assemble.ts";
 
 const args = process.argv.slice(2);
 // `ntsc types <pasta ou arquivo...> -o <arquivo.d.ts>`: os módulos do sistema que o projeto importa, para o editor.
@@ -35,7 +37,7 @@ const linkOnly = args[0] === "link";
 const compileIdx = linkOnly ? 0 : args.indexOf("compile");
 const entryPath = args[compileIdx + 1];
 if (compileIdx < 0 || !entryPath) {
-  console.error("Usage: ntsc compile <entry.ts> | ntsc link <file.s> [-o output] [-O0|-O1|-O2|--opt-level=O0|O1|O2] [--artifact=executable|shared] [--platform=darwin|linux|android|ios|ios-simulator|windows] [--format=macho|elf|coff] [--ios-deployment-target=15.1] [--export-prefix=name_] [--variant=name[,name]] [--module=Name] [--keep-symbols] [--keep-dead] [--no-link] [--live=<folder of the project>]");
+  console.error("Usage: ntsc compile <entry.ts> | ntsc link <file.s> [-o output] [-O0|-O1|-O2|--opt-level=O0|O1|O2] [--artifact=executable|shared] [--platform=darwin|linux|android|ios|ios-simulator|windows] [--format=macho|elf|coff] [--ios-deployment-target=15.1] [--export-prefix=name_] [--variant=name[,name]] [--module=Name] [--keep-symbols] [--keep-dead] [--link-flag=<flag of the linker>] [--no-link] [--live=<folder of the project>]");
   process.exit(1);
 }
 
@@ -149,7 +151,8 @@ const noLink = args.includes("--no-link");
 const isIos = platform === "ios" || platform === "ios-simulator";
 const iosDeploymentFlag = args.find((arg) => arg.startsWith("--ios-deployment-target="));
 const iosDeploymentTarget = iosDeploymentFlag?.slice("--ios-deployment-target=".length) ?? "15.1";
-if (isIos && (arch !== "arm64" || artifactMode !== "shared" || !/^\d+\.\d+(?:\.\d+)?$/.test(iosDeploymentTarget))) {
+// A program of iOS is the library of `compile --no-link`, whose `main` a `link --artifact=executable` makes the entry.
+if (isIos && (arch !== "arm64" || artifactMode !== "shared" && !linkOnly || !/^\d+\.\d+(?:\.\d+)?$/.test(iosDeploymentTarget))) {
   console.error("iOS requires --arch=arm64 --artifact=shared and --ios-deployment-target=major.minor[.patch]");
   process.exit(1);
 }
@@ -234,7 +237,9 @@ const live = liveFolder === undefined || target === undefined ? undefined
 const result: LinkInputs & Partial<Pick<ReturnType<typeof compileToAssembly>, "reactModules" | "javaClasses" | "androidPermissions" | "exports">> = linkOnly ? readLinkOnlyInputs(entry) : live !== undefined ? live.start() : compileToAssembly(compileOptions);
 async function stayLive(session: LiveSession, linker: PatchLinker): Promise<void> {
   if (!session.opened) { console.error("Nothing in the folder of --live is in the program"); process.exit(1); }
-  await serveLive(session, binPath, linker);
+  // What a change reads is not of the program that was made.
+  endBuildTrace();
+  await serveLive(session, binPath, linker, { assembly: digest, linked: !isLinked });
 }
 for (const diagnostic of result.diagnostics) {
   if (diagnostic.severity === "warning") {
@@ -251,6 +256,8 @@ if (!result.success) {
 // result.ir is now one program (all statements run in sequence)
 const asm = result.assembly;
 
+// Who opened the program that a compilation of before made says which one it is: if it is this one, it is there already.
+const digest = live === undefined ? "" : digestOf(asm), isLinked = live !== undefined && process.env.NTSC_LIVE_HAS === digest;
 const asmPath = linkOnly ? entry : output.endsWith(".s") ? output : `${output}.s`;
 const binPath = output.endsWith(".s") ? output.replace(/\.s$/, "") : output;
 
@@ -266,7 +273,11 @@ if (!linkOnly) {
   }
 }
 
-const shouldLink = platform !== "windows" && ((isIos && hostPlatform === "darwin") || (platform === hostPlatform && format === defaultFormatForPlatform(hostPlatform)));
+// A Linux program made on another system: zig has the libc (musl) and the linker. The file is static, and runs in any distribution, Alpine too.
+// Without zig, or with `--no-link`, the assembly and the manifest come out, for who links.
+const linuxCross = platform === "linux" && hostPlatform !== "linux" && artifactMode === "executable" && (arch === "arm64" || arch === "x86_64")
+  && !noLink && spawnSync(process.env.ZIG ?? "zig", ["version"], { stdio: "ignore" }).status === 0;
+const shouldLink = platform !== "windows" && (linuxCross || (isIos && hostPlatform === "darwin") || (platform === hostPlatform && format === defaultFormatForPlatform(hostPlatform)));
 if (linkOnly && (noLink || !shouldLink)) {
   // 3 = nada a ligar neste host (o chamador mantém o .s e o .link.json).
   console.error("ntsc link: este alvo não é ligado neste host (use `compile --no-link` e o link do projeto)");
@@ -300,12 +311,18 @@ if (noLink || !shouldLink) {
     "utf8",
   );
   console.log(`Built assembly: ${asmPath}`);
-  if (live !== undefined) await stayLive(live, androidLinker());
+  // What goes to a program of the simulator is memory, and the system that it says it is of is not looked at.
+  if (live !== undefined) await stayLive(live, isIos ? macLinker(arch, OLDEST_MACOS) : androidLinker());
+  process.exit(0);
+}
+
+if (live !== undefined && isLinked) {
+  await stayLive(live, macLinker(arch, OLDEST_MACOS));
   process.exit(0);
 }
 
 // Driver do clang: iOS passa pelo xcrun com SDK e target; a montagem e o link usam o mesmo.
-const driver: string[] = ["clang"];
+const driver: string[] = linuxCross ? [process.env.ZIG ?? "zig", "cc", "-target", `${arch === "arm64" ? "aarch64" : arch}-linux-musl`] : ["clang"];
 if (isIos) {
   const sdk = platform === "ios" ? "iphoneos" : "iphonesimulator";
   const sdkPath = spawnSync("xcrun", ["--sdk", sdk, "--show-sdk-path"], { encoding: "utf8" });
@@ -338,22 +355,33 @@ function sharedRootSymbols(assembly: string): string[] {
   }
   return roots;
 }
-const entrySymbols = artifactMode === "executable" && nativeRuntimeSources.length === 0
-  ? (format === "macho" ? ["_start", "_main"] : ["_start", "main"])
+// What the window of a program of iOS looks for by name, in its own program: only one with timers has it.
+const hostSymbols = isIos && artifactMode === "executable" ? ["_ntsc_timer_wait_ready_host"].filter((symbol) => asm.includes(`.globl ${symbol}\n`)) : [];
+// A change that comes while a program of iOS runs finds by name what it uses of it.
+const entrySymbols = isIos && keepDead ? undefined : artifactMode === "executable" && nativeRuntimeSources.length === 0
+  ? (format === "macho" ? ["_start", "_main", ...hostSymbols] : ["_start", "main"])
   : artifactMode === "shared" && !keepDead && nativeRuntimeSources.length === 0
     ? sharedRootSymbols(asm)
     : undefined;
+// The compiler of Swift needs the same system as the library, and the object that it makes goes in it. It works while the parts are assembled.
+const swift = moduleName === undefined || result.exports === undefined ? undefined : buildSwift({
+  module: moduleName, exports: result.exports.shown, hasTimers: result.exports.hasTimers, folder: dirname(resolve(binPath)), library: basename(binPath),
+  sdk: platform === "darwin" ? "macosx" : platform === "ios" ? "iphoneos" : "iphonesimulator",
+  target: platform === "darwin" ? `${arch}-apple-macosx${OLDEST_MACOS}` : `arm64-apple-ios${iosDeploymentTarget}${platform === "ios-simulator" ? "-simulator" : ""}`,
+});
 const assembledObjects = assembleInParallel(asm, asmPath, driver, format, entrySymbols);
 const linkInputs = assembledObjects ?? [asmPath];
 // Executavel Linux montado num host Linux: liga com a CRT e a libc padrao. O `.s` define `main` e
 // chama `malloc`/`memcpy`/`pthread_*`; sem a CRT ninguem define `_start` (e_entry = 0) e sem a libc o
-// link falha. O link cruzado (host != alvo) segue o caminho antigo; ver KNOWN_ISSUES §63.
+// link falha. O link cruzado (host != alvo) é o do zig, que traz a CRT e o musl; ver KNOWN_ISSUES §63.
 const linuxHostLink = artifactMode !== "shared" && platform === "linux" && process.platform === "linux";
 const clangArgs =
   artifactMode === "shared"
     ? ["-shared", "-o", binPath, ...linkInputs]
     : linuxHostLink
       ? ["-o", binPath, ...linkInputs]
+    : linuxCross
+      ? ["-static", "-o", binPath, ...linkInputs]
       : nativeRuntimeSources.length > 0 && platform === "linux"
         ? ["-nostartfiles", "-o", binPath, ...linkInputs]
         : ["-nostdlib", "-o", binPath, ...linkInputs];
@@ -364,7 +392,7 @@ const clangArgs =
 // nao muda.
 const outputFlagIndex = clangArgs.indexOf("-o");
 clangArgs.splice(outputFlagIndex, 0, "-O2");
-if (artifactMode !== "shared" && process.platform === "darwin") clangArgs.splice(outputFlagIndex, 0, "-lSystem");
+if (artifactMode !== "shared" && platform !== "linux" && process.platform === "darwin") clangArgs.splice(outputFlagIndex, 0, "-lSystem");
 // The GC C runtime (ntsc_gc_runtime.c) is gone: every image weaves the
 // self-hosted TS GC kernel, which defines all ntsc_gc_* / ntsc_memory_snapshot_*
 // symbols in the generated .s. Nothing to link here.
@@ -378,7 +406,7 @@ if (
     selfHostTimers ||
     selfHostGc ||
     result.linkPthread === true) &&
-  platform !== "darwin" && !isIos
+  platform !== "darwin" && !isIos && !linuxCross
 ) {
   clangArgs.push("-pthread");
 }
@@ -388,28 +416,25 @@ if (
 // um modulo que precisa de um framework tem que passar `--no-link` e refazer a
 // mao a invocacao que este arquivo ja monta, so para acrescentar um argumento.
 const linkRequirements = [...result.linkRequirements ?? []];
-if (moduleName !== undefined && result.exports !== undefined) {
-  // The compiler of Swift needs the same system as the library, and the object that it makes goes in it.
-  const swift = buildSwift({
-    module: moduleName, exports: result.exports.shown, hasTimers: result.exports.hasTimers, folder: dirname(resolve(binPath)), library: basename(binPath),
-    sdk: platform === "darwin" ? "macosx" : platform === "ios" ? "iphoneos" : "iphonesimulator",
-    target: platform === "darwin" ? `${arch}-apple-macosx${OLDEST_MACOS}` : `arm64-apple-ios${iosDeploymentTarget}${platform === "ios-simulator" ? "-simulator" : ""}`,
-  });
-  if (swift.error !== undefined) {
-    console.error(swift.error);
-    process.exit(1);
-  }
-  linkRequirements.push(...swift.link);
-}
+if (swift !== undefined) linkRequirements.push(...swift.link);
+// `--link-flag=<flag>`: what only who builds knows, such as a file that goes in a section of the program.
+linkRequirements.push(...args.filter((arg) => arg.startsWith("--link-flag=")).map((arg) => arg.slice("--link-flag=".length)));
 if (linkRequirements.length > 0) clangArgs.push(...linkRequirements);
 // Mach-O: os simbolos locais (rotulos de bloco, funcoes internas, `.private_extern` promovido
 // entre partes) nao servem a ninguem no artefato final: `dlsym` so enxerga os exportados. `-x`
 // os tira da tabela (era ~97% dos ~330 mil simbolos e quase metade do dylib de uma tela de UI).
 // `--keep-symbols` / `NTSC_KEEP_SYMBOLS=1` preserva os nomes para `sample`, `atos` e profilers.
-// ELF/PE ficam como estavam: sem como validar o link cruzado neste host (KNOWN_ISSUES).
+// No Linux cruzado o `-s` tira também os símbolos do musl; o ELF ligado no próprio Linux e o PE ficam como estavam.
 const keepSymbols = args.includes("--keep-symbols") || process.env.NTSC_KEEP_SYMBOLS === "1";
 if (format === "macho" && !keepSymbols) clangArgs.push("-Wl,-x");
+if (isIos && keepDead && artifactMode === "executable") clangArgs.push("-Wl,-export_dynamic");
+if (linuxCross && !keepSymbols) clangArgs.push("-s");
 
+const wrongInSwift = await swift?.made;
+if (wrongInSwift !== undefined) {
+  console.error(wrongInSwift);
+  process.exit(1);
+}
 const clang = spawnSync(driver[0]!, [...driver.slice(1), ...clangArgs], {
   stdio: "inherit",
 });
@@ -434,11 +459,11 @@ if (live !== undefined) {
  */
 function assembleInParallel(asm: string, asmPath: string, driver: string[], format: AsmObjectFormat, keepFrom?: string[]): readonly string[] | null {
   if (format !== "macho" && format !== "elf") return null;
-  // Quantos processos: NTSC_ASM_JOBS, ou os núcleos livres agora. O número de partes não depende disso, só do tamanho do
+  // Quantos processos: NTSC_ASM_JOBS, ou `assemblyJobs`. O número de partes não depende disso, só do tamanho do
   // programa e em potências de dois: a mesma função cai na mesma parte em toda compilação.
   const fixedJobs = process.env.NTSC_ASM_JOBS ? Number(process.env.NTSC_ASM_JOBS) : undefined;
   if (fixedJobs !== undefined && !(fixedJobs >= 2)) return null;
-  const jobs = fixedJobs ?? Math.max(1, Math.min(8, Math.floor(availableParallelism() - loadavg()[0])));
+  const jobs = fixedJobs ?? assemblyJobs(availableParallelism(), loadavg()[0] ?? 0);
   // Abaixo de ~2 MB de .s, só a remoção do que nada alcança (executável): o link monta um .s menor.
   const partCount = 2 ** Math.max(0, Math.ceil(Math.log2(asm.length / 2_000_000)));
   if (partCount === 1 && !keepFrom) return null;

@@ -5,7 +5,11 @@
   "requiresFeatures": [],
   "runtimeEntries": [
     "runtime/index.ts",
-    "runtime/dynamic.ts"
+    "runtime/dynamic.ts",
+    "runtime/case.ts",
+    "runtime/normalize.ts",
+    "runtime/normalize-compat.ts",
+    "runtime/collate.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -25,7 +29,11 @@
     "fixtures/checks/native-buffer/buffer_runtime_string.ts",
     "fixtures/checks/native-string/native_string_numeric_slice.ts",
     "fixtures/checks/native-string/string_repeat_linear.ts",
-    "fixtures/checks/native-string/string_case_linear.ts"
+    "fixtures/checks/native-string/string_case_linear.ts",
+    "fixtures/checks/native-string/native_string_case.ts",
+    "fixtures/checks/native-string/native_string_normalize.ts",
+    "fixtures/checks/native-string/native_string_locale_compare.ts",
+    "fixtures/checks/native-url/url_search_params_utf8.ts"
   ],
   "matrixIds": [
     "native_string_byte_allocation",
@@ -40,13 +48,22 @@
     "native_string_repeat_linear",
     "native_string_repeat_linear_o2",
     "native_string_case_linear",
-    "native_string_case_linear_o2"
+    "native_string_case_linear_o2",
+    "native_string_case",
+    "native_string_case_o2",
+    "native_string_normalize",
+    "native_string_normalize_o2",
+    "native_string_locale_compare",
+    "native_string_locale_compare_o2",
+    "native_url_search_params_utf8",
+    "native_url_search_params_utf8_o2"
   ],
   "tests": [
     "packages/ts-native-compiler/src/string-byte-abi.test.ts",
     "packages/ts-native-compiler/src/features/string/public-imports.test.ts",
     "tests/compiler.test.ts",
     "packages/ts-native-compiler/src/features/string/runtime-type-ownership.test.ts",
-    "packages/ts-native-compiler/src/features/string/numeric-slice.test.ts"
+    "packages/ts-native-compiler/src/features/string/numeric-slice.test.ts",
+    "packages/ts-native-compiler/src/features/string/unicode.test.ts"
   ]
 }

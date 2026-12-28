@@ -20,6 +20,8 @@ interface GlobalsBindings {
   numberMethods: boolean;
   /** A source calls Math.sin/cos/tan/... (MATH_ANGLES). */
   mathAngles: boolean;
+  /** A source calls Math.sinh/expm1/fround/... (MATH_HYPERBOLIC). */
+  mathHyperbolic: boolean;
   /** A program source can produce a double and one turns values into text (sourceMayProduceDoubles/sourceMayConvertNumbers). */
   mayProduceDoubles: boolean;
 }
@@ -31,6 +33,8 @@ const GLOBAL_FUNCTIONS = new Set([
 const MATH_FUNCTIONS = new Set(["abs", "round", "trunc", "sign", "sqrt", "log", "exp", "log2", "log10", "pow", "random"]);
 /** The functions of runtime/math.ts, woven apart. */
 const MATH_ANGLES = new Set(["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "cbrt", "hypot", "imul", "clz32"]);
+/** The functions of runtime/math-hyperbolic.ts, woven apart. */
+const MATH_HYPERBOLIC = new Set(["sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "expm1", "log1p", "fround"]);
 const NUMBER_STATICS = new Set(["isNaN", "isFinite", "isInteger", "isSafeInteger", "parseInt", "parseFloat"]);
 const OBJECT_STATICS = new Set(["keys", "values", "entries", "assign", "hasOwn", "fromEntries"]);
 const STRING_STATICS = new Set(["fromCharCode", "fromCodePoint"]);
@@ -64,8 +68,9 @@ export function sourceUsesGlobals(sourceFile: ts.SourceFile): boolean {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found) return;
-    // `a ** b` runs Number::exponentiate of the runtime.
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) {
+    // `a ** b` and `a **= b` run Number::exponentiate of the runtime.
+    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken ||
+      node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskEqualsToken)) {
       found = true;
       return;
     }
@@ -90,7 +95,7 @@ export function sourceUsesGlobals(sourceFile: ts.SourceFile): boolean {
       // `fn.bind(...)` (by name: weaving a little extra for another `bind` is harmless).
       if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") found = true;
       if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
-        if (callee.expression.text === "Math" && (MATH_FUNCTIONS.has(callee.name.text) || MATH_ANGLES.has(callee.name.text))) found = true;
+        if (callee.expression.text === "Math" && (MATH_FUNCTIONS.has(callee.name.text) || MATH_ANGLES.has(callee.name.text) || MATH_HYPERBOLIC.has(callee.name.text))) found = true;
         if (callee.expression.text === "Number" && NUMBER_STATICS.has(callee.name.text)) found = true;
         if (callee.expression.text === "Symbol" && (callee.name.text === "for" || callee.name.text === "keyFor")) found = true;
         if (callee.expression.text === "Object" && OBJECT_STATICS.has(callee.name.text)) found = true;
@@ -104,17 +109,19 @@ export function sourceUsesGlobals(sourceFile: ts.SourceFile): boolean {
   return found;
 }
 
-/** A call of a function of runtime/math.ts. */
-export function sourceCallsMathAngles(sourceFile: ts.SourceFile): boolean {
+/** A call of a function of a `Math` runtime that is woven apart. */
+function sourceCallsMath(sourceFile: ts.SourceFile, names: ReadonlySet<string>): boolean {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === "Math" && MATH_ANGLES.has(node.expression.name.text)) found = true;
+      node.expression.expression.text === "Math" && names.has(node.expression.name.text)) found = true;
     if (!found) ts.forEachChild(node, visit);
   };
   visit(sourceFile);
   return found;
 }
+const callsMathAngles = (source: ts.SourceFile): boolean => sourceCallsMath(source, MATH_ANGLES);
+const callsMathHyperbolic = (source: ts.SourceFile): boolean => sourceCallsMath(source, MATH_HYPERBOLIC);
 
 const DOUBLE_SOURCES = new Set([
   "parseFloat", "Number", "performance", "Date", "uptime", "hrtime", "Float32Array", "Float64Array", "DataView",
@@ -161,9 +168,21 @@ function typeMayBeObject(type: ts.Type): boolean {
   return false;
 }
 
+/** A list whose join prints an object by its toString. A list inside a list prints through its own join. */
+function listHoldsObjects(type: ts.Type, checker: ts.TypeChecker): boolean {
+  if (type.isUnion()) return type.types.some((member) => listHoldsObjects(member, checker));
+  if (!checker.isArrayType(type) && !checker.isTupleType(type)) return false;
+  const element = checker.getIndexTypeOfType(type, ts.IndexKind.Number);
+  if (!element) return false;
+  const members = element.isUnion() ? element.types : [element];
+  return members.some((member) =>
+    checker.isArrayType(member) || checker.isTupleType(member) ? listHoldsObjects(member, checker) : typeMayBeObject(member));
+}
+
 /**
  * Whether a source turns a value of object type into text: `+` with a string
- * side, a template span or String(x) whose operand may be an object.
+ * side, a template span or String(x) whose operand may be an object, and the
+ * join or toString of a list of objects.
  */
 export function sourceConvertsObjectsToText(sourceFile: ts.SourceFile, checker: ts.TypeChecker | undefined): boolean {
   if (!checker) return false;
@@ -181,6 +200,9 @@ export function sourceConvertsObjectsToText(sourceFile: ts.SourceFile, checker: 
       node.arguments.length === 1 && mayBeObject(node.arguments[0]!)) {
       found = true;
     } else if (ts.isPropertyAccessExpression(node) && node.name.text === "toString" && isLibErrorToString(node, checker)) {
+      found = true;
+    } else if (ts.isPropertyAccessExpression(node) && (node.name.text === "join" || node.name.text === "toString") &&
+      listHoldsObjects(checker.getTypeAtLocation(node.expression), checker)) {
       found = true;
     }
     if (!found) ts.forEachChild(node, visit);
@@ -248,7 +270,8 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
     return {
       used: sources.some(sourceUsesGlobals) || sources.some((source) => sourceConvertsToNumber(source, program.getTypeChecker())),
       numberMethods: sources.some(sourceCallsNumberMethods),
-      mathAngles: sources.some(sourceCallsMathAngles),
+      mathAngles: sources.some(callsMathAngles),
+      mathHyperbolic: sources.some(callsMathHyperbolic),
       valueText: sources.some((source) => sourceConvertsObjectsToText(source, program.getTypeChecker())),
       mayProduceDoubles: sources.some(sourceMayProduceDoubles) && sources.some(sourceMayConvertNumbers),
     };
@@ -257,6 +280,7 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
     if (params.bindings.used) params.manifest.nativeGlobals.used = true;
     if (params.bindings.numberMethods) params.manifest.nativeGlobals.numberMethods = true;
     if (params.bindings.mathAngles) params.manifest.nativeGlobals.mathAngles = true;
+    if (params.bindings.mathHyperbolic) params.manifest.nativeGlobals.mathHyperbolic = true;
     if (params.bindings.valueText) params.manifest.nativeGlobals.valueText = true;
     // index.ts keeps it only for executables.
     if (params.bindings.mayProduceDoubles) params.manifest.nativeGlobals.numberFormat = true;
@@ -271,7 +295,8 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
       }
     }
     if (params.orderedSources.some(sourceCallsNumberMethods)) params.manifest.nativeGlobals.numberMethods = true;
-    if (params.orderedSources.some(sourceCallsMathAngles)) params.manifest.nativeGlobals.mathAngles = true;
+    if (params.orderedSources.some(callsMathAngles)) params.manifest.nativeGlobals.mathAngles = true;
+    if (params.orderedSources.some(callsMathHyperbolic)) params.manifest.nativeGlobals.mathHyperbolic = true;
     // valueText follows the program only: a runtime converts values of known types
     // (weaving it for the string runtime's own conversions put helpers into every program).
   },
@@ -283,6 +308,7 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
     if (params.capabilities.used) modules.push({ entryPath: resolve(import.meta.dir, "runtime/index.ts") });
     if (params.capabilities.valueText) modules.push({ entryPath: resolve(import.meta.dir, "runtime/value-text.ts") });
     if (params.capabilities.mathAngles) modules.push({ entryPath: resolve(import.meta.dir, "runtime/math.ts") });
+    if (params.capabilities.mathHyperbolic) modules.push({ entryPath: resolve(import.meta.dir, "runtime/math-hyperbolic.ts") });
     // number-methods.ts imports number-format.ts: one entry weaves both.
     if (params.capabilities.numberMethods) modules.push({ entryPath: resolve(import.meta.dir, "runtime/number-methods.ts") });
     else if (params.capabilities.numberFormat) modules.push({ entryPath: resolve(import.meta.dir, "runtime/number-format.ts") });

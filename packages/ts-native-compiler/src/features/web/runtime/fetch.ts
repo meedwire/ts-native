@@ -18,7 +18,9 @@ import { WEB_DATA, WEB_END, WEB_ERROR, WEB_HEAD } from "./records.ts";
 import { __ntsc_web_Request, __ntsc_web_hook_on_abort, __ntsc_web_hook_signal_reason, __ntsc_web_hook_signal_state } from "./request.ts";
 import { __ntsc_web_Response } from "./response.ts";
 import { __ntsc_web_Source } from "./source.ts";
-import { __ntsc_web_transport_close, __ntsc_web_transport_cookies, __ntsc_web_transport_open, __ntsc_web_transport_resume } from "./transport.ts";
+import {
+  __ntsc_web_transport_close, __ntsc_web_transport_cookies, __ntsc_web_transport_hold, __ntsc_web_transport_open, __ntsc_web_transport_resume,
+} from "./transport.ts";
 
 /** What comes ahead of the reader; above it the transport is told to stop. */
 const __NTSC_WEB_AHEAD = 1048576;
@@ -32,6 +34,10 @@ function __ntsc_web_failure(cause: Error): TypeError {
 class __NtscWebHttpBox extends __ntsc_web_Box {
   resume(address: number): void { __ntsc_web_transport_resume(address); }
   shut(address: number): void { __ntsc_web_transport_close(address); }
+  hold(waits: boolean): void {
+    super.hold(waits);
+    if (this.address !== 0) __ntsc_web_transport_hold(this.address, waits);
+  }
 }
 
 export class __ntsc_web_Exchange {

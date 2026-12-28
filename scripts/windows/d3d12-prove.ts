@@ -35,6 +35,14 @@ export const FEATURE_EXPECTED: { [name: string]: string } = {
   "multi-group-3": "96 96 96 255",
   "multi-group-4": "159 159 159 255",
   "multi-group-7": "255 255 255 255",
+  // 65 envios pequenos antes de um quadro: chegam certos, o ultimo por cima vale, e nenhum manda a GPU trabalhar por conta propria
+  "uploads-first": "0 0 7 255",
+  "uploads-middle": "150 90 7 255",
+  "uploads-over": "9 8 200 255",
+  "uploads-rounds": "0",
+  "uploads-large-top": "50 0 0 255",
+  "uploads-large-bottom": "150 0 0 255",
+  "uploads-after-large": "1 2 3 255",
 };
 const FEATURE_TOLERANCE: { [name: string]: number } = { "multi-group-3": 2, "multi-group-4": 2 };
 
@@ -93,6 +101,10 @@ function runOnPc(tool: string, adapter: string): string {
 const chrome: { probes: number[][] } = JSON.parse(readFileSync(resolve(root, "packages/native-webgpu/fixtures/wgsl/chrome-triangle.json"), "utf8"));
 const adapters = process.argv.slice(2).length > 0 ? process.argv.slice(2) : ["intel", "nvidia", "basic"];
 let failures = 0;
+// Without a name: the one of the desktop, which the system lists first.
+const [taken, first] = ["", "0"].map((adapter) => /ADAPTER (.*)/.exec(runOnPc("triangle", adapter))?.[1]);
+if (taken === undefined || taken !== first) failures++;
+console.log(`${taken !== undefined && taken === first ? "OK  " : "DIFF"} default ${taken}, first of the system ${first}`);
 for (const adapter of adapters) {
   const triangle = runOnPc("triangle", adapter);
   const name = /ADAPTER (.*)/.exec(triangle)?.[1] ?? "?";

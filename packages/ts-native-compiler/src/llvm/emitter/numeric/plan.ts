@@ -46,8 +46,8 @@ function isCallable(fn: IRFunctionDeclaration): boolean {
 }
 
 function isCandidate(fn: IRFunctionDeclaration, isPrivate: (name: string) => boolean): boolean {
-  return isPrivate(fn.name) && !fn.name.startsWith("__ntsc_") && !fn.name.startsWith("ntsc_") && fn.ffi === undefined && fn.rawAbi === undefined &&
-    isCallable(fn) && fn.returnType !== undefined;
+  return (isPrivate(fn.name) || fn.name.startsWith("__ntsc_")) && !fn.name.startsWith("ntsc_") && fn.ffi === undefined &&
+    fn.rawAbi === undefined && isCallable(fn) && fn.returnType !== undefined;
 }
 
 /** What the program says about its module variables. */
@@ -171,7 +171,8 @@ class Planner {
   private markExternal(built: ReadonlyMap<string, NumericFunction>): void {
     const mentioned = new Set(this.byMain);
     for (const fn of this.program.functions) if (!built.has(fn.name)) for (const name of this.mentionedBy(fn)) mentioned.add(name);
-    for (const fn of built.values()) fn.external = mentioned.has(fn.name);
+    // The emitter calls functions of the runtime by name, from assembly that is not in the IR.
+    for (const fn of built.values()) fn.external = mentioned.has(fn.name) || !this.program.isPrivate(fn.name);
   }
   private mentionedBy(fn: IRFunctionDeclaration): ReadonlySet<string> {
     let names = this.mentions.get(fn.name);

@@ -11,7 +11,8 @@ import type { NativeTimeout } from "native:timers";
 import { foreign } from "native:ffi";
 import type { i32, ptr, u32, usize } from "native:ffi";
 import { __ntsc_web_Box } from "./box.ts";
-import { __ntsc_web_hook_cookies_for, __ntsc_web_hook_cookies_keep } from "./cookie-hooks.ts";
+import { __ntsc_web_hook_cookies_keep } from "./cookie-hooks.ts";
+import { __ntsc_web_socket_cookies } from "./socket-headers.ts";
 import { WEB_DATA, WEB_END, WEB_ERROR, WEB_HEAD, WEB_WRITTEN } from "./records.ts";
 import {
   __NTSC_WEB_LINK_BINARY, __NTSC_WEB_LINK_CLOSED, __NTSC_WEB_LINK_CLOSING, __NTSC_WEB_LINK_OPEN, __NTSC_WEB_LINK_TEXT, __NTSC_WEB_LINK_WRITTEN,
@@ -67,7 +68,7 @@ export class __ntsc_web_Link {
   parts: string[];
   size: number;
 
-  constructor(url: __ntsc_url_URL, protocols: string[], wake: () => void) {
+  constructor(url: __ntsc_url_URL, protocols: string[], own: string[], wake: () => void) {
     this.box = new __NtscWebSocketBox(wake);
     this.text = "";
     this.code = 0;
@@ -88,11 +89,10 @@ export class __ntsc_web_Link {
     this.waiting = null;
     this.parts = [];
     this.size = 0;
-    const headers = protocols.length > 0 ? ["Sec-WebSocket-Protocol", protocols.join(", ")] : [];
-    const cookies = __ntsc_web_hook_cookies_for(url.href);
-    if (cookies.byteLength > 0) {
-      __ntsc_array_push_native(headers, "Cookie");
-      __ntsc_array_push_native(headers, cookies);
+    const headers = __ntsc_web_socket_cookies(own, url.href);
+    if (protocols.length > 0) {
+      __ntsc_array_push_native(headers, "Sec-WebSocket-Protocol");
+      __ntsc_array_push_native(headers, protocols.join(", "));
     }
     try {
       __ntsc_web_win_ask(this.box.address, true, "GET", url, headers, 0, 0);

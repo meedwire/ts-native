@@ -164,6 +164,9 @@ export function __ntsc_web_transport_resume(box: number): void {
   __ntsc_web_tell(__ntsc_web_own(box, 0), "resume");
 }
 
+/** The timer of the box is all that holds the program. */
+export function __ntsc_web_transport_hold(_box: number, _waits: boolean): void {}
+
 /** The program is done with the request, answered or not. */
 export function __ntsc_web_transport_close(box: number): void {
   const task = __ntsc_web_own(box, 0);

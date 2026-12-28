@@ -79,4 +79,30 @@ medium("Portrait", 320, 640, "#333333");
 medium("Wide", 800, 400, "#222222");
 medium("Between", 500, 300, "#111111");
 
+const SCHEME = `
+  .box { width: 40px; height: 40px; background-color: #ffffff; }
+  @media (prefers-color-scheme: light) { .box { border: 1px solid #0000ff; } }
+  @media (prefers-color-scheme: dark) { .box { background-color: #101010; width: 60px; } }
+`;
+function schemed(name: string, colorScheme: "light" | "dark" | undefined, color: string): void {
+  describeScene(name, scene => {
+    scene.env({ viewport: { width: 320, height: 640, density: 1 }, colorScheme });
+    scene.css(SCHEME);
+    scene.root(() => <div id="box" className="box"></div>);
+    scene.expectComputedStyle("#box").toMatch({ backgroundColor: color });
+    scene.action("the person changes to dark", action => {
+      action.colorScheme("dark");
+      action.expectComputedStyle("#box").toMatch({ backgroundColor: "#101010" });
+      action.expectPaint().toContainCommands([{ op: "drawRect", selector: "#box", color: "#101010" }]);
+    });
+    scene.action("and back to light", action => {
+      action.colorScheme("light");
+      action.expectComputedStyle("#box").toMatch({ backgroundColor: "#ffffff" });
+    });
+  });
+}
+schemed("Scheme not said", undefined, "#ffffff");
+schemed("Light", "light", "#ffffff");
+schemed("Dark", "dark", "#101010");
+
 console.log("TS_NATIVE_UI_SCENE_SELECTORS_MEDIA_DONE");

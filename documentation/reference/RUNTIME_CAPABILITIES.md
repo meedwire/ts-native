@@ -149,7 +149,7 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
   - a presença da feature injeta o runtime TS de callbacks, escrito em TS (`packages/ts-native-compiler/src/features/timers/runtime/`);
   - a API pública V1 é `NativeTimeout`, `setTimeout`, `clearTimeout`, `setInterval` e `clearInterval`;
   - o kernel nativo usa TimerThread interna POSIX/Darwin/Android, mutex, condvar, clock monotônico e min-heap por deadline; essa thread não armazena closures TS, não aloca heap TS e nunca chama callback TS;
-  - callbacks ficam em tabela TS por `id` e são drenados somente no runtime thread por `__ntsc_timers_drain_ready()` ou `__ntsc_timers_run_until_idle()`;
+  - callbacks ficam em tabela TS por `id` e são drenados somente no runtime thread: `__ntsc_timers_run_until_idle()` no executável de terminal, `__ntsc_timers_drain_turn()` no tique do host (até 8 ms por tique; o resto fica na fila e acorda o host de novo, `KNOWN_ISSUES` §557);
   - executáveis mantêm o processo vivo até não haver timers ativos; artifacts `shared`/UI não bloqueiam o construtor e dependem do host waiter para acordar `ntui_tick`;
   - `reserve` e `arm` são intrínsecos separados para impedir corrida de `delay=0` antes de o callback entrar na tabela TS.
 
@@ -164,6 +164,8 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
 - `nativeWeb.pieces`: os globais de rede que o programa usa (`fetch`, `WebSocket`, `ReadableStream`...); cada um tece só o seu arquivo de `features/web/runtime/`, e o que ele importa. Nenhum global, nenhum byte. Liga também `nativeUrl`, `nativeTimers` e o `AbortSignal` de `nativeEvents` quando a peça precisa (`WEB_NETWORK.md`).
 - `nativeUrl.used`: import de `native:url` (ou de um runtime); tece `features/url/runtime/index.ts`.
 - `nativeCrypto.nodeApi`: import da API do Node em `native:crypto` (default, namespace ou nome que não seja o singleton `crypto`; ou de um runtime); tece `features/crypto/runtime/index.ts`. Só `{ crypto }` (kernels) não tece nada.
+- `nativeCrypto.scrypt`: `scryptSync` importado pelo nome, ou o namespace; tece `features/crypto/runtime/scrypt.ts`.
+- `nativeCrypto.defaultObject`: import default (ou namespace) de `native:crypto`; tece `features/crypto/runtime/default.ts`, o objeto que aponta para todos os nomes. Import só por nome não o carrega.
 - `nativeRegExp.used`: um fonte tem literal de regex, nomeia `RegExp` ou chama `match/matchAll/search` em string; tece `features/regexp/runtime/index.ts`.
 - `nativeGlobals.numberMethods` / `nativeGlobals.valueText`: chamada de `toString(radix)/toFixed/toPrecision/toExponential` (tece `number-methods.ts`, que inclui `number-format.ts`) / conversão de valor de tipo objeto para texto (tece `value-text.ts`).
 - `nativeGlobals.mathAngles`: chamada de `Math.sin/cos/tan/asin/acos/atan/atan2/cbrt/hypot/imul/clz32`; tece `features/globals/runtime/math.ts`.

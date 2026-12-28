@@ -88,7 +88,7 @@ const SHA_CONSTANTS = fromHex(
   "19a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3" +
   "748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2"
 );
-const SHA_INITIAL_STATE = fromHex("6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19");
+export const SHA_INITIAL_STATE = fromHex("6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19");
 /** Round constants as native words, then the 64-word schedule (crypto-raw.ts). */
 const SHA_SOFTWARE_CONTEXT = shaSoftwareContext();
 function shaSoftwareContext(): Bytes {
@@ -99,7 +99,7 @@ function shaSoftwareContext(): Bytes {
 const callSha256Raw = foreign.indirect<(state: ptr, data: ptr, blocks: i32, context: ptr) => void>();
 const sha256RawAddress = foreign.addressOf(sha256BlocksRaw);
 
-function compressSha256(state: ptr, data: ptr, blocks: number): void {
+export function compressSha256(state: ptr, data: ptr, blocks: number): void {
   if (HARDWARE_SHA256) cpu.sha256Blocks(state, data, blocks);
   else callSha256Raw(sha256RawAddress, state, data, blocks, SHA_SOFTWARE_CONTEXT.data);
 }

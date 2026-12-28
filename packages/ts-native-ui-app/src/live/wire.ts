@@ -1,8 +1,9 @@
-// What an app that is being developed asks of macOS: a connection to this same computer, and code that is loaded while it runs.
-// `wire.android.ts` and `wire.windows.ts` are the same for the others. No other build has it.
+// What an app that is being developed asks of macOS and of the simulator of iOS: a connection to this same computer, and code that is loaded while it runs.
+// `wire.android.ts` is the same for Android. No other build has it.
 import { foreign } from "native:ffi";
 import type { i32, ptr, u32, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
+import { loadImage } from "@meedwire/ts-native-compiler/load-image";
 
 const wireC = foreign.lib("c");
 const wireSocket = wireC.fn<(family: i32, kind: i32, protocol: i32) => i32>("socket");
@@ -11,12 +12,21 @@ const wireOption = wireC.fn<(socket: i32, level: i32, name: i32, value: ptr, byt
 const wireRead = wireC.fn<(socket: i32, into: ptr, room: usize, flags: i32) => i32>("recv");
 const wireWrite = wireC.fn<(socket: i32, from: utf8, bytes: usize, flags: i32) => i32>("send");
 const wireClose = wireC.fn<(socket: i32) => i32>("close");
-const wireOpen = wireC.fn<(path: utf8, how: i32) => ptr>("dlopen");
-const wireWhy = wireC.fn<() => string>("dlerror");
-const wireFolder = wireC.fn<(name: utf8) => string>("getenv");
+const wireFile = wireC.fn<(path: utf8, how: utf8) => ptr>("fopen");
+const wireLine = wireC.fn<(into: usize, room: i32, file: ptr) => string>("fgets");
+const wireDone = wireC.fn<(file: ptr) => i32>("fclose");
+const wireRoom = wireC.fn<(count: usize, bytes: usize) => usize>("calloc");
 const wireLeave = wireC.fn<(code: i32) => void>("_exit");
-const AF_INET = 2, SOCK_STREAM = 1, MSG_DONTWAIT = 0x80, NOW_AND_FOR_ALL = 10, SOL_SOCKET = 0xffff, SO_NOSIGPIPE = 0x1022;
+const AF_INET = 2, SOCK_STREAM = 1, MSG_DONTWAIT = 0x80, SOL_SOCKET = 0xffff, SO_NOSIGPIPE = 0x1022;
 
+// The program knows a file, which only this person reads, and not what is in it: the same program is of any session of `ts-native dev`.
+export function channelOf(path: string): string {
+  const file = wireFile(path, "r");
+  if (file === 0) return "";
+  const said = wireLine(wireRoom(1, 128), 128, file);
+  wireDone(file);
+  return said;
+}
 // `at`: 16 bytes to write the address in. Returns -1 when nobody is there.
 export function openWire(port: number, at: number): number {
   const socket = wireSocket(AF_INET, SOCK_STREAM, 0);
@@ -38,7 +48,6 @@ export function openWire(port: number, at: number): number {
 export function readWire(socket: number, into: number, room: number): number { return wireRead(socket, into, room, MSG_DONTWAIT); }
 export function writeWire(socket: number, text: string, bytes: number): void { wireWrite(socket, text, bytes, 0); }
 export function closeWire(socket: number): void { wireClose(socket); }
-// Returns why not, or "".
-export function loadCode(path: string): string { return wireOpen(path, NOW_AND_FOR_ALL) === 0 ? wireWhy() : ""; }
-export function codeFolder(): string { return wireFolder("TMPDIR"); }
+// Returns why not, or "". It goes to memory: the system would first read all of a library in a file, for 200 to 350 ms.
+export function loadCode(at: number, bytes: number, _name: string): string { return loadImage(at, bytes); }
 export function leaveApp(): void { wireLeave(0); }

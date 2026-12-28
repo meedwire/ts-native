@@ -26,7 +26,13 @@ interface __NtscTypedInternals {
   __ntsc_address: number;
 }
 
-function __ntsc_buffer_address(view: Uint8Array): number {
+interface __NtscMemoryInternals {
+  byteLength: number;
+  __ntsc_address: number;
+  __ntsc_memory: string;
+}
+
+export function __ntsc_buffer_address(view: Uint8Array): number {
   return (view as unknown as __NtscTypedInternals).__ntsc_address;
 }
 
@@ -917,6 +923,18 @@ export function __ntsc_buffer_from_native(address: number, length: number): __nt
   const out = new __ntsc_buffer_Buffer(length);
   if (length > 0) mem.copy(__ntsc_buffer_address(out), address, length);
   return out;
+}
+
+/** A Buffer of `length` bytes that nobody wrote yet, not even with zeros: for a system call that fills it in place. */
+export function __ntsc_buffer_unfilled(length: number): __ntsc_buffer_Buffer {
+  const memory = new ArrayBuffer(0);
+  if (length > 0) {
+    const inside = memory as unknown as __NtscMemoryInternals;
+    inside.byteLength = length;
+    inside.__ntsc_memory = __ntsc_string_from_bytes_native(0, length);
+    inside.__ntsc_address = __ntsc_string_data_address_native(inside.__ntsc_memory);
+  }
+  return new __ntsc_buffer_Buffer(memory);
 }
 
 /** The address of the first byte of a view, for a system call that reads it in place (a datagram sent without a copy). */

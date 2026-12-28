@@ -38,6 +38,7 @@ que `scripts/run-example.ts` usa:
 | macOS | `packages/ts-native-ui-macos/host/main.swift`, compilado com `swiftc` contra o módulo `NativeApp` do app | `dist/macos/<nome>.app` (o app é `Contents/Frameworks/app.dylib`) |
 | Android | projeto Gradle `packages/ts-native-ui-android/host`; o que é do app entra por `-Pntui*` | APK em `dist/android/` |
 | Windows | nenhum: a janela é código do motor dentro do mesmo programa | pasta `dist/windows/<nome>/` com o `.exe` e `resources/` |
+| iOS | nenhum, pela mesma razão (`packages/ts-native-ui-ios/src/window.ts`) | `dist/ios/<nome>.app`, um executável só |
 
 As fontes do motor e a pasta `assets` do app vão junto. Quando o host não basta (tema, serviços, janela), o `eject` traz a cópia para dentro do
 projeto, e `hostDirFor` (`packages/ts-native/src/project.ts`) passa a preferi-la.
@@ -74,6 +75,7 @@ qualquer subpasta: o manifesto é procurado subindo a árvore até a raiz.
 - `-O0` (default), `-O1`, `-O2` — a flag pode vir em qualquer posição;
 - `--release` (vale para `run` também): no Android gera o app final, que não se abre por depuração; sem ela sai o de
   depuração. Os dois usam a chave de depuração desta máquina: a da loja é de quem publica;
+- `--device`: no iOS, o app para um iPhone, sem assinatura; sem ela, o do simulador ([usar](../guide/using.md#ios));
 - uma plataforma que falha não esconde as outras: as que deram certo são
   impressas com o caminho do artefato, e só no fim o comando falha listando as
   que quebraram;
@@ -85,7 +87,7 @@ qualquer subpasta: o manifesto é procurado subindo a árvore até a raiz.
 
 | flag | default | efeito |
 | --- | --- | --- |
-| `--platform macos\|android\|windows` | plataforma do host | onde rodar (molde `app`) |
+| `--platform macos\|android\|windows\|ios` | plataforma do host | onde rodar (molde `app`) |
 | `--screenshot[=WxH]` | `1280x832` | PNG headless, só macOS |
 | `--no-launch` | — | constrói/instala sem abrir a janela |
 
@@ -100,10 +102,13 @@ Activity, achada no Kotlin do host pela classe que declara `nativeRenderFrame`.
 
 **Molde `app`, Windows:** constrói de qualquer sistema; abrir, só no Windows. De outro sistema, copie a pasta para o PC.
 
+**Molde `app`, iOS:** num Mac com o Xcode, abre no simulador de `IOS_SIMULATOR` (nome ou número), no que estiver ligado, ou no primeiro iPhone.
+
 ### `ts-native dev`
 
 Abre o app e fica: cada arquivo salvo vai para o app aberto, sem perder o estado; o que não dá para trocar compila tudo de novo e reabre na mesma rota. Só o molde `app`. O app de
-desenvolvimento tem outro nome e outro id (`.dev`) e fica em `dist/<plataforma>-dev`. Como funciona, tempos e limites: `HOT_RELOAD.md`.
+desenvolvimento tem outro nome e outro id (`.dev`) e fica em `dist/<plataforma>-dev`. No macOS, se nada mudou desde a última vez, ele abre na hora, com as mudanças de antes, e o compilador
+se prepara atrás. Como funciona, tempos e limites: `HOT_RELOAD.md`.
 
 ### `ts-native eject --platform macos|android`
 
@@ -125,7 +130,8 @@ projeto.
 | `title` | só `app` | o nome sob o ícone; sem ele, `name` |
 | `id` | só `app` | como os sistemas conhecem o app (`com.empresa.app`); sem ele, `dev.tsnative.<nome>`. Trocar o `id` de um app já instalado faz dele outro app |
 | `version` | só `app` | `1.2.3` (default `1.0.0`): vai para o Info.plist, para `versionName`/`versionCode` (1.2.3 → 1002003) e para as propriedades do `.exe` |
-| `icon` | só `app` | um PNG quadrado (1024 px): `packages/ts-native-ui-app/src/icon.ts` faz dele o `.icns`, os recursos do `.exe` e os `mipmap` do Android |
+| `icon` | só `app` | um PNG quadrado (1024 px): `packages/ts-native-ui-app/src/icon.ts` faz dele o `.icns`, os recursos do `.exe`, os `mipmap` do Android e os PNG do iOS |
+| `scheme` | só `app` | `meuapp`: os endereços `meuapp://...` abrem o app; quem os ouve é `native-app/links` |
 | `android` | só `app` | `permissions`: o que o app pede ao Android, com o nome inteiro (`["android.permission.CAMERA"]`). Ver [Permissões do Android](#permissões-do-android) |
 | `macos` | só `app` | `menuBar: { symbol, width, height }`: o app vira um ícone da barra de menus (nome do SF Symbols) com a página num painel, sem janela nem ícone no Dock. `sign`: identidade do `codesign --sign`; sem ela a assinatura é avulsa, e o sistema volta a perguntar pelo Chaveiro a cada build |
 
@@ -188,7 +194,7 @@ Plataformas: `macos`, `android` e `windows`. As outras são recusadas com mensag
 - **`app.tsconfig.json`** traz tudo o que um app precisa: `jsxImportSource`, os tipos de `native:*` e os de `*.css`. Com
   `jsxImportSource`, um `.tsx` não importa o runtime do JSX: o compilador faz isso (`pipeline/jsx-runtime-import.ts`).
 
-O que o app pede ao sistema está em `native-clipboard` (área de transferência), `native-secrets` (segredos) e `native-app` (links, sair): ver [NATIVE_INTEROP](NATIVE_INTEROP.md).
+O que o app pede ao sistema está em `native-clipboard` (área de transferência), `native-secrets` (segredos), `native-file-picker` (escolher arquivos) e `native-app` (links, sair): ver [NATIVE_INTEROP](NATIVE_INTEROP.md).
 
 ## Plataforma × molde
 
@@ -201,9 +207,9 @@ O que o app pede ao sistema está em `native-clipboard` (área de transferência
 | `linux` | `dist/linux/<nome>` ou `dist/linux/lib<nome>.so` | host Linux: `cli.ts`. Fora dele: cross com `zig cc -target <arch>-linux-gnu` | **recusado** (não há host de UI) |
 
 **Linux, estado real (2026-12-11).** O executável montado num host Linux liga com a CRT e a libc padrão e foi
-executado de verdade em arm64 musl (KNOWN_ISSUES §63). O runtime Linux cobre `process`, rede (TCP) e timers;
-`native:fs`, `native:child_process` e `native:os` só têm implementação de sistema para macOS e lançam
-"operação de sistema não implementada nesta plataforma" no Linux. x86_64 e glibc não foram executados.
+executado de verdade em arm64 musl (KNOWN_ISSUES §63). O runtime Linux cobre `process`, `os`, rede (TCP), timers,
+`native:fs` e `native:child_process`; estes dois só foram medidos em arm64, e em x86_64 o `stat` do `native:fs` lança. Pelo `cli.ts` do compilador, um Mac com `zig` liga x86_64 e
+arm64 com o musl (KNOWN_ISSUES §510). O x86_64 só foi executado pelo Rosetta, sobre um kernel arm64; a glibc não foi executada.
 
 Sem `zig` no PATH (ou `ZIG=<caminho>`), Windows e Linux param no assembly: o
 `build` devolve o `.s` e imprime na nota o comando de link EXATO — o mesmo que
@@ -228,7 +234,7 @@ não diz nada.
 Android, a cópia ganha esses valores no fim do `gradle.properties` (`ntuiCompiler`, `ntuiEntry`, `ntuiAppId`, `ntuiAppName`, `ntuiPermissions`), para abrir no Android
 Studio e construir sem o `ts-native`. Não entram: `build/`, `.gradle/`, `.cxx/`, `.idea/`, `.kotlin/`, `local.properties`, `.DS_Store`.
 
-- No Windows não há o que copiar: a janela é código do motor.
+- No Windows e no iOS não há o que copiar: a janela é código do motor.
 - O pacote Kotlin da Activity não muda; o `applicationId` é do projeto. Por isso a Activity é aberta com o pacote escrito por extenso.
 - `eject` recusa quando a pasta já existe: copiar por cima apagaria as mudanças.
 
@@ -309,12 +315,12 @@ Registrados com repro em [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
 - `String(x)` não resolve e `(x).toString()` miscompila; `"" + x` funciona;
 - `align-items: center` não encolhe item de largura automática;
 - `native:net` não tem transporte real (registry em processo);
-- não há host de UI para iOS e Linux.
+- não há host de UI para Linux.
 
 ## Próximos passos honestos
 
-- **Hosts de UI para iOS e Linux.** Hoje `init --template app` recusa
-  essas plataformas porque não existe código de host no repositório — não é
+- **Host de UI para Linux.** Hoje `init --template app` recusa
+  essa plataforma porque não existe código de host no repositório — não é
   limitação de CLI.
 - **Transporte de `native:net`.** Enquanto `Server`/`Socket` usarem o registry em
   processo, um servidor "escuta" no nada. Por isso o molde `lib` não promete rede.

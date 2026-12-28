@@ -7,7 +7,7 @@ import { compileToAssembly } from "../../index.ts";
 
 const runtime = resolve(import.meta.dir, "runtime");
 const files = readdirSync(runtime).filter((name) => name.endsWith(".ts"));
-const platforms = ["macos", "ios", "android", "windows"];
+const platforms = ["macos", "ios", "android", "windows", "linux"];
 const scratch = mkdtempSync(join(tmpdir(), "ntsc-web-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -103,11 +103,22 @@ test("the client compiles for Android, iOS and Windows, which gets the names it 
   }
 }, 120_000);
 
-test("Linux, which has no client yet, is refused by name", () => {
-  const result = compile("linux", client, { arch: "x86_64", platform: "linux", format: "elf" });
-  expect(result.success).toBe(false);
-  expect(JSON.stringify(result.diagnostics)).toContain("ainda não há cliente de rede para Linux");
-});
+// Linux has no client of the system: the program carries its own, over native:net and native:tls. The others must not.
+for (const arch of ["arm64", "x86_64"] as const) {
+  test(`the client compiles for Linux ${arch}, with a TLS of its own`, () => {
+    const result = compile(`linux-${arch}`, client, { arch, platform: "linux", format: "elf" });
+    expect(result.success, JSON.stringify(result.diagnostics)).toBe(true);
+    expect(result.assembly).toContain("__ntsc_web_OwnLine");
+    expect(result.assembly).toContain("__ntsc_tls_TLSSocket");
+  }, 600_000);
+}
+
+test("macOS carries neither that client nor that TLS", () => {
+  const result = compile("mac-client", client, { arch: "arm64", platform: "macos", format: "macho" });
+  expect(result.success, JSON.stringify(result.diagnostics)).toBe(true);
+  expect(result.assembly).not.toContain("__ntsc_tls_");
+  expect(result.assembly).not.toContain("__ntsc_web_own_");
+}, 120_000);
 
 test("a program says the permission of Android that its use of the network needs", () => {
   const target = { arch: "arm64", platform: "android", format: "elf" } as const;

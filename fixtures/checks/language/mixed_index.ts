@@ -11,6 +11,6 @@ function initial<T extends string>(value: T): string | undefined {
   return value[0];
 }
 function plain<T extends string>(value: T): string {
-  return value.normalize();
+  return value.anchor("x");
 }
 console.log(first([1]), letter("a"), initial("b"), plain("c"));

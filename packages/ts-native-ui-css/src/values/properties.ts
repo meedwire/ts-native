@@ -31,7 +31,7 @@ const keywords = "display position box-sizing overflow overflow-x overflow-y scr
   "font-variant-caps font-variant-numeric font-variant-east-asian font-variant-position font-variant-alternates " +
   "font-synthesis-weight font-synthesis-style font-synthesis-small-caps font-synthesis-position font-feature-settings " +
   "font-variation-settings font-synthesis font-optical-sizing border-style outline-style border-image-source border-image-repeat " +
-  "border-top-style border-right-style border-bottom-style border-left-style";
+  "border-top-style border-right-style border-bottom-style border-left-style field-sizing";
 const numbers = "opacity flex-grow flex-shrink order z-index -webkit-line-clamp line-height";
 const readings = new Map<string, number>();
 function note(names: string, kind: number): void {

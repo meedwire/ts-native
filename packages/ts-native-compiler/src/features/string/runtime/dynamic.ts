@@ -5,6 +5,7 @@
  * canonical codegen (no dynamic property helper).
  */
 import { __ntsc_json_plain_get_property_api } from "native:ts";
+import { __ntsc_string_to_lower_case_api, __ntsc_string_to_upper_case_api } from "./case.ts";
 import {
   __ntsc_string_at_api,
   __ntsc_string_byte_at_api,
@@ -26,8 +27,6 @@ import {
   __ntsc_string_split_api,
   __ntsc_string_starts_with_api,
   __ntsc_string_substring_api,
-  __ntsc_string_to_lower_case_api,
-  __ntsc_string_to_upper_case_api,
   __ntsc_string_trim_api,
   __ntsc_string_trim_end_api,
   __ntsc_string_trim_start_api,

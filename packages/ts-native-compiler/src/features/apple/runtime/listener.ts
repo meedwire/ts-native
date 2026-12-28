@@ -6,9 +6,9 @@ import { Map } from "native:map";
 import { mem } from "native:mem";
 import { appleClass, appleIsNothing, appleName, applePresent, appleProtocol, appleRetain } from "./apple.ts";
 import {
-  BLOCK, BLOCK_ABOUT, BLOCK_CODE, BLOCK_ID, BLOCK_PAGE, OBJECT_TABLE, PAGE, PAGE_BASE, PAGE_BLOCK, PAGE_CALL, PAGE_GONE, PAGE_KEEP, PAGE_LATER_BLOCK, PAGE_LATER_CALL, PAGE_LENGTH, PAGE_LOCK, PAGE_QUEUE, PAGE_SHAPE, PAGE_TARGET,
-  PAGE_WAITS, PAGE_WAITS_LENGTH, TABLE, TABLE_COUNT, TABLE_ID, TABLE_PAGE, TABLE_ROW,
-  ntscCalledBlockCopy, ntscCalledBlockEnd, ntscCalledEnd, ntscCalledForward, ntscCalledLaterBlock, ntscCalledLaterCall, ntscCalledResponds, ntscCalledShape,
+  BLOCK, BLOCK_ABOUT, BLOCK_CODE, BLOCK_ID, BLOCK_PAGE, OBJECT_TABLE, PAGE, PAGE_ASKED, PAGE_BASE, PAGE_BLOCK, PAGE_CALL, PAGE_GONE, PAGE_KEEP, PAGE_LATER_BLOCK, PAGE_LATER_CALL, PAGE_LENGTH, PAGE_LOCK, PAGE_NAMED, PAGE_QUEUE, PAGE_RUN, PAGE_SHAPE,
+  PAGE_WAITS, PAGE_WAITS_LENGTH, TABLE, TABLE_ANSWERS, TABLE_BASE, TABLE_COUNT, TABLE_ID, TABLE_PAGE, TABLE_ROW,
+  ntscCalledBlockCopy, ntscCalledBlockEnd, ntscCalledEnd, ntscCalledEndOver, ntscCalledForward, ntscCalledForwardOver, ntscCalledLaterBlock, ntscCalledLaterCall, ntscCalledResponds, ntscCalledShape,
 } from "./called.ts";
 
 /** `which` is the number of the method in the list that `appleListen` got, and `call` the NSInvocation. */
@@ -33,6 +33,10 @@ const listenKindOf = listenC.fn<(object: ptr) => ptr>("object_getClass");
 const listenHold = listenC.fn<(owner: ptr, key: ptr, value: ptr, how: usize) => void>("objc_setAssociatedObject");
 const listenCopy = listenC.fn<(block: ptr) => ptr>("objc_retainBlock");
 const listenPool = listenC.fn<(object: ptr) => ptr>("objc_autorelease");
+const listenUnder = listenC.fn<(kind: ptr, name: ptr) => ptr>("class_getInstanceMethod");
+const listenCodeOf = listenC.fn<(method: ptr) => ptr>("method_getImplementation");
+const listenTypesOf = listenC.fn<(method: ptr) => ptr>("method_getTypeEncoding");
+const listenMethodAs = listenC.fn<(kind: ptr, name: ptr, code: ptr, types: ptr) => u8>("class_addMethod");
 const listenLock = listenC.fn<(lock: ptr) => void>("os_unfair_lock_lock");
 const listenUnlock = listenC.fn<(lock: ptr) => void>("os_unfair_lock_unlock");
 const listenMain = listenC.fn<() => i32>("pthread_main_np");
@@ -43,7 +47,7 @@ const sendAsks = listenC.fn<(to: ptr, what: ptr) => ptr>("objc_msgSend");
 const sendTo = listenC.fn<(to: ptr, what: ptr, value: ptr) => void>("objc_msgSend");
 const sendAt = listenC.fn<(to: ptr, what: ptr, value: ptr, at: isize) => void>("objc_msgSend");
 
-const EVERY_IMAGE = -2, RETAINED = 1;
+const EVERY_IMAGE = -2, ASSIGNED = 0, RETAINED = 1;
 const WAITS = "apple: the system called a function of the program in another thread, and waits for what it does: only the main thread runs the program\n";
 const objects = new Map<number, AppleDoes>(), blocks = new Map<number, AppleRuns>(), kinds = new Map<string, ptr>(), kindsMade = new Map<number, string>(), shapes = new Map<string, ptr>();
 const givenRoom = listenRoom(1, 1024);
@@ -55,9 +59,9 @@ function ended(error: unknown): void {
   listenWrite(2, text, text.byteLength);
   listenAbort();
 }
-function ntscListenerCall(self: ptr, call: ptr): void {
+function ntscListenerCall(table: ptr, call: ptr): void {
   try {
-    const table = mem.readPtr(self, OBJECT_TABLE), does = objects.get(mem.readUsize(table, TABLE_ID)), name = mem.addr(sendAsks(call, selectorOf)), count = mem.readUsize(table, TABLE_COUNT);
+    const does = objects.get(mem.readUsize(table, TABLE_ID)), name = mem.addr(sendAsks(call, selectorOf)), count = mem.readUsize(table, TABLE_COUNT);
     for (let which = 0; which < count; which += 1) if (mem.readUsize(table, TABLE + which * TABLE_ROW) === name) return does?.(which, call);
   } catch (error) { ended(error); }
 }
@@ -78,13 +82,15 @@ function ready(): void {
   mem.writePtr(at, PAGE_LATER_CALL, foreign.addressOf(ntscCalledLaterCall));
   mem.writePtr(at, PAGE_LATER_BLOCK, foreign.addressOf(ntscCalledLaterBlock));
   mem.writePtr(at, PAGE_KEEP, appleName("retainArguments"));
-  mem.writePtr(at, PAGE_TARGET, appleName("target"));
   mem.writePtr(at, PAGE_SHAPE, appleName("methodSignature"));
   mem.writePtr(at, PAGE_LENGTH, appleName("methodReturnLength"));
   mem.writePtr(at, PAGE_WAITS, listenText(WAITS));
   mem.writeUsize(at, PAGE_WAITS_LENGTH, WAITS.byteLength);
   shapeOf = appleName("signatureWithObjCTypes:");
   selectorOf = appleName("selector");
+  mem.writePtr(at, PAGE_ASKED, selectorOf);
+  mem.writePtr(at, PAGE_NAMED, appleName("setSelector:"));
+  mem.writePtr(at, PAGE_RUN, appleName("invoke"));
   givenAt = appleName("getArgument:atIndex:");
   answerWith = appleName("setReturnValue:");
   stackBlock = applePresent(listenSymbol(EVERY_IMAGE, "_NSConcreteStackBlock"), "the class of the blocks");
@@ -126,14 +132,20 @@ function kindOf(protocol: string): ptr {
 /** An object of the class that answers for `protocol`, counted once. `given` has the name of each method and its types, by the number that the program knows it by. */
 export function appleListen(protocol: string, given: string, does: AppleDoes): ptr {
   ready();
-  const object = listenNew(kindOf(protocol), 0), words = given.split(" "), count = words.length / 2, table = listenRoom(1, TABLE + count * TABLE_ROW);
+  const object = listenNew(kindOf(protocol), 0);
+  mem.writePtr(object, OBJECT_TABLE, tableOf(appleClass("NSObject"), given.split(" "), does));
+  return object;
+}
+function tableOf(base: ptr, words: readonly string[], does: AppleDoes): ptr {
+  const count = words.length / 2, table = listenRoom(1, TABLE + count * TABLE_ROW);
   made += 1;
   objects.set(made, does);
   mem.writeUsize(table, TABLE_ID, made);
   mem.writePtr(table, TABLE_PAGE, page);
   mem.writeUsize(table, TABLE_COUNT, count);
+  mem.writePtr(table, TABLE_BASE, base);
   for (let i = 0; i < count; i += 1) {
-    const types = words[i * 2 + 1] ?? "";
+    const types = (words[i * 2 + 1] ?? "").replace("&", "");
     let shape = shapes.get(types);
     if (shape === undefined) {
       shape = applePresent(sendTypes(appleClass("NSMethodSignature"), shapeOf, types), types);
@@ -143,9 +155,82 @@ export function appleListen(protocol: string, given: string, does: AppleDoes): p
     mem.writePtr(table, TABLE + i * TABLE_ROW, appleName(words[i * 2] ?? ""));
     mem.writePtr(table, TABLE + i * TABLE_ROW + 8, shape);
   }
-  mem.writePtr(object, OBJECT_TABLE, table);
+  return table;
+}
+
+/** What the program answers for a protocol, for an object of another class. */
+export interface AppleConforms { protocol: string; given: string; does: AppleDoes }
+const kindsOver = new Map<string, ptr>();
+/** The name that the method of the system has in a class of the program that has one of its own in its place. */
+const underName = (name: string): ptr => appleName(`ntscUnder_${name}`);
+// The methods are of the class, so there is one for each set of them. What the program does not give stays as the system has it.
+function kindOver(base: string, words: readonly string[], also: readonly AppleConforms[]): ptr {
+  const key = [base, ...also.map((one) => one.protocol), ...words].join(" "), known = kindsOver.get(key);
+  if (known !== undefined) return known;
+  const under = appleClass(base), kind = applePresent(listenKind(under, `Ntsc${kindsOver.size}_${base}`, 0), "a class of the program");
+  const forward = applePresent(listenSymbol(EVERY_IMAGE, "_objc_msgForward"), "what sends a call on");
+  for (let i = 0; i < words.length; i += 2) {
+    const name = words[i] ?? "-", types = words[i + 1] ?? "";
+    if (name === "-") continue;
+    const method = listenUnder(under, appleName(name));
+    if (!appleIsNothing(method)) listenMethodAs(kind, underName(name), listenCodeOf(method), listenTypesOf(method));
+    listenMethod(kind, appleName(name), types.startsWith("&") ? applePresent(listenSymbol(EVERY_IMAGE, "_objc_msgForward_stret"), "what sends a call on") : forward, types.replace("&", ""));
+  }
+  listenMethod(kind, appleName("forwardInvocation:"), foreign.addressOf(ntscCalledForwardOver), "v@:@");
+  listenMethod(kind, appleName("dealloc"), foreign.addressOf(ntscCalledEndOver), "v@:");
+  for (const { protocol } of also) {
+    const asked = appleProtocol(protocol);
+    if (!appleIsNothing(asked)) listenConforms(kind, asked);
+  }
+  listenReady(kind);
+  kindsOver.set(key, kind);
+  return kind;
+}
+/**
+ * An object of the class BASE of the system, made with `init`, in which the methods of `given` are of the program, and that answers for the
+ * protocols of `also` too. Counted once.
+ */
+export function appleOver(base: string, given: string, does: AppleDoes, also: readonly AppleConforms[]): ptr {
+  ready();
+  const words = [given, ...also.map((one) => one.given)].filter((one) => one !== "").flatMap((one) => one.split(" ")), first = given === "" ? 0 : given.split(" ").length / 2;
+  const table = tableOf(appleClass(base), words, (which, call) => {
+    if (which < first) return does(which, call);
+    let left = which - first;
+    for (const one of also) {
+      const count = one.given.split(" ").length / 2;
+      if (left < count) return one.does(left, call);
+      left -= count;
+    }
+  });
+  const under = appleClass(base);
+  for (let i = 0; i < words.length; i += 2) {
+    const name = words[i] ?? "-";
+    if (name !== "-" && !appleIsNothing(listenUnder(under, appleName(name)))) mem.writePtr(table, TABLE + i / 2 * TABLE_ROW + 16, underName(name));
+  }
+  const room = sendAsks(kindOver(base, words, also), appleName("alloc"));
+  listenHold(room, appleName("forwardInvocation:"), table, ASSIGNED);
+  listenHold(room, appleName("dealloc"), table, ASSIGNED);
+  const object = applePresent(sendAsks(room, appleName("init")), base);
+  if (mem.addr(object) !== mem.addr(room)) throw new Error(`apple: ${base} makes an object of another class, and the program cannot answer for it`);
+  mem.writeUsize(table, TABLE_ANSWERS, 1);
   return object;
 }
+/** Runs the method of the system that one of the program took the place of. */
+export function appleUnder(call: ptr, name: string): void {
+  sendTo(call, appleName("setSelector:"), underName(name));
+  sendAsks(call, appleName("invoke"));
+}
+/** What the method of the system answered, until the next one is asked. */
+export function appleUnderAnswer(call: ptr): ptr {
+  sendTo(call, appleName("getReturnValue:"), givenRoom);
+  return givenRoom;
+}
+
+/** What the system tells, when it asks for an object and the name of one of its methods. It goes with the pool of the call. */
+export function appleTold(does: () => void): ptr { return listenPool(appleListen("Action", "ntscAct: v@:@", () => { does(); })); }
+export function appleToldName(): ptr { return appleName("ntscAct:"); }
+/** Who tells does not always hold what it tells: it goes with OWNER. */
+export function appleToldBy(owner: ptr, told: ptr): void { if (!appleIsNothing(owner)) listenHold(owner, told, told, RETAINED); }
 /** Where the argument `at` of the method is now, until the next one is asked. */
 export function appleGivenAt(call: ptr, at: number): ptr {
   sendAt(call, givenAt, givenRoom, at + 2);

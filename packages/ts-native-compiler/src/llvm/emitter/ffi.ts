@@ -769,6 +769,11 @@ export function emitFfiWrapperFunction(
   }
   if (!rawFfi) emitBoxedReturn(ctx, fn.ffi.returnType);
   else if (fn.ffi.returnType.kind === "void") ctx.asm.movImm(ctx.asm.returnReg, 0);
+  // The callee fills only the bits of its type: an i32 that is negative would read as 0xfffffffe in the whole word.
+  else if (fn.ffi.returnType.kind === "integer" && fn.ffi.returnType.typeName !== undefined) {
+    const abi = integerAbi(ctx, fn.ffi.returnType);
+    if (abi.bits < ctx.asm.wordSize * 8) narrowInteger(ctx, ctx.asm.returnReg, abi.bits, abi.signed);
+  }
   ctx.asm.leaveFrame();
   ctx.asm.ret();
 }

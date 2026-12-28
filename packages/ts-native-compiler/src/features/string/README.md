@@ -60,3 +60,20 @@ que entra também no programa dos runtimes (`STRING_BYTES_TYPES`, em `pipeline/f
 `byteSlice` devolve seria `any`, e `.byteLength` dele leria `undefined`. `string-byte-lane.test.ts` confere a lista de
 arquivos com o verificador de tipos. Texto que chega de outro runtime pelo import cru (`native:buffer`) é `any`: anote a
 variável como `string`.
+
+## `toLowerCase`, `normalize` e `localeCompare`
+
+`toLowerCase`, `toUpperCase` e os dois `toLocale…` são de `runtime/case.ts`, que entra quando um fonte do programa ou de um runtime muda a caixa de um texto (`usesStringCase`), ou com
+`runtime/dynamic.ts`. O texto ASCII não chega às tabelas; os outros passam por `case-raw.ts`, que as lê onde estão, sem nada no heap. Um texto escrito byte a byte termina em
+`__ntsc_unicode_sealed`, que marca o que tem metade de um emoji.
+
+`unicode.ts` lê a chamada dos outros e escolhe o runtime: `normalize.ts` (NFC e NFD), `normalize-compat.ts` (NFKC, NFKD ou forma que só se sabe em execução) ou
+`collate.ts` (`localeCompare`). Só entra no programa o que ele usa, tabelas inclusive (`unicode.test.ts`). O que não daria a resposta do Node não compila:
+outro idioma, idioma que só se sabe em execução, e opções que não sejam `sensitivity` e `numeric` escritas na chamada.
+
+As tabelas (`unicode-*.ts`) são geradas por `bun run scripts/generate/gen-unicode-tables.ts`, sem baixar nada. A normalização e a caixa são medidas pelo JavaScript do
+Bun e do Node, que têm de concordar em todo code point. Os pesos da ordem vêm do ICU do macOS (`scripts/generate/unicode-collation.ts`, só roda num Mac) e
+são conferidos contra o `Intl.Collator` dos dois. Os formatos estão nos geradores; a leitura, em `packed.ts`, `canonical-raw.ts` e `collate-raw.ts`.
+
+O trabalho com números fica em `packed.ts` e nos `*-raw.ts`, que são `"use raw"`: palavras da máquina, comparação sem sinal, divisão inteira. Em valores comuns o mesmo
+código ocupava de duas a três vezes mais e levava o dobro do tempo. Lá não há número negativo nem fração.

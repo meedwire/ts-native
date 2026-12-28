@@ -45,6 +45,7 @@ const STRING_HAS_SURROGATE = 2;
 const KIND_NUMBER = 6;
 /** An object with a descriptor of its own (objects/runtime/expando.ts); only in a message. */
 const KIND_DICTIONARY = 64;
+const KIND_ERROR_DICTIONARY = 65;
 const HEAP_FLAGS = 8;
 const HEAP_SHAPE = 16;
 const HEAP_SIZE = 24;
@@ -209,15 +210,21 @@ function packShaped(pack: ptr, object: ptr, kind: usize): void {
   packValues(pack, to + 32 + flags * 8, object + HEAP_SLOTS + flags * 8, slots);
 }
 
+/** The object gained a key: its descriptor is of its own heap and dies with it, so the keys go by name. */
+function ownsDescriptor(object: ptr): boolean {
+  const shape = mem.readUsize(object, HEAP_SHAPE);
+  return shape !== 0 && mem.readUsize(shape - 16, 0) === EXPANDO_MAGIC;
+}
+
 /** kind, flags, inline slots, keys; then the presence words and each key with its value. */
-function packDictionary(pack: ptr, object: ptr): void {
+function packDictionary(pack: ptr, object: ptr, kind: usize): void {
   const flags = mem.readUsize(object, HEAP_FLAGS);
   const inline = mem.readUsize(object, HEAP_SIZE);
   const descriptor = mem.readUsize(object, HEAP_SHAPE);
   const keys = mem.readUsize(descriptor, 0);
   const to = packRoom(pack, 32 + flags * 8 + keys * 16);
   if (to === 0) return;
-  mem.writeUsize(to, 0, KIND_DICTIONARY);
+  mem.writeUsize(to, 0, kind);
   mem.writeUsize(to, 8, flags);
   mem.writeUsize(to, 16, inline);
   mem.writeUsize(to, 24, keys);
@@ -261,11 +268,11 @@ function packObject(pack: ptr, object: ptr): void {
     mem.writeUsize(to, 0, KIND_NUMBER);
     mem.writeUsize(to, 8, mem.readUsize(object, HEAP_SLOTS));
   } else if (kind === KIND_OBJECT) {
-    const shape = mem.readUsize(object, HEAP_SHAPE);
-    if (shape !== 0 && mem.readUsize(shape - 16, 0) === EXPANDO_MAGIC) packDictionary(pack, object);
+    if (ownsDescriptor(object)) packDictionary(pack, object, KIND_DICTIONARY);
     else packShaped(pack, object, KIND_OBJECT);
   } else if (kind === KIND_ERROR) {
-    packShaped(pack, object, KIND_ERROR);
+    if (ownsDescriptor(object)) packDictionary(pack, object, KIND_ERROR_DICTIONARY);
+    else packShaped(pack, object, KIND_ERROR);
   } else if (kind === KIND_FUNCTION) {
     packFunction(pack, object);
   } else {
@@ -368,10 +375,11 @@ function unpackNew(record: ptr): ptr {
   }
   // The dictionary's shape comes with its keys; until then it has only its inline slots.
   const flags = mem.readUsize(record, 8);
-  const slots = kind === KIND_DICTIONARY ? mem.readUsize(record, 16) : mem.readUsize(record, 24);
-  const object = heapNew(kind === KIND_DICTIONARY ? KIND_OBJECT : kind, flags + slots, slots);
+  const byName = kind === KIND_DICTIONARY || kind === KIND_ERROR_DICTIONARY;
+  const slots = byName ? mem.readUsize(record, 16) : mem.readUsize(record, 24);
+  const object = heapNew(kind === KIND_DICTIONARY ? KIND_OBJECT : byName ? KIND_ERROR : kind, flags + slots, slots);
   mem.writeUsize(object, HEAP_FLAGS, flags);
-  if (kind !== KIND_DICTIONARY) mem.writeUsize(object, HEAP_SHAPE, mem.readUsize(record, 16));
+  if (!byName) mem.writeUsize(object, HEAP_SHAPE, mem.readUsize(record, 16));
   if (flags !== 0) mem.copy(object + HEAP_SLOTS, record + 32, flags * 8);
   fillUndefined(object + HEAP_SLOTS + flags * 8, slots);
   return object;
@@ -421,7 +429,7 @@ function unpackFill(objects: ptr, record: ptr, object: ptr): ptr {
     return record + 32;
   }
   const flags = mem.readUsize(record, 8);
-  if (kind === KIND_DICTIONARY) {
+  if (kind === KIND_DICTIONARY || kind === KIND_ERROR_DICTIONARY) {
     unpackDictionary(objects, record, object);
     return record + 32 + flags * 8 + mem.readUsize(record, 24) * 16;
   }
@@ -436,7 +444,7 @@ export function recordBytes(record: ptr): usize {
   if (kind === KIND_NUMBER) return 16;
   if (kind === KIND_ARRAY) return 16 + mem.readUsize(record, 8) * 8;
   if (kind === KIND_FUNCTION) return 32;
-  if (kind === KIND_DICTIONARY) return 32 + mem.readUsize(record, 8) * 8 + mem.readUsize(record, 24) * 16;
+  if (kind === KIND_DICTIONARY || kind === KIND_ERROR_DICTIONARY) return 32 + mem.readUsize(record, 8) * 8 + mem.readUsize(record, 24) * 16;
   return 32 + (mem.readUsize(record, 8) + mem.readUsize(record, 24)) * 8;
 }
 

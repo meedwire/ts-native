@@ -37,6 +37,6 @@ export function getBackend(arch: string, target: AsmTarget = DEFAULT_ASM_TARGET)
 }
 
 export { type ArchBackend } from "./types.ts";
-export type { AsmTarget, AsmPlatform, AsmObjectFormat, ArtifactMode, F64LaneBackend, F64ArithOp, F64UnaryOp, F64CompareOp } from "./types.ts";
+export type { AsmTarget, AsmPlatform, AsmObjectFormat, ArtifactMode, OutputStream, F64LaneBackend, F64ArithOp, F64UnaryOp, F64CompareOp } from "./types.ts";
 export { x86_64 } from "./x86_64.ts";
 export { arm64 } from "./arm64.ts";

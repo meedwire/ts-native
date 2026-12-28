@@ -54,7 +54,7 @@ ciclo (o check cobra). Arquivo de outro pacote que não é módulo (host, fonte)
 `packages/native-webgpu` é WebGPU para o ts-native (tradutor WGSL→MSL/SPIR-V/HLSL; Metal, Vulkan e Direct3D 12) e **não conhece a UI**: nenhuma
 menção a `ntui`/`ts-native-ui` ali. Quem usa é `packages/ts-native-ui-gpu`, o ÚNICO renderer da UI nos três sistemas. Não reintroduzir OpenGL nem
 desenho no host. Antes de mexer, leia `documentation/reference/WEBGPU_BACKEND.md`. Mudou o tradutor, um backend ou `quad-shader.ts`:
-`bun test ./packages/native-webgpu ./packages/ts-native-ui-gpu` (os testes de Vulkan rodam com um aparelho ou emulador no `adb`).
+`bun test --preload ./scripts/dev/bun-engine-preload.ts ./packages/native-webgpu ./packages/ts-native-ui-gpu` (os testes de Vulkan rodam com um aparelho ou emulador no `adb`).
 
 ## 2.3) O motor da UI
 

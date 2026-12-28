@@ -38,7 +38,8 @@
     "fixtures/checks/native-net/net_socket_reconnect_after_close.ts",
     "fixtures/checks/native-net/net_connect_lookup.ts",
     "fixtures/checks/native-net/net_connect_autoselect_family.ts",
-    "fixtures/checks/native-net/net_socket_set_timeout_validation.ts"
+    "fixtures/checks/native-net/net_socket_set_timeout_validation.ts",
+    "fixtures/checks/native-net/net_client_life.ts"
   ],
   "matrixIds": [
     "native_net_addresses",
@@ -71,9 +72,12 @@
     "native_net_connect_autoselect_family",
     "native_net_connect_autoselect_family_o2",
     "native_net_socket_set_timeout_validation",
-    "native_net_socket_set_timeout_validation_o2"
+    "native_net_socket_set_timeout_validation_o2",
+    "native_net_client_life",
+    "native_net_client_life_o2"
   ],
   "tests": [
-    "packages/ts-native-compiler/src/features/net/net.test.ts"
+    "packages/ts-native-compiler/src/features/net/net.test.ts",
+    "packages/ts-native-compiler/src/features/net/windows-net.test.ts"
   ]
 }

@@ -240,6 +240,7 @@ export const NATIVE_TS_TIMER_INTRINSICS = {
   popReadyNative: "__ntsc_timer_pop_ready_native",
   waitReadyOrEmptyNative: "__ntsc_timer_wait_ready_or_empty_native",
   activeCountNative: "__ntsc_timer_active_count_native",
+  clockNative: "__ntsc_timer_clock_native",
   shutdownNative: "__ntsc_timer_shutdown_native",
 } as const;
 
@@ -412,3 +413,12 @@ export function collectGlobalNativeTsBindings(program: ts.Program): NativeTsBind
   }
   return result;
 }
+
+/** `a ** b` and `a **= b` are Number::exponentiate, a function of the globals runtime. */
+export const NATIVE_POW_RUNTIME = "__ntsc_math_pow";
+
+/**
+ * `a[k] op= v` (`??=`, `||=`, `&&=`) whose object or key must be evaluated once: `[object, key, operator, value]`
+ * (llvm/emitter/logical-member.ts). A call, so that no branch emitter takes the read and the write apart.
+ */
+export const NATIVE_LOGICAL_MEMBER_INTRINSIC = "__ntsc_logical_member";

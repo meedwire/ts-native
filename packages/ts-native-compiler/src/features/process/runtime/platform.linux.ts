@@ -1,6 +1,6 @@
 /** native:process on Linux: argv/environ from /proc/self. */
 import { foreign } from "native:ffi";
-import type { ptr } from "native:ffi";
+import type { i32, ptr } from "native:ffi";
 import { mem } from "native:mem";
 import {
   __ntsc_process_c_string,
@@ -10,16 +10,24 @@ import {
   __ntsc_process_posix_exit,
   __ntsc_process_posix_getgid,
   __ntsc_process_posix_getuid,
+  __ntsc_process_posix_ppid,
+  __ntsc_process_posix_usage,
+  __ntsc_process_posix_kill,
   __ntsc_process_posix_pid,
   __ntsc_process_posix_poll_wait,
   __ntsc_process_posix_read_strings,
   __ntsc_process_posix_write,
   __ntsc_process_posix_chdir,
 } from "./posix.ts";
+import "./signals.ts";
 
 const __ntsc_process_linux = foreign.lib("c");
 const __ntsc_process_linux_errno_address = __ntsc_process_linux.fn<() => ptr>("__errno_location");
 const __ntsc_process_linux_malloc = __ntsc_process_linux.fn<(size: number) => ptr>("malloc");
+const __ntsc_process_linux_signals_open = __ntsc_process_linux.fn<() => i32>("ntsc_process_signals_open");
+const __ntsc_process_linux_signal_take = __ntsc_process_linux.fn<(signal: i32) => i32>("ntsc_process_signal_take");
+const __ntsc_process_linux_signal_leave = __ntsc_process_linux.fn<(signal: i32) => void>("ntsc_process_signal_leave");
+const __ntsc_process_linux_signal_next = __ntsc_process_linux.fn<() => i32>("ntsc_process_signal_next");
 const __ntsc_process_linux_free = __ntsc_process_linux.fn<(address: ptr) => void>("free");
 const __ntsc_process_linux_sysconf = __ntsc_process_linux.fn<(name: number) => number>("sysconf");
 const __ntsc_process_linux_uname = __ntsc_process_linux.fn<(name: ptr) => number>("uname");
@@ -116,4 +124,39 @@ export function __ntsc_process_os_rss(): number {
   }
   const pageSize = __ntsc_process_linux_sysconf(__NTSC_PROCESS_LINUX_SC_PAGESIZE);
   return digits > 0 && pageSize > 0 ? pages * pageSize : -1;
+}
+
+/** The signals of Linux in the order of their numbers, which start at 1. */
+export const __ntsc_process_os_signals: readonly string[] = [
+  "SIGHUP", "SIGINT", "SIGQUIT", "SIGILL", "SIGTRAP", "SIGABRT", "SIGBUS", "SIGFPE", "SIGKILL", "SIGUSR1", "SIGSEGV", "SIGUSR2", "SIGPIPE", "SIGALRM", "SIGTERM", "SIGSTKFLT",
+  "SIGCHLD", "SIGCONT", "SIGSTOP", "SIGTSTP", "SIGTTIN", "SIGTTOU", "SIGURG", "SIGXCPU", "SIGXFSZ", "SIGVTALRM", "SIGPROF", "SIGWINCH", "SIGIO", "SIGPWR", "SIGSYS",
+];
+
+/** kill(2): 0, or -1 with errno set. */
+export function __ntsc_process_os_kill(pid: number, signal: number): number {
+  return __ntsc_process_posix_kill(pid, signal);
+}
+
+export function __ntsc_process_os_signals_open(): number {
+  return __ntsc_process_linux_signals_open();
+}
+
+export function __ntsc_process_os_signal_take(signal: number): number {
+  return __ntsc_process_linux_signal_take(signal);
+}
+
+export function __ntsc_process_os_signal_leave(signal: number): void {
+  __ntsc_process_linux_signal_leave(signal);
+}
+
+export function __ntsc_process_os_signal_next(): number {
+  return __ntsc_process_linux_signal_next();
+}
+
+export function __ntsc_process_os_ppid(): number {
+  return __ntsc_process_posix_ppid();
+}
+
+export function __ntsc_process_os_usage(): number[] {
+  return __ntsc_process_posix_usage(1);
 }

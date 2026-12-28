@@ -1,11 +1,14 @@
 /** WebSocket of the WebSockets standard: the object of the program; the protocol is socket-link.*.ts. */
 import "native:string";
-import { __ntsc_array_push_native, __ntsc_string_byte_length_native, __ntsc_string_data_address_native } from "native:ts";
+import {
+  __ntsc_array_push_native, __ntsc_json_plain_get_property_api, __ntsc_string_byte_length_native, __ntsc_string_data_address_native,
+} from "native:ts";
 import { __ntsc_string_well_formed_utf8 } from "native:string";
 import { __ntsc_url_URL } from "native:url";
 import { mem } from "native:mem";
 import { __ntsc_events_DOMException, __ntsc_events_Event, __ntsc_events_EventTarget } from "../../events/runtime/event-target.ts";
 import { __ntsc_web_Blob, __ntsc_web_blob_make } from "./blob.ts";
+import { __ntsc_web_socket_headers } from "./socket-headers.ts";
 import { __ntsc_web_CloseEvent, __ntsc_web_MessageEvent } from "./message-event.ts";
 import { __ntsc_web_address, __ntsc_web_view_bytes } from "./source.ts";
 import {
@@ -28,8 +31,15 @@ export class __ntsc_web_WebSocket extends __ntsc_events_EventTarget {
   __ntsc_binary: string;
   __ntsc_link: __ntsc_web_Link;
 
-  constructor(url: unknown, protocols?: unknown) {
+  /** OPTIONS: the subprotocols, or `{ protocols, headers }`, as in Node and Bun. */
+  constructor(url: unknown, options?: unknown) {
     super();
+    let protocols = options;
+    let headers: string[] = [];
+    if (typeof options === "object" && options !== null && !Array.isArray(options)) {
+      protocols = __ntsc_json_plain_get_property_api<unknown>(options, "protocols");
+      headers = __ntsc_web_socket_headers(__ntsc_json_plain_get_property_api<unknown>(options, "headers"));
+    }
     let address: __ntsc_url_URL;
     try {
       address = new __ntsc_url_URL("" + url);
@@ -68,7 +78,7 @@ export class __ntsc_web_WebSocket extends __ntsc_events_EventTarget {
     this.__ntsc_buffered = 0;
     this.__ntsc_protocol = "";
     this.__ntsc_binary = "blob";
-    this.__ntsc_link = new __ntsc_web_Link(address, wanted, (): void => { this.__ntsc_pump(); });
+    this.__ntsc_link = new __ntsc_web_Link(address, wanted, headers, (): void => { this.__ntsc_pump(); });
   }
 
   get CONNECTING(): number { return 0; }

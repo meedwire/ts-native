@@ -48,8 +48,12 @@ para medir por diferença) e os tipos `SceneElement` e `SceneBox`.
 
 **Preparo:** `env` (`viewport`, `platform`, `inset`, `tolerance`, `renderMode`), `fonts`, `assets`, `css`, e `root(() => JSX)` ou `html(texto)`.
 
-**Ações**, todas pelo caminho do host: `click`, `press`, `release`, `drag`, `hover`, `pointerLeave`, `scroll`, `type`, `paste`, `undo`, `key`, `keyWithModifiers`,
-`advanceTime(ms)`. Alvo é um seletor que casa com um elemento só, ou um ponto. O relógio só anda com `advanceTime`: animação e arremesso são exatos.
+**Ações**, todas pelo caminho do host: `click`, `press`, `release`, `drag`, `hover`, `pointerLeave`, `scroll`, `type`, `paste`, `undo`, `colorScheme("dark" | "light")`, `key`, `keyWithModifiers`,
+`finger(passo, alvo, id?)`, `advanceTime(ms)`. `press`, `release`, `drag` e `hover` são o mouse; `finger("down" | "move" | "up" | "cancel", alvo, id)` é um dedo
+da tela de toque, e `id` separa dois. `hover` depois de `press` move o mouse apertado. Alvo é um seletor que casa com um elemento só, ou um ponto. O relógio só anda com `advanceTime`: animação e arremesso são exatos.
+
+No `<textarea>`, `key(NTUI_INPUT_KEY_UP)` e `key(NTUI_INPUT_KEY_DOWN)` andam de linha, e `type`/`paste` com `\n` inserem quebras. Em `scene.html()`, o
+`<textarea>` aceita `rows`, `cols`, `placeholder` e o texto dentro.
 
 **Perguntas:**
 

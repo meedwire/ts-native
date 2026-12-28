@@ -242,8 +242,7 @@ export function collectTopLevelSymbolCollisions(
  *   - declaração com decorator (`@abi("value")`, `@jni(...)`) ou registrada com `abi.c(fn)` — nome vira símbolo literal
  *   - nome citado em `foreign.symbolAddress("...")` / `addressOf`
  *   - nome com prefixo reservado de ABI de plataforma ou do runtime
- *   - binding de import nativo com o mesmo nome para exports diferentes (as
- *     features leem o nome local do import)
+ *   - binding de import nativo que a feature baixa pelo nome local (collectNativeBindingCollisions)
  * Binding de import de módulo do usuário (namespace, default, alias) é
  * renomeado por módulo: o prelúdio `const` é regerado com o nome novo.
  */
@@ -393,23 +392,26 @@ function importBindingsOf(sourceFile: ts.SourceFile, name: string, native: boole
   return found;
 }
 
-/** What a file's native imports bind to `name` (`native:m#export`), if any. */
-function nativeImportTargetOf(sourceFile: ts.SourceFile, name: string): string | null {
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const featureId = statement.moduleSpecifier.text;
-    const clause = statement.importClause;
-    if (!featureId.startsWith("native:") || !clause || clause.isTypeOnly) continue;
-    if (clause.name?.text === name) return `${featureId}#default`;
-    const named = clause.namedBindings;
-    if (named && ts.isNamespaceImport(named) && named.name.text === name) return `${featureId}#*`;
-    if (named && ts.isNamedImports(named)) {
-      for (const element of named.elements) {
-        if (!element.isTypeOnly && element.name.text === name) return `${featureId}#${element.propertyName?.text ?? name}`;
-      }
+interface NativeBinding {
+  name: ts.Identifier;
+  module: string;
+  /** `default`, `*` for the whole module, or the name of the export. */
+  exported: string;
+}
+
+/** What the `native:` imports of a file bind at its top level. */
+function nativeBindingsOf(sourceFile: ts.SourceFile): NativeBinding[] {
+  return sourceFile.statements.flatMap((statement): NativeBinding[] => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
+    const module = statement.moduleSpecifier.text, clause = statement.importClause, bound = clause?.namedBindings;
+    if (!module.startsWith("native:") || !clause || clause.isTypeOnly) return [];
+    const found: NativeBinding[] = clause.name ? [{ name: clause.name, module, exported: "default" }] : [];
+    if (bound && ts.isNamespaceImport(bound)) found.push({ name: bound.name, module, exported: "*" });
+    if (bound && ts.isNamedImports(bound)) {
+      for (const one of bound.elements) if (!one.isTypeOnly) found.push({ name: one.name, module, exported: (one.propertyName ?? one.name).text });
     }
-  }
-  return null;
+    return found;
+  });
 }
 
 export function planTopLevelSymbolRenames(params: {
@@ -434,18 +436,6 @@ export function planTopLevelSymbolRenames(params: {
   const newNameByImportBinding = new Map<ts.Symbol, string>();
 
   for (const collision of params.collisions) {
-    // A native import binding keeps its name (features read the local name of
-    // the import); two of them binding different exports stay a collision.
-    const nativeTargets = new Set<string>();
-    for (const fileName of collision.importFiles ?? []) {
-      const sourceFile = byFile.get(fileName);
-      const target = sourceFile ? nativeImportTargetOf(sourceFile, collision.name) : null;
-      if (target) nativeTargets.add(target);
-    }
-    if (nativeTargets.size > 1) {
-      refused.push({ collision, reason: "o mesmo nome liga imports nativos diferentes em modulos diferentes" });
-      continue;
-    }
     // The user-module import bindings of the name, renamed per module: the
     // prelude `const` takes the new name, and so does every reference of the
     // file that resolves to the binding itself.
@@ -607,30 +597,41 @@ export function collectRuntimeNameCollisions(
 }
 
 /**
- * The program's `native:` import bindings named like ANOTHER export of the runtimes: `setTimeout` of
- * `native:timers/promises` is a `const setTimeout` beside the function `setTimeout` of `native:timers`,
- * woven with it. The binding yields. One that is that very export is no binding at all.
+ * The program's `native:` import bindings that yield, renamed per module like a declaration:
+ * - one named like ANOTHER export of the runtimes: `setTimeout` of `native:timers/promises` is a `const setTimeout`
+ *   beside the function `setTimeout` of `native:timers`, woven with it;
+ * - one whose name binds something else in another module: `import http from "native:http"` and
+ *   `import * as http from "native:http"`, or `x` of `{ join as x }` and `{ basename as x }`.
+ *
+ * Only a binding that is a `const` of what a runtime exports can: one that is that very export is no binding at all, and
+ * a feature reads the name of what it lowers itself. Two of those with one name are in `refused`.
  */
 export function collectNativeBindingCollisions(
   userSources: readonly ts.SourceFile[],
   exportNamesByFeatureId: ReadonlyMap<string, ReadonlyMap<string, string>>,
-): TopLevelSymbolCollision[] {
+): { collisions: TopLevelSymbolCollision[]; refused: TopLevelRenamePlan["refused"] } {
   const declared = new Set([...exportNamesByFeatureId.values()].flatMap((names) => [...names.values()]));
-  const byName = new Map<string, string[]>();
+  const byName = new Map<string, Array<{ file: string; what: string; whole: boolean; yields: boolean }>>();
   for (const source of userSources) {
     if (source.isDeclarationFile) continue;
-    for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const names = exportNamesByFeatureId.get(statement.moduleSpecifier.text), bindings = statement.importClause?.namedBindings;
-      if (!names || statement.importClause?.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
-      for (const { name, propertyName, isTypeOnly } of bindings.elements) {
-        const target = names.get((propertyName ?? name).text);
-        if (isTypeOnly || target === undefined || target === name.text || !declared.has(name.text)) continue;
-        byName.set(name.text, [...byName.get(name.text) ?? [], source.fileName]);
-      }
+    for (const { name: { text }, module, exported } of nativeBindingsOf(source)) {
+      const names = exportNamesByFeatureId.get(module), whole = exported === "*", target = names?.get(exported);
+      const yields = whole ? names !== undefined && names.size > 0 : target !== undefined && target !== text;
+      byName.set(text, [...byName.get(text) ?? [], { file: source.fileName, what: `${module}#${exported}`, whole: whole || exported === "default", yields }]);
     }
   }
-  return [...byName].map(([name, files]) => ({ name, kind: "import" as const, files, importFiles: files, native: true }));
+  const collisions: TopLevelSymbolCollision[] = [], refused: TopLevelRenamePlan["refused"] = [];
+  for (const [name, bindings] of byName) {
+    const collision = (files: string[]): TopLevelSymbolCollision => ({ name, kind: "import", files, importFiles: files, native: true });
+    const differ = new Set(bindings.map((one) => one.what)).size > 1;
+    const yielding = bindings.filter((one) => one.yields && (differ || (!one.whole && declared.has(name))));
+    if (yielding.length > 0) collisions.push(collision(yielding.map((one) => one.file)));
+    const kept = bindings.filter((one) => !yielding.includes(one));
+    if (new Set(kept.map((one) => one.what)).size > 1) {
+      refused.push({ collision: collision(kept.map((one) => one.file)), reason: "o mesmo nome liga imports nativos diferentes em modulos diferentes" });
+    }
+  }
+  return { collisions, refused };
 }
 
 /**

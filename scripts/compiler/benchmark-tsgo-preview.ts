@@ -224,6 +224,7 @@ function main(): void {
           outputBase,
           "--platform=linux",
           "--format=elf",
+          "--no-link",
         ],
       },
     ];

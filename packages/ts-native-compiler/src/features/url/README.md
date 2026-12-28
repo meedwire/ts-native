@@ -12,7 +12,13 @@ only when a source (or another runtime) imports `native:url`.
 - `urlToHttpOptions`, `fileURLToPath`, `pathToFileURL`.
 
 Strings are UTF-8 bytes (the ts-native string contract): percent-encoding works
-byte by byte.
+byte by byte. What an address brings may not be UTF-8: `URLSearchParams` reads
+those bytes as U+FFFD (the standard's "UTF-8 decode without BOM"), a host with
+them is not valid and `fileURLToPath` throws a URIError. The escapes are read by
+`__ntsc_querystring_unescape_bytes`, the one copy, in time linear in the text. What is written goes through
+`__ntsc_url_encode_set` (the standard's sets and the ones `url.parse` and
+`url.format` escape), which counts the size and writes once.
+Checked against Node: `native_url_search_params_utf8`, `native_url_write_linear` (+`_o2`).
 
 The parsed `query` of `url.parse(text, true)` and the `query` object of
 `url.format` go through native:querystring's `parse`/`stringify` (its

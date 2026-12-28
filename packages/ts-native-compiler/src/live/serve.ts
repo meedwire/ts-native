@@ -6,17 +6,19 @@
  * answer. It must not open a port nor know the program that runs: who carries the library there is who asks.
  */
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { androidSdk } from "../features/c/sdk.ts";
 import type { LiveTarget } from "./assembly.ts";
+import { imageOf } from "./image.ts";
 import type { LiveSession } from "./session.ts";
 
 export const ANSWER = "@live ";
 
 export type LiveAnswer =
-  | { readonly kind: "ready" }
+  /** `assembly`: the digest of the program. `linked`: it was made now, and not by a compilation of before. */
+  | { readonly kind: "ready"; readonly assembly: string; readonly linked: boolean }
   | { readonly kind: "same" }
   | { readonly kind: "patch"; readonly id: number; readonly library: string; readonly compiled: number; readonly linked: number }
   | { readonly kind: "errors"; readonly errors: readonly string[] }
@@ -29,7 +31,7 @@ export const isInside = (folder: string) => (file: string): boolean => {
 
 export function liveTarget(platform: string, arch: string): LiveTarget | undefined {
   if (arch !== "arm64") return undefined;
-  return platform === "darwin" ? "arm64-macho" : platform === "android" ? "arm64-elf" : undefined;
+  return platform === "darwin" || platform === "ios-simulator" ? "arm64-macho" : platform === "android" ? "arm64-elf" : undefined;
 }
 
 function run(command: readonly string[]): void {
@@ -38,17 +40,30 @@ function run(command: readonly string[]): void {
 }
 
 export interface PatchLinker {
-  /** What turns a `.s` into a `.o`, up to the names of the files. */
-  readonly assemble: readonly string[];
-  /** What turns a `.o` into a library, given both. */
-  readonly link: (object: string, library: string) => readonly string[];
+  /** Turns a `.s` into a `.o`. */
+  readonly assemble: (assembly: string, object: string) => void;
+  /** Writes what the program loads out of a `.o`. */
+  readonly link: (object: string, library: string) => void;
+}
+
+// The driver looks for the file it is asked about.
+const NONE = "/dev/null";
+/**
+ * The assembler that a driver runs, with no driver: `clang` takes 40 ms to find itself and the system each time, and says with `-###` what
+ * it found. A driver that says something else is run whole.
+ */
+export function assemblerOf(driver: readonly string[]): PatchLinker["assemble"] {
+  const [program = "", ...flags] = driver, whole = (from: string, to: string): string[] => [...driver, "-x", "assembler", "-c", from, "-o", to];
+  const said = spawnSync(program, [...flags, "-###", "-x", "assembler", "-c", NONE, "-o", "live-out.o"], { encoding: "utf8" }).stderr ?? "";
+  const line = said.trim().split("\n").at(-1) ?? "", words = [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, word = ""]) => word.replace(/\\(.)/g, "$1"));
+  const alone = words[1] === "-cc1as" && words.includes(NONE) && words.includes("live-out.o");
+  return (from, to) => run(alone ? words.map((word) => word === NONE ? from : word === "live-out.o" ? to : word) : whole(from, to));
 }
 
 export function macLinker(arch: string, oldest: string): PatchLinker {
-  const sdk = spawnSync("xcrun", ["--show-sdk-path"], { encoding: "utf8" }).stdout.trim();
   return {
-    assemble: ["clang", "-arch", arch, `-mmacosx-version-min=${oldest}`, "-c"],
-    link: (object, library) => ["ld", "-dylib", "-arch", arch, "-platform_version", "macos", oldest, oldest, "-undefined", "dynamic_lookup", object, "-o", library, "-syslibroot", sdk, "-lSystem"],
+    assemble: assemblerOf(["clang", "-arch", arch, `-mmacosx-version-min=${oldest}`]),
+    link: (object, library) => writeFileSync(library, imageOf(readFileSync(object))),
   };
 }
 
@@ -56,8 +71,8 @@ export function macLinker(arch: string, oldest: string): PatchLinker {
 export function androidLinker(): PatchLinker {
   const clang = androidSdk("arm64").clang;
   return {
-    assemble: [...clang, "-c"],
-    link: (object, library) => [...clang, "-shared", "-Wl,-z,max-page-size=16384", "-Wl,--no-as-needed", object, "-o", library, "-landroid", "-llog", "-lm", "-ldl"],
+    assemble: assemblerOf(clang),
+    link: (object, library) => run([...clang, "-shared", "-Wl,-z,max-page-size=16384", "-Wl,--no-as-needed", object, "-o", library, "-landroid", "-llog", "-lm", "-ldl"]),
   };
 }
 
@@ -68,14 +83,14 @@ function answer(session: LiveSession, changed: readonly string[], base: string, 
   if (made.kind !== "patch") return made;
   const compiled = performance.now(), name = `${base}.live-${made.id}`, assembly = `${name}.s`, object = `${name}.o`;
   writeFileSync(assembly, made.assembly);
-  run([...linker.assemble, assembly, "-o", object]);
-  run(linker.link(object, name));
+  linker.assemble(assembly, object);
+  linker.link(object, name);
   if (process.env.NTSC_LIVE_KEEP !== "1") for (const file of [assembly, object]) rmSync(file);
   return { kind: "patch", id: made.id, library: name, compiled: Math.round(compiled - start), linked: Math.round(performance.now() - compiled) };
 }
 
-export async function serveLive(session: LiveSession, base: string, linker: PatchLinker): Promise<void> {
-  say({ kind: "ready" });
+export async function serveLive(session: LiveSession, base: string, linker: PatchLinker, program: { readonly assembly: string; readonly linked: boolean }): Promise<void> {
+  say({ kind: "ready", ...program });
   setTimeout(() => session.warm(), 0);
   for await (const line of createInterface({ input: process.stdin })) {
     if (line.trim() === "") continue;

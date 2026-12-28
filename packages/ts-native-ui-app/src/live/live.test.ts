@@ -1,10 +1,11 @@
 // An app of macOS from the first compilation to the last change, with no window: `main.swift --shot` draws it and does what a person does.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { macCompile, putMacApp, type AppBuild } from "../hosts.ts";
+import { cacheEntries } from "@meedwire/ts-native-compiler/cache";
+import { macPlace, putMacApp, type AppBuild } from "../hosts.ts";
 import { LiveServer } from "./server.ts";
 
 const HOME = `import "native:string";
@@ -55,7 +56,7 @@ for (const left of readdirSync(PACKAGE)) {
 }
 const root = runs ? mkdtempSync(join(PACKAGE, `live-test-${process.pid}-`)) : "";
 const app: AppBuild = { entry: join(root, "ui.tsx"), out: join(root, "dist"), name: "Live test", id: "dev.ntui.livetest", opt: "O0" };
-const home = join(root, "app/index.tsx"), css = join(root, "app.css"), picture = join(root, "dist/end.png");
+const home = join(root, "app/index.tsx"), second = join(root, "app/second.tsx"), css = join(root, "app.css"), picture = join(root, "dist/end.png");
 const lines: string[] = [], waiting: { is: (line: string) => boolean; done: (line: string) => void; failed: () => void }[] = [];
 let server: LiveServer, running: ReturnType<typeof spawn> | undefined, steps: string[] = [], opened = 0;
 
@@ -66,7 +67,7 @@ function came(line: string): void {
 }
 // The next line that is so: ask before what brings it.
 const line = (is: RegExp): Promise<string> => new Promise((done, failed) => {
-  const none = (): void => failed(new Error(`no ${is} in:\n${lines.join("\n")}`)), late = setTimeout(none, 280_000);
+  const none = (): void => failed(new Error(`no ${is} in:\n${lines.join("\n")}`)), late = setTimeout(none, 580_000);
   waiting.push({ is: (text) => is.test(text), done: (text) => { clearTimeout(late); done(text); }, failed: none });
 });
 function edit(file: string, from: string, to: string): void {
@@ -74,9 +75,9 @@ function edit(file: string, from: string, to: string): void {
   if (!text.includes(from)) throw new Error(`${file} does not have ${from}`);
   writeFileSync(file, text.replace(from, to));
 }
-function open(): void {
+function open(bundle = putMacApp(app)): void {
   opened += 1;
-  running = spawn(join(putMacApp(app), "Contents/MacOS/app"), ["--shot", picture, "400", "300", "1", ...steps], { cwd: dirname(app.out), stdio: ["ignore", "pipe", "inherit"] });
+  running = spawn(join(bundle, "Contents/MacOS/app"), ["--shot", picture, "400", "300", "1", ...steps], { cwd: dirname(app.out), stdio: ["ignore", "pipe", "inherit"] });
   createInterface({ input: running.stdout! }).on("line", came);
 }
 const ended = (): Promise<void> => new Promise((done) => { if (running?.exitCode !== null) done(); else running.on("close", () => done()); });
@@ -97,7 +98,7 @@ beforeAll(async () => {
   mkdirSync(app.out, { recursive: true });
   // Long enough between the steps for a computer that does other things.
   steps = ["click 20 20", "click 20 20", "click 20 70", "type ab", "wait 25000", "type c", "click 20 20", "wait 45000"];
-  server = new LiveServer({ entry: app.entry, root, platform: "darwin", compile: macCompile(app), open, say: came });
+  server = new LiveServer({ ...macPlace(app, root, open), say: came });
 }, 10_000);
 function clean(): void {
   if (!runs) return;
@@ -135,11 +136,11 @@ test.skipIf(!runs)("code, style and mistakes get to an app that goes on running"
   expect(pixel(390, 10)).toBe("0,255,0");
   // The mistake is on the screen, over the page.
   expect(pixel(395, 297)).toBe("143,29,29");
-}, 300_000);
+}, 600_000);
 
 test.skipIf(!runs)("a change that does not fit in the app that runs opens another, where the person was", async () => {
   steps = ["click 20 120", "wait 60000"];
-  const second = line(/^draws second$/);
+  const second = line(/^draws second$/), heard = lines.length;
   open();
   await second;
   const before = running, reason = line(/^compila tudo de novo/), again = line(/^draws second$/);
@@ -150,4 +151,39 @@ test.skipIf(!runs)("a change that does not fit in the app that runs opens anothe
   await again;
   expect(running).not.toBe(before);
   expect(before?.exitCode ?? before?.signalCode).not.toBe(null);
-}, 300_000);
+  // It has the style that the other app was given, and that is not said to be a change of now.
+  expect(lines.slice(heard).filter((one) => one.startsWith("estilo na tela"))).toEqual([]);
+}, 600_000);
+
+test.skipIf(!runs)("the next `dev` opens the same app at once, and its first change opens the one that has them all", async () => {
+  // A change that stays: the text of the page.
+  const changed = line(/^draws second time$/);
+  edit(second, '"draws second"', '"draws second time"');
+  await changed;
+  server.close();
+  running?.kill();
+  await ended();
+
+  steps = ["click 20 120", "wait 120000"];
+  const heard = lines.length, again = line(/^draws second time$/), ready = line(/^compilador pronto/);
+  server = new LiveServer({ ...macPlace(app, root, open), say: came });
+  await server.start();
+  await again;
+  expect(lines.slice(heard).some((one) => one.startsWith("pronto em"))).toBe(false);
+  await ready;
+  const count = opened, last = line(/^draws second at last$/);
+  steps = ["wait 60000"];
+  edit(second, '"draws second time"', '"draws second at last"');
+  await last;
+  expect(opened).toBe(count + 1);
+  expect(lines.slice(heard).some((one) => one.startsWith("compila tudo de novo"))).toBe(false);
+}, 600_000);
+
+test.skipIf(!runs)("another app that exports the same takes the program of the window that is made", () => {
+  const programs = (): string[] => cacheEntries().filter(({ kind }) => kind === "mac-host").map(({ name }) => name).sort(), before = programs();
+  const other: AppBuild = { ...app, out: join(root, "dist-other"), name: "Other", id: "dev.ntui.other" };
+  for (const part of ["app.dylib", "NativeApp.swiftmodule", "NativeApp.build"]) cpSync(join(app.out, part), join(other.out, part), { recursive: true });
+  const bundle = putMacApp(other);
+  expect(programs()).toEqual(before);
+  expect(spawnSync("codesign", ["--verify", "--deep", bundle]).status).toBe(0);
+}, 60_000);

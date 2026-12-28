@@ -47,7 +47,7 @@ export class CompilePool {
   private spawnWorker(): Worker {
     const child = spawn(
       "bun",
-      [`--preload=${join(HERE, "trace-preload.ts")}`, join(HERE, "compile-worker.ts"), this.options.modulePath, this.options.exportName],
+      [`--preload=${join(HERE, "../../packages/ts-native-compiler/src/reuse/trace-preload.ts")}`, join(HERE, "compile-worker.ts"), this.options.modulePath, this.options.exportName],
       {
         cwd: this.options.cwd,
         env: { ...process.env, NTSC_BUILD_TRACE_WORKER: "1" },

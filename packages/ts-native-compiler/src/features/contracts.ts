@@ -109,7 +109,7 @@ export interface SystemModulesParams {
   code: readonly string[];
   arch: string;
   iosDeploymentTarget: string;
-  /** Every name written in the program: a member that is not among them is not written. An editor has none, and gets only types. */
+  /** Every name written in the program, and every `Name.member`: what is not among them is not written. An editor has none, and gets only types. */
   words?: ReadonlySet<string>;
   /** For an editor: the names that the project imports. */
   imported?: ReadonlySet<string>;

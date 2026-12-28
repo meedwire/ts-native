@@ -65,7 +65,7 @@ import {
   roundUp,
   scalarKindOf,
   scalarType,
-  sizeOf,
+  wgslSizeOf,
   typeEquals,
   typeToString,
   vectorType,
@@ -330,7 +330,7 @@ function structType(ctx: Ctx, d: StructDecl): Type | null {
       err(ctx, m.pos, "only the last member can be a runtime-sized array");
     }
     let align = alignOf(ty);
-    let size = sizeOf(ty);
+    let size = wgslSizeOf(ty);
     const ioAttrs: Attr[] = [];
     for (let k = 0; k < m.attrs.length; k++) {
       const a = m.attrs[k]!;

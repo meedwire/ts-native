@@ -12,6 +12,8 @@ const __ntsc_process_libc = foreign.lib("c");
 const __ntsc_process_libc_exit = __ntsc_process_libc.fn<(code: i32) => void>("exit");
 const __ntsc_process_libc_write = __ntsc_process_libc.fn<(fd: i32, text: utf8, length: usize) => isize>("write");
 const __ntsc_process_libc_getpid = __ntsc_process_libc.fn<() => i32>("getpid");
+const __ntsc_process_libc_getppid = __ntsc_process_libc.fn<() => i32>("getppid");
+const __ntsc_process_libc_getrusage = __ntsc_process_libc.fn<(who: i32, usage: ptr) => i32>("getrusage");
 const __ntsc_process_libc_getuid = __ntsc_process_libc.fn<() => u32>("getuid");
 const __ntsc_process_libc_getgid = __ntsc_process_libc.fn<() => u32>("getgid");
 const __ntsc_process_libc_getcwd = __ntsc_process_libc.fn<(buffer: ptr, size: usize) => ptr>("getcwd");
@@ -22,6 +24,7 @@ const __ntsc_process_libc_open = __ntsc_process_libc.fn<(path: utf8, flags: i32)
 const __ntsc_process_libc_read = __ntsc_process_libc.fn<(fd: i32, buffer: ptr, size: usize) => isize>("read");
 const __ntsc_process_libc_close = __ntsc_process_libc.fn<(fd: i32) => i32>("close");
 const __ntsc_process_libc_chdir = __ntsc_process_libc.fn<(path: utf8) => i32>("chdir");
+const __ntsc_process_libc_kill = __ntsc_process_libc.fn<(pid: i32, signal: i32) => i32>("kill");
 const __ntsc_process_libc_clock_gettime = __ntsc_process_libc.fn<(clock: i32, time: ptr) => i32>("clock_gettime");
 
 export function __ntsc_process_posix_exit(code: number): void {
@@ -194,4 +197,33 @@ export function __ntsc_process_posix_clock_parts(clock: number): number[] {
 /** chdir(2): 0, or -1 with errno set. */
 export function __ntsc_process_posix_chdir(path: string): number {
   return __ntsc_process_libc_chdir(path);
+}
+
+/** kill(2): 0, or -1 with errno set. */
+export function __ntsc_process_posix_kill(pid: number, signal: number): number {
+  return __ntsc_process_libc_kill(pid, signal);
+}
+
+/** The process that started this one (getppid(2)). */
+export function __ntsc_process_posix_ppid(): number {
+  return __ntsc_process_libc_getppid();
+}
+
+/**
+ * getrusage(2) of this process, in the order of the struct: the two times in microseconds, the largest resident size in kilobytes (`perKilobyte` is how many
+ * of the system's units make one) and the 13 counters. `struct rusage`: two timeval of 16 bytes, then 14 longs; the C library may ask for more room.
+ */
+export function __ntsc_process_posix_usage(perKilobyte: number): number[] {
+  const usage = __ntsc_process_libc_malloc(288);
+  if (__ntsc_process_libc_getrusage(0, usage) !== 0) {
+    __ntsc_process_libc_free(usage);
+    throw new Error("native:process: o sistema não informou o uso do processo");
+  }
+  const values: number[] = [];
+  __ntsc_array_push_native(values, mem.readUsize(usage, 0) * 1000000 + mem.readU32(usage, 8));
+  __ntsc_array_push_native(values, mem.readUsize(usage, 16) * 1000000 + mem.readU32(usage, 24));
+  __ntsc_array_push_native(values, Math.floor(mem.readUsize(usage, 32) / perKilobyte));
+  for (let offset = 40; offset < 144; offset += 8) __ntsc_array_push_native(values, mem.readUsize(usage, offset));
+  __ntsc_process_libc_free(usage);
+  return values;
 }

@@ -30,6 +30,14 @@ function assemblerOf(driver: readonly string[], work: string): string | null {
   return shown.status === 0 && shown.stderr !== "" ? shown.stderr.replaceAll(realpathSync(work), "").replaceAll(work, "") : null;
 }
 
+/**
+ * How many assemblers at once: the processors that are free, and never less than half of them. The load is a queue, not what is in use: a computer
+ * that is busy with other things would assemble one part at a time, and take twice as long.
+ */
+export function assemblyJobs(processors: number, load: number): number {
+  return Math.max(1, Math.ceil(processors / 2), Math.min(8, Math.floor(processors - load)));
+}
+
 const isObject = (path: string): boolean => existsSync(path) && statSync(path).size > 0;
 
 /** Null if a part does not assemble: its text goes to `rejected` with the number of the part, to be looked at. */

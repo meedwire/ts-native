@@ -39,6 +39,11 @@ export const nativeChildProcessFeature: FeatureModule<ChildProcessBindings, Nati
   runtimeCapabilitiesFromManifest(params): NativeChildProcessRuntimeCapabilities {
     return params.manifest.nativeChildProcess;
   },
+  validatePrerequisites(params): string[] {
+    // The pipes to the child are sockets of a kind Windows does not have, and there is no cp-os.windows.ts (KNOWN_ISSUES §530).
+    if (params.platform !== "windows" || !params.bindings.imported) return [];
+    return ["native:child_process: ainda não existe no Windows (documentation/reference/KNOWN_ISSUES.md §530)"];
+  },
   runtimeModules(params) {
     if (!params.capabilities.used) return [];
     return [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];

@@ -1,39 +1,29 @@
 // The window of the system on macOS: a CAMetalLayer the host made, and pictures by ImageIO.
 // `quad-surface.android.ts` is the same for an ANativeWindow.
-import { foreign } from "native:ffi";
-import type { i32, ptr, utf8 } from "native:ffi";
-import { mem } from "native:mem";
 import { GPUTextureUsage } from "@meedwire/native-webgpu";
 import type { GPUCommandEncoder, GPUDevice, GPUTextureFormat, GPUTextureView } from "@meedwire/native-webgpu";
-import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
+import type { PictureFile } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { createMetalDeviceSync } from "@meedwire/native-webgpu/metal/device";
 import type { MetalSurface } from "@meedwire/native-webgpu/metal/device";
 import { autoreleasepool } from "apple:Foundation";
 
-// JOB is where the host says how the reading of it goes.
-export interface PictureFile { width: number; height: number; address: number; job: number }
+// How the system reads a picture (`ts-native-ui-macos/src/pictures.ts`).
+export interface PictureSystem {
+  open(source: string, bytes: Uint8Array | undefined, most: (width: number, height: number) => number): PictureFile | undefined;
+  state(file: PictureFile): number;
+  close(file: PictureFile): void;
+}
 
 let quadSurface: MetalSurface | undefined = undefined;
 let through = false;
-let quadPictures = 0;
-// Of the host: says how large a picture of the app is and has it decoded by a thread, to rgba8 whose colors are not multiplied by the alpha.
-const pictureHost = foreign.indirect<(source: utf8, job: ptr) => i32>();
-const JOB = 24, J_STATE = 0, J_WIDTH = 4, J_HEIGHT = 8, J_TEXELS = 16;
+let quadPictures: PictureSystem | undefined = undefined;
 
-// The function that reads a picture.
-export function setPictureReader(pictures: number): void { quadPictures = pictures; }
-export function openPicture(source: string): PictureFile | undefined {
-  if (quadPictures === 0 || source.indexOf("..") >= 0) return undefined;
-  const job = reserveRegion(JOB);
-  if (pictureHost(quadPictures, source, job) === 0) {
-    forgetRegion(job, JOB);
-    return undefined;
-  }
-  return { width: mem.readI32(job, J_WIDTH), height: mem.readI32(job, J_HEIGHT), address: mem.readUsize(job, J_TEXELS), job };
+export function setPictureReader(pictures: PictureSystem): void { quadPictures = pictures; }
+export function openPicture(source: string, bytes: Uint8Array | undefined, most: (width: number, height: number) => number): PictureFile | undefined {
+  return bytes === undefined && source.indexOf("..") >= 0 ? undefined : quadPictures?.open(source, bytes, most);
 }
-// 0 while it is decoded, 1 when its texels are there, -1 when they will not be.
-export function pictureState(file: PictureFile): number { return mem.readI32(file.job, J_STATE); }
-export function closePicture(file: PictureFile): void { forgetRegion(file.job, JOB); }
+export function pictureState(file: PictureFile): number { return quadPictures?.state(file) ?? -1; }
+export function closePicture(file: PictureFile): void { quadPictures?.close(file); }
 // Metal keeps what it compiled by itself.
 export function keepPrograms(): void {}
 export function quadSurfaceFormat(): GPUTextureFormat { return "bgra8unorm"; }

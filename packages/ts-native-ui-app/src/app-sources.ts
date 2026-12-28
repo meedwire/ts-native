@@ -1,12 +1,15 @@
 // The text of what the app has written, for what goes in its program only when it is used: a drawing it names, what opens a link.
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 const SOURCE_FILE = /\.(tsx|ts|jsx|js)$/;
 
+/** Whether a path in the folder of an app is of the app: not a package, not what a build wrote (another platform writes there too), not a hidden one. */
+export const isOfApp = (path: string): boolean => !path.split(sep).some((part) => part === "node_modules" || part === "dist" || part.startsWith("."));
+
 function collect(dir: string, out: string[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    if (!isOfApp(entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) collect(full, out);
     else if (SOURCE_FILE.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(full);
@@ -19,3 +22,7 @@ export function sourcesOf(appDir: string): string[] {
 }
 // `<a href>` in the pages of the app.
 export const writesLinks = (sources: readonly string[]): boolean => sources.some((text) => /<a[\s>/]/.test(text));
+// A picture of the network, or one whose address is only known when the app runs. An address written whole is of a file of the app.
+const PICTURE = /<(?:img|source|\w*Image\w*)\b|\buri\s*:/, UNKNOWN = /["'`(]https?:|\b(?:src|source|srcSet)=\{(?!\s*(?:"[^"]*"|'[^']*'|`[^`$]*`|require\([^)]*\))\s*\})/;
+export const showsFarPictures = (css: string, sources: readonly string[]): boolean =>
+  /url\(\s*["']?https:/.test(css) || sources.some((text) => PICTURE.test(text) && UNKNOWN.test(text));

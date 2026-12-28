@@ -51,7 +51,7 @@ presentQuads ─► submit ─► apresenta
   `globals.colors`), com a cor já multiplicada pelo alfa. Não tem programa novo: usa o de LAYER, ou o completo quando há canto ou `transform`.
   Teste: `quad-emoji.native.test.ts` desenha dez cenas no Metal, e no Vulkan se há aparelho no `adb`, e compara os pixels com `raster.ts`.
 - `raster.ts`, no motor, é o modelo desses programas usado pelos testes; `bun run test:ui-chrome --gpu` confere o modelo com a GPU de verdade.
-- Mudou `quad-shader.ts`: rode `bun run scripts/generate/gen-quad-spirv.ts` (o teste `quad-spirv.test.ts` acusa o arquivo velho).
+- Mudou `quad-shader.ts`: rode `bun run scripts/generate/gen-quad-spirv.ts` e, com um PC, `gen-quad-dxbc.ts` (`quad-spirv.test.ts` e `quad-dxbc.test.ts` acusam o arquivo velho).
 
 ### Vida das vistas e troca de tamanho da janela
 
@@ -81,7 +81,7 @@ especificação, nunca por nome de programa.
 - **Programas guardados** (`vulkan/pipeline-cache.ts`): compilar os 13 programas da UI leva 918 ms num Mali-G52, e 47 ms com o que o driver já
   tinha compilado. `keepPipelinesIn(arquivo)`, antes de criar o aparelho, diz onde fica; `device.pipelines.save()` grava só quando há programa novo,
   com outro nome e depois `rename`. A UI usa a `codeCacheDir` do app, que o Android esvazia quando troca o app ou o sistema. Dado de outro driver é
-  ignorado por ele. No Metal quem guarda é o sistema; no Direct3D 12 ainda não se guarda nada.
+  ignorado por ele. No Metal quem guarda é o sistema; no Direct3D 12, ver a seção 6.
 - **Reúso**: um command buffer e um framebuffer por imagem da swapchain.
 - **Ponteiros com marca**: o Android marca ponteiros do heap; o manifesto fixa `allowNativeHeapPointerTagging="false"` e a memória de envio vem de `mmap`.
 - **Metal**: cada chamada já devolve os próprios temporários; `presentQuads` põe o quadro todo num `autoreleasepool`, que custa menos.
@@ -128,18 +128,29 @@ nos 147 entry points comparados) e sem nome de UI. Contrato:
 
 - **Estado.** `packages/native-webgpu/src/d3d12/` (`layout.ts` dados, `d3d.ts` FFI/COM, `format.ts`, `device.ts`) + `platform.windows.ts`: o mesmo
   `GPUDevice` de `src/api.ts` em TS, sem C no produto, escolhido pela resolução de sufixo `.windows.ts` (o código da aplicação é o mesmo).
-  DXGI factory; adaptador pelo maior VRAM dedicado (a GPU discreta vence a integrada), `D3D12CreateDevice` na ordem e WARP por último;
+  DXGI factory; adaptadores na ordem do sistema, cujo primeiro é o que tem a área de trabalho (KNOWN_ISSUES §559), e WARP por último;
   `NTWG_D3D12_ADAPTER=<índice|trecho do nome>` força um (`intel`, `nvidia`, `basic`), `NTWG_D3D12_DEBUG=1` liga a debug layer,
   `NTWG_D3D12_TRACE=1` imprime os passos de criação de pipeline. Root signature derivada dos layouts (por grupo: tabela CBV/SRV, tabela de
   samplers e um root CBV por uniform com offset dinâmico). PSO com blend/raster dos descritores; HLSL por `writeHlsl` + `D3DCompile` (cache
   pelo texto). Descritores escritos no draw num par de heaps visíveis ao shader por encoder, reciclado com o allocator quando o fence passa.
   Estados de recurso rastreados por textura (barreiras explícitas); superfície vai a PRESENT no `finish()`. Swapchain flip-model sobre HWND
   (`D3D12Surface`).
+- **Programas prontos e guardados.** Compilar os 12 estágios da UI levava 3,1 a 3,6 s a cada abertura, quase tudo no `D3DCompile`. Eles vêm
+  compilados na biblioteca (`ready-shader.ts`, o mesmo do Vulkan; o DXBC sai de `scripts/generate/gen-quad-dxbc.ts`, num PC), e um módulo com
+  esse texto nem é lido. O que o driver faz com o DXBC fica num `ID3D12PipelineLibrary` (`d3d12/pipeline-library.ts`), em
+  `%LOCALAPPDATA%\<id do app>\gpu-programs.bin`, gravado em repouso quando há programa novo. Os 13 programas, primeira e segunda abertura: Intel
+  UHD 620 716 e 8 ms, NVIDIA MX130 22 e 20 ms, WARP 20 e 17 ms. Arquivo de outra placa, de outro driver ou estragado é recusado pelo Direct3D e
+  refeito. Prova: `bun run scripts/windows/kept-programs-prove.ts`. Mudou `quad-shader.ts` ou o tradutor de HLSL: `quad-dxbc.test.ts` falha até
+  gerar de novo.
+- **Envio de texturas em lote.** `writeTexture` grava a cópia numa lista da fila, que segue com o próximo `submit`, antes dele, num
+  `ExecuteCommandLists` só; nada espera a GPU. Os texels ficam em buffers de envio guardados (64 KB, dobrando até 2 MB; maior que isso é solto quando
+  a GPU termina), e a cada 32 MB o lote segue sozinho. Destruir uma textura, `onSubmittedWorkDone` e fechar o aparelho mandam o que falta e esperam.
+  Antes cada envio esperava a sua volta: 65 envios de 4 bytes foram de 33 ms para 1,5 ms (Intel), 41 para 0,3 (NVIDIA) e 12 para 0,5 (WARP); a letra
+  nova de uma tela é um envio. O Vulkan ainda manda e espera um a um (`endAndSubmitOnce`).
 - **Prova (PC real, SSH sem desktop, fora da tela; `bun run scripts/windows/d3d12-prove.ts`, `NTSC_WINDOWS_SSH`/`NTSC_WINDOWS_DIR`).** Triângulo contra
-  `packages/native-webgpu/fixtures/wgsl/chrome-triangle.json` (igualdade exata, a mesma do Vulkan), 14 sondas de recurso (`tools/d3d12-features.ts`: uniform, offset
-  dinâmico, vertex+index, blend, textura+sampler, A8, scissor, e 4 bind groups com samplers diferentes num mesmo encoder) e o corpus de
-  expressões (`tools/expr-run.ts`, regra de `expr-corpus.test.ts`). Intel UHD 620 e WARP IGUAIS em tudo. A NVIDIA MX130, que é o adaptador
-  ESCOLHIDO por padrão, difere em 4 sondas por 1 no canal (127 onde Chrome/Intel/WARP dão 128): arredondamento de 127,5 → unorm do
+  `packages/native-webgpu/fixtures/wgsl/chrome-triangle.json` (igualdade exata, a mesma do Vulkan), sondas de recurso (`tools/d3d12-features.ts`: uniform, offset
+  dinâmico, vertex+index, blend, textura+sampler, A8, scissor, 4 bind groups com samplers diferentes num mesmo encoder, e o lote de envios) e o corpus de
+  expressões (`tools/expr-run.ts`, regra de `expr-corpus.test.ts`). Intel UHD 620 e WARP IGUAIS em tudo. A NVIDIA MX130 difere em 4 sondas por 1 no canal (127 onde Chrome/Intel/WARP dão 128): arredondamento de 127,5 → unorm do
   hardware, não do backend (não afrouxado; o teste Bun usa `intel,basic` por padrão por isso). O `ssh` tem acesso às três GPUs. Corpus: 59 de
   63 iguais ao Chrome nas três; 3 `&&`/`||` com chamada à direita recusados pelo writer (limite declarado) e `builtins-trig` (sin/cos de
   argumento grande: MESMOS bits em NVIDIA e WARP, logo é o D3D/FXC, não o hardware). Tempos (QPC, uma execução): adaptador+device ~26 ms
@@ -159,7 +170,7 @@ nos 147 entry points comparados) e sem nome de UI. Contrato:
 ## 7. Provas
 
 ```bash
-bun test ./packages/native-webgpu ./packages/ts-native-ui-gpu
+bun test --preload ./scripts/dev/bun-engine-preload.ts ./packages/native-webgpu ./packages/ts-native-ui-gpu
 ```
 
 Os testes de Vulkan rodam com um aparelho ou emulador no `adb` e são pulados sem ele. Direct3D 12: `bun run scripts/windows/d3d12-prove.ts`, no PC. Referência comum: o

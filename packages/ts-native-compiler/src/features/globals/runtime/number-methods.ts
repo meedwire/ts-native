@@ -9,17 +9,14 @@
  */
 import { __ntsc_array_push_native, __ntsc_string_from_code_unit_native } from "native:ts";
 import {
-  __ntsc_fmt_big,
   __ntsc_fmt_digit_text,
   __ntsc_fmt_integer_text,
   __ntsc_fmt_last_point,
-  __ntsc_fmt_mul_pow2,
-  __ntsc_fmt_mul_small,
   __ntsc_fmt_shortest,
-  __ntsc_fmt_trim,
   __ntsc_fmt_zeros,
   __ntsc_number_format,
 } from "./number-format.ts";
+import { __ntsc_fmt_big, __ntsc_fmt_mul_pow2, __ntsc_fmt_mul_small, __ntsc_fmt_trim } from "./limbs.ts";
 
 const __NTSC_NUM_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 

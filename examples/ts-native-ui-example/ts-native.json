@@ -4,6 +4,6 @@
   "id": "dev.nativets.example.tsnativeuiexample",
   "template": "app",
   "entry": "ui.tsx",
-  "platforms": ["macos", "windows", "android"],
+  "platforms": ["macos", "windows", "android", "ios"],
   "icon": "icon.png"
 }

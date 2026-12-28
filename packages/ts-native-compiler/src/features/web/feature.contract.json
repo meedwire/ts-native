@@ -51,6 +51,7 @@
   ],
   "tests": [
     "tests/compiler.test.ts",
-    "packages/ts-native-compiler/src/features/web/web.test.ts"
+    "packages/ts-native-compiler/src/features/web/web.test.ts",
+    "packages/ts-native-compiler/src/features/web/web-own.test.ts"
   ]
 }

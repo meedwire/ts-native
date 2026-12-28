@@ -58,6 +58,8 @@ export const RUNTIME_CORE_SYMBOLS = {
   methodEnvironment: "ntsc_method_environment",
   hasProperty: "ntsc_has_property",
   arrayGrow: "ntsc_array_grow",
+  stringAppend: "ntsc_string_append",
+  stringSettle: "ntsc_string_settle",
   getIndex: "ntsc_get_index",
   trapNotFunction: "ntsc_trap_not_function",
   trapUncaughtException: "ntsc_trap_uncaught_exception",

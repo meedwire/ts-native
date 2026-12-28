@@ -1,88 +1,28 @@
 // The window of the system on Windows: an HWND, files next to the program, and pictures by WIC. `quad-surface.ts` is the same for macOS.
-import { foreign } from "native:ffi";
-import type { i32, ptr, u32, usize, utf8 } from "native:ffi";
-import { mem } from "native:mem";
 import { GPUTextureUsage } from "@meedwire/native-webgpu";
 import type { GPUCommandEncoder, GPUDevice, GPUTextureFormat, GPUTextureView } from "@meedwire/native-webgpu";
-import { createD3d12DeviceSync } from "@meedwire/native-webgpu/d3d12/device";
+import { D3D12Device, createD3d12DeviceSync } from "@meedwire/native-webgpu/d3d12/device";
 import type { D3D12Surface } from "@meedwire/native-webgpu/d3d12/device";
-import { win32WriteGuid } from "@meedwire/native-win32/guid";
-import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
-import { WIN_JOB, WIN_JOB_FORMAT, WIN_JOB_FRAME, WIN_JOB_HEIGHT, WIN_JOB_OUT, WIN_JOB_STATE, WIN_JOB_TEXELS, WIN_JOB_WIDTH, ntuiDecodePicture } from "./quad-picture-thread.windows.ts";
+import { keepPipelinesIn } from "@meedwire/native-webgpu/d3d12/pipeline-library";
+import { addReadyShader } from "@meedwire/native-webgpu/ready-shader";
+import { FILTER_STAGES } from "./generated/filter-dxbc.ts";
+import { QUAD_STAGES } from "./generated/quad-dxbc.ts";
+import { FILTER_WGSL, QUAD_WGSL } from "./quad-shader.ts";
 
-export interface PictureFile { width: number; height: number; address: number; job: number }
-
-const surfaceKernel = foreign.lib("kernel32");
-const surfaceWide = surfaceKernel.fn<(page: u32, flags: u32, text: utf8, bytes: i32, out: ptr, room: i32) => i32>("MultiByteToWideChar");
-const surfaceThread = surfaceKernel.fn<(security: ptr, stack: usize, start: ptr, argument: ptr, flags: u32, id: ptr) => ptr>("CreateThread");
-const surfaceClose = surfaceKernel.fn<(handle: ptr) => i32>("CloseHandle");
-const surfaceOle = foreign.lib("ole32");
-const surfaceComEnter = surfaceOle.fn<(reserved: ptr, flags: u32) => i32>("CoInitializeEx");
-const surfaceCreate = surfaceOle.fn<(what: ptr, outer: ptr, context: u32, as: ptr, out: ptr) => i32>("CoCreateInstance");
-const surfaceCom = foreign.table("vtable", { receiver: 0 });
-const surfaceRelease = surfaceCom.fn<(self: ptr) => u32>(2);
-const pictureOpen = surfaceCom.fn<(factory: ptr, path: ptr, vendor: ptr, access: u32, options: u32, out: ptr) => i32>(3);
-const pictureFrame = surfaceCom.fn<(decoder: ptr, index: u32, out: ptr) => i32>(13);
-const pictureSize = surfaceCom.fn<(frame: ptr, width: ptr, height: ptr) => i32>(3);
-const PATH_ROOM = 4096, PICTURE_TEXELS = 1 << 26;
+export { closePicture, openPicture, pictureState, setQuadResources } from "./quad-picture-file.windows.ts";
 
 let quadSurface: D3D12Surface | undefined = undefined;
 let through = false;
-let quadResources = "", quadPath = 0, quadFactory = 0;
 
-// Where the pictures of the app are.
-export function setQuadResources(folder: string): void { quadResources = folder; }
-// A path as the system reads it, until the next one is asked.
-function resourcePath(path: string): number {
-  if (quadPath === 0) quadPath = reserveRegion(PATH_ROOM * 2);
-  return surfaceWide(65001, 0, quadResources + "\\" + path, -1, quadPath, PATH_ROOM) > 0 ? quadPath : 0;
-}
-function pictureFactory(): number {
-  if (quadFactory !== 0) return quadFactory;
-  const names = reserveRegion(64);
-  surfaceComEnter(0, 0);
-  win32WriteGuid(names, "cacaf262-9370-4615-a13b-9f5539da4c0a");
-  win32WriteGuid(names + 16, "ec5ec8a9-c395-4314-9c77-54d7a935ff70");
-  if (surfaceCreate(names, 0, 1, names + 16, names + 32) >= 0) quadFactory = mem.readUsize(names, 32);
-  return quadFactory;
-}
-// Says at once how large the picture is, so that the page has its place, and leaves the texels to a thread.
-export function openPicture(source: string): PictureFile | undefined {
-  const path = source.indexOf("..") >= 0 || source.indexOf(":") >= 0 ? 0 : resourcePath(source), factory = path === 0 ? 0 : pictureFactory();
-  if (factory === 0) return undefined;
-  const job = reserveRegion(WIN_JOB), out = job + WIN_JOB_OUT;
-  let frame = 0;
-  if (pictureOpen(factory, path, 0, 0x80000000, 0, out) >= 0) {
-    const decoder = mem.readUsize(out, 0);
-    if (pictureFrame(decoder, 0, out) >= 0) frame = mem.readUsize(out, 0);
-    surfaceRelease(decoder);
-  }
-  const sized = frame !== 0 && pictureSize(frame, job + WIN_JOB_WIDTH, job + WIN_JOB_HEIGHT) >= 0;
-  const width = sized ? mem.readI32(job, WIN_JOB_WIDTH) : 0, height = sized ? mem.readI32(job, WIN_JOB_HEIGHT) : 0;
-  if (width <= 0 || height <= 0 || width * height > PICTURE_TEXELS) {
-    if (frame !== 0) surfaceRelease(frame);
-    forgetRegion(job, WIN_JOB);
-    return undefined;
-  }
-  const address = reserveRegion(width * height * 4);
-  mem.writeUsize(job, WIN_JOB_FRAME, frame);
-  mem.writeUsize(job, WIN_JOB_TEXELS, address);
-  // RGBA of 8 bits, colors not multiplied by the alpha.
-  win32WriteGuid(job + WIN_JOB_FORMAT, "f5c7ad2d-6a8d-43dd-a7a8-a29935261ae9");
-  const thread = mem.addr(surfaceThread(0, 0, foreign.addressOf(ntuiDecodePicture), job, 0, 0));
-  if (thread === 0) mem.writeI32(job, WIN_JOB_STATE, -1);
-  else surfaceClose(thread);
-  return { width, height, address, job };
-}
-// 0 while it is decoded, 1 when its texels are there, -1 when they will not be.
-export function pictureState(file: PictureFile): number { return mem.readI32(file.job, WIN_JOB_STATE); }
-export function closePicture(file: PictureFile): void { forgetRegion(file.job, WIN_JOB); }
-// Nothing is kept between two runs of the app yet.
-export function keepPrograms(): void {}
+// What the driver compiled stays in a folder of the app for this machine.
+export function setProgramFolder(folder: string): void { keepPipelinesIn(folder + "\\gpu-programs.bin"); }
+export function keepPrograms(): void { D3D12Device.shared?.pipelines.save(); }
 export function quadSurfaceFormat(): GPUTextureFormat { return "bgra8unorm"; }
 // THROUGH: what is under the page is seen where the page is open.
 export function openQuadSurface(handle: number, seeThrough: boolean): boolean {
   through = seeThrough;
+  addReadyShader(QUAD_WGSL, QUAD_STAGES);
+  addReadyShader(FILTER_WGSL, FILTER_STAGES);
   const device = createD3d12DeviceSync();
   quadSurface = device === null || handle === 0 ? undefined : device.createSurface(handle);
   return quadSurface !== undefined;

@@ -6,6 +6,8 @@
 //  - validation failures throw an Error synchronously (no error scopes yet);
 //  - `queue.submit` returns once the GPU has the work; whatever the CPU does next that the GPU could still touch
 //    (a buffer write, a map, a destroy, the next submit) first calls `completePending`.
+//  - a texture write is recorded in a list of the queue and goes to the GPU with the next submit, before it: the letters of a screen
+//    are hundreds of writes, and a round trip each took longer than drawing them (see `stageRoom`).
 // Direct3D 12 specifics:
 //  - buffers live in UPLOAD heaps (CPU-written, GPU-read) or, with MAP_READ, in READBACK heaps (the only GPU copy
 //    destination); a GPU copy into any other buffer is refused with an explicit error;
@@ -20,7 +22,6 @@
 //  - clip space, framebuffer origin and depth range are the WebGPU ones: no viewport flip (unlike Vulkan).
 import { mem } from "native:mem";
 import {
-  DXGI_ADAPTER_DESC1_DEDICATED_VIDEO_MEMORY,
   DXGI_ADAPTER_DESC1_DESCRIPTION,
   DXGI_ADAPTER_DESC1_DESCRIPTION_CHARS,
   DXGI_ADAPTER_DESC1_FLAGS,
@@ -31,6 +32,7 @@ import {
   dxgiEnumAdapters1,
   dxgiRelease,
 } from "@meedwire/native-win32/dxgi";
+import { win32PagesAlloc, win32PagesFree } from "@meedwire/native-win32/memory";
 import {
   d3AllocatorReset,
   d3BlobPointer,
@@ -325,6 +327,9 @@ import {
 } from "./layout.ts";
 import { analyzeWgsl, formatDiagnostic } from "../wgsl/index.ts";
 import type { CheckedModule } from "../wgsl/index.ts";
+import { readyBytes, readyStagesOf, writeReadyWords } from "../ready-shader.ts";
+import type { ReadyStage } from "../ready-shader.ts";
+import { D3D12PipelineLibrary, d3PipelineName } from "./pipeline-library.ts";
 import { writeHlsl } from "../wgsl/hlsl.ts";
 import type { EntryPointInfo, ResourceInfo } from "../wgsl/reflect.ts";
 import type {
@@ -368,6 +373,8 @@ const D3D12_FRAME_SRV_SLOTS = 4096;
 const D3D12_FRAME_SAMPLER_SLOTS = 512;
 const D3D12_ROW_PITCH_ALIGNMENT = 256;
 const D3D12_PLACEMENT_ALIGNMENT = 512;
+// The texels of the texture writes: the first stage, the largest that is kept for the next ones, and how much waits for a submit at most.
+const D3D12_STAGE_FIRST = 1 << 16, D3D12_STAGE_KEPT = 1 << 21, D3D12_STAGED_MOST = 1 << 25;
 const D3D12_BUFFER_USAGE_MAP_READ = 0x1;
 const D3D12_BUFFER_USAGE_COPY_SRC = 0x4;
 const D3D12_BUFFER_USAGE_COPY_DST = 0x8;
@@ -718,7 +725,7 @@ export class D3D12Texture {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.device.queue.completePending();
+    this.device.queue.settle();
     if (this.ownsResource) d3ComRelease(this.resource);
   }
 }
@@ -844,12 +851,19 @@ export class D3D12Sampler {
 export class D3D12ShaderModule {
   label: string;
   source: string;
-  checked: CheckedModule;
+  // The entries that were compiled before. The source is read when one that was not is asked for.
+  ready: ReadyStage[];
+  read: CheckedModule | null = null;
 
   constructor(descriptor: GPUShaderModuleDescriptor) {
     this.label = descriptor.label === undefined ? "" : descriptor.label;
     this.source = descriptor.code;
-    const analysis = analyzeWgsl(descriptor.code);
+    this.ready = readyStagesOf(descriptor.code);
+    if (this.ready.length === 0) this.analyzed();
+  }
+  analyzed(): CheckedModule {
+    if (this.read !== null) return this.read;
+    const analysis = analyzeWgsl(this.source);
     const checked = analysis.checked;
     if (!analysis.ok || checked === null) {
       let text = "";
@@ -859,7 +873,12 @@ export class D3D12ShaderModule {
       }
       throw d3Error("shader module '" + this.label + "' has errors:" + text);
     }
-    this.checked = checked;
+    this.read = checked;
+    return checked;
+  }
+  readyEntry(name: string, stage: string): ReadyStage | undefined {
+    for (const entry of this.ready) if (entry.info.name === name && (stage === "" || entry.info.stage === stage)) return entry;
+    return undefined;
   }
 }
 
@@ -1225,7 +1244,8 @@ export class D3D12BindGroup {
 // ---- render pipeline ----------------------------------------------------------------------------------------------------
 
 function d3PickEntry(m: D3D12ShaderModule, name: string | undefined, stage: string): string {
-  const fns = m.checked.entryPoints;
+  if (name !== undefined && m.readyEntry(name, stage) !== undefined) return name;
+  const fns = m.analyzed().entryPoints;
   let pick = "";
   let count = 0;
   for (let i = 0; i < fns.length; i++) {
@@ -1261,7 +1281,7 @@ function d3LayoutEntryFromResource(r: ResourceInfo, visibility: number): D3Layou
   return e;
 }
 
-// DXBC for one entry point: the compiled blob stays alive in the device cache.
+// DXBC for one entry point: it stays alive in the device cache. BLOB is 0 for one that was compiled before the program was built.
 export interface D3Bytecode {
   blob: number;
   pointer: number;
@@ -1277,10 +1297,29 @@ function d3HashText(text: string): number {
   return hash;
 }
 
-// Translates one entry point WGSL -> HLSL and compiles it with D3DCompile (cache keyed by the HLSL text).
+// HLSL to DXBC: the blob of the system. NAME is what the messages of the compiler call it.
+export function d3CompileHlsl(code: string, entry: string, profile: string, name: string): number {
+  d3Trace("D3DCompile " + profile + " " + code.length + " chars");
+  const mark = d3Mark(), out = d3Temp(16);
+  const status = d3Compile(d3TempString(code), code.length, d3TempString(name), 0, 0, d3TempString(entry), d3TempString(profile), 0, 0, out, out + 8);
+  const errors = d3ReadHandle(out + 8);
+  let log = "";
+  if (errors !== 0) {
+    log = d3ReadString(d3BlobPointer(errors), 0, Math.min(d3BlobSize(errors), 2000));
+    d3ComRelease(errors);
+  }
+  if (status < 0) throw d3Error("D3DCompile rejected shader '" + name + "' entry '" + entry + "' (" + d3HresultText(status) + "):\n" + log);
+  const blob = d3ReadHandle(out);
+  d3Release(mark);
+  return blob;
+}
+
+// The DXBC of one entry point: what was compiled before the program was built, or WGSL -> HLSL -> D3DCompile (cache keyed by the HLSL text).
 function d3CompileStage(device: D3D12Device, module: D3D12ShaderModule, entry: string): D3Bytecode {
+  const ready = module.readyEntry(entry, "");
+  if (ready !== undefined) return device.readyBytecode(ready);
   d3Trace("hlsl " + entry);
-  const result = writeHlsl(module.checked, entry);
+  const result = writeHlsl(module.analyzed(), entry);
   d3Trace("hlsl done ok=" + result.ok);
   const info = result.entryPoint;
   if (!result.ok || info === null) {
@@ -1294,23 +1333,10 @@ function d3CompileStage(device: D3D12Device, module: D3D12ShaderModule, entry: s
   const key = result.profile + ":" + entry + ":" + result.code.length + ":" + d3HashText(result.code);
   const cached = device.bytecodeFor(key, result.code);
   if (cached !== null) return cached;
-  d3Trace("D3DCompile " + result.profile + " " + result.code.length + " chars");
-  const mark = d3Mark();
-  const source = d3TempString(result.code);
-  const out = d3Temp(16);
-  const status = d3Compile(source, result.code.length, d3TempString(module.label === "" ? "shader" : module.label), 0, 0, d3TempString(entry), d3TempString(result.profile), 0, 0, out, out + 8);
-  const errors = d3ReadHandle(out + 8);
-  let log = "";
-  if (errors !== 0) {
-    log = d3ReadString(d3BlobPointer(errors), 0, Math.min(d3BlobSize(errors), 2000));
-    d3ComRelease(errors);
-  }
-  if (status < 0) throw d3Error("D3DCompile rejected shader '" + module.label + "' entry '" + entry + "' (" + d3HresultText(status) + "):\n" + log);
-  const blob = d3ReadHandle(out);
+  const blob = d3CompileHlsl(result.code, entry, result.profile, module.label === "" ? "shader" : module.label);
   const compiled: D3Bytecode = { blob, pointer: d3BlobPointer(blob), size: d3BlobSize(blob), info };
   d3Trace("D3DCompile ok " + compiled.size + " bytes");
   device.rememberBytecode(key, result.code, compiled);
-  d3Release(mark);
   return compiled;
 }
 
@@ -1486,10 +1512,15 @@ export class D3D12RenderPipeline {
     mem.writeU32(pso, D3D12_PSO_RENDER_TARGET_COUNT, targets.length);
     mem.writeU32(pso, D3D12_PSO_DSV_FORMAT, 0);
     mem.writeU32(pso, D3D12_PSO_SAMPLE_COUNT, 1);
-    const out = d3Temp(8);
-    d3Trace("CreateGraphicsPipelineState");
-    d3Hr(d3DeviceCreateGraphicsPipelineState(device.handle, pso, d3TempGuid(IID_ID3D12_PIPELINE_STATE), out), "ID3D12Device::CreateGraphicsPipelineState ('" + this.label + "')");
-    this.handle = d3ReadHandle(out);
+    const name = device.pipelines.handle === 0 ? "" : d3PipelineName(pso, elements, attributeCount * D3D12_INPUT_ELEMENT_DESC_SIZE);
+    this.handle = device.pipelines.load(name, pso);
+    if (this.handle === 0) {
+      const out = d3Temp(8);
+      d3Trace("CreateGraphicsPipelineState");
+      d3Hr(d3DeviceCreateGraphicsPipelineState(device.handle, pso, d3TempGuid(IID_ID3D12_PIPELINE_STATE), out), "ID3D12Device::CreateGraphicsPipelineState ('" + this.label + "')");
+      this.handle = d3ReadHandle(out);
+      device.pipelines.store(name, this.handle);
+    }
     device.owned.push(this.handle);
     d3Release(mark);
   }
@@ -2058,9 +2089,15 @@ export class D3D12Queue {
   event: number;
   // The last value signaled on the fence and the one the pending submission waits for.
   signaled: number;
-  // The one submission that may be in flight (see completePending).
-  pending: D3D12CommandBuffer | null;
+  // What the one submission that may be in flight holds (see completePending).
+  flying: D3D12Frame[];
   pendingValue: number;
+  // The texture writes since the last submit, in a list of their own that goes right before the next one, and where their texels wait: in the
+  // last of `stages`, up to `stageUsed`. `staged`: the bytes of all of them.
+  uploads: D3D12Frame | null;
+  stages: D3D12RawBuffer[];
+  stageUsed: number;
+  staged: number;
 
   constructor(device: D3D12Device, handle: number, fence: number, event: number) {
     this.label = "";
@@ -2069,8 +2106,12 @@ export class D3D12Queue {
     this.fence = fence;
     this.event = event;
     this.signaled = 0;
-    this.pending = null;
+    this.flying = [];
     this.pendingValue = 0;
+    this.uploads = null;
+    this.stages = [];
+    this.stageUsed = 0;
+    this.staged = 0;
   }
 
   // Blocks until the GPU has passed fence value `value` (finite wait: a hang is an error, not a freeze).
@@ -2094,24 +2135,78 @@ export class D3D12Queue {
 
   // Waits for the submission in flight, if any, and recycles what it held. Cheap when nothing is pending.
   completePending(): void {
-    const cb = this.pending;
-    if (cb === null) return;
-    this.pending = null;
+    if (this.flying.length === 0) return;
+    const held = this.flying;
+    this.flying = [];
     this.waitFor(this.pendingValue);
-    this.device.giveFrame(cb.frame);
+    for (const frame of held) this.device.giveFrame(frame);
+    if (this.uploads === null) this.restStages(D3D12_STAGE_KEPT);
+  }
+  // The same, with the texture writes that no submit took yet: for what must find the GPU with nothing left to do.
+  settle(): void {
+    this.sendUploads();
+    this.completePending();
+  }
+
+  // Where BYTES of texels go until the GPU copies them: the offset in the last of `stages`. Opens the list of the writes if there is none.
+  private stageRoom(bytes: number): number {
+    if (this.uploads !== null && this.staged + bytes > D3D12_STAGED_MOST) this.sendUploads();
+    if (this.uploads === null) {
+      // The stages are free once the submission that read them is over.
+      this.completePending();
+      this.uploads = this.device.takeFrame();
+      this.stageUsed = 0;
+      this.staged = 0;
+    }
+    this.staged += bytes;
+    const last = this.stages[this.stages.length - 1], at = d3RoundUp(this.stageUsed, D3D12_PLACEMENT_ALIGNMENT);
+    if (last !== undefined && at + bytes <= last.size) {
+      this.stageUsed = at + bytes;
+      return at;
+    }
+    this.stages.push(new D3D12RawBuffer(this.device, Math.max(bytes, last === undefined ? D3D12_STAGE_FIRST : Math.min(last.size * 2, D3D12_STAGE_KEPT)), false));
+    this.stageUsed = bytes;
+    return 0;
+  }
+  // Lets the stages go but for the last one, when it is not larger than MOST.
+  private restStages(most: number): void {
+    const last = this.stages.pop();
+    for (const stage of this.stages) stage.destroy();
+    this.stages = [];
+    if (last === undefined) return;
+    if (last.size <= most) this.stages.push(last); else last.destroy();
+  }
+  // Sends the texture writes on their own, without waiting for them.
+  private sendUploads(): void {
+    const uploads = this.uploads;
+    if (uploads === null) return;
+    this.completePending();
+    this.uploads = null;
+    d3Hr(d3ListClose(uploads.list), "ID3D12GraphicsCommandList::Close");
+    this.execute([uploads]);
+  }
+  private execute(frames: D3D12Frame[]): void {
+    const mark = d3Mark(), lists = d3Temp(8 * frames.length);
+    let count = 0;
+    for (const frame of frames) { mem.writeUsize(lists, count * 8, frame.list); count++; }
+    d3QueueExecute(this.handle, count, lists);
+    d3Release(mark);
+    this.pendingValue = this.signal();
+    this.flying = frames;
   }
 
   // Executes one closed command list and presents the surface it rendered into; it does not wait for the GPU.
   submitOne(cb: D3D12CommandBuffer): void {
     // One fence, one pending submission: the previous one is finished before the next goes in.
     this.completePending();
-    const mark = d3Mark();
-    const lists = d3Temp(8);
-    mem.writeUsize(lists, 0, cb.frame.list);
-    d3QueueExecute(this.handle, 1, lists);
-    d3Release(mark);
-    this.pendingValue = this.signal();
-    this.pending = cb;
+    const uploads = this.uploads;
+    this.uploads = null;
+    if (uploads === null) this.execute([cb.frame]);
+    else {
+      // A write of the queue comes before what is submitted after it.
+      d3Hr(d3ListClose(uploads.list), "ID3D12GraphicsCommandList::Close");
+      this.execute([uploads, cb.frame]);
+    }
     if (cb.surfaces.length > 0) {
       const surface = cb.surfaces[0];
       if (surface !== undefined) surface.present();
@@ -2200,14 +2295,14 @@ export class D3D12Queue {
     const srcRow = dataLayout.bytesPerRow;
     const srcOffset = dataLayout.offset === undefined ? 0 : dataLayout.offset;
     const rows = dataLayout.rowsPerImage === undefined ? h : dataLayout.rowsPerImage;
-    // A row-pitch-aligned staging copy in an upload heap, then one GPU copy; the call waits for it.
-    this.completePending();
-    const stage = new D3D12RawBuffer(this.device, pitch * h * d, false);
+    // A row-pitch-aligned staging copy in an upload heap, then one GPU copy that goes with the next submit.
+    const at = this.stageRoom(pitch * h * d), stage = this.stages[this.stages.length - 1], frame = this.uploads;
+    if (stage === undefined || frame === null) throw d3Error("no room for a texture write");
     // `source` may be an opaque pointer handle: arithmetic goes through its address.
     const srcAddress = mem.addr(source);
     for (let z = 0; z < d; z++) {
       for (let y = 0; y < h; y++) {
-        mem.copy(stage.contents + (z * h + y) * pitch, srcAddress + srcOffset + z * rows * srcRow + y * srcRow, rowBytes);
+        mem.copy(stage.contents + at + (z * h + y) * pitch, srcAddress + srcOffset + z * rows * srcRow + y * srcRow, rowBytes);
       }
     }
     const origin = destination.origin === undefined ? null : destination.origin;
@@ -2215,11 +2310,11 @@ export class D3D12Queue {
     const oy = origin !== null && origin.y !== undefined ? origin.y : 0;
     const oz = origin !== null && origin.z !== undefined ? origin.z : 0;
     const mip = destination.mipLevel === undefined ? 0 : destination.mipLevel;
-    const frame = this.device.takeFrame();
     const m = d3Mark();
     const src = d3Temp(D3D12_TEXTURE_COPY_LOCATION_SIZE);
     mem.writeUsize(src, D3D12_TEXTURE_COPY_LOCATION_RESOURCE, stage.resource);
     mem.writeU32(src, D3D12_TEXTURE_COPY_LOCATION_TYPE, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT);
+    mem.writeUsize(src, D3D12_TEXTURE_COPY_LOCATION_FOOTPRINT, at);
     mem.writeU32(src, D3D12_TEXTURE_COPY_FOOTPRINT_FORMAT, tex.dxgiFormat);
     mem.writeU32(src, D3D12_TEXTURE_COPY_FOOTPRINT_WIDTH, w);
     mem.writeU32(src, D3D12_TEXTURE_COPY_FOOTPRINT_HEIGHT, h);
@@ -2232,17 +2327,15 @@ export class D3D12Queue {
     tex.useState(frame.list, D3D12_RESOURCE_STATE_COPY_DEST);
     d3ListCopyTexture(frame.list, dst, ox, oy, tex.dimension === "3d" ? oz : 0, src, 0);
     d3Release(m);
-    d3Hr(d3ListClose(frame.list), "ID3D12GraphicsCommandList::Close");
-    const lists = d3Temp(8);
-    mem.writeUsize(lists, 0, frame.list);
-    d3QueueExecute(this.handle, 1, lists);
-    this.waitFor(this.signal());
-    this.device.giveFrame(frame);
-    stage.destroy();
+  }
+  // Nothing is left on the GPU, and what the queue kept for the texture writes goes.
+  close(): void {
+    this.settle();
+    this.restStages(0);
   }
 
   onSubmittedWorkDone(): Promise<void> {
-    this.completePending();
+    this.settle();
     return Promise.resolve();
   }
 }
@@ -2253,6 +2346,8 @@ interface D3CachedBytecode {
   source: string;
   bytecode: D3Bytecode;
 }
+
+interface D3ReadyBytecode { ready: ReadyStage; bytecode: D3Bytecode }
 
 export class D3D12Device {
   static shared: D3D12Device | null = null;
@@ -2275,6 +2370,8 @@ export class D3D12Device {
   owned: number[];
   bytecodeKeys: string[];
   bytecodes: D3CachedBytecode[];
+  readyBytecodes: D3ReadyBytecode[];
+  pipelines: D3D12PipelineLibrary;
 
   constructor(handle: number, factory: number, name: string, software: boolean) {
     this.label = "";
@@ -2289,6 +2386,8 @@ export class D3D12Device {
     this.owned = [];
     this.bytecodeKeys = [];
     this.bytecodes = [];
+    this.readyBytecodes = [];
+    this.pipelines = new D3D12PipelineLibrary(handle);
     D3D12Device.shared = this;
     const mark = d3Mark();
     const out = d3Temp(8);
@@ -2330,6 +2429,15 @@ export class D3D12Device {
     this.freeFrames.push(frame);
   }
 
+  readyBytecode(ready: ReadyStage): D3Bytecode {
+    for (const made of this.readyBytecodes) if (made.ready === ready) return made.bytecode;
+    const size = readyBytes(ready.words), pointer = win32PagesAlloc(size);
+    if (pointer === 0) throw d3Error("out of memory for the shader '" + ready.info.name + "'");
+    writeReadyWords(ready.words, pointer);
+    const bytecode: D3Bytecode = { blob: 0, pointer, size, info: ready.info };
+    this.readyBytecodes.push({ ready, bytecode });
+    return bytecode;
+  }
   bytecodeFor(key: string, source: string): D3Bytecode | null {
     const index = this.bytecodeKeys.indexOf(key);
     if (index < 0) return null;
@@ -2401,7 +2509,7 @@ export class D3D12Device {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.queue.completePending();
+    this.queue.close();
     this.queue.waitFor(this.queue.signal());
     for (let i = 0; i < this.allFrames.length; i++) {
       const frame = this.allFrames[i];
@@ -2415,11 +2523,14 @@ export class D3D12Device {
     }
     this.bytecodes = [];
     this.bytecodeKeys = [];
+    for (const made of this.readyBytecodes) win32PagesFree(made.bytecode.pointer);
+    this.readyBytecodes = [];
     for (let i = 0; i < this.owned.length; i++) {
       const object = this.owned[i];
       if (object !== undefined) d3ComRelease(object);
     }
     this.owned = [];
+    this.pipelines.close();
     d3ComRelease(this.rtvHeap);
     d3CloseEvent(this.queue.event);
     d3ComRelease(this.queue.fence);
@@ -2656,9 +2767,9 @@ function d3Lower(text: string): string {
   return out;
 }
 
-// Creates the DXGI factory, picks an adapter and creates the device. Preference: hardware by dedicated video memory
-// (so the discrete GPU beats the integrated one on Optimus laptops), then WARP (the software adapter) when no hardware
-// adapter can create a device. `NTWG_D3D12_ADAPTER` (an index or a part of the adapter name, e.g. `nvidia`, `intel`,
+// Creates the DXGI factory, picks an adapter and creates the device. Preference: hardware in the order of the system, whose first is the one
+// with the desktop on it (a discrete GPU with no screen of its own costs a copy of each frame, and its driver some 85 MB of the process), then
+// WARP (the software adapter) when no hardware adapter can create a device. `NTWG_D3D12_ADAPTER` (an index or a part of the adapter name, e.g. `nvidia`, `intel`,
 // `basic`) forces one; `NTWG_D3D12_DEBUG=1` turns the debug layer on when the system has it. Null without a device.
 export function createD3d12DeviceSync(): D3D12Device | null {
   const shared = D3D12Device.shared;
@@ -2680,7 +2791,6 @@ export function createD3d12DeviceSync(): D3D12Device | null {
   const out = d3Temp(8);
   const desc = d3Temp(DXGI_ADAPTER_DESC1_SIZE);
   const names: string[] = [];
-  const memory: number[] = [];
   const software: boolean[] = [];
   const adapters: number[] = [];
   for (let i = 0; i < 32; i++) {
@@ -2689,11 +2799,10 @@ export function createD3d12DeviceSync(): D3D12Device | null {
     const adapter = d3ReadHandle(out);
     dxgiAdapterGetDesc1Into(adapter, desc);
     names.push(d3AdapterName(desc));
-    memory.push(mem.readUsize(desc, DXGI_ADAPTER_DESC1_DEDICATED_VIDEO_MEMORY));
     software.push((mem.readU32(desc, DXGI_ADAPTER_DESC1_FLAGS) & DXGI_ADAPTER_FLAG_SOFTWARE) !== 0);
     adapters.push(adapter);
   }
-  // Candidates in preference order: the forced one only, or hardware by memory then software.
+  // Candidates in preference order: the forced one only, or hardware then software.
   const order: number[] = [];
   const forced = d3Lower(d3Environment("NTWG_D3D12_ADAPTER"));
   if (forced !== "") {
@@ -2702,24 +2811,8 @@ export function createD3d12DeviceSync(): D3D12Device | null {
       if (name !== undefined && (d3Lower(name).indexOf(forced) >= 0 || String(i) === forced)) order.push(i);
     }
   } else {
-    const remaining: number[] = [];
-    for (let i = 0; i < names.length; i++) remaining.push(i);
-    while (remaining.length > 0) {
-      let best = 0;
-      for (let k = 1; k < remaining.length; k++) {
-        const a = remaining[k];
-        const b = remaining[best];
-        if (a === undefined || b === undefined) continue;
-        const aSoft = software[a] === true;
-        const bSoft = software[b] === true;
-        const aMem = memory[a];
-        const bMem = memory[b];
-        if ((bSoft && !aSoft) || (aSoft === bSoft && aMem !== undefined && bMem !== undefined && aMem > bMem)) best = k;
-      }
-      const picked = remaining[best];
-      if (picked !== undefined) order.push(picked);
-      remaining.splice(best, 1);
-    }
+    for (let i = 0; i < names.length; i++) if (software[i] !== true) order.push(i);
+    for (let i = 0; i < names.length; i++) if (software[i] === true) order.push(i);
   }
   let device: D3D12Device | null = null;
   for (let k = 0; k < order.length && device === null; k++) {

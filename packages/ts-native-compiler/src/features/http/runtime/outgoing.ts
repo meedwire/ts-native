@@ -677,6 +677,7 @@ export class __ntsc_http_OutgoingMessage extends __ntsc_stream_Stream {
         __ntsc_http_on_error(this, __ntsc_http_error("ERR_STREAM_WRITE_AFTER_END", "write after end"), callback ?? null);
         return this;
       }
+      if (typeof chunk === "string" && this.__ntsc_end_whole(chunk, encoding, callback)) return this;
       if (this.socket !== null) this.socket.cork();
       __ntsc_http_write(this, chunk, encoding, undefined, true);
     } else if (this.finished) {
@@ -714,6 +715,31 @@ export class __ntsc_http_OutgoingMessage extends __ntsc_stream_Stream {
     this.finished = true;
     if (this.outputData.length === 0 && this.socket !== null && this.socket._httpMessage === this) this._finish();
     return this;
+  }
+
+  /**
+   * `end(text)` of a message of which nothing was written, on a socket with nothing waiting: head and body are one write,
+   * and its callback is the one that finishes the message. False when the message is not that simple: `end` goes on.
+   */
+  __ntsc_end_whole(text: string, encoding: string | null, callback: __NtscHttpCallback | undefined): boolean {
+    const socket = this.socket;
+    if (socket === null || socket._httpMessage !== this || socket.destroyed || !__ntsc_stream_is_writable(socket)) return false;
+    if (this._header !== null || this.destroyed || this.strictContentLength || this.__ntsc_corked > 0 || this.outputData.length > 0) return false;
+    if (encoding !== null && encoding !== "utf8" && encoding !== "latin1") return false;
+    const state = socket._writableState;
+    if (state.corked > 0 || state.writing || state.length > 0) return false;
+    this._contentLength = __ntsc_http_byte_length(text, encoding);
+    this._implicitHeader();
+    // The user's own headers may have chosen chunks, and a status may have no body.
+    if (!this._hasBody || this.chunkedEncoding || this._headerSent) return false;
+    if (callback !== undefined) this.once("finish", callback);
+    this._send(text, encoding, (): void => {
+      __ntsc_http_on_finish(this);
+    });
+    this.__ntsc_corked = 1;
+    this.finished = true;
+    if (socket._httpMessage === this) this._finish();
+    return true;
   }
 
   _finish(): void {

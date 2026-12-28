@@ -5,6 +5,7 @@
 // The expected values are in `the table in WEBGPU_BACKEND.md` (the same program works on Metal and Vulkan).
 import "./platform-init.ts";
 import { toolNowMicros } from "./tool-clock.ts";
+import { uploadRounds } from "./upload-rounds.ts";
 import { console } from "native:console";
 import "native:string";
 import { GPUBufferUsage, GPUMapMode, GPUShaderStage, GPUTextureUsage, bufferBinding, requestAdapter } from "../src/index.ts";
@@ -214,6 +215,49 @@ async function featureMultiGroup(ctx: Context): Promise<void> {
   await render(ctx, "multi-group-7", pipeline, [], draw, 7, 4, true);
 }
 
+// Many small writes and then a frame, as the letters of a screen come: the writes go with the frame, not one by one. What is written last over the
+// same texels stays, a texture may die before anything is sent, and one larger than all the others goes too.
+async function featureUploads(ctx: Context): Promise<void> {
+  const device = ctx.device;
+  const layout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+    ],
+  });
+  const sampler = device.createSampler({ magFilter: "nearest", minFilter: "nearest" }), usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+  const module = device.createShaderModule({ code: TEXTURE_SHADER });
+  const pipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+    vertex: { module, entryPoint: "vs" },
+    fragment: { module, entryPoint: "fs", targets: colorTargets() },
+  });
+  const tiles = device.createTexture({ size: { width: SIZE, height: SIZE }, format: "rgba8unorm", usage });
+  const group = device.createBindGroup({ layout, entries: [{ binding: 0, resource: tiles.createView() }, { binding: 1, resource: sampler }] });
+  const before = uploadRounds(), started = toolNowMicros();
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) device.queue.writeTexture({ texture: tiles, origin: { x, y } }, new Uint8Array([x * 30, y * 30, 7, 255]), { bytesPerRow: 4 }, { width: 1, height: 1 });
+  device.queue.writeTexture({ texture: tiles, origin: { x: 2, y: 2 } }, new Uint8Array([9, 8, 200, 255]), { bytesPerRow: 4 }, { width: 1, height: 1 });
+  const taken = toolNowMicros() - started, rounds = uploadRounds() - before;
+  await render(ctx, "uploads-first", pipeline, [group], (p) => p.draw(3), 0, 0);
+  await render(ctx, "uploads-middle", pipeline, [group], (p) => p.draw(3), 5, 3);
+  await render(ctx, "uploads-over", pipeline, [group], (p) => p.draw(3), 2, 2);
+  console.log("FEATURE uploads-rounds " + rounds);
+  console.log("TIME uploads-us-x65 " + taken);
+  const gone = device.createTexture({ size: { width: 4, height: 4 }, format: "rgba8unorm", usage });
+  device.queue.writeTexture({ texture: gone }, new Uint8Array(64), { bytesPerRow: 16 }, { width: 4, height: 4 });
+  gone.destroy();
+  // 1200 x 1000: more than what is kept for the small ones.
+  const wide = 1200, tall = 1000, texels = new Uint8Array(wide * tall * 4);
+  for (let i = 0; i < texels.length; i += 4) { texels[i] = i < texels.length / 2 ? 50 : 150; texels[i + 3] = 255; }
+  const large = device.createTexture({ size: { width: wide, height: tall }, format: "rgba8unorm", usage });
+  device.queue.writeTexture({ texture: tiles }, new Uint8Array([1, 2, 3, 255]), { bytesPerRow: 4 }, { width: 1, height: 1 });
+  device.queue.writeTexture({ texture: large }, texels, { bytesPerRow: wide * 4 }, { width: wide, height: tall });
+  const largeGroup = device.createBindGroup({ layout, entries: [{ binding: 0, resource: large.createView() }, { binding: 1, resource: sampler }] });
+  await render(ctx, "uploads-large-top", pipeline, [largeGroup], (p) => p.draw(3), 4, 1);
+  await render(ctx, "uploads-large-bottom", pipeline, [largeGroup], (p) => p.draw(3), 4, 6);
+  await render(ctx, "uploads-after-large", pipeline, [group], (p) => p.draw(3), 0, 0);
+}
+
 async function run(): Promise<void> {
   const t0 = toolNowMicros();
   const adapter = await requestAdapter();
@@ -231,6 +275,7 @@ async function run(): Promise<void> {
   await featureVertexBlend(ctx);
   await featureTextures(ctx);
   await featureMultiGroup(ctx);
+  await featureUploads(ctx);
   console.log("FEATURES_DONE");
 }
 

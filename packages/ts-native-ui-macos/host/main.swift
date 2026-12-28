@@ -21,46 +21,6 @@ private let PAUSE_AFTER = 0.04, REST_AFTER = 0.6
 
 private func milli(_ value: Double) -> Int32 { Int32((value * 1000).rounded()) }
 
-// What a picture is read to: the state, how large it is, and its texels.
-private struct PictureJob { var state: Int32; var width: Int32; var height: Int32; var pad: Int32; var texels: UnsafeMutableRawPointer? }
-
-private let pictureFolder = Bundle.main.resourceURL!.appendingPathComponent("app-assets")
-// Says at once how large the picture is, so that the page has its place, and leaves the texels to a thread.
-private let readPicture: @convention(c) (UnsafePointer<CChar>, UnsafeMutableRawPointer) -> Int32 = { source, out in
-    let file = pictureFolder.appendingPathComponent(String(cString: source)), job = out.assumingMemoryBound(to: PictureJob.self)
-    guard let image = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-          let about = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
-          var width = about[kCGImagePropertyPixelWidth] as? Int, var height = about[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0,
-          width * height <= 1 << 26 else { return 0 }
-    // The last four orientations of EXIF lie on their side.
-    if let turned = about[kCGImagePropertyOrientation] as? Int, turned >= 5 { swap(&width, &height) }
-    let bytes = width * height * 4
-    guard let texels = mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0), texels != MAP_FAILED else { return 0 }
-    job.pointee = PictureJob(state: 0, width: Int32(width), height: Int32(height), pad: 0, texels: texels)
-    DispatchQueue.global(qos: .userInitiated).async {
-        let state: Int32 = decode(image, texels, width, height) ? 1 : -1
-        // The library looks at the state on the main thread.
-        DispatchQueue.main.async { job.pointee.state = state }
-    }
-    return 1
-}
-private func decode(_ image: CGImageSource, _ texels: UnsafeMutableRawPointer, _ width: Int, _ height: Int) -> Bool {
-    let whole = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: max(width, height)] as CFDictionary
-    guard let picture = CGImageSourceCreateThumbnailAtIndex(image, 0, whole), let space = CGColorSpace(name: CGColorSpace.sRGB),
-          let page = CGContext(data: texels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
-                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
-    page.setBlendMode(.copy)
-    page.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
-    // A context only draws colors multiplied by the alpha: they go back.
-    let bytes = texels.assumingMemoryBound(to: UInt8.self)
-    for at in stride(from: 0, to: width * height * 4, by: 4) {
-        let alpha = Int(bytes[at + 3])
-        if alpha == 255 || alpha == 0 { continue }
-        for i in at..<at + 3 { bytes[i] = UInt8(min(255, (Int(bytes[i]) * 255 + alpha / 2) / alpha)) }
-    }
-    return true
-}
-
 // The library of the app. `NativeApp` is written from its TypeScript, and a function that changed there does not compile here.
 private final class Library {
     let resize = ntui_host_resize, frame = ntui_host_frame, frameGc = ntui_host_frame_gc, tick = ntui_host_tick
@@ -75,7 +35,7 @@ private final class Library {
     let waitTimers = waitForTimer
 
     init(layer: CAMetalLayer) {
-        let shows = ntui_host_start(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque()), UInt(bitPattern: unsafeBitCast(readPicture, to: Int.self)))
+        let shows = ntui_host_start(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
         if shows == 0 { fatalError("no GPU to draw with") }
     }
     func write(_ string: String, _ what: Int32) {
@@ -363,8 +323,11 @@ private final class Page: NSView, NSTextInputClient, CALayerDelegate {
         case NSDeleteFunctionKey: return 2
         case NSLeftArrowFunctionKey: return 3
         case NSRightArrowFunctionKey: return 4
-        case NSHomeFunctionKey, NSUpArrowFunctionKey: return 5
-        case NSEndFunctionKey, NSDownArrowFunctionKey: return 6
+        case NSHomeFunctionKey: return 5
+        case NSEndFunctionKey: return 6
+        // In a one-line field the engine turns these into the two above.
+        case NSUpArrowFunctionKey: return 11
+        case NSDownArrowFunctionKey: return 12
         case 0x0d, 0x03: return 7
         // With shift the tab is another character.
         case 0x09, 0x19: return 8

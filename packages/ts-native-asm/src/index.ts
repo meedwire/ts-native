@@ -17,6 +17,7 @@ import {
   type AsmPlatform,
   type AsmObjectFormat,
   type ArtifactMode,
+  type OutputStream,
   type F64LaneBackend,
   type F64ArithOp,
   type F64UnaryOp,
@@ -30,7 +31,7 @@ import { arm64Allocation, FIRST_VIRTUAL } from "./post/arm64-allocation";
 import { x86_64Allocation } from "./post/x86_64-allocation";
 import { allocateRegisters } from "./post/register-allocation";
 
-export type { Arch, AsmTarget, AsmPlatform, AsmObjectFormat, ArtifactMode };
+export type { Arch, AsmTarget, AsmPlatform, AsmObjectFormat, ArtifactMode, OutputStream };
 // Politica de simbolos publicos de artefato compartilhado. Quem gera um bridge de
 // host registra o proprio prefixo; o compilador nao conhece prefixo de projeto
 // nenhum. Ver exported-symbols.ts.
@@ -217,7 +218,7 @@ export interface AssemblyBuilder {
   /** Emit write(1, buf, len) syscall. Use label from addData. */
   writeStdout(bufLabel: string, len: number): void;
   /** Emit itoa + write for register value (decimal). */
-  writeStdoutNumber(reg: string): void;
+  writeStdoutNumber(reg: string, stream?: OutputStream): void;
   /** Reserve BSS (uninitialized) memory. Returns label for loadMem/storeMem. */
   addBss(label: string, size: number): string;
   /** Load 64-bit value from memory at label into dst reg. */
@@ -235,7 +236,7 @@ export interface AssemblyBuilder {
   /** Emit call to external symbol. Return value in returnReg. */
   call(symbol: string): void;
   /** Emit write(1, ptr, len) for null-terminated string at ptr. */
-  writeStdoutFromPtr(ptrReg: string): void;
+  writeStdoutFromPtr(ptrReg: string, stream?: OutputStream): void;
   /** Add raw chunk to .data section (e.g. for object structures). */
   addCustomData(chunk: string): void;
   /**
@@ -1016,7 +1017,7 @@ export function build(options: {
     // Windows implements this OS seam in runtime/windows/ntsc_runtime.windows.c.
     if (target.platform === "windows") return;
     if (!usesSharedGcRuntime) return;
-    if (isLinuxKernel && arch !== "armv7") lines.push(".pushsection .bss", ".p2align 3", ".L_ntsc_gc_main_stack: .space 24", ".popsection");
+    if (isLinuxKernel && arch !== "armv7") lines.push(".section .bss", ".p2align 3", ".L_ntsc_gc_main_stack:", ".space 24", ".text");
     backend.emitGlobalFunction(lines, "ntsc_gc_query_stack_bounds");
     if (arch === "armv7") {
       // Mesma janela do arm64/android: [max(sp - 256, base), topo real da pilha],
@@ -2150,7 +2151,7 @@ export function build(options: {
     writeStdout(bufLabel: string, len: number): void {
       backend.writeStdout(lines, bufLabel, len);
     },
-    writeStdoutNumber(reg: string): void {
+    writeStdoutNumber(reg: string, stream: OutputStream = 1): void {
       if (
         dataChunks.length === 0 ||
         !dataChunks.some((c) => c.includes("_itoa_buf"))
@@ -2160,7 +2161,7 @@ export function build(options: {
           `${visibilityPrefix}.align 8\n_itoa_buf:\n  .space 24`,
         );
       }
-      backend.writeStdoutNumber(lines, reg, nextTemp, itoaIndex++);
+      backend.writeStdoutNumber(lines, reg, nextTemp, itoaIndex++, stream);
     },
     addBss(label: string, size: number): string {
       if (!shouldHideSharedSymbol(label)) {
@@ -2201,8 +2202,8 @@ export function build(options: {
     call(symbol: string): void {
       backend.call(lines, symbol);
     },
-    writeStdoutFromPtr(ptrReg: string): void {
-      backend.writeStdoutFromPtr(lines, ptrReg, nextTemp, wspIndex++);
+    writeStdoutFromPtr(ptrReg: string, stream: OutputStream = 1): void {
+      backend.writeStdoutFromPtr(lines, ptrReg, nextTemp, wspIndex++, stream);
     },
     loadHostFunctionAddress(dst: string, symbol: string): void {
       if (target.platform === "windows") lines.push(`leaq ${symbol}(%rip), ${dst}`);

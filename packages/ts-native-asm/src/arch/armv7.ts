@@ -599,7 +599,7 @@ export function createArmv7Backend(target: AsmTarget): ArchBackend {
       lines.push("pop {r7, lr}");
     },
 
-    writeStdoutNumber(lines, reg, _nextTemp, labelId) {
+    writeStdoutNumber(lines, reg, _nextTemp, labelId, stream) {
       // itoa decimal + write(1,...), com ZERO temps do pool. A versao anterior pedia
       // 5 (val, q, ten, buf, neg) de um pool que em ARM32 tem 4: o 5o voltava a ser o
       // 1o e `mov neg, #0` zerava o valor — TODO numero saia como "0" no device.
@@ -632,7 +632,7 @@ export function createArmv7Backend(target: AsmTarget): ArchBackend {
       lines.push(`${nosign}:`);
       lines.push("add r2, sp, #16");
       lines.push("sub r2, r2, r1"); // len
-      lines.push("mov r0, #1"); // fd stdout
+      lines.push(`mov r0, #${stream}`);
       lines.push("mov r7, #4"); // write
       lines.push("svc #0");
       lines.push("add sp, sp, #16");
@@ -664,7 +664,7 @@ export function createArmv7Backend(target: AsmTarget): ArchBackend {
       lines.push(`bl ${globalSymbol(symbol)}`);
     },
 
-    writeStdoutFromPtr(lines, ptrReg, _nextTemp, labelId) {
+    writeStdoutFromPtr(lines, ptrReg, _nextTemp, labelId, stream) {
       // strlen + write(1, ptr, len) sem NENHUM temp do pool. Pedir dois temps aqui
       // era um SIGSEGV latente: com 4 slots o pool devolvia o proprio ptrReg como
       // `len`, o `mov len, #0` apagava o ponteiro e o ldrb derefava 0x0. ptrReg vem
@@ -683,7 +683,7 @@ export function createArmv7Backend(target: AsmTarget): ArchBackend {
       lines.push(`b ${loop}`);
       lines.push(`${done}:`);
       lines.push("mov r1, r3");
-      lines.push("mov r0, #1"); // fd stdout
+      lines.push(`mov r0, #${stream}`);
       lines.push("mov r7, #4"); // write
       lines.push("svc #0");
       lines.push("pop {r0, r1, r2, r3, r7, lr}");

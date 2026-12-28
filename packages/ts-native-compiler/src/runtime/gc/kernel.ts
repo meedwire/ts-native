@@ -360,7 +360,9 @@ const OFF_MARK_CAPACITY = 1016; // bytes
 const OFF_MARK_CYCLE = 1024;
 const OFF_MARK_ENTRIES = 1032; // what _ntsc_host_entries said after the last piece
 const OFF_HOST_ENTRIES_ADDR = 1040;
-const CB_SIZE = 1048;
+const OFF_EXPANDO_DEAD = 1048; // own descriptors of the objects that died, linked by the word of their magic
+const OFF_EXPANDO_ASKED = 1056; // 1 once the runtime that builds them asked for the list
+const CB_SIZE = 1064;
 const MARK_LIST_INITIAL_BYTES = 65536;
 const MARK_CYCLE_LAST = 0x7fffffff;
 // What an object costs over its words, in words: a mark reads its header, which is seldom in the cache.
@@ -1045,8 +1047,9 @@ function ntsc_gc_mark_payload_words(cb: number, header: number): void {
 // An object whose descriptor was built at run time (a key added after creation)
 // keeps what the descriptor references outside the object: the key strings
 // (descriptor + 8 + 16 * i + 8) and the external values (descriptor - 8) of the
-// keys past the object's inline slots. The descriptor itself is malloc memory
-// and is never swept. A static shape has no magic word before it.
+// keys past the object's inline slots. The descriptor itself is malloc memory:
+// the sweep of the object hands it over (ntsc_gc_release_expando). A static
+// shape has no magic word before it.
 function ntsc_gc_mark_expando(cb: number, object: number, inline_slots: number): void {
   const shape = mem.readUsize(object, 16);
   if (shape === 0) return;
@@ -1060,6 +1063,32 @@ function ntsc_gc_mark_expando(cb: number, object: number, inline_slots: number):
   if (key_count > inline_slots) {
     ntsc_gc_mark_later(cb, mem.readUsize(shape - 8, 0), key_count - inline_slots);
   }
+}
+
+// The object of a header that dies leaves its own descriptor in a list: malloc memory, which `ntsc_gc_expando_take` hands to
+// the runtime that made it (features/objects/runtime/expando.ts). The shape is erased, so the next visit to the same words,
+// which stay as they are until something is allocated over them, finds nothing.
+function ntsc_gc_release_expando(cb: number, header: number): void {
+  if (mem.readU32(header, HDR_OFF_KIND) !== ALLOC_KIND_HEAP) return;
+  const object = header + HEADER_SIZE;
+  const heap_kind = mem.readUsize(object, 0);
+  if (heap_kind !== HEAP_KIND_OBJECT && heap_kind !== HEAP_KIND_ERROR) return;
+  const shape = mem.readUsize(object, 16);
+  if (shape === 0 || mem.readUsize(shape - 16, 0) !== EXPANDO_DESCRIPTOR_MAGIC) return;
+  mem.writeUsize(object, 16, 0);
+  mem.writeUsize(shape - 16, 0, mem.readUsize(cb, OFF_EXPANDO_DEAD));
+  mem.writeUsize(cb, OFF_EXPANDO_DEAD, shape);
+}
+
+// The descriptors of the objects that died since the last call, or 0.
+@abi("value", "raw-return")
+function ntsc_gc_expando_take(): number {
+  const cb = ntsc_gc_ensure_init();
+  if (cb === 0) return 0;
+  const dead = mem.readUsize(cb, OFF_EXPANDO_DEAD);
+  mem.writeUsize(cb, OFF_EXPANDO_DEAD, 0);
+  mem.writeUsize(cb, OFF_EXPANDO_ASKED, 1);
+  return dead;
 }
 
 // Leaves a range of words to be read later. Without memory for the list it is read now, one inside the other.
@@ -1139,6 +1168,8 @@ function ntsc_gc_mark_allocation(cb: number, header: number): void {
   const payload = object + 32; // slots base (uint64_t*)
 
   if (heap_kind === HEAP_KIND_ARRAY) {
+    // Only a match of a RegExp has flags: its index, or the list of `indices` (features/regexp).
+    if (heap_flags !== 0) ntsc_gc_mark_value(cb, heap_flags);
     // The RAW backing is conservatively scanned to its allocation size by
     // mark_allocation, even when reached first through another root. Scanning
     // length again would revisit the same slots. Reject tagged placeholders
@@ -1547,6 +1578,7 @@ function ntsc_gc_mark_piece(cb: number, budget: number, entries: number): void {
 // together at the boundary; post-mark prepends stay ahead of this cursor.
 function ntsc_gc_sweep_batch(cb: number, budget: number): number {
   const cycle = mem.readUsize(cb, OFF_MARK_CYCLE);
+  const expandos = mem.readUsize(cb, OFF_EXPANDO_ASKED);
   let current = mem.readUsize(cb, OFF_SWEEP_CURSOR);
   let work = 0;
   let dead = 0;
@@ -1567,6 +1599,7 @@ function ntsc_gc_sweep_batch(cb: number, budget: number): number {
         mem.writeUsize(chunk, CHUNK_OFF_LIVE_ALLOCATIONS, mem.readUsize(chunk, CHUNK_OFF_LIVE_ALLOCATIONS) - 1);
         mem.writeUsize(chunk, CHUNK_OFF_LIVE_BYTES, mem.readUsize(chunk, CHUNK_OFF_LIVE_BYTES) - size);
       }
+      if (expandos !== 0) ntsc_gc_release_expando(cb, current);
       // Preserve the allocation size for the physical chunk walk.
       mem.writeUsize(current, HDR_OFF_MAGIC, 0);
     }
@@ -1593,6 +1626,7 @@ function ntsc_gc_account_sweep(cb: number, work: number, dead: number, bytes: nu
 // pages. Rebuild that list for future cooperative sweeps before returning.
 function ntsc_gc_sweep_chunks(cb: number): void {
   const cycle = mem.readUsize(cb, OFF_MARK_CYCLE);
+  const expandos = mem.readUsize(cb, OFF_EXPANDO_ASKED);
   let chunk = mem.readUsize(cb, OFF_CHUNKS_HEAD);
   let head = 0;
   let work = 0;
@@ -1625,6 +1659,10 @@ function ntsc_gc_sweep_chunks(cb: number): void {
         survivors = survivors + 1;
         retained = retained + size;
       } else {
+        // What was already a hole has no magic, and what is in it is of nobody.
+        if (expandos !== 0 &&
+            mem.readU32(header, HDR_OFF_MAGIC) === MAGIC_LOW32 &&
+            mem.readU32(header, HDR_OFF_MAGIC + 4) === MAGIC_HIGH32) ntsc_gc_release_expando(cb, header);
         mem.writeUsize(header, HDR_OFF_MAGIC, 0);
       }
       header = header + size;

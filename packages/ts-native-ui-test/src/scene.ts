@@ -5,6 +5,7 @@ import { console } from "native:console";
 import { getContentRevision, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { parse } from "@meedwire/ts-native-ui-css";
+import { POINTER_CANCEL, POINTER_DOWN, POINTER_MOVE, POINTER_UP } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import { PX } from "@meedwire/ts-native-ui-engine/box-tree/tables";
 import type { Place } from "@meedwire/ts-native-ui-engine/box-tree/tree";
 import { appFontBakeForPath, registerAppFontBake, registerAppFontFace } from "@meedwire/ts-native-ui-engine/text/app-fonts";
@@ -14,17 +15,17 @@ import {
 import { sceneApiHtmlToUiNode } from "./scene-html.ts";
 import { ScenePage, sceneColor, sceneHex, sceneBoxesArranged, sceneNameOf, sceneNodesWritten, shared, type SceneBox, type SceneElement, type SceneLine, type SceneShape, type SceneTouch } from "./scene-page.ts";
 import type {
-  SceneActionContext, SceneComputedStyleExpectation, SceneDispatchExpectation, SceneExpectedBox, SceneExpectedComputedStyle, SceneExpectedComputedStyleText, SceneExpectedDispatch, SceneExpectedFrame,
+  SceneActionContext, SceneComputedStyleExpectation, SceneDispatchExpectation, SceneExpectedBox, SceneExpectedComputedStyle, SceneExpectedComputedStyleText, SceneExpectedDispatch, SceneExpectedFrame, SceneFingerStep,
   SceneExpectedPaintCommand, SceneExpectedPerformanceBudget, SceneExpectedTextLine, SceneExpectedTextRun, SceneExpectedTransaction, SceneExpectedWork, SceneFailureExpectation, SceneFrameExpectation, SceneHitExpectation,
   SceneLayoutExpectation, ScenePaintExpectation, ScenePerformanceExpectation, ScenePixelElementExpectation, ScenePixelExpectation, ScenePixelRegionExpectation, SceneScrollTarget, SceneTestBuilder,
-  SceneTestEnvironment, SceneTestFixtureApi, SceneTestFonts, SceneTestImageAsset, SceneTextExpectation, SceneTransactionExpectation, } from "./scene-types.ts";
+  SceneTestEnvironment, SceneTestFixtureApi, SceneTestFonts, SceneTestColorScheme, SceneTestImageAsset, SceneTextExpectation, SceneTransactionExpectation } from "./scene-types.ts";
 
 export { sceneApiHtmlToUiNode } from "./scene-html.ts";
 export { ScenePage, sceneBoxesArranged, sceneNodesWritten, type SceneBox, type SceneElement } from "./scene-page.ts";
 export { SCENE_IMAGE_FLAG_PLACEHOLDER, SCENE_IMAGE_FLAG_RESOLVED } from "./scene-types.ts";
 export type * from "./scene-types.ts";
 export {
-  NTUI_INPUT_KEY_BACKSPACE, NTUI_INPUT_KEY_DELETE, NTUI_INPUT_KEY_END, NTUI_INPUT_KEY_ENTER, NTUI_INPUT_KEY_ESCAPE, NTUI_INPUT_KEY_HOME, NTUI_INPUT_KEY_LEFT, NTUI_INPUT_KEY_RIGHT, NTUI_INPUT_KEY_SELECT_ALL, NTUI_INPUT_KEY_TAB,
+  NTUI_INPUT_KEY_BACKSPACE, NTUI_INPUT_KEY_DELETE, NTUI_INPUT_KEY_END, NTUI_INPUT_KEY_ENTER, NTUI_INPUT_KEY_ESCAPE, NTUI_INPUT_KEY_HOME, NTUI_INPUT_KEY_LEFT, NTUI_INPUT_KEY_RIGHT, NTUI_INPUT_KEY_SELECT_ALL, NTUI_INPUT_KEY_TAB, NTUI_INPUT_KEY_UP, NTUI_INPUT_KEY_DOWN,
   NTUI_INPUT_MOD_ALT, NTUI_INPUT_MOD_CTRL, NTUI_INPUT_MOD_META, NTUI_INPUT_MOD_SHIFT,
   ntuiInputCaret, ntuiInputFocusedKey, ntuiInputGetValue, ntuiInputHasSelection, ntuiInputSelectionEnd, ntuiInputSelectionStart,
 } from "@meedwire/ts-native-ui-engine/input/text-editing";
@@ -91,7 +92,7 @@ class SceneRun {
       if (bake !== undefined) registerAppFontFace(rule.family, rule.weight, rule.style, bake);
     }
     sceneRoot = factory ?? ((): UINode => sceneApiHtmlToUiNode(markup));
-    const made = new ScenePage(jsx(SceneApp, {}), sheet, viewport?.width ?? 320, viewport?.height ?? 640, viewport?.density ?? 1, this.assetsByName);
+    const made = new ScenePage(jsx(SceneApp, {}), sheet, viewport?.width ?? 320, viewport?.height ?? 640, viewport?.density ?? 1, this.assetsByName, this.environment.colorScheme === "dark");
     this.live = made;
     return made;
   }
@@ -142,8 +143,13 @@ class SceneRun {
   press(target: SceneTarget): void { const at = this.pointOf(target); this.doing((page) => page.press(at.x, at.y)); }
   drag(from: SceneTarget, to: { x: number; y: number }): void { const at = this.pointOf(from); this.doing((page) => page.drag(at.x, at.y, to.x, to.y)); }
   release(): void { this.doing((page) => page.release()); }
+  finger(what: SceneFingerStep, target: SceneTarget, id = 0): void {
+    const at = this.pointOf(target);
+    this.doing((page) => page.finger(what === "down" ? POINTER_DOWN : what === "move" ? POINTER_MOVE : what === "up" ? POINTER_UP : POINTER_CANCEL, at.x, at.y, id));
+  }
   advanceTime(ms: number): void { this.doing((page) => page.wait(ms)); }
   undo(): void { this.doing((page) => page.undo()); }
+  colorScheme(scheme: SceneTestColorScheme): void { this.doing((page) => page.showDark(scheme === "dark")); }
   paste(text: string): void { this.doing((page) => page.paste(text)); }
   type(text: string): void { this.doing((page) => page.type(text)); }
   key(keyCode: number): void { this.doing((page) => page.key(keyCode, 0)); }

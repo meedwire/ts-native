@@ -9,16 +9,19 @@ import { createServer, type Server, type Socket } from "node:net";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { writeSheet } from "../engine-in-bun.ts";
+import { isOfApp } from "../app-sources.ts";
 import { fileOf } from "../packages.ts";
-import { describeProgram, type AppProgram } from "../program.ts";
 import type { VirtualModuleContext } from "../index.ts";
+import { KeptProgram, type Base, type KeptApp, type Last, type Shown } from "./kept.ts";
+import { digestOf } from "@meedwire/ts-native-compiler/reuse";
 
 const ANSWER = "@live ", COMPILER = fileOf("@meedwire/ts-native-compiler", "src/cli.ts");
 // A program that saves writes more than once.
 const SETTLE = 12;
 
 type Answer =
-  | { readonly kind: "ready" | "same" }
+  | { readonly kind: "ready"; readonly assembly: string; readonly linked: boolean }
+  | { readonly kind: "same" }
   | { readonly kind: "patch"; readonly id: number; readonly library: string; readonly compiled: number; readonly linked: number }
   | { readonly kind: "errors"; readonly errors: readonly string[] }
   | { readonly kind: "restart"; readonly reason: string };
@@ -29,11 +32,13 @@ export interface LivePlace {
   readonly root: string;
   // What the compiler is told besides the entry, up to `--live`.
   readonly compile: readonly string[];
-  readonly platform: "darwin" | "android" | "windows";
+  readonly platform: "darwin" | "android" | "windows" | "ios-simulator";
   readonly env?: Record<string, string>;
   // Puts the app that was compiled before the person, in the place of the one that is open.
   readonly open: (port: number) => void | Promise<void>;
   readonly say?: (line: string) => void;
+  // Where the app stays for the next time. Left out, each time compiles it.
+  readonly kept?: KeptApp;
 }
 
 // The bytes of a message as `client.ts` reads them.
@@ -122,6 +127,11 @@ export class LiveWire {
     this.apps.clear();
     this.stack = stack === undefined ? undefined : message("go", "-", stack);
   }
+  // What the app that is about to open has to take first.
+  restore(patches: readonly Buffer[], css: string | undefined): void {
+    this.patches = patches.map((patch, at) => message("patch", String(at + 1), patch));
+    if (css !== undefined) this.sheet = sheetMessage(css);
+  }
   // The app that comes next is another program.
   renew(stack: string | undefined): void {
     this.leave(stack);
@@ -137,10 +147,10 @@ class LiveCompiler {
   private answered: ((answer: Answer) => void) | undefined;
   constructor(private readonly place: LivePlace) {}
 
-  start(channel: string): Promise<Answer> {
+  start(channel: string, bun: readonly string[] = [], traced: Readonly<Record<string, string>> = {}): Promise<Answer> {
     this.stop();
     const { entry, root, compile, env } = this.place;
-    const started = spawn("bun", [COMPILER, "compile", entry, ...compile, `--live=${root}`], { cwd: dirname(entry), env: { ...process.env, ...env, NTSC_LIVE_CHANNEL: channel }, stdio: ["pipe", "pipe", "pipe"] });
+    const started = spawn("bun", [...bun, COMPILER, "compile", entry, ...compile, `--live=${root}`], { cwd: dirname(entry), env: { ...process.env, ...env, ...traced, NTSC_LIVE_CHANNEL: channel }, stdio: ["pipe", "pipe", "pipe"] });
     this.process = started;
     const errors: string[] = [];
     createInterface({ input: started.stderr }).on("line", (line) => { errors.push(line); });
@@ -170,7 +180,6 @@ class LiveCompiler {
 }
 
 const isCode = (file: string): boolean => /\.[cm]?tsx?$/.test(file) && !/\.(test|d)\.tsx?$/.test(file);
-const isOfApp = (path: string): boolean => !path.split(sep).some((part) => part === "node_modules" || part === "dist" || part.startsWith("."));
 
 // Which text a file has, with no need to read it. "" = there is no such file.
 function versionOf(file: string): string {
@@ -186,7 +195,15 @@ export class LiveServer {
   private readonly changed = new Set<string>();
   // The system tells late, and also of a file that was only read.
   private readonly versions = new Map<string, string>();
-  private program: AppProgram | undefined;
+  private program: Shown | undefined;
+  private readonly kept: KeptProgram | undefined;
+  // The app that is open is the one of the last time, and the compiler gets ready.
+  private warming: Promise<void> | undefined;
+  // What the compiler knows, when it is not the program that is open but one to open in its place, made of the same files.
+  private next: Base | "unknown" | undefined;
+  private restyled = false;
+  // Of the files that the compiler refused: what they were then.
+  private pending: ReturnType<KeptProgram["read"]> = [];
   private watcher: FSWatcher | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private busy = false;
@@ -194,29 +211,73 @@ export class LiveServer {
   private lacking = true;
   private savedAt = 0;
   private sentAt = 0;
+  // What was sent because of a file that was saved. The app also tells of the ones it takes again when it opens.
+  private sent: string | undefined;
   private routed: ((stack: string) => void) | undefined;
   private failed = false;
+  private meet = (): void => {};
+  // An app connected, or none did for a time.
+  private readonly met = new Promise<void>((done) => { this.meet = done; });
 
   constructor(private readonly place: LivePlace) {
     this.compiler = new LiveCompiler(place);
+    this.kept = place.kept === undefined ? undefined : new KeptProgram(place.kept, [place.entry, place.root, place.compile, place.env]);
     this.say = place.say ?? ((line) => console.log(`[ts-native dev] ${line}`));
   }
   async start(): Promise<void> {
     await this.wire.listen();
     this.remember(this.place.root);
     this.watcher = watch(this.place.root, { recursive: true }, (_event, name) => { if (name !== null) this.saved(name.toString()); });
-    await this.exclusive(() => this.begin(undefined));
+    const last = this.kept?.last();
+    if (last === undefined) await this.exclusive(() => this.begin(undefined)); else this.openLast(last);
+  }
+  private get channel(): string { return this.kept?.writeChannel(this.wire.channel) ?? this.wire.channel; }
+
+  private openLast({ shown, patches, restyled, assembly }: Last): void {
+    const start = performance.now();
+    this.program = shown;
+    this.restyled = restyled;
+    this.lacking = false;
+    this.wire.restore(patches, restyled ? shown.css : undefined);
+    const channel = this.channel;
+    this.kept?.open();
+    // The app comes first: the compiler takes the whole computer.
+    this.warming = Promise.race([this.met, new Promise<void>((done) => { setTimeout(done, 3000); })]).then(() => {
+      // Something else than code changed meanwhile, and the whole program is being compiled.
+      if (this.warming === undefined) return;
+      this.say(`aberto em ${Math.round(performance.now() - start)} ms, como estava; o compilador se prepara`);
+      return this.warm(channel, assembly);
+    });
+  }
+  private async warm(channel: string, assembly: string): Promise<void> {
+    const start = performance.now(), tracer = this.kept?.trace(dirname(this.place.entry));
+    const compiled = this.compiler.start(channel, tracer?.bun, { ...tracer?.env, NTSC_LIVE_HAS: assembly });
+    // The first change needs it.
+    void import("../program.ts");
+    const answer = await compiled;
+    this.warming = undefined;
+    if (answer.kind !== "ready") { this.lacking = true; this.fail(answer.kind === "errors" ? answer.errors : [answer.kind]); return; }
+    // The same program, or one that has in it what was brought to the last one: that one opens at the first change.
+    if (answer.linked) this.next = this.baseOf(tracer, answer.assembly) ?? "unknown";
+    this.say(`compilador pronto em ${((performance.now() - start) / 1000).toFixed(1)} s`);
+  }
+  private baseOf(tracer: ReturnType<KeptProgram["trace"]> | undefined, assembly: string): Base | undefined {
+    const seen = tracer === undefined ? undefined : this.kept?.readSeen(tracer);
+    return seen === undefined ? undefined : { seen, assembly };
   }
   close(): void {
     clearTimeout(this.timer);
     this.watcher?.close();
     this.compiler.stop();
+    this.kept?.forgetChannel();
     this.wire.close();
   }
 
-  private describe(): AppProgram | undefined {
+  private async describe(): Promise<Shown | undefined> {
     const { entry, root, platform, env } = this.place, context: VirtualModuleContext = { entryPath: entry, compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform, env: { ...process.env, ...env } };
-    return describeProgram(context);
+    // It brings the compiler of TypeScript, which an app that only opens does not need.
+    const { describeProgram } = await import("../program.ts"), made = describeProgram(context);
+    return made === undefined ? undefined : { css: made.css, program: digestOf(made.module.source) };
   }
   private remember(folder: string): void {
     for (const one of readdirSync(folder, { withFileTypes: true })) {
@@ -261,14 +322,25 @@ export class LiveServer {
       this.wire.tell(`Compilando o app de novo: ${reason}`, false);
     }
     this.lacking = true;
-    this.program = this.describe();
-    const answer = await this.compiler.start(this.wire.channel);
+    this.warming = undefined;
+    this.next = undefined;
+    this.program = await this.describe();
+    const shown = this.program, tracer = this.kept?.trace(dirname(this.place.entry));
+    const answer = await this.compiler.start(this.channel, tracer?.bun, tracer?.env);
     if (answer.kind !== "ready") { this.fail(answer.kind === "errors" ? answer.errors : [answer.kind]); return; }
     this.lacking = false;
     this.failed = false;
-    this.wire.renew(stack);
-    await this.place.open(this.wire.port);
+    await this.put(stack, this.baseOf(tracer, answer.assembly), shown);
     this.say(`pronto em ${((performance.now() - start) / 1000).toFixed(1)} s; salve um arquivo de ${this.place.root}`);
+  }
+  private async put(stack: string | undefined, base: Base | undefined, shown: Shown | undefined): Promise<void> {
+    this.kept?.forget();
+    this.wire.renew(stack);
+    this.restyled = false;
+    this.pending = [];
+    this.sent = undefined;
+    await this.place.open(this.wire.port);
+    if (shown !== undefined) this.kept?.opened(base, shown);
   }
   // Where the person is, to begin there again. An app that is closed says nothing.
   private route(): Promise<string | undefined> {
@@ -281,9 +353,14 @@ export class LiveServer {
   }
   private heard(line: string): void {
     const space = line.indexOf(" "), what = space < 0 ? line : line.slice(0, space), rest = space < 0 ? "" : line.slice(space + 1);
-    if (what === "route") this.routed?.(rest);
+    if (what === "open") this.meet();
+    else if (what === "route") this.routed?.(rest);
     else if (what === "failed") void this.exclusive(() => this.begin(`o app nao carregou a mudanca ${rest.replace(" ", ": ")}`));
-    else if (what === "done" && /^(patch|sheet) /.test(rest)) this.say(`${rest.startsWith("sheet") ? "estilo" : "codigo"} na tela em ${Math.round(performance.now() - this.savedAt)} ms (${Math.round(performance.now() - this.sentAt)} ms no app)`);
+    else if (what === "done" && rest === this.sent) {
+      // An app that opens later is given the same again, and that is no change of now.
+      this.sent = undefined;
+      this.say(`${rest.startsWith("sheet") ? "estilo" : "codigo"} na tela em ${Math.round(performance.now() - this.savedAt)} ms (${Math.round(performance.now() - this.sentAt)} ms no app)`);
+    }
   }
 
   private async follow(): Promise<void> {
@@ -291,36 +368,67 @@ export class LiveServer {
     this.changed.clear();
     if (files.length === 0) return;
     if (this.lacking) return this.begin("a ultima versao nao pode ser trocada");
-    const code = files.filter((file) => isCode(file) && existsSync(file)), before = this.program;
+    const code = files.filter((file) => isCode(file) && existsSync(file)), before = this.program, seen = [...this.pending, ...this.kept?.read(files) ?? []];
     // Its pages, its stylesheets, its fonts and its drawings are in the program itself.
     if (code.length < files.length || code.includes(this.place.entry) || code.some((file) => !this.known.has(file))) {
-      const now = this.describe();
+      const now = await this.describe();
       this.program = now;
-      if (now === undefined || before === undefined || now.module.source !== before.module.source) return this.begin("as paginas, as fontes ou os desenhos do app mudaram");
-      if (now.css !== before.css) { this.sentAt = performance.now(); this.wire.changeSheet(now.css); }
+      if (now === undefined || before === undefined || now.program !== before.program) return this.begin("as paginas, as fontes ou os desenhos do app mudaram");
+      if (now.css !== before.css) {
+        this.sentAt = performance.now();
+        this.sent = "sheet -";
+        this.wire.changeSheet(now.css);
+        this.restyled = true;
+        this.kept?.took(seen.filter(([dep]) => !isCode(dep)), { css: now.css });
+      }
       for (const file of code) this.known.add(file);
     }
     if (files.some((file) => this.isAsset(file))) return this.reopen();
     if (code.length === 0) { if (this.failed) this.calm(); return; }
+    if (this.warming !== undefined) {
+      this.say("o compilador ainda se prepara: a mudanca espera por ele");
+      this.wire.tell("Preparando o compilador: a mudanca ja vem", false);
+      await this.warming;
+      if (this.lacking) return;
+    }
     const answer = await this.compiler.change(code);
-    if (answer.kind === "errors") this.fail(answer.errors);
+    if (answer.kind === "errors") { this.pending = seen; this.fail(answer.errors); }
     else if (answer.kind === "restart") await this.begin(answer.reason);
     else {
       this.calm();
-      if (answer.kind !== "patch") return;
+      this.pending = [];
+      if (this.next !== undefined) await this.openNext(this.next);
+      if (answer.kind !== "patch") { this.kept?.took(seen, {}); return; }
       this.say(`mudanca ${answer.id}: compilada em ${answer.compiled} ms, ligada em ${answer.linked} ms`);
       this.sentAt = performance.now();
-      this.wire.patch(answer.id, readFileSync(answer.library));
+      this.sent = `patch ${answer.id}`;
+      const patch = readFileSync(answer.library);
+      this.wire.patch(answer.id, patch);
+      this.kept?.took(seen, { patch });
       rmSync(answer.library, { force: true });
     }
   }
   private calm(): void { this.failed = false; this.wire.tell("", false); }
+  // A change is made for the program that the compiler knows.
+  private async openNext(next: Base | "unknown"): Promise<void> {
+    this.next = undefined;
+    const stack = await this.route(), css = this.restyled ? this.program?.css : undefined;
+    this.say("a primeira mudanca depois de abrir: o app abre de novo, com todas dentro dele");
+    await this.put(stack, next === "unknown" ? undefined : next, this.program);
+    if (css === undefined) return;
+    this.wire.changeSheet(css);
+    this.restyled = true;
+    this.kept?.took([], { css });
+  }
   // The same program with other pictures: it takes its changes again when it is back.
   private async reopen(): Promise<void> {
+    await this.warming;
+    if (this.next !== undefined) return this.openNext(this.next);
     const stack = await this.route();
     this.say("as imagens mudaram: o app abre de novo");
     this.wire.leave(stack);
     await this.place.open(this.wire.port);
+    this.kept?.putAgain();
   }
   private readonly known = new Set<string>();
   private isAsset(file: string): boolean { return relative(this.place.root, file).split(sep).includes("assets") && !isCode(file) && !file.endsWith(".svg"); }

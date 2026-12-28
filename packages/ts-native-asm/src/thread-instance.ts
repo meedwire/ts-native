@@ -66,7 +66,7 @@ export interface ThreadIsolationOptions {
   fatal: ReadonlySet<string>;
   /** Why a thread may not reach this symbol; null when it may. */
   refuse(symbol: string): string | null;
-  /** Only of a program that is changed while it runs: in the copies, the calls to a function (the key) go to another. */
+  /** In the copies, the calls to a function (the key) go to another. */
   instead?: ReadonlyMap<string, string>;
 }
 
@@ -121,17 +121,35 @@ function roundUp(value: number, step: number): number {
   return Math.ceil(value / step) * step;
 }
 
+/** What a text says by name. After a patch it is what the program said and, over it, what the patch says: a program has some 300 thousand labels. */
+class Names<T> {
+  private own = new Map<string, T>();
+  constructor(private readonly below?: Names<T>) {}
+  get(name: string): T | undefined { return this.own.get(name) ?? this.below?.get(name); }
+  has(name: string): boolean { return this.own.has(name) || this.below?.has(name) === true; }
+  set(name: string, value: T): void { this.own.set(name, value); }
+  /** Only of this text. */
+  names(): string[] { return [...this.own.keys()]; }
+  values(): Iterable<T> { return this.own.values(); }
+  /** The same names in the text below, that nobody else reads from now on: a program that was changed a hundred times has two texts, and not a hundred. */
+  settled(): Names<T> {
+    if (this.below === undefined) return this;
+    for (const [name, value] of this.own) this.below.set(name, value);
+    return this.below;
+  }
+}
+
 /** The program's text, with the span of each function and each datum. */
 class Listing {
-  readonly functions = new Map<string, Span>();
-  readonly order: Span[] = [];
-  readonly data = new Map<string, DataSpan>();
-  /** Every label inside a function, to the function's name. */
-  readonly owner = new Map<string, string>();
+  order: Span[] = [];
 
   lines: string[];
 
-  constructor(lines: string[]) {
+  constructor(
+    lines: string[], public functions = new Names<Span>(), public data = new Names<DataSpan>(),
+    /** Every label inside a function, to the function's name. */
+    public owner = new Names<string>(),
+  ) {
     this.lines = lines;
     let section = "";
     const outer: string[] = [];
@@ -241,7 +259,7 @@ class Listing {
    */
   take(patch: Listing, brings: ReadonlySet<string>, main: string, mark: string): Listing {
     const next = this.fork();
-    const spans: Span[] = [], waiting = [main, ...[...patch.functions.keys()].filter((name) => name !== main && (brings.has(name) || !this.functions.has(name)))];
+    const spans: Span[] = [], waiting = [main, ...patch.functions.names().filter((name) => name !== main && (brings.has(name) || !this.functions.has(name)))];
     const seen = new Set(waiting);
     const own = (word: string): boolean => isLocal(word) || word === main;
     for (let name = waiting.pop(); name !== undefined; name = waiting.pop()) {
@@ -281,13 +299,17 @@ class Listing {
 
   /** The same lists, that may grow apart from these; the lines are of both, and only grow. */
   private fork(): Listing {
-    const next = new Listing([]);
-    for (const [name, span] of this.functions) next.functions.set(name, span);
-    for (const span of this.order) next.order.push(span);
-    for (const [name, span] of this.data) next.data.set(name, span);
-    for (const [name, owner] of this.owner) next.owner.set(name, owner);
+    const next = new Listing([], new Names(this.functions), new Names(this.data), new Names(this.owner));
+    next.order = [...this.order];
     next.lines = this.lines;
     return next;
+  }
+
+  /** For the text that takes the place of the one it was made from. */
+  settle(): void {
+    this.functions = this.functions.settled();
+    this.data = this.data.settled();
+    this.owner = this.owner.settled();
   }
 
   private measure(span: DataSpan): void {
@@ -429,7 +451,7 @@ class Isolation {
       out.push(this.codeAlignment());
       const instead = this.instead.get(fn.name);
       if (this.fatal.has(fn.name)) out.push(`${fn.name}${this.suffix}:`, this.options.arch === "arm64" ? "brk #1" : "ud2");
-      else if (instead !== undefined) out.push(`${fn.name}${this.suffix}:`, `b ${instead}${this.suffix}`);
+      else if (instead !== undefined) out.push(`${fn.name}${this.suffix}:`, `${this.options.arch === "arm64" ? "b" : "jmp"} ${instead}${this.suffix}`);
       else {
         this.copy(fn.start, fn.end, out);
         // What is not named by anything would not go in the library.
@@ -771,9 +793,8 @@ export interface ThreadImage {
 export class RunningThreads {
   /** The function that says which image is the newest: an image takes its place. */
   readonly symbol: string;
-  private listing: Listing | undefined;
-  private entries: readonly Entry[] = [];
-  private reach: Readonly<Reach> | undefined;
+  /** Undefined until something asks for it: reading the text of a program takes longer than a change. */
+  private now: { readonly listing: Listing; readonly entries: readonly Entry[]; readonly reach: Readonly<Reach> } | undefined;
   private image = 0;
 
   /** `assembly`: the program without the copy, as the emitter gives it. */
@@ -787,22 +808,26 @@ export class RunningThreads {
     return withCopy(this.assembly, { ...this.options, image: 0 });
   }
 
+  /** Reads the program, which the first change would wait for. */
+  warm(): void { this.read(); }
+
+  private read() {
+    if (this.now !== undefined) return this.now;
+    const listing = new Listing(this.assembly.split("\n")), entries = [entryOf(listing, listing.functions.get(this.options.format === "elf" ? "main" : "_main"), this.options.statements)];
+    this.assembly = "";
+    return this.now = { listing, entries, reach: new Isolation(listing, entries, this.options).walk(this.options.tasks, true) };
+  }
+
   /** The image that the change asks for, if it reaches the code of the threads. `commit` is for when the program takes it. */
   change({ id, assembly, options, formerTasks, brings, touched, keeps }: ThreadChange): { readonly image: ThreadImage | undefined; readonly commit: () => void } {
     const mainName = options.format === "elf" ? "main" : "_main", mark = `$${id}`;
-    if (this.listing === undefined) {
-      this.listing = new Listing(this.assembly.split("\n"));
-      this.entries = [entryOf(this.listing, this.listing.functions.get(mainName), this.options.statements)];
-      this.assembly = "";
-    }
-    const before = this.listing, reachOf = (tasks: readonly string[], loop: boolean): Readonly<Reach> => new Isolation(before, this.entries, this.options).walk(tasks, loop);
-    this.reach ??= reachOf(this.options.tasks, true);
+    const now = this.read(), before = now.listing;
 
     const patch = new Listing(assembly.split("\n"));
     const given = new Set(options.statements.flatMap((statement) => statement.symbols));
     const listing = before.take(patch, brings, mainName, mark);
     const entries = [
-      ...this.entries.map((entry) => ({ ...entry, statements: entry.statements.map((one) => one.symbols.some((symbol) => given.has(symbol)) ? { symbols: [] } : one) })),
+      ...now.entries.map((entry) => ({ ...entry, statements: entry.statements.map((one) => one.symbols.some((symbol) => given.has(symbol)) ? { symbols: [] } : one) })),
       entryOf(listing, listing.functions.get(mainName + mark), options.statements, mark),
     ];
     const isOther = (name: string): boolean => {
@@ -812,7 +837,7 @@ export class RunningThreads {
     const changes = (reach: Readonly<Reach>): string | undefined => [...touched].find((name) => reach.functions.has(name) && isOther(name)) ?? [...given].find((name) => reach.touched.has(name));
 
     if (keeps.length > 0) {
-      const changed = changes(reachOf(keeps, false));
+      const changed = changes(new Isolation(before, now.entries, this.options).walk(keeps, false));
       if (changed !== undefined) throw new Error(`[live] a worker keeps what its code made, and its code changed (${changed})`);
     }
     // A function that no call sends now may read what a thread cannot read any more: then it cannot be sent.
@@ -826,18 +851,16 @@ export class RunningThreads {
       }
     });
     const next: ImageOptions = { ...options, tasks: [...options.tasks, ...former], image: id, before: this.image };
-    const known = new Set(this.options.tasks), isNew = next.tasks.some((task) => !known.has(task)) || changes(this.reach) !== undefined;
+    const known = new Set(this.options.tasks), isNew = next.tasks.some((task) => !known.has(task)) || changes(now.reach) !== undefined;
     const isolation = new Isolation(listing, entries, next);
     const made = isNew ? isolation.run() : undefined;
     return {
       image: made && { symbol: this.symbol, assembly: `${made.join("\n")}\n` },
       commit: () => {
-        this.listing = listing;
-        this.entries = entries;
+        listing.settle();
+        this.now = { listing, entries, reach: made === undefined ? now.reach : isolation.walk([], false) };
         this.options = next;
-        if (made === undefined) return;
-        this.reach = isolation.walk([], false);
-        this.image = id;
+        if (made !== undefined) this.image = id;
       },
     };
   }

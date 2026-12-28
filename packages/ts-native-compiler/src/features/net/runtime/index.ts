@@ -43,7 +43,6 @@ import {
   __ntsc_tcp_is_ipv4_text,
   __ntsc_tcp_is_ipv6_text,
   __ntsc_tcp_ai_addrconfig,
-  __ntsc_tcp_enotsock,
   __ntsc_tcp_etimedout,
   __ntsc_tcp_listen_fd,
   __ntsc_tcp_set_keep_alive,
@@ -80,6 +79,7 @@ import {
 } from "native:buffer";
 import { __ntsc_errors_inspect_string, __ntsc_errors_invalid_arg_type, __ntsc_errors_invalid_arg_value, __ntsc_errors_out_of_range, __ntsc_errors_received } from "native:errors";
 import { __ntsc_dns_lookup } from "native:dns";
+import { __ntsc_net_errno_code } from "./errno.ts";
 
 type __NtscNetListener = (...args: unknown[]) => void;
 type __NtscStreamCallbackLike = (error?: unknown) => void;
@@ -100,23 +100,6 @@ function __ntsc_net_set_field(target: Record<string, unknown>, name: string, val
 function __ntsc_net_option(options: unknown, key: string): unknown {
   if (options === null || options === undefined || typeof options !== "object") return undefined;
   return __ntsc_json_plain_get_property_api<unknown>(options, key);
-}
-
-function __ntsc_net_errno_code(errno: number): string {
-  // Darwin / Linux values; the TCP layer reports the platform's own errno.
-  if (errno === 48 || errno === 98) return "EADDRINUSE";
-  if (errno === 61 || errno === 111) return "ECONNREFUSED";
-  if (errno === 54 || errno === 104) return "ECONNRESET";
-  if (errno === 32) return "EPIPE";
-  if (errno === 2) return "ENOENT";
-  if (errno === 20) return "ENOTDIR";
-  if (errno === 22) return "EINVAL";
-  if (errno === __ntsc_tcp_enotsock()) return "ENOTSOCK";
-  if (errno === 63 || errno === 36) return "ENAMETOOLONG";
-  if (errno === 13) return "EACCES";
-  if (errno === 49 || errno === 99) return "EADDRNOTAVAIL";
-  if (errno === 60 || errno === 110) return "ETIMEDOUT";
-  return "EIO";
 }
 
 /** libuv's uv_strerror for the codes a listen reports. */
@@ -468,6 +451,9 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
   __ntsc_read_eof: boolean;
   __ntsc_out: string;
   __ntsc_out_callback: __NtscStreamCallbackLike | null;
+  /** Who takes the bytes that arrive, and the 'data' listener it stands for (`__ntsc_consume`). */
+  __ntsc_consumer: ((bytes: string) => void) | null;
+  __ntsc_consumer_listener: __NtscNetListener | null;
   /** _final waiting for the write side to drain: libuv shuts down from the poll phase. */
   __ntsc_shutdown_callback: __NtscStreamCallbackLike | null;
   /** resetAndDestroy: the descriptor is closed with a RST. */
@@ -496,6 +482,8 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
   __ntsc_connect_port: number;
   __ntsc_timer: NativeTimeout | null;
   __ntsc_timer_fired: boolean;
+  /** The time `__ntsc_timer` was made with. */
+  __ntsc_timer_ms: number;
   /** 'end' arrived and allowHalfOpen is off: a write after our end() is EPIPE (Node: writeAfterFIN). */
   __ntsc_after_fin: boolean;
   /** The descriptor is not a socket (a FIFO, a terminal): it is read with read(2). */
@@ -557,6 +545,8 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
     this.__ntsc_read_eof = false;
     this.__ntsc_out = "";
     this.__ntsc_out_callback = null;
+    this.__ntsc_consumer = null;
+    this.__ntsc_consumer_listener = null;
     this.__ntsc_shutdown_callback = null;
     this.__ntsc_refed = true;
     this.__ntsc_connect_host = "";
@@ -591,6 +581,7 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
     this.__ntsc_connect_port = 0;
     this.__ntsc_timer = null;
     this.__ntsc_timer_fired = false;
+    this.__ntsc_timer_ms = 0;
     this.__ntsc_after_fin = false;
     this.__ntsc_plain_read = false;
     this.parser = null;
@@ -831,7 +822,7 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
     const autoSelect = this.__ntsc_auto_select_family !== undefined ? this.__ntsc_auto_select_family : __ntsc_net_auto_select_family;
     if (this.__ntsc_attempt_timeout === 0) this.__ntsc_attempt_timeout = __ntsc_net_auto_select_family_timeout;
     const all = family !== 4 && family !== 6 && this.__ntsc_bind_host.byteLength === 0 && autoSelect;
-    // Not Windows: ADDRCONFIG unless a family or hints were asked for.
+    // ADDRCONFIG unless a family or hints were asked for. Node asks for nothing on Windows; what that is for is in tcp-calls.windows.ts.
     const dnsHints = family !== 4 && family !== 6 && hints === 0 ? __ntsc_tcp_ai_addrconfig() : hints;
     const dnsOptions: Record<string, unknown> = { family: familyOption, hints: dnsHints };
     if (all) dnsOptions["all"] = true;
@@ -1106,7 +1097,13 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
       } else if (status === __NTSC_TCP_READ_DATA) {
         this.bytesRead += data.byteLength;
         this.__ntsc_touch();
-        if (!this.push(__ntsc_buffer_from_byte_string(data))) this.__ntsc_reading = false;
+        const consumer = this.__ntsc_consumer;
+        if (consumer !== null && this.__ntsc_only_consumer()) {
+          this._readableState.dataEmitted = true;
+          consumer(data);
+        } else if (!this.push(__ntsc_buffer_from_byte_string(data))) {
+          this.__ntsc_reading = false;
+        }
       } else if (status === __NTSC_TCP_READ_EOF) {
         this.__ntsc_read_eof = true;
         this.__ntsc_reading = false;
@@ -1187,12 +1184,32 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
       callback(error);
       return;
     }
-    this.__ntsc_touch();
-    this.__ntsc_out = typeof chunk === "string"
+    this.__ntsc_write_bytes(typeof chunk === "string"
       ? __ntsc_buffer_encode_byte_string(chunk, encoding === "buffer" ? undefined : encoding)
-      : __ntsc_buffer_byte_string(chunk as Uint8Array);
+      : __ntsc_buffer_byte_string(chunk as Uint8Array), callback);
+  }
+
+  __ntsc_write_bytes(bytes: string, callback: __NtscStreamCallbackLike): void {
+    this.__ntsc_touch();
+    this.__ntsc_out = bytes;
     this.__ntsc_out_callback = callback;
     this.__ntsc_flush();
+  }
+
+  /**
+   * What arrives goes straight to `consumer`, as bytes, while `listener` is the only one reading this socket: Node's
+   * `parser.consume(handle)`. Any other reader (a second 'data' listener, 'readable', a pipe, an encoding) gets the stream.
+   */
+  __ntsc_consume(listener: __NtscNetListener, consumer: (bytes: string) => void): void {
+    this.__ntsc_consumer_listener = listener;
+    this.__ntsc_consumer = consumer;
+  }
+
+  __ntsc_only_consumer(): boolean {
+    const state = this._readableState;
+    if (state.flowing !== true || state.length !== 0 || state.decoder !== null || state.readableListening) return false;
+    const list = this.__ntsc_events_find("data");
+    return list !== undefined && list.listeners.length === 1 && list.listeners[0] === this.__ntsc_consumer_listener;
   }
 
   /**
@@ -1378,22 +1395,29 @@ class __ntsc_net_Socket extends __ntsc_stream_Duplex {
       __ntsc_process_emit_warning(ms + " does not fit into a 32-bit signed integer.\nTimer duration was truncated to 2147483647.", "TimeoutOverflowWarning");
       ms = 2147483647;
     }
-    this.__ntsc_clear_timer();
     if (ms === 0) {
+      // The timer stays for the next setTimeout, which may well ask for the same time: a kept-alive HTTP connection does, at
+      // every response. If none comes, it fires once and finds nothing to do.
       if (callback !== undefined) this.removeListener("timeout", callback);
       return this;
     }
-    this.__ntsc_arm_timer();
+    if (this.__ntsc_timer !== null && !this.__ntsc_timer_fired && this.__ntsc_timer_ms === ms) {
+      this.__ntsc_timer.refresh();
+    } else {
+      this.__ntsc_clear_timer();
+      this.__ntsc_arm_timer();
+    }
     if (callback !== undefined) this.once("timeout", callback);
     return this;
   }
 
   __ntsc_arm_timer(): void {
     this.__ntsc_timer_fired = false;
+    this.__ntsc_timer_ms = this.timeout > 2147483647 ? 2147483647 : this.timeout;
     const timer = __ntsc_net_set_timeout((): void => {
       this.__ntsc_timer_fired = true;
-      if (!this.destroyed) this.emit("timeout");
-    }, this.timeout > 2147483647 ? 2147483647 : this.timeout);
+      if (!this.destroyed && this.timeout > 0) this.emit("timeout");
+    }, this.__ntsc_timer_ms);
     timer.unref();
     this.__ntsc_timer = timer;
   }

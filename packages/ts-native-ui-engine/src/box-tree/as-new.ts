@@ -108,6 +108,8 @@ export class Visit {
     const live = this.screen;
     live.setFocus(undefined, false);
     live.tellFocus();
+    // The bar shows while the mouse is on it, and nobody has the mouse in the other page.
+    live.meetBar(0);
     this.rest();
     live.tree.endLeaving(true);
     live.tree.layout();
@@ -157,6 +159,9 @@ export class Visit {
     other.frame(this.clock);
     for (let i = 0; i < places.length; i++) { const from = places[i]!.motion, to = all[i]!.motion; if (from !== undefined && to !== undefined) to.born = from.born; }
     if (live.hoverX >= 0) other.hover(live.hoverX, live.hoverY);
+    other.meetBar(0);
+    other.barred = [];
+    other.barredAt = [];
     other.frame(this.clock);
   }
   // Which rows are written depends on the way a person went; what is seen does not.

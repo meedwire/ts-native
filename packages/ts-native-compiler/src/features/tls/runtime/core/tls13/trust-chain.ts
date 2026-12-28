@@ -1,9 +1,8 @@
-/** Bounded RSA/X.509 server-chain validation against explicit DER trust anchors. */
+/** Bounded X.509 server-chain validation against explicit DER trust anchors. */
 import "native:string";
 import { Bytes } from "../bytes";
 import { constantTimeEqual, wipe } from "../tls/crypto";
-import { verifyEcdsaP256Sha256 } from "../tls/p256";
-import { verifyRsaPkcs1v15Sha256, verifyRsaPssSha256 } from "../tls/rsa";
+import { signatureHolds, type SignatureAlgorithm } from "../tls/signature";
 import { matchesX509Hostname, parseX509Certificate, ParsedX509Certificate, x509ValidAt } from "../tls/x509";
 
 export const TLS13_CHAIN_INTERMEDIATE_LIMIT = 3;
@@ -12,14 +11,26 @@ const BASIC_CONSTRAINTS_OID = [85, 29, 19];
 const NAME_CONSTRAINTS_OID = [85, 29, 30];
 const POLICY_CONSTRAINTS_OID = [85, 29, 36];
 const INHIBIT_ANY_POLICY_OID = [85, 29, 54];
-const RSA_PKCS1_SHA256_ALGORITHM = "300d06092a864886f70d01010b0500";
-const ECDSA_P256_SHA256_ALGORITHM = "300a06082a8648ce3d040302";
-// Narrow RSA-PSS-SHA256 profile: SHA-256, MGF1-SHA256, 32-byte salt, default trailer 0xbc.
-const RSA_PSS_SHA256_ALGORITHM =
-  "304106092a864886f70d01010a3034" +
-  "a00f300d06096086480165030402010500" +
-  "a11c301a06092a864886f70d010108300d06096086480165030402010500" +
-  "a203020120";
+
+/** An RSA-PSS AlgorithmIdentifier with one hash for all, the salt as long as it and the default trailer: no other profile is read. */
+function pssIdentifier(hash: string, salt: string): string {
+  return "304106092a864886f70d01010a3034" +
+    "a00f300d06096086480165030402" + hash + "0500" +
+    "a11c301a06092a864886f70d010108300d06096086480165030402" + hash + "0500" +
+    "a2030201" + salt;
+}
+/** The AlgorithmIdentifier DER of every signature a certificate may carry here: SHA-1 and older are never checked, so never hold. */
+const CERTIFICATE_ALGORITHMS: { der: string; algorithm: SignatureAlgorithm }[] = [
+  { der: "300d06092a864886f70d01010b0500", algorithm: { kind: "pkcs1", hash: "sha256" } },
+  { der: "300d06092a864886f70d01010c0500", algorithm: { kind: "pkcs1", hash: "sha384" } },
+  { der: "300d06092a864886f70d01010d0500", algorithm: { kind: "pkcs1", hash: "sha512" } },
+  { der: "300a06082a8648ce3d040302", algorithm: { kind: "ecdsa", hash: "sha256" } },
+  { der: "300a06082a8648ce3d040303", algorithm: { kind: "ecdsa", hash: "sha384" } },
+  { der: "300a06082a8648ce3d040304", algorithm: { kind: "ecdsa", hash: "sha512" } },
+  { der: pssIdentifier("01", "20"), algorithm: { kind: "pss", hash: "sha256" } },
+  { der: pssIdentifier("02", "30"), algorithm: { kind: "pss", hash: "sha384" } },
+  { der: pssIdentifier("03", "40"), algorithm: { kind: "pss", hash: "sha512" } },
+];
 
 type DerSpan = { tag: number; start: number; content: number; end: number };
 type BasicConstraints = { critical: boolean; pathLength: number };
@@ -55,8 +66,11 @@ function parsePathLength(bytes: Bytes, value: DerSpan): number {
   return length;
 }
 
-/** X.509 parser already checks DER structure; inspect CA path length and unsupported policy constraints. */
-function basicConstraints(cert: ParsedX509Certificate): BasicConstraints {
+/**
+ * X.509 parser already checks DER structure; inspect CA path length and unsupported name constraints. Policy constraints
+ * are refused too unless `refusePolicies` is false (OpenSSL ignores them when no policy is asked for).
+ */
+export function basicConstraints(cert: ParsedX509Certificate, refusePolicies: boolean = true): BasicConstraints {
   const bytes = cert.der;
   if (cert.spki.end === cert.tbs.end) return { critical: false, pathLength: -1 };
   const wrapper = der(bytes, cert.spki.end, cert.tbs.end, 163);
@@ -70,8 +84,8 @@ function basicConstraints(cert: ParsedX509Certificate): BasicConstraints {
   while (position < sequence.end) {
     const extension = der(bytes, position, sequence.end, 48); position = extension.end;
     const oid = der(bytes, extension.content, extension.end, 6);
-    if (oidEquals(bytes, oid, NAME_CONSTRAINTS_OID) || oidEquals(bytes, oid, POLICY_CONSTRAINTS_OID) ||
-      oidEquals(bytes, oid, INHIBIT_ANY_POLICY_OID)) throw new Error("TLS13_CHAIN_UNSUPPORTED_CONSTRAINT");
+    if (oidEquals(bytes, oid, NAME_CONSTRAINTS_OID) || (refusePolicies &&
+      (oidEquals(bytes, oid, POLICY_CONSTRAINTS_OID) || oidEquals(bytes, oid, INHIBIT_ANY_POLICY_OID)))) throw new Error("TLS13_CHAIN_UNSUPPORTED_CONSTRAINT");
     if (!oidEquals(bytes, oid, BASIC_CONSTRAINTS_OID)) continue;
     if (found) throw new Error("TLS13_CHAIN_DUPLICATE_CONSTRAINT");
     found = true;
@@ -116,7 +130,7 @@ function algorithmEquals(cert: ParsedX509Certificate, expectedHex: string): bool
   }
   return true;
 }
-function issuerMatches(child: ParsedX509Certificate, issuer: ParsedX509Certificate): boolean {
+export function issuerMatches(child: ParsedX509Certificate, issuer: ParsedX509Certificate): boolean {
   const childName = child.issuerDer();
   try {
     const issuerName = issuer.subjectDer();
@@ -124,24 +138,20 @@ function issuerMatches(child: ParsedX509Certificate, issuer: ParsedX509Certifica
     finally { wipe(issuerName); }
   } finally { wipe(childName); }
 }
-export function verifyLink(child: ParsedX509Certificate, issuer: ParsedX509Certificate): boolean {
-  if (!issuerMatches(child, issuer)) return false;
-  const pkcs1 = algorithmEquals(child, RSA_PKCS1_SHA256_ALGORITHM);
-  const pss = algorithmEquals(child, RSA_PSS_SHA256_ALGORITHM);
-  const ecdsa = algorithmEquals(child, ECDSA_P256_SHA256_ALGORITHM);
-  if (issuer.keyType === "rsa" && !pkcs1 && !pss) return false;
-  if (issuer.keyType === "ec-p256" && !ecdsa) return false;
-  if (issuer.keyType !== "rsa" && issuer.keyType !== "ec-p256") return false;
+function verifyLink(child: ParsedX509Certificate, issuer: ParsedX509Certificate): boolean {
+  return issuerMatches(child, issuer) && verifySignature(child, issuer);
+}
+/** Whether the key of `issuer` made the signature of `child`; the names are the caller's to compare. */
+export function verifySignature(child: ParsedX509Certificate, issuer: ParsedX509Certificate): boolean {
+  const known = CERTIFICATE_ALGORITHMS.find((one) => algorithmEquals(child, one.der));
+  if (known === undefined) return false;
   const spki = issuer.spkiDer();
   try {
     const tbs = child.tbsDer();
     try {
       const signature = child.signatureBytes();
-      try {
-        if (issuer.keyType === "ec-p256") return verifyEcdsaP256Sha256(spki, tbs, signature);
-        return pkcs1 ? verifyRsaPkcs1v15Sha256(spki, tbs, signature) :
-          verifyRsaPssSha256(spki, tbs, signature, 32);
-      } finally { wipe(signature); }
+      try { return signatureHolds(issuer.keyType, spki, known.algorithm, tbs, signature); }
+      finally { wipe(signature); }
     } finally { wipe(tbs); }
   } finally { wipe(spki); }
 }
@@ -153,6 +163,8 @@ function requireCa(cert: ParsedX509Certificate, nowMs: number, subordinateCas: n
     throw new Error("TLS13_CHAIN_CA_CONSTRAINT");
   }
 }
+
+export function isSelfIssued(cert: ParsedX509Certificate): boolean { return issuerMatches(cert, cert); }
 
 /** Inputs are borrowed; caller retains the parsed leaf for CertificateVerify. */
 export function trustServerCertificateChain(

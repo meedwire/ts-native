@@ -2,11 +2,14 @@
  * Native string activation binding discovery.
  */
 import ts from "typescript";
+import type { StringUnicodeRuntime } from "../../runtime/capability-types.ts";
 
 export interface NativeStringBindings {
   hasNativeString: boolean;
   /** A source calls a string method on a receiver typed any/unknown (runtime/dynamic.ts, §225). */
   dynamicMethods?: boolean;
+  /** The runtimes of `toLowerCase`, `normalize` and `localeCompare` that the program calls. */
+  unicode?: StringUnicodeRuntime[];
 }
 
 export function collectNativeStringBindings(

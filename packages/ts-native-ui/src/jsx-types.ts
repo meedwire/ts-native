@@ -1,6 +1,6 @@
 import type { InlineStyle } from "./inline-style.ts";
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { UINode } from "./nodes.ts";
 import type { ReactiveScalar, Signal } from "./signals.ts";
@@ -47,6 +47,10 @@ export interface UIBaseAttributes {
   leaveClassName?: string;
   onClick?: UIEventHandler;
   onPress?: UIEventHandler;
+  onPointerDown?: UIPointerInputHandler;
+  onPointerMove?: UIPointerInputHandler;
+  onPointerUp?: UIPointerInputHandler;
+  onPointerCancel?: UIPointerInputHandler;
   onScroll?: UIScrollEventHandler;
   onLayout?: UILayoutEventHandler;
   // CSS Transitions 1 / Animations 1: entregues depois do quadro que mostra o valor (ver `UITransitionEvent`).
@@ -68,9 +72,24 @@ export interface UIBaseAttributes {
  */
 export type UITextInputType = "text" | "password" | "email" | "number" | "search" | "tel" | "url";
 
+/** O que o campo pede ao teclado do sistema, com os nomes do HTML. Hoje so o iOS le; nos outros sistemas nao muda nada (KNOWN_ISSUES 546). */
+export interface UIKeyboardAttributes {
+  /** As teclas que aparecem. Sem ele, as do `type`; com `none`, o teclado nao abre. */
+  inputMode?: "none" | "text" | "decimal" | "numeric" | "tel" | "search" | "email" | "url";
+  /** O que a tecla Enter diz. O que ela faz e do app, no `onSubmit`. */
+  enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
+  autoCapitalize?: "off" | "none" | "on" | "sentences" | "words" | "characters";
+  /** De que dado o campo e, para o sistema oferecer o que ja sabe: `username`, `current-password`, `one-time-code`, `email`, `tel`... */
+  autoComplete?: string;
+  autoCorrect?: "on" | "off";
+  spellCheck?: boolean;
+}
+
 /** `<input>`: campo de texto. `onInput` a cada mudanca; `onChange` ao perder o foco mudado. */
-export interface UIInputAttributes extends UIBaseAttributes {
+export interface UIInputAttributes extends UIBaseAttributes, UIKeyboardAttributes {
   placeholder?: UIScalarProp;
+  /** O texto com que o campo começa, quando não há `value`. */
+  defaultValue?: UIScalarProp;
   type?: UITextInputType;
   maxLength?: number;
   readOnly?: boolean;
@@ -79,6 +98,23 @@ export interface UIInputAttributes extends UIBaseAttributes {
   onChange?: UIEventHandler;
   /** Enter neste campo. Para o formulario inteiro, `onSubmit` no `<form>`. */
   onSubmit?: UIEventHandler;
+  autoFocus?: boolean;
+}
+
+/**
+ * `<textarea>`: campo de varias linhas. `value` e controlado como o do `<input>`; sem ele o texto comeca em `defaultValue`, ou no que
+ * vem escrito dentro. `rows` (2) e `cols` (20) dao o tamanho que o CSS nao disser. Enter insere uma linha.
+ */
+export interface UITextAreaAttributes extends UIBaseAttributes, UIKeyboardAttributes {
+  placeholder?: UIScalarProp;
+  defaultValue?: UIScalarProp;
+  rows?: number;
+  cols?: number;
+  maxLength?: number;
+  readOnly?: boolean;
+  disabled?: boolean;
+  onInput?: UIEventHandler;
+  onChange?: UIEventHandler;
   autoFocus?: boolean;
 }
 
@@ -342,6 +378,6 @@ export interface UIIntrinsicElements {
   cite: UIBaseAttributes;
   var: UIBaseAttributes;
   dfn: UIBaseAttributes;
-  textarea: UIBaseAttributes;
+  textarea: UITextAreaAttributes;
   select: UIBaseAttributes;
 }

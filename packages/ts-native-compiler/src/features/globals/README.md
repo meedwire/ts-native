@@ -9,9 +9,11 @@ function in `runtime/index.ts`; the runtime is woven only when a source calls
 one of them.
 
 `Math.sin/cos/tan/asin/acos/atan/atan2/cbrt/hypot/imul/clz32` live in `runtime/math.ts`, woven only when called:
-fdlibm's algorithms in double arithmetic, no libm, so every system prints the same digits. Not implemented (a compile
-error): `sinh/cosh/tanh/asinh/acosh/atanh`, `expm1`, `log1p`, `fround`. Past 2^20 quarter turns sin/cos/tan lose digits.
-Checked against Node: `language_math_angles` (+`_o2`).
+fdlibm's algorithms in double arithmetic, no libm, so every system prints the same digits. Past 2^20 quarter turns sin/cos/tan
+lose digits. `Math.sinh/cosh/tanh/asinh/acosh/atanh/expm1/log1p/fround` live in `runtime/math-hyperbolic.ts`, also woven only when called:
+at most one unit of the last digit away from V8 (30 000 values), `fround` exact. A function of `Math` read as a value
+(`xs.map(Math.floor)`) is refused at the type check (`strict/lib-members.ts`): write `(x) => Math.floor(x)`.
+Checked against Node: `language_math_angles`, `language_math_hyperbolic` (+`_o2`).
 
 Unary `+x`/`-x` of an operand that is not number-like lowers to
 `__ntsc_to_number(x)` (negated for `-`), the same ToNumber as `Number(x)`
@@ -20,10 +22,12 @@ are emitter intrinsics; `Math.PI`/`Math.E` are constants.
 
 `Number(text)` follows StringToNumber: surrounding white space (including
 U+00A0, U+FEFF, U+2028/2029), `0x`/`0o`/`0b`, `Infinity`, exponents; an empty
-text is 0 and anything else is NaN. A decimal is an integer mantissa (up to
-2^53) times a power of ten: exact for up to 15 significant digits and
-|exponent| <= 22; beyond that the last bit may differ from a correctly rounded
-conversion.
+text is 0 and anything else is NaN. Every number read is the double nearest to
+the text, ties to even (`runtime/number-read.ts`, which `JSON.parse` uses too):
+up to 15 digits and |exponent| <= 22 it is one division or product; past that a
+product of about 100 bits, whose error is known, and the exact comparison with
+the middle of two doubles (`runtime/limbs.ts`) only when that error leaves two
+answers. Checked against Node: `language_number_text_rounding` (+`_o2`).
 
 Checked against Node: `language_logical_assignment_and_conversions` (+`_o2`).
 

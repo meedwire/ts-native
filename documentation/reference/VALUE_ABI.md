@@ -37,6 +37,7 @@ Definir o contrato efetivo de `Value` e do header de heap usado pelo compilador,
   - `shape @ +16`
   - `size @ +24`
   - payload a partir de `+32`
+- `flags` de um array é 0, menos no resultado de `exec`, `match` e `matchAll`: um Value, que é o `index` ou, com a flag `d`, a lista `indices`. O coletor o marca. Copiar o array não o leva.
 
 ## Heap kinds efetivos
 - `1 = Object`
