@@ -10,13 +10,13 @@
 | Android | JDK 17, Gradle e o NDK |
 | Windows, compilando de outro sistema | Zig |
 
-Os pacotes estão no npm, e o projeto é criado por eles. A partir de uma cópia do repositório também dá: `bun install` nela e, no lugar de `bunx @meedwire/ts-native@beta`,
+Os pacotes estão no npm, e o projeto é criado por eles. A partir de uma cópia do repositório também dá: `bun install` nela e, no lugar de `bunx @meedwire/ts-native@latest`,
 `bun packages/ts-native/src/index.ts`, com `--dir` para a pasta onde o projeto nasce.
 
 ## Um programa
 
 ```bash
-bunx @meedwire/ts-native@beta init meu-programa
+bunx @meedwire/ts-native@latest init meu-programa
 ```
 
 `src/main.ts`:
@@ -50,7 +50,7 @@ O que lembrar:
 ## Um app
 
 ```bash
-bunx @meedwire/ts-native@beta init meu-app --template app --platform macos,android
+bunx @meedwire/ts-native@latest init meu-app --template app --platform macos,android
 ```
 
 ```tsx

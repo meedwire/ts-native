@@ -2,19 +2,19 @@
 
 TypeScript compiled to a native binary. No Node, no V8, no JavaScript engine inside. Only what the program imports goes into the binary: a `console.log` is 81 KB.
 
-And `ts-native-ui`: screens in TSX and CSS, drawn on the GPU, from the same code on macOS, Android and Windows. No WebView, no DOM.
+And `ts-native-ui`: screens in TSX and CSS, drawn on the GPU, from the same code on macOS, iOS, Android and Windows. No WebView, no DOM.
 
 > **0.0.3-beta.** The API can change, and there are bugs. Read [what is supported](documentation/guide/support.md) before you choose it for something serious.
 > The guides are in Portuguese for now.
 
-[How it works](documentation/guide/how-it-works.md) · [How to use it](documentation/guide/using.md) · [What is supported](documentation/guide/support.md) · [Calling the system](documentation/guide/native.md) · [What was hard](documentation/guide/challenges.md)
+[How it works](documentation/guide/how-it-works.md) · [How to use it](documentation/guide/using.md) · [What is supported](documentation/guide/support.md) · [Calling the system](documentation/guide/native.md) · [What was hard](documentation/guide/challenges.md) · [Versions](documentation/guide/versions.md)
 
 ## Start
 
-You need [Bun](https://bun.sh) 1.3 or newer. Then, for each system you build for: Xcode (macOS), JDK 17, Gradle and the NDK (Android), Zig (Windows).
+You need [Bun](https://bun.sh) 1.3 or newer. Then, for each system you build for: Xcode (macOS and iOS), JDK 17, Gradle and the NDK (Android), Zig (Windows).
 
 ```bash
-bunx @meedwire/ts-native@beta init my-app --template app --platform macos,android
+bunx @meedwire/ts-native@latest init my-app --template app --platform macos,android
 cd my-app
 bun run macos      # builds and opens
 bun run android    # builds, installs and opens on the connected device
@@ -70,7 +70,7 @@ The whole example, for macOS and Android: [examples/battery](examples/battery). 
 
 ## What is not there yet
 
-- **iOS has no screen.** The code compiles for it and was not tried on a device.
+- **iOS runs in the simulator only.** Apps open and are drawn with Metal; none was tried on an iPhone yet.
 - **JavaScript packages from npm do not get in.** It is a choice: only strictly typed TypeScript compiles. `any` is refused.
 - **Building a big app takes minutes** in `-O2`. The `dev` command changes one file in under a second.
 - **On an entry-level Android phone** it opens slower than a native list.

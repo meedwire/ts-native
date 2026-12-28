@@ -9,7 +9,7 @@
  *   bun run support-map --names          asks the Node and the Chrome of this machine for their names again, first
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { scratchFolder } from "../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { CSS } from "./support-map/css.ts";
 import type { Drawn } from "./support-map/drawn.ts";
@@ -70,15 +70,30 @@ function modules(): string[] {
     `**Módulos do Node que ainda não existem:** ${codes(all.filter((one) => one.native === null).map((one) => one.name))}.`, "",
     `**Módulos só do ts-native:** ${codes(own.map(([name]) => `native:${name}`).sort())}, e as pontes ${code("apple:")} e ${code("android:")} para as classes do sistema.`];
 }
-/** The packages that ask something of the system: what each one gives, and on which systems, by the files that it has. */
-function system(): string[] {
-  const systems = [["macos", "macOS"], ["windows", "Windows"], ["android", "Android"], ["ios", "iOS"]] as const, packages = readdirSync(join(ROOT, "packages")).filter((name) => name.startsWith("native-") && existsSync(join(ROOT, "packages", name, "src/index.ts"))).sort();
-  const rows = packages.flatMap((name) => {
-    const files = readdirSync(join(ROOT, "packages", name, "src")), has = systems.filter(([suffix]) => files.some((file) => file.endsWith(`.${suffix}.ts`)));
-    const given = new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(join(ROOT, "packages", name, "src/index.ts"), "utf8")).exports.sort();
-    return name === "@meedwire/native-webgpu" ? [] : [`| ${code(name)} | ${codes(given)} | ${systems.map((one) => has.includes(one) ? "sim" : "ainda não").join(" | ")} |`];
+const SYSTEMS = [["macos", "macOS"], ["windows", "Windows"], ["android", "Android"], ["ios", "iOS"]] as const;
+/** The systems a file works on: those that have their own file of everything it imports that differs by system. */
+function systemsOf(file: string, seen = new Set<string>()): string[] {
+  if (seen.has(file)) return SYSTEMS.map(([suffix]) => suffix);
+  seen.add(file);
+  const own = SYSTEMS.map(([suffix]) => suffix).filter((suffix) => {
+    const at = (end: string): boolean => existsSync(file.replace(/\.ts$/, `.${end}.ts`));
+    if (SYSTEMS.some(([other]) => file.endsWith(`.${other}.ts`))) return file.endsWith(`.${suffix}.ts`);
+    return !SYSTEMS.some(([other]) => at(other)) || at(suffix) || (at("apple") && (suffix === "macos" || suffix === "ios"));
   });
-  return [`| Pacote | Dá | ${systems.map(([, name]) => name).join(" | ")} |`, `|---|---|${systems.map(() => "---|").join("")}`, ...rows];
+  const parts = new Bun.Transpiler({ loader: "ts" }).scanImports(readFileSync(file, "utf8")).map((one) => one.path).filter((path) => path.startsWith("."));
+  return parts.map((path) => systemsOf(join(dirname(file), path), seen)).reduce((all, one) => all.filter((suffix) => one.includes(suffix)), own as string[]);
+}
+/** What the packages outside the UI give, each way in, and on which systems. */
+function system(): string[] {
+  const packages = readdirSync(join(ROOT, "packages")).filter((name) => name.startsWith("native-") && name !== "@meedwire/native-webgpu" && existsSync(join(ROOT, "packages", name, "src/index.ts"))).sort();
+  const rows = packages.flatMap((name) => {
+    const { exports } = JSON.parse(readFileSync(join(ROOT, "packages", name, "package.json"), "utf8")) as { exports: Record<string, string> };
+    return Object.entries(exports).filter(([, file]) => file.endsWith(".ts")).map(([way, path]) => {
+      const file = join(ROOT, "packages", name, path), given = new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(file, "utf8")).exports.sort(), has = systemsOf(file);
+      return `| ${code(name + way.slice(1))} | ${codes(given)} | ${SYSTEMS.map(([suffix]) => has.includes(suffix) ? "sim" : way === "./win32" ? "não é daqui" : "ainda não").join(" | ")} |`;
+    });
+  });
+  return [`| Pacote | Dá | ${SYSTEMS.map(([, name]) => name).join(" | ")} |`, `|---|---|${SYSTEMS.map(() => "---|").join("")}`, ...rows];
 }
 const html = htmlSupport();
 function elements(seen: readonly Seen[]): string[] {

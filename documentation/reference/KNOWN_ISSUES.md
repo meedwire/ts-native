@@ -6860,15 +6860,15 @@ O que fica:
 
 Teste `llvm/emitter/runtime-console.test.ts` (as duas saídas, em arm64 e x86_64, O0 e O2, iguais às do Node) e fixture `native_console_streams`.
 
-## 530) `native:net` não compilava para Windows · 2026-12-27 (compila e liga; NÃO FOI EXECUTADO no Windows)
+## 530) `native:net` não compilava para Windows · 2026-12-27 (CORRIGIDO; executado num PC em 2026-12-28)
 
 Um app com `Socket` de `native:net` parava em `integer variadic FFI is supported only on POSIX LP64 and ARMv7 targets`: a camada de sockets era só POSIX, e o `fcntl`
 era a primeira chamada dela que o alvo recusa. Agora as chamadas estão em `process/runtime/tcp-calls.ts`, com a versão do Winsock em `tcp-calls.windows.ts`, e o laço
 espera pelos sockets com `select`. Cliente e servidor são o mesmo código, então `native:http`, `native:https`, `native:tls`, `native:http2` e `native:dns` também passaram
 a compilar e a ligar. FFI variádica com inteiros continua recusada no Win64.
 
-Provado no Mac: `windows-net.test.ts` compila `net_client_life.ts` em O0 e O2, confere os 19 símbolos importados de `ws2_32` e liga com zig sem símbolo faltando. A execução
-espera um PC:
+Provado no Mac: `windows-net.test.ts` compila `net_client_life.ts` em O0 e O2, confere os 19 símbolos importados de `ws2_32` e liga com zig sem símbolo faltando. Executado
+num PC em 2026-12-28, com a saída igual à do Node: o cliente de rede em O0 e O2 e, com `--also=http,https,tls,http2,dns`, um programa de cada um desses módulos:
 
 ```sh
 NTSC_WINDOWS_SSH=win NTSC_WINDOWS_DIR='C:\rnw088\ntsc-net' bun run scripts/windows/net-prove.ts [<ip da impressora> 9100]
@@ -7006,7 +7006,7 @@ valor padrão em vez do tipo de `value.box`. Só na atribuição: a declaração
 C preenche só a metade baixa do registrador. Num módulo `"use raw"` a palavra inteira ia adiante, e `-2` virava `4294967294`: `resposta < 0` dava falso para um erro. O valor agora se ajusta à largura
 do tipo do retorno (`i32`, `u32`, `u16`, `u8` e os com sinal) antes de sair do wrapper; `isize`, `usize` e `ptr` não ganham instrução nenhuma. Fixture `native_ffi_raw_return_width`.
 
-## 541) App de interface não recebia evento de socket · 2026-12-27 (CORRIGIDO no macOS e no Android; no Windows compila e NÃO FOI EXECUTADO)
+## 541) App de interface não recebia evento de socket · 2026-12-27 (CORRIGIDO no macOS, no Android e no Windows)
 
 Num programa montado como biblioteca (`--artifact=shared`, o de todo app com janela) o `main` volta ao host e ninguém dava as voltas do laço do `native:process`. Provado com
 janela de verdade: o app dizia `connecting` e o servidor não via nem a conexão, porque o `connect` do Node começa num `nextTick`, e aquela fila também era do laço.
@@ -7024,7 +7024,8 @@ Provas: `host-loop.test.ts` (um host em C que só espera por timers: conversa, 3
 | CPU com o socket aberto e parado | até 10 ms em 20 s | não medido | 0 em 20 s, 7 despertares | 0 em 3 s |
 | CPU sem socket | 0 em 20 s | não medido | 0 em 4 s | até 10 ms em 4 s |
 
-No Mac parado, 44 trocas de contexto em 20 s com o socket aberto e 43 sem ele. O atraso é quase todo a espera pelo quadro. Falta o Windows, com um PC na rede:
+No Mac parado, 44 trocas de contexto em 20 s com o socket aberto e 43 sem ele. O atraso é quase todo a espera pelo quadro. No Windows, num PC (2026-12-28): eventos em 6 a 15 ms,
+3 MB de uma vez, e 6,7 ms depois de 6 s parado:
 
 ```sh
 NTSC_WINDOWS_SSH=win NTSC_WINDOWS_DIR='C:\rnw088\ntsc-net' bun run scripts/windows/net-app-prove.ts

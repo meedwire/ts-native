@@ -3,8 +3,8 @@
 TypeScript compiled to a native binary, without a JavaScript engine. This package is the `ts-native` command.
 
 ```bash
-bunx @meedwire/ts-native@beta init my-app --template app --platform macos,android
-bunx @meedwire/ts-native@beta init my-program
+bunx @meedwire/ts-native@latest init my-app --template app --platform macos,android
+bunx @meedwire/ts-native@latest init my-program
 ```
 
 | In the project | What it does |

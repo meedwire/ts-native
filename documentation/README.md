@@ -14,6 +14,7 @@ Este diretório centraliza a documentação do monorepo por domínio.
 
 ## Fontes canônicas atuais
 - Pastas, testes e nomes: `documentation/governance/STANDARDS.md`
+- Versões e tags: `documentation/governance/VERSIONS.md`
 - Governança: `documentation/governance/AI_GUARDRAILS.md`
 - Contribuição: `documentation/governance/CONTRIBUTING.md`
 - Template operacional: `documentation/governance/MAINTENANCE_PROMPT_TEMPLATE.md`

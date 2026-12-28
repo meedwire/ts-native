@@ -205,24 +205,28 @@ Um módulo do Node se importa com `native:` no lugar de `node:`. Os nomes são o
 
 <!-- /map:modules -->
 
-**No Windows**, `native:net`, `native:http`, `native:https`, `native:tls`, `native:http2` e `native:dns` compilam, mas ainda não foram executados lá. `native:dgram`,
-`native:child_process` e `process.stdin` não compilam ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §530).
+**No Windows**, `native:net`, `native:http`, `native:https`, `native:tls`, `native:http2` e `native:dns` foram executados num PC, um programa de cada, com a mesma
+saída do Node. `native:dgram`, `native:child_process` e `process.stdin` não compilam ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §530).
 
-**Em app com janela**, os sockets funcionam no macOS e no Android; no Windows, só compilado até aqui. `connect` por nome espera o DNS na thread da interface: prefira o IP
-([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §541).
+**Em app com janela**, os sockets foram executados no macOS, no Android e no Windows; no iOS usam o caminho do macOS. `connect` por nome espera o DNS na thread da
+interface: prefira o IP ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §541).
 
 ## O que o app pede ao sistema
 
-Há um arquivo para o sistema no pacote; o que ele faz está em [NATIVE_INTEROP](../reference/NATIVE_INTEROP.md).
+"Sim" diz que o pacote tem o código daquele sistema, ou que é só TypeScript e serve em todos; o que cada um faz está em [NATIVE_INTEROP](../reference/NATIVE_INTEROP.md).
 
 <!-- map:system -->
 
 | Pacote | Dá | macOS | Windows | Android | iOS |
 |---|---|---|---|---|---|
 | `native-app` | `openLink`, `quitApp` | sim | sim | sim | sim |
+| `native-app/storage` | `dataFolder`, `openStore` | sim | sim | sim | sim |
+| `native-app/activity` | `isActive`, `onActiveChange` | sim | sim | sim | sim |
+| `native-app/links` | `onLink` | sim | sim | sim | sim |
+| `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |
 | `native-clipboard` | `readClipboard`, `writeClipboard` | sim | sim | sim | sim |
 | `native-file-picker` | `FilePickerError`, `pickFile`, `pickFiles` | sim | sim | sim | sim |
-| `native-image` | `crop`, `decodeImage`, `encodeJpeg`, `encodePng`, `resize` | ainda não | ainda não | ainda não | ainda não |
+| `native-image` | `crop`, `decodeImage`, `encodeJpeg`, `encodePng`, `resize` | sim | sim | sim | sim |
 | `native-secrets` | `readSecret`, `removeSecret`, `writeSecret` | sim | sim | sim | sim |
 
 <!-- /map:system -->

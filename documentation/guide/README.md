@@ -7,3 +7,4 @@ Para quem vai usar. O que o repositório cobra de quem o mantém está em `../go
 3. [Falar com o sistema e componentes nativos](native.md): usar as classes do sistema só com TypeScript, receber eventos e pôr uma vista nativa na página.
 4. [O que é suportado](support.md): JavaScript, módulos do Node, CSS e HTML, peça por peça, com o que ainda falta.
 5. [Os desafios](challenges.md): o que foi difícil, o que deu errado e o que ainda falta.
+6. [Versões](versions.md): o que mudou em cada uma.
