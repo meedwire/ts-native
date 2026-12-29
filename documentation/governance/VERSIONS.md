@@ -28,7 +28,8 @@ Daqui em diante a lista é a do git: `git tag`.
 1. O número novo no `package.json` dos pacotes, no README público, e a parte da versão em `versions.md`. Sem as duas últimas a cópia pública não é feita.
 2. `bun run support-map`, para a página do que é suportado dizer o que acontece nesta versão, e os checks completos.
 3. A cópia pública, o commit com o número da versão, e o envio para o `main`.
-4. Os pacotes no npm, direto em `latest`.
+4. Os pacotes no npm, direto em `latest`. São duas confirmações: o login e a do primeiro pacote, em que se marca a caixa que dispensa o segundo fator por 5 minutos. O `publish.ts` empacota tudo antes para os outros
+   caberem nesse tempo. Não mova etiquetas com `npm dist-tag`: ele pede uma confirmação por pacote.
 5. Instalar do npm numa pasta vazia, criar um app e abrir. O registro pode levar alguns minutos para mostrar um pacote novo.
 6. A tag. O comando baixa cada pacote do npm, compara com o commit byte a byte, e recusa se algo for diferente, se faltar o texto da versão ou se a tag já estiver em outro commit.
 

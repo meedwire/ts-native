@@ -102,6 +102,24 @@ const linhas = await parallel(arquivos, (arquivo) => ler(arquivo));  // uma list
 
 Leve para outra thread o que passa de um ou dois milissegundos: abaixo disso, a cópia pode custar mais do que a conta.
 
+## Saber do que falhou e do que travou
+
+```ts
+import { onError, onStall, takeWork } from "@meedwire/ts-native-ui";
+
+onError((erro, onde, linha) => { registrar(`${onde} ${linha}: ${String(erro)}`); });
+onStall(250, (ms) => { registrar(`a tela parou por ${Math.round(ms)} ms`); });
+
+const { frames, slow, stuck, longest } = takeWork();
+```
+
+- **`onError`** recebe o que o app lançou e ninguém tratou, e o app continua aberto. `onde` diz de onde veio: `"event"` (um toque ou tecla), `"promise"` (com o arquivo e a linha em
+  `linha`), `"timer"` ou `"frame"`. Depois de um erro em `"frame"`, durante o desenho, o programa termina: guarde ali o que não pode se perder. O que ele devolve cancela a inscrição.
+- **`onStall`** avisa, quando acaba, cada trabalho da tela que durou pelo menos o tempo pedido. Só o último ouvinte vale.
+- **`takeWork`** conta desde a última chamada: os quadros, os de mais de 34 ms (`slow`), os trabalhos de mais de 250 ms (`stuck`) e o mais longo, em milissegundos.
+
+Medir custa duas leituras do relógio por quadro. Nada é enviado a lugar nenhum: `registrar` é uma função sua.
+
 ## Testar
 
 - **Programa:** `native:test` tem `describe`, `it` e `expect`; o teste é um programa compilado, que sai com 1 quando algo falha.

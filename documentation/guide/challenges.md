@@ -55,7 +55,8 @@ E o que não roda não prova: ao arrumar a casa para a beta, 157 arquivos de tes
 
 - **Compilar um app grande demora:** minutos em `-O2`. O `dev` troca um arquivo em bem menos de um segundo, mas a primeira compilação é inteira.
 - **A abertura no Android de entrada** ainda perde para uma lista em RecyclerView.
-- **iOS só no simulador**; o código compila para o aparelho e não foi testado num.
+- **iOS só no simulador**; o código compila para o aparelho e não foi testado num. A [atualização pela rede](updates.md) também não existe ali.
+- **Ler ou escrever fora da lista, em dois níveis** (`tabela[9]![0]`): a leitura dá `undefined` e a escrita se perde, sem aviso.
 - **JavaScript do npm não entra.** É decisão, não falta: ele quebraria as garantias do Strong. Bibliotecas precisam de uma versão em TypeScript.
 - **Alterar no lugar o que está num sinal não atualiza a tela**, e o compilador ainda não avisa (§417).
 - **É uma beta.** A API pode mudar, e há lugares que ainda respondem errado sem avisar; os que conhecemos estão no §418.

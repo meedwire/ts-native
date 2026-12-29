@@ -17,7 +17,7 @@ bunx @meedwire/ts-native@0.0.4-beta init meu-app --template app
 - **Bibliotecas com a API das que você já usa**, escritas em TypeScript e pagas só por quem importa: `ts-native-ui-react` (os hooks do React) e `ts-native-ui-react-native`
   ([guia](react.md)), `native-axios` ([axios](axios.md)), `native-store` e `ts-native-ui-store` ([zustand](state.md)), `native-query` e `ts-native-ui-query` ([TanStack Query](query.md)).
 - **`native:fs` no Windows e no Android**, com `copyFile`, `cp`, `access`, `exists`, `mkdtemp`, `opendir`, links, `readv` e `writev`.
-- **Erros e travadas:** `onError` recebe o que o app lançou e ninguém tratou, sem fechar o app; `onStall` e `takeWork` medem o trabalho da tela.
+- **Erros e travadas:** `onError` recebe o que o app lançou e ninguém tratou, sem fechar o app; `onStall` e `takeWork` medem o trabalho da tela. Ver [Como usar](using.md#saber-do-que-falhou-e-do-que-travou).
 - **Linguagem e biblioteca:** `Object.groupBy`, `structuredClone`, `Object.freeze` que congela de verdade, `String.raw`, `codePointAt`, `toLocaleString` em português e inglês (com moeda e
   porcentagem), `Blob`, `File`, `atob`, `btoa`, `util.parseArgs`, `util.styleText`, `util.isDeepStrictEqual`.
 - **`JsonReader<T>`:** uma função sua que lê JSON para quem a chama recebe a forma do `T` e confere o que chegou.

@@ -32,7 +32,7 @@ export class AxiosError<T = unknown> extends Error {
   request?: AxiosRequestInfo;
   response?: AxiosResponse<T>;
   status?: number;
-  cause?: unknown;
+  override cause?: unknown;
 
   constructor(message?: string, code?: string, config?: InternalAxiosRequestConfig, request?: AxiosRequestInfo, response?: AxiosResponse<T>, cause?: unknown) {
     super(message);
