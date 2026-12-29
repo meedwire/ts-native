@@ -1,6 +1,6 @@
 // The program that puts an app in a window: the pages of `app/` (or the component the entry exports), its CSS, fonts and icons, and what
 // the host calls. Everything a host passes is a whole number: lengths in thousandths of a px, times in ms and us since the host started.
-import { dirname, isAbsolute, resolve } from "path";
+import { dirname, isAbsolute, relative, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
@@ -14,6 +14,11 @@ import { createSvgAssetParts } from "./svg-asset-module.ts";
 // By number: the faces of `text/faces.ts`.
 
 interface PageParts { imports: string[]; setup: string; root: string }
+
+// What a page is called in each layout around it: the folder of the next layout, or its own file, from the folder of the layout.
+export function screenNames(layouts: readonly string[], page: string): string[] {
+  return layouts.map((layout, i) => relative(dirname(layout), i + 1 < layouts.length ? dirname(layouts[i + 1]!) : page.replace(/\.tsx?$/, "")).replaceAll("\\", "/"));
+}
 
 function routedPages(entry: string, from: string): PageParts | undefined {
   const appDir = locateRouterAppDirFromSeed(entry), found = appDir ? collectRouterRouteFiles({ routeDir: appDir }) : undefined, all = found?.routes ?? [];
@@ -34,7 +39,7 @@ function routedPages(entry: string, from: string): PageParts | undefined {
     refuseEntry("redirectTo names no other page with a fixed address");
   }
   const rows = all.filter((route) => route !== home || redirect === undefined).map((route) =>
-    `  { path: ${JSON.stringify(route.routeKind === "not-found" ? "" : route.routePath)}, layouts: [${route.layoutChain.map(nameOf).join(", ")}], page: ${nameOf(route.sourcePath)} },`);
+    `  { path: ${JSON.stringify(route.routeKind === "not-found" ? "" : route.routePath)}, layouts: [${route.layoutChain.map(nameOf).join(", ")}], names: ${JSON.stringify(screenNames(route.layoutChain, route.sourcePath))}, page: ${nameOf(route.sourcePath)} },`);
   return { imports, setup: `  setRoutes([\n${rows.join("\n")}\n  ], ${JSON.stringify(redirect ?? "")});\n`, root: "jsx(RoutedPage, {})" };
 }
 

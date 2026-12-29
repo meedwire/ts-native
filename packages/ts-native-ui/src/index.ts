@@ -23,11 +23,11 @@ export {
 export type { UIComponentNode, UIListContent, UIPropChildren, UISvgNode } from "./nodes.ts";
 export { Fragment, jsx, jsxComponent, jsxs } from "./jsx.ts";
 export {
-  Link, Slot, Stack, back, canGoBack, getRouterState, isInternalHref, preload, push, replace, resolveLinkPathname, router, useLocalSearchParams, useParams,
+  Link, Slot, Stack, back, canGoBack, dismissAll, dismissTo, getRouterState, isInternalHref, preload, push, replace, resolveLinkPathname, router, useLocalSearchParams, useParams,
   usePathname, useRouter, useSegments,
 } from "./router.ts";
-export type { Href, LinkProps, Pathname, Router, RouterParams, RouterState, SlotProps, StackProps, UseRouterState } from "./router.ts";
-export { __ntui_set_root_redirect, registerNavigationCallback, setRouteParam } from "./router.ts";
+export type { Href, LinkProps, Pathname, Router, RouterParams, RouterState, SlotProps, StackProps, StackProtectedProps, StackScreenOptions, StackScreenProps, UseRouterState } from "./router.ts";
+export { __ntui_set_root_redirect, registerNavigationCallback, registerRouteHost, setRouteParam } from "./router.ts";
 export { getNativeEnv, getNativeHost, onNativeReady } from "./native-host.ts";
 export type { NativeEnv, NativeHost } from "./native-host.ts";
 export { __ntui_set_native_env, __ntui_set_native_host } from "./native-host.ts";

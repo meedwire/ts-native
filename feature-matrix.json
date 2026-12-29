@@ -5835,6 +5835,58 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_jsx_spread_props",
+      "feature": "{...props} em JSX, no componente e no elemento: copiado no seu lugar, vale o ultimo valor de cada nome; StyleSheet e lista de estilos do ts-native-ui-react-native",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_jsx_spread_props.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "component",
+          "  card id=a title=T class=none size=3 press=true inside=false",
+          "  id=a class= placeholder= children=0",
+          "after",
+          "  card id=a title=new class=c size=3 press=true inside=false",
+          "  id=a class=c placeholder= children=0",
+          "before",
+          "  card id=a title=T class=c size=3 press=true inside=false",
+          "two",
+          "  card id=b title=T class=none size=9 press=true inside=false",
+          "  id=b class= placeholder= children=0",
+          "children",
+          "  card id=a title=T class=none size=3 press=true inside=true",
+          "  id=a class= placeholder= children=1",
+          "once",
+          "  card id=a title=T class=none size=5 press=false inside=false",
+          "  runs=1",
+          "rest of a",
+          "  card id=z title=T class=none size=3 press=true inside=false",
+          "  id=z class= placeholder= children=0",
+          "element",
+          "  id=box class= placeholder=type children=0",
+          "element after",
+          "  id=new class=k placeholder=type children=0",
+          "element before",
+          "  id=box class=k placeholder=type children=0",
+          "element children",
+          "  id=box class= placeholder=type children=2",
+          "signal",
+          "  id=s class=live placeholder= children=0",
+          "style 10 undefined red",
+          "list 20 5 green",
+          "compose 10 5 red",
+          "view",
+          "  id=v class=ntui-rn-view placeholder= children=0",
+          "DONE"
+        ],
+        "stdoutExcludes": [
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_jsx_attribute_once",
       "feature": "expressao em className/id/value de elemento JSX intrinseco roda UMA vez por elemento (antes rodava tres, com efeito colateral e lixo triplicados)",
       "status": "supported",

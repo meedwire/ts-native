@@ -8052,3 +8052,20 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Correção.** `ts-native-ui-android/src/{system-letters,native-layer}.ts` declaram identificador de método e de campo como `ptr`, que guarda os 64 bits. `android:` e os outros pacotes já faziam assim.
 - **Prova.** `java-ids.test.ts` recusa `usize` num identificador em qualquer pacote; `ts_native_ui_android_system_letters` roda no aparelho.
 - Junto: `android_call` esperava que `"ç".slice(0, 1)` cortasse a letra ao meio, o que deixou de acontecer com `length` em UTF-16; agora corta um emoji.
+
+## 657) `{...props}` em JSX era recusado · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** `<Card {...props} />` e `<div {...props} />` paravam a compilação, embora `{ ...props, title }` e `const { id, ...rest }` já entrassem.
+- **Correção.** O espalhamento é copiado no seu lugar, pelos mesmos `__ntsc_object_spread` e `__ntsc_object_put` do objeto (§435): vale o último valor de cada nome, a expressão roda uma vez
+  e o que não foi escrito fica de fora. Sem `{...}` nada muda no código gerado.
+- **Fica como é.** Repetir depois, em `{...props}`, um campo obrigatório que já foi escrito (`<Card id="a" {...props} />`) é erro de tipo (TS2783), como no TypeScript.
+- **Prova.** `ts_native_ui_jsx_spread_props` (Bun, O0 e O2 iguais); está também em `ts_native_ui_compiled_like_bun`.
+- **Velocidade** (M1, `-O2`): componente com `{...props}` 119 ns, contra 65 ns com os atributos escritos; elemento 232 ns contra 184 ns; trocar de página com 42 rotas 6,9 µs, com ou sem guarda.
+
+## 658) `Funcao.Propriedade = outra` no topo de um módulo prendia as duas no binário · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** `Stack.Screen = …` em `ts-native-ui` somava 29 KB de código a todo app, inclusive aos que não usam `Stack`.
+- **Causa.** O topo do módulo é raiz: a atribuição citava as duas funções, e o código morto não as tirava.
+- **Correção.** `pipeline/function-properties.ts` tira a atribuição quando nada mais no programa cita a função dona. Na troca com o programa aberto ela fica: o módulo que chega depois pode ler.
+- **Cuidado.** A atribuição que fica entrega o valor dela: com `Menu.Item = itemOf` lido, `itemOf.Label = …` fica também.
+- **Prova.** `function-properties.test.ts`; exemplo `threads`: 29 KB → 6,9 KB (o que resta é a checagem de tela fechada em `push` e `replace`).

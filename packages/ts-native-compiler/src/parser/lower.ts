@@ -4495,25 +4495,35 @@ function lowerJsxChildren(
 }
 
 // The attributes that are written, in their order, and what is inside: nothing is written for one that is not there.
+// `{...props}` is copied in its place, as in an object (`{ a, ...x, b }`): the last one of a name is the one that counts.
 function lowerJsxProps(
   attrs: ts.JsxAttributes,
   children: readonly IRNode[],
   ctx: LoweringContext,
   reactive: (name: string) => boolean,
-): { properties: Array<{ key: string; value: IRNode }>; keyArg: IRNode | undefined } {
-  const properties: Array<{ key: string; value: IRNode }> = [];
+): { properties: Array<{ key: string; value: IRNode }>; later: JsxLaterProps[]; keyArg: IRNode | undefined } {
+  const properties: Array<{ key: string; value: IRNode }> = [], later: JsxLaterProps[] = [];
   let keyArg: IRNode | undefined;
+  const add = (one: { key: string; value: IRNode }): void => { if (later.length === 0) properties.push(one); else later.push(one); };
   for (const attr of attrs.properties) {
     if (ts.isJsxSpreadAttribute(attr)) {
-      throw unsupportedLoweringError("expression", attr, ctx);
+      later.push({ spread: lowerExpression(attr.expression, ctx) });
+      continue;
     }
     const name = attr.name.text;
     const value = lowerJsxAttributeValue(attr.initializer, ctx, { reactive: reactive(name) });
     if (name === "key") keyArg = value;
-    else properties.push({ key: name, value });
+    else add({ key: name, value });
   }
-  properties.push(...jsxChildrenProperty(children));
-  return { properties, keyArg };
+  for (const inside of jsxChildrenProperty(children)) add(inside);
+  return { properties, later, keyArg };
+}
+type JsxLaterProps = { key: string; value: IRNode } | { spread: IRNode };
+function withLaterProps(first: IRNode, later: readonly JsxLaterProps[], loc: { line: number; column: number } | undefined): IRNode {
+  const call = (name: string, args: IRNode[]): IRNode => ({ kind: "Call", callee: { kind: "Identifier", name, loc }, args, loc });
+  let made = first;
+  for (const one of later) made = "spread" in one ? call("__ntsc_object_spread", [made, one.spread]) : call("__ntsc_object_put", [made, { kind: "StringLiteral", value: one.key, loc }, one.value]);
+  return made;
 }
 
 function jsxChildrenProperty(children: readonly IRNode[]): Array<{ key: string; value: IRNode }> {
@@ -4529,8 +4539,8 @@ function lowerJsxComponentCall(
   loc: { line: number; column: number } | undefined,
 ): IRCall {
   const componentExpr = lowerExpression(tagName, ctx);
-  const { properties, keyArg } = lowerJsxProps(attrs, children, ctx, () => false);
-  const props: IRNode = { kind: "ObjectLiteral", properties, jsxComponentProps: true, loc: getLoc(attrs) };
+  const { properties, later, keyArg } = lowerJsxProps(attrs, children, ctx, () => false);
+  const props = withLaterProps({ kind: "ObjectLiteral", properties, jsxComponentProps: true, loc: getLoc(attrs) }, later, getLoc(attrs));
   if (componentCallOf(ctx.sourceFile) === undefined) return { kind: "Call", callee: componentExpr, args: [props], loc };
   const args: IRNode[] = keyArg === undefined ? [componentExpr, props] : [componentExpr, props, keyArg];
   return { kind: "Call", callee: { kind: "Identifier", name: JSX_RUNTIME_COMPONENT_NAME, loc }, args, loc };
@@ -4542,9 +4552,14 @@ function lowerJsxRuntimeCall(
   properties: Array<{ key: string; value: IRNode }>,
   keyArg: IRNode | undefined,
   loc: { line: number; column: number } | undefined,
+  later: readonly JsxLaterProps[] = [],
 ): IRCall {
   const args: IRNode[] = [typeExpr];
-  if (properties.length > 0) args.push({ kind: "ObjectLiteral", properties, loc });
+  const first = later[0];
+  // What is spread first is copied whole: an element has no type to lay its attributes out by.
+  if (properties.length === 0 && first !== undefined && "spread" in first) {
+    args.push(withLaterProps({ kind: "Call", callee: { kind: "Identifier", name: "__ntsc_object_spread_open", loc }, args: [first.spread], loc }, later.slice(1), loc));
+  } else if (properties.length > 0) args.push(withLaterProps({ kind: "ObjectLiteral", properties, loc }, later, loc));
   else if (keyArg !== undefined) args.push({ kind: "UndefinedLiteral", loc });
   if (keyArg !== undefined) args.push(keyArg);
   return { kind: "Call", callee: { kind: "Identifier", name: JSX_RUNTIME_JSX_NAME, loc }, args, loc };
@@ -4558,8 +4573,8 @@ function lowerJsxTag(
   loc: { line: number; column: number } | undefined,
 ): IRCall {
   if (isComponentTagName(tagName)) return lowerJsxComponentCall(tagName, attrs, children, ctx, loc);
-  const { properties, keyArg } = lowerJsxProps(attrs, children, ctx, (name) => name === "value");
-  return lowerJsxRuntimeCall(lowerJsxTagName(tagName, ctx), properties, keyArg, loc);
+  const { properties, later, keyArg } = lowerJsxProps(attrs, children, ctx, (name) => name === "value");
+  return lowerJsxRuntimeCall(lowerJsxTagName(tagName, ctx), properties, keyArg, loc, later);
 }
 
 function lowerJsxSelfClosingElement(

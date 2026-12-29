@@ -3,6 +3,7 @@
 import { console } from "native:console";
 import "./compiled_like_bun/shapes.tsx";
 import "./ts_native_ui_jsx_attribute_once.tsx";
+import "./ts_native_ui_jsx_spread_props.tsx";
 import "./ts_native_ui_on_layout.tsx";
 import "./ts_native_ui_page_scroll.tsx";
 import "./ts_native_ui_position_sticky.tsx";

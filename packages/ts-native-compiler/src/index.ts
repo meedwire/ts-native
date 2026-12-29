@@ -15,6 +15,7 @@ import { findAccessorFieldDivergences } from "./parser/accessor-field-divergence
 import { lowerExpression, lowerStatement } from "./parser/lower.ts";
 import type { TopLevelStmt } from "./ir/nodes.ts";
 import { stripUnusedClassConstructs } from "./pipeline/class-construct.ts";
+import { stripUnreadFunctionProperties } from "./pipeline/function-properties.ts";
 import { emitProgram, type EmitOptions } from "./llvm/emit.ts";
 import type { LiveCompile } from "./live/session.ts";
 import { BUILTIN_ERRORS_PRELUDE_FILE, builtinErrorPrelude } from "./parser/builtin-errors.ts";
@@ -839,7 +840,9 @@ export function compileToAssembly(
     });
 
     // A class's `__construct` stays only if some `new` targets a class value (KNOWN_ISSUES §210).
-    const lowered = stripUnusedClassConstructs([...runtimeStatements, ...programStatements]);
+    const built = stripUnusedClassConstructs([...runtimeStatements, ...programStatements]);
+    // A module that arrives while the program runs may be the first one to read it.
+    const lowered = options.live === undefined ? stripUnreadFunctionProperties(built) : built;
     const stmts = rawModuleNamesPass(distinctLocalsPass(lowered, [
       ...modulePrep.orderedSources,
       ...featureStates.flatMap((state) => state.runtimeModules.flatMap((runtimeModule) => runtimeModule.orderedSources)),

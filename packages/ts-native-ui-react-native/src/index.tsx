@@ -3,10 +3,12 @@ import {
   NODE_LIST, isElement, jsxComponent, type InlineStyle, type UIEventHandler, type UILayoutEventHandler, type UIListContent, type UINode, type UIPointerEvent, type UIPointerInputHandler, type UIScrollEventHandler,
 } from "@meedwire/ts-native-ui";
 export type { InlineStyle } from "@meedwire/ts-native-ui";
+import { styleOfProp, type StyleProp } from "./style-sheet.ts";
+export { StyleSheet, type StyleProp } from "./style-sheet.ts";
 
 interface NativeProps {
   className?: string;
-  style?: InlineStyle;
+  style?: StyleProp;
   testID?: string;
   nativeID?: string;
   onPress?: UIEventHandler;
@@ -75,7 +77,7 @@ function rnView(props: ViewProps, layoutCandidate: boolean): UINode {
   const base = layoutCandidate ? "ntui-rn-view ntui-rn-layout" : "ntui-rn-view";
   return (
     <div
-      style={props.style}
+      style={styleOfProp(props.style)}
       id={props.nativeID ?? props.testID}
       className={rnClassName(base, props.className)}
       leaveClassName={props.leaveClassName}
@@ -104,7 +106,7 @@ export function Pressable(props: PressableProps): UINode {
 export function Text(props: TextProps): UINode {
   return (
     <span
-      style={props.style}
+      style={styleOfProp(props.style)}
       id={props.nativeID ?? props.testID}
       className={rnClassName("ntui-rn-text", props.className)}
       onPress={rnPressHandler(props)}
@@ -118,7 +120,7 @@ export function Text(props: TextProps): UINode {
 export function Image(props: ImageProps): UINode {
   return (
     <img
-      style={props.style}
+      style={styleOfProp(props.style)}
       id={props.nativeID ?? props.testID}
       className={props.className}
       src={props.source.uri}
@@ -141,7 +143,7 @@ export function TextInput(props: TextInputProps): UINode {
   if (props.multiline) {
     return (
       <textarea
-        style={props.style}
+        style={styleOfProp(props.style)}
         id={props.nativeID ?? props.testID}
         className={rnClassName(props.numberOfLines === undefined ? "ntui-rn-grows" : "ntui-rn-lines", props.className)}
         rows={props.numberOfLines}
@@ -167,7 +169,7 @@ export function TextInput(props: TextInputProps): UINode {
 
   return (
     <input
-      style={props.style}
+      style={styleOfProp(props.style)}
       id={props.nativeID ?? props.testID}
       className={props.className}
       type={props.secureTextEntry ? "password" : rnInputType(props.inputMode)}
@@ -202,7 +204,7 @@ export function ScrollView(props: ScrollViewProps): UINode {
     <View
       nativeID={props.nativeID ?? props.testID}
       className={rnClassName(axis, props.className)}
-      style={props.style}
+      style={styleOfProp(props.style)}
       onPress={rnPressHandler(props)}
       onLayout={props.onLayout}
       onScroll={props.onScroll}
@@ -245,7 +247,7 @@ export function FlatList<T>(props: FlatListProps<T>): UINode {
     <ScrollView
       nativeID={props.nativeID ?? props.testID}
       className={props.className}
-      style={props.style}
+      style={styleOfProp(props.style)}
       horizontal={props.horizontal}
       onScroll={props.onScroll}
       onPress={rnPressHandler(props)}

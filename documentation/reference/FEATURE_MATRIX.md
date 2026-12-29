@@ -433,6 +433,7 @@ Observação das linhas `ts_native_ui_*`:
 | `date_local_contract` | `native:date` converte hora local com o offset real da zona e campos zero positivos antes da época em qualquer `TZ` | `supported` | `run` | `fixtures/checks/date/date_local_contract.ts` |
 | `time_basic` | `native:time` com primitivas temporais canônicas (`nowMs`) | `supported` | `run` | `fixtures/checks/time/time_basic.ts` |
 | `tsx_jsx_in_conditional_child` | TSX: JSX dentro de ternario/`&&` como filho reativo (tag intrinseca nao e captura) | `supported` | `run` | `fixtures/checks/ts-native-ui/tsx_jsx_in_conditional_child.tsx` |
+| `ts_native_ui_jsx_spread_props` | `{...props}` em JSX, no componente e no elemento, com o último valor de cada nome; `StyleSheet` e lista de estilos | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_jsx_spread_props.tsx` |
 | `ts_native_ui_jsx_attribute_once` | Expressão em `className`/`id`/`value` de elemento intrínseco roda UMA vez por elemento | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_jsx_attribute_once.tsx` |
 | `ts_native_ui_signals_basic` | `ts-native-ui`: `signal`, `computed` e `effect` em runtime puro | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_signals_basic.ts` |
 | `ts_native_ui_image_alt_failure_fallback` | ts-native-ui: fixture ja existente, registrada na matriz pela varredura de saude de 2026-12-12 (compila e roda com exit 0 e o marcador final) | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_image_alt_failure_fallback.tsx` |

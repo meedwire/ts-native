@@ -147,6 +147,13 @@ export function forgetId(id: number): void {
   byId[id] = undefined;
   leftIds.push(id);
 }
+// The tree being written, for a component that has to know where it is.
+let working: Tree | undefined = undefined;
+// The closest one of COMPONENT around what is running now.
+export function componentAround(component: (props: never) => UINode): UIComponentNode | undefined {
+  for (let o = working?.outer; o !== undefined; o = o.outer) { const own = componentOf(o.source); if (own !== undefined && own.component === component) return own; }
+  return undefined;
+}
 export class Tree {
   book: StyleBook;
   composer: Composer;
@@ -234,6 +241,7 @@ export class Tree {
     return this.root;
   }
   write(app: UINode): number {
+    working = this;
     const root = this.composer.page(app, (parent: number, kind: StyleKind): boolean => this.fill(this.addPlace(P_PAGE, nodeEnd(), app, kind, undefined), app, parent));
     this.places = this.fresh;
     this.fresh = [];
@@ -558,6 +566,7 @@ export class Tree {
   // Brings the page up to date with the signals. Returns whether anything changed.
   update(): boolean {
     let any = false;
+    working = this;
     for (let round = 0; round < 8; round++) {
       const ids = takeChangedWatchers(), told: Place[] = [];
       for (const id of ids) { const place = byId[id]; if (place !== undefined) { place.changed = true; marks += 1; told.push(place); } }
@@ -654,7 +663,10 @@ export class Tree {
     if (component === undefined) return;
     const scope = place.scope ?? newOwnerScope();
     releaseOwnerScope(scope);
+    const outer = this.outer;
+    this.outer = place.outer;
     const run = this.runAgain(place, component, scope);
+    this.outer = outer;
     place.scope = ownsSomething(scope) ? scope : undefined;
     this.watch(place, run);
     if (this.same && !written) return;

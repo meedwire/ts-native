@@ -37,6 +37,8 @@ O arquivo principal exporta o componente por padrão (`export default function A
 | Elementos | `Fragment`, `createElement`, `isValidElement`, `createRef`, `key` |
 | Erro | `ErrorBoundary`, com as props de `react-error-boundary` |
 | Tipos | `ReactNode`, `ReactElement`, `FC`, `ComponentType`, `ComponentProps`, `PropsWithChildren`, `Dispatch`, `SetStateAction`, `Reducer`, `RefObject`, `Context`, `Key` |
+| JSX | `{...props}` no componente e no elemento |
+| Estilo | `StyleSheet.create`, `flatten`, `compose`, `absoluteFill`, `hairlineWidth` e `style` em lista, com `cond && styles.x` |
 
 `import { useState } from "react"` e `import React from "react"` dão no mesmo. Os tipos saem sozinhos, como no React.
 

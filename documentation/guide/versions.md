@@ -1,12 +1,30 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.4-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.5-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.4-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.5-beta init meu-app --template app
 ```
+
+## 0.0.5-beta · 2026-12-29
+
+**Novo**
+
+- **`{...props}` em JSX**, em componente e em elemento: `<Card {...props} />`, `<div {...props} className="x" />`. Antes a compilação parava. Só paga quem usa.
+- **Navegação com a API do Expo Router:** `<Stack.Screen name="…" options={{ title, headerShown }} />`, `<Stack.Protected guard={…}>`, `screenOptions`, e `navigate`, `dismissTo` e
+  `dismissAll`. Uma tela fechada pela guarda não abre nem pelo endereço. Ainda não há `Tabs`, `Drawer`, tela modal, animação de troca, nem endereço conferido ao compilar.
+- **`StyleSheet`** em `ts-native-ui-react-native`: `create`, `flatten`, `compose`, `absoluteFill` e `hairlineWidth`; e `style` aceita lista, com `false` e `undefined` no meio.
+
+**Mais leve e mais rápido**
+
+- Achar a página de um endereço não refaz a conta de cada rota: trocar de página num app de 42 rotas custa 7 µs num M1, com ou sem guarda.
+- Uma propriedade posta numa função (`Stack.Screen = …`) que ninguém lê não vai para o binário.
+
+**Corrigido**
+
+- `native-axios`: o `tsc` de um app acusava falta de `override` em `cause`.
 
 ## 0.0.4-beta · 2026-12-29
 

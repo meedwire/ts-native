@@ -681,14 +681,6 @@ export function collectTsNativeStrongViolations(params: {
         'arquivo TSX com JSX sem runtime: diga "jsxImportSource" no tsconfig.json do projeto ou importe { jsx, jsxs, Fragment } do runtime JSX',
       );
     }
-
-    const visitTsx = (node: ts.Node): void => {
-      if (ts.isJsxSpreadAttribute(node)) {
-        push(node, "spread attrs em JSX ainda não são suportados no modo TS Native Strong");
-      }
-      ts.forEachChild(node, visitTsx);
-    };
-    visitTsx(source);
   };
 
   const validateDeleteOperand = (expr: ts.Expression): void => {

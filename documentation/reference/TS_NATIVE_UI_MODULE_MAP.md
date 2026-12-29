@@ -44,6 +44,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | Arquivo | O que faz |
 | --- | --- |
 | `index.tsx` | `View`, `Text`, `Pressable`, `ScrollView`, `FlatList`, `Image`, `TextInput` |
+| `style-sheet.ts` | `StyleSheet` e o que `style` aceita: um estilo, uma lista deles ou nada. |
 | `style.css` | O ponto de partida deles (`View` é coluna flex, como no React Native) |
 
 ## `ts-native-ui-react`: para trazer um app que já existe em React
