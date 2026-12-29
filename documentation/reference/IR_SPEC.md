@@ -97,6 +97,7 @@ uma escrita no slot e resultado cru da atribuição. O canário
 - Subset suportado de classes: baixa para `ObjectLiteral` com `__classKind`, `constructor`, `prototype`, `static` e `__classMeta`; o emitter usa a metadata para contexto de classe, e `IRThisExpression`/`IRSuperExpression` preservam o vínculo semântico com a classe atual. Esse subset cobre top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; `instanceof`, `.prototype` observável e decorators fora de `native:jni` ficam fora do contrato.
 - Nome privado (`#x`): é um membro comum cuja chave é `__ntsc_#x@<classe>` (`parser/private-name.ts`), resolvida pela classe mais interna que o declara. Não há nó próprio na IR: leitura, escrita, método e acessor são os de um membro `private`, com o mesmo custo; `#x in v` é o `in` dessa chave.
 - `get b()`/`set b(v)` de um `ObjectLiteral` são duas propriedades vizinhas, `__ntsc_get_b` e `__ntsc_set_b` (`UndefinedLiteral` na que falta), no lugar da primeira escrita. `o.b` continua um `MemberAccess` por nome, e o runtime acha o par (ABI_SYMBOLS); só quando `o` é uma constante feita por aquele literal é que o lowering chama a função direto. Um literal desses não recebe `typedLayout`.
+- `__instanceMembers` e `__staticMembers` são só do compilador: o objeto da classe no binário tem os dois lugares, vazios. Em `__instanceMembers` um campo não tem função de valor inicial: quem o escreve é o construtor.
 - Passos da criação de uma classe: `__staticMembers` guarda, na ordem do fonte, os campos estáticos e os blocos `static { }` (`kind: "block"`, sem nome). Cada um é uma função que o emitter chama depois de criar os métodos, com a classe em `this`; a de um bloco não guarda nada. `__self`, só quando o corpo da classe usa o próprio nome e algum passo roda código, é a variável que recebe a classe antes do primeiro passo (numa classe local capturada, um primeiro passo faz isso no registro).
 - Exceções: `NewError`.
 
@@ -425,6 +426,11 @@ chamada. O lowering insere como primeiro statement
 aninhadas vira o identificador `__ntsc_this_N`, capturado pelo mecanismo comum
 de closure. No topo do módulo `this` é `UndefinedLiteral`. O parâmetro
 `this: T` do TypeScript é só tipo e não entra em `params`.
+
+`IRFunctionDeclaration.machineParams`: presente quando todo parâmetro foi declarado com um tipo numérico de
+`native:ffi`; diz, para cada um, se é palavra de máquina (`word`: `usize`, `isize`, `i8` a `u32`) ou double (`real`:
+`f64`). `ptr` não conta: pode ser um objeto. A pista numérica usa isso para não gerar a versão geral das
+funções do runtime (`llvm/emitter/README.md`).
 
 `IRFunctionDeclaration.restIndex`: o parâmetro nesse índice é `...nome`. Ele
 continua em `params` (o pass async e a captura o tratam como parâmetro); o

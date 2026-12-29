@@ -5,11 +5,13 @@
  *  - `NTSC_ASM_POST=0`        desliga todos os passes;
  *  - `NTSC_ASM_SAVE_ELIM=0`   desliga a análise e os dois passes;
  *  - `NTSC_ASM_FRAME_ACCESS=0` desliga apenas o endereçamento via sp;
+ *  - `NTSC_ASM_NEIGHBOURS=0` desliga apenas a junção de linhas vizinhas;
  *  - `NTSC_ASM_POST_STATS=1`   imprime no stderr, ao sair, funcoes/pares/linhas/tempo do passe;
  *  - `NTSC_ASM_POISON_DEAD=1` troca cada restore removido por um valor-veneno no registrador morto.
  * Funcao com qualquer forma nao modelada fica INTACTA (ver `arm64-parse.ts`).
  */
 import { foldFrameAccesses } from "./frame-access";
+import { joinNeighbours } from "./neighbours";
 import { applySaveElim, analyzeSaveElim } from "./save-elim";
 
 export interface PostPassStats {
@@ -71,6 +73,7 @@ export function runFramePostPass(arch: string, lines: string[], from: number): b
       if (enabled("NTSC_ASM_FRAME_ACCESS", true)) out = foldFrameAccesses(out, analysis);
     }
   }
+  if (enabled("NTSC_ASM_NEIGHBOURS", true)) out = joinNeighbours(out);
   if (out !== region) {
     for (let i = 0; i < out.length; i += 1) {
       const line = out[i] ?? "";

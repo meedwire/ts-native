@@ -1,23 +1,24 @@
 // The letters that no font of the app has, by the `Paint` of Android (`ts-native-ui-engine/box-tree/system-letters`): the system picks the font
 // that has it, puts the marks in their places and makes one drawing of a sequence.
 import { foreign } from "native:ffi";
-import type { f32, i32, JNIEnv, u8, usize, utf8 } from "native:ffi";
+import type { f32, i32, JNIEnv, ptr, u8, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, type SystemLetters } from "@meedwire/ts-native-ui-engine/box-tree/system-letters";
 
+// What names a method or a field of Java is a word of 64 bits that only Java reads: `ptr`. As `usize` it ends the program above 2^53 (KNOWN_ISSUES §656).
 const table = foreign.table("jni", { receiver: 0 });
 const findClass = table.fn<(env: JNIEnv, name: utf8) => usize>("FindClass");
-const methodOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => usize>("GetMethodID");
-const staticOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => usize>("GetStaticMethodID");
-const fieldOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => usize>("GetStaticFieldID");
-const readField = table.fn<(env: JNIEnv, kind: usize, field: usize) => usize>("GetStaticObjectField");
-const create = table.fn<(env: JNIEnv, kind: usize, method: usize, args: usize) => usize>("NewObjectA");
-const callStatic = table.fn<(env: JNIEnv, kind: usize, method: usize, args: usize) => usize>("CallStaticObjectMethodA");
-const call = table.fn<(env: JNIEnv, object: usize, method: usize, args: usize) => void>("CallVoidMethodA");
-const callObject = table.fn<(env: JNIEnv, object: usize, method: usize, args: usize) => usize>("CallObjectMethodA");
-const callFloat = table.fn<(env: JNIEnv, object: usize, method: usize, args: usize) => f32>("CallFloatMethodA");
-const callFlag = table.fn<(env: JNIEnv, object: usize, method: usize, args: usize) => u8>("CallBooleanMethodA");
+const methodOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => ptr>("GetMethodID");
+const staticOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => ptr>("GetStaticMethodID");
+const fieldOf = table.fn<(env: JNIEnv, kind: usize, name: utf8, signature: utf8) => ptr>("GetStaticFieldID");
+const readField = table.fn<(env: JNIEnv, kind: usize, field: ptr) => usize>("GetStaticObjectField");
+const create = table.fn<(env: JNIEnv, kind: usize, method: ptr, args: usize) => usize>("NewObjectA");
+const callStatic = table.fn<(env: JNIEnv, kind: usize, method: ptr, args: usize) => usize>("CallStaticObjectMethodA");
+const call = table.fn<(env: JNIEnv, object: usize, method: ptr, args: usize) => void>("CallVoidMethodA");
+const callObject = table.fn<(env: JNIEnv, object: usize, method: ptr, args: usize) => usize>("CallObjectMethodA");
+const callFloat = table.fn<(env: JNIEnv, object: usize, method: ptr, args: usize) => f32>("CallFloatMethodA");
+const callFlag = table.fn<(env: JNIEnv, object: usize, method: ptr, args: usize) => u8>("CallBooleanMethodA");
 const pin = table.fn<(env: JNIEnv, object: usize) => usize>("NewGlobalRef");
 const stringOf = table.fn<(env: JNIEnv, units: usize, count: i32) => usize>("NewString");
 const directBufferOf = table.fn<(env: JNIEnv, address: usize, bytes: usize) => usize>("NewDirectByteBuffer");
@@ -31,7 +32,7 @@ const PAINT_FLAGS = 0x1 | 0x2 | 0x40 | 0x80, INK = 0xffff00ff | 0, ROOM = 16, LO
 export function androidLetters(env: JNIEnv): SystemLetters {
   // All of it waits for the first letter: most apps have none. ARGS: up to four, 8 bytes each. UNITS: the letter in UTF-16.
   let args = 0, units = 0, regular = 0, emphasized = 0, bitmap = 0, surface = 0;
-  let widthOf = 0, has = 0, drawText = 0, erase = 0, copyTo = 0;
+  let widthOf: ptr = 0, has: ptr = 0, drawText: ptr = 0, erase: ptr = 0, copyTo: ptr = 0;
   function paintOf(face: string): number {
     const kind = findClass(env, "android/graphics/Paint"), faces = findClass(env, "android/graphics/Typeface");
     mem.writeI32(args, 0, PAINT_FLAGS);

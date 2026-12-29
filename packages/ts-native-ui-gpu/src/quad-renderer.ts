@@ -71,10 +71,6 @@ function usualBox(quad: number, bits: number): boolean {
   if ((top !== 0 && top !== wide) || (right !== 0 && right !== wide) || (bottom !== 0 && bottom !== wide) || (left !== 0 && left !== wide)) return false;
   return (r0 === 0 || (top !== 0 && left !== 0)) && (r1 === 0 || (top !== 0 && right !== 0)) && (r2 === 0 || (bottom !== 0 && right !== 0)) && (r3 === 0 || (bottom !== 0 && left !== 0));
 }
-function isSolid(texels: number, count: number): boolean {
-  for (let i = 0; i < count; i++) if (mem.readU8(texels, i * 4 + 3) !== 255) return false;
-  return true;
-}
 function hasCore(program: number): boolean { return program === PICTURE || program === GRADIENT || program === FADE; }
 // Where the quads that go with the first one end.
 function sameProgram(quads: number, from: number, end: number, spaces: number, gradients: number): number {
@@ -231,13 +227,13 @@ export class QuadRenderer {
     const view = texture.createView();
     return { id, solid: false, texture, view, group: this.device.createBindGroup({ layout: this.pictureLayout, entries: [{ binding: 0, resource: view }, { binding: 1, resource: this.sampler }] }) };
   }
-  // An image of rgba8 texels, by an id of whoever paints it.
-  setImage(id: number, width: number, height: number, address: number): void {
+  // An image of rgba8 texels, by an id of whoever paints it. SOLID: nothing shows through any of them, and it is painted without mixing.
+  setImage(id: number, width: number, height: number, address: number, solid: boolean): void {
     this.dropImage(id);
     const texture = this.device.createTexture({ size: { width, height }, format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.device.queue.writeTextureFromPointer({ texture }, address, { bytesPerRow: width * 4 }, { width, height });
     const picture = this.pictureOf(id, texture);
-    picture.solid = isSolid(address, width * height);
+    picture.solid = solid;
     this.images.push(picture);
     this.imageTurn += 1;
   }

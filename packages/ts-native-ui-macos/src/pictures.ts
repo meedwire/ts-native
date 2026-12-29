@@ -25,7 +25,7 @@ const runOn = system.fn<(queue: usize, given: usize, run: ptr) => void>("dispatc
 const release = system.fn<(object: usize) => void>("CFRelease"), hold = system.fn<(object: ptr) => usize>("CFRetain");
 const openData = system.fn<(data: usize, options: ptr) => usize>("CGImageSourceCreateWithData");
 const dataWith = system.fn<(allocator: usize, bytes: usize, length: isize) => usize>("CFDataCreate");
-const ownRoom = system.fn<(bytes: usize) => ptr>("malloc"), leaveRoom = system.fn<(at: usize) => void>("free");
+const leaveRoom = system.fn<(at: usize) => void>("free");
 const openFile = system.fn<(url: ptr, options: ptr) => usize>("CGImageSourceCreateWithURL");
 const aboutOf = system.fn<(source: usize, at: usize, options: usize) => usize>("CGImageSourceCopyPropertiesAtIndex");
 const colorsOf = system.fn<(name: usize) => usize>("CGColorSpaceCreateWithName");
@@ -40,12 +40,7 @@ function numberIn(about: NSDictionary, name: string): number {
 }
 // What was downloaded, as the system reads it. 0 when there is no memory for it.
 function dataOf(bytes: Uint8Array): number {
-  const at = mem.addr(ownRoom(bytes.length + 1));
-  if (at === 0) return 0;
-  for (let i = 0; i < bytes.length; i++) mem.writeU8(at, i, bytes[i] ?? 0);
-  const data = dataWith(0, at, bytes.length);
-  leaveRoom(at);
-  return data;
+  return dataWith(0, mem.addr(mem.bytes(bytes)), bytes.length);
 }
 /**
  * What `setPictureReader` takes. BYTES: what was downloaded; without them SOURCE is a path in the pictures of the app. MOST says the largest
@@ -92,10 +87,10 @@ export function readPicture(source: string, bytes: Uint8Array | undefined, most:
   runOn(background(USER_INITIATED, 0), read, foreign.addressOf(ntuiReadPictureThread));
   return { width, height, across: 0, down: 0, address: texels, room: bytesOfAll, job };
 }
-/** 0 while it is decoded, 1 when its texels are there, -1 when they will not be. */
+/** 0 while it is decoded, then what `solid.ts` says of it, or -1 when its texels will not be there. */
 export function readState(file: PictureFile): number {
   const state = mem.readI32(file.job, PAGE_STATE);
-  if (state === 1) {
+  if (state > 0) {
     file.across = mem.readI32(file.job, PAGE_WIDTH);
     file.down = mem.readI32(file.job, PAGE_HEIGHT);
   }

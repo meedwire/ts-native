@@ -5,11 +5,14 @@ import ts from "typescript";
 import { memberSourceOf, type AstMember } from "../../optimizer/member-source.ts";
 import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { typeIsString } from "../../parser/string-iterable.ts";
+import type { StringUnicodeRuntime } from "../../runtime/capability-types.ts";
 import { NATIVE_TS_STRING_INTRINSICS } from "../ts/catalog.ts";
 import { CASE_METHODS, unicodeStringCall } from "./unicode.ts";
 
 const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
   charCodeAt: NATIVE_TS_STRING_INTRINSICS.charCodeAtApi,
+  codePointAt: NATIVE_TS_STRING_INTRINSICS.codePointAtApi,
+  isWellFormed: NATIVE_TS_STRING_INTRINSICS.isWellFormedApi,
   byteAt: NATIVE_TS_STRING_INTRINSICS.byteAtApi,
   byteSlice: NATIVE_TS_STRING_INTRINSICS.byteSliceApi,
   byteIndexOf: NATIVE_TS_STRING_INTRINSICS.byteIndexOfApi,
@@ -59,10 +62,17 @@ export function usesNativeStringMembers(params: StringMemberSources): boolean {
   return usesStringMember(params, (property) => property === "length" || property === "byteLength" || Object.prototype.hasOwnProperty.call(STRING_METHOD_TO_INTRINSIC, property));
 }
 
-/** A source changes the case of a string: `runtime/case.ts` is woven. A receiver without a type brings it with `runtime/dynamic.ts`. */
-export function usesStringCase(params: StringMemberSources): boolean {
-  const orderedSources = params.orderedSources.filter((source) => /\bto(?:Locale)?(?:Lower|Upper)Case\b/.test(source.text));
-  return usesStringMember({ ...params, orderedSources }, (property) => CASE_METHODS.has(property));
+/** The members of a string that bring a file of `runtime/`. A receiver without a type brings them with `runtime/dynamic.ts`. */
+const MEMBER_RUNTIMES: readonly { runtime: StringUnicodeRuntime; word: RegExp; members: ReadonlySet<string> }[] = [
+  { runtime: "case", word: /\bto(?:Locale)?(?:Lower|Upper)Case\b/, members: CASE_METHODS },
+  { runtime: "code-points", word: /\b(?:codePointAt|isWellFormed)\b/, members: new Set(["codePointAt", "isWellFormed"]) },
+];
+
+export function stringMemberRuntimes(params: StringMemberSources): StringUnicodeRuntime[] {
+  return MEMBER_RUNTIMES.filter(({ word, members }) => {
+    const orderedSources = params.orderedSources.filter((source) => word.test(source.text));
+    return usesStringMember({ ...params, orderedSources }, (property) => members.has(property));
+  }).map(({ runtime }) => runtime);
 }
 
 function usesStringMember(params: StringMemberSources, isOne: (property: string) => boolean): boolean {

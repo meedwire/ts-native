@@ -199,6 +199,8 @@ const MAX_VERTEX_BUFFERS = 8;
 const STAGE_VERTEX = 1;
 const STAGE_FRAGMENT = 2;
 const TIMEOUT_NS = 30000000000;
+// Where texels wait for the GPU: the first buffer, the largest one that is kept, and how much goes at most before it is sent on its own.
+const STAGE_FIRST = 1 << 16, STAGE_KEPT = 1 << 21, STAGED_MOST = 1 << 25;
 
 const ALL_COMMANDS = 0x10000;
 const MEMORY_RW = 0x18000;
@@ -372,7 +374,7 @@ export class VulkanBuffer {
     this.mappedCopy = new ArrayBuffer(length);
     if (mode === 1) {
       const bytes = new Uint8Array(this.mappedCopy);
-      for (let i = 0; i < length; i++) bytes[i] = mem.readU8(this.raw.contents, this.mappedOffset + i);
+      mem.copy(mem.bytes(bytes), this.raw.contents + this.mappedOffset, length);
     }
     return Promise.resolve();
   }
@@ -386,7 +388,7 @@ export class VulkanBuffer {
     check(this.mapState !== 0, "buffer is not mapped");
     if (this.mapState === 2 && this.mappedCopy !== null) {
       const bytes = new Uint8Array(this.mappedCopy);
-      for (let i = 0; i < bytes.length; i++) mem.writeU8(this.raw.contents, this.mappedOffset + i, bytes[i]!);
+      mem.copy(this.raw.contents + this.mappedOffset, mem.bytes(bytes), bytes.length);
     }
     this.mapState = 0;
     this.mappedCopy = null;
@@ -526,7 +528,7 @@ export class VulkanTexture {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.device.queue.completePending();
+    this.device.queue.settle();
     this.releaseViews();
     if (this.ownsImage) {
       const whole = this.cachedView;
@@ -1619,6 +1621,15 @@ export class VulkanQueue {
   // the next acquire or submit) first calls `completePending`. Its command buffer, framebuffers and
   // staging buffers are retired then. Only the completed native handle can be reused.
   pending: VulkanCommandBuffer | null;
+  // The texture writes since the last submit, in a command buffer of their own that goes right before the next one (0 = none), and those in
+  // flight. Their texels wait in the last of `stages`, up to `stageUsed`; `staged`: the bytes of all of them.
+  uploads: number;
+  flyingUploads: number;
+  stages: VulkanRawBuffer[];
+  stageUsed: number;
+  staged: number;
+  // How many times it sent work.
+  rounds: number;
 
   constructor(device: VulkanDevice, handle: number) {
     this.label = "";
@@ -1629,13 +1640,20 @@ export class VulkanQueue {
     this.lastRetireMicros = 0;
     this.lastPresentMicros = 0;
     this.pending = null;
+    this.uploads = 0;
+    this.flyingUploads = 0;
+    this.stages = [];
+    this.stageUsed = 0;
+    this.staged = 0;
+    this.rounds = 0;
   }
 
   // Waits for the submission in flight, if any, and releases what it held. Cheap when nothing is pending.
   completePending(): void {
-    const cb = this.pending;
-    if (cb === null) return;
+    const cb = this.pending, uploads = this.flyingUploads;
+    if (cb === null && uploads === 0) return;
     this.pending = null;
+    this.flyingUploads = 0;
     const dev = this.device;
     const mark = vkMark();
     const fences = vkTemp(8);
@@ -1647,13 +1665,76 @@ export class VulkanQueue {
     vkCheck(waited, "vkWaitForFences");
     vkCheck(vkResetFences(dev.handle, 1, fences), "vkResetFences");
     vkRelease(mark);
-    for (let i = 0; i < cb.framebuffers.length; i++) vkDestroyFramebuffer(dev.handle, cb.framebuffers[i]!, 0);
-    for (let i = 0; i < cb.staging.length; i++) cb.staging[i]!.destroy(dev);
-    const handle = cb.handle;
-    cb.handle = 0;
-    if (dev.destroyed || !dev.completedCommand.retain(handle)) dev.freeCommandBuffer(handle);
+    if (cb !== null) {
+      for (let i = 0; i < cb.framebuffers.length; i++) vkDestroyFramebuffer(dev.handle, cb.framebuffers[i]!, 0);
+      for (let i = 0; i < cb.staging.length; i++) cb.staging[i]!.destroy(dev);
+      const handle = cb.handle;
+      cb.handle = 0;
+      if (dev.destroyed || !dev.completedCommand.retain(handle)) dev.freeCommandBuffer(handle);
+    }
+    if (uploads !== 0) dev.freeCommandBuffer(uploads);
+    if (this.uploads === 0) this.restStages(STAGE_KEPT);
     this.lastRetireMicros += vkNowMicros() - waitedAt;
   }
+  // The same, with the texture writes that no submit took yet: for what must find the GPU with nothing left to do.
+  settle(): void {
+    this.sendUploads();
+    this.completePending();
+  }
+
+  // The command buffer of the texture writes.
+  uploadList(): number {
+    if (this.uploads === 0) {
+      // The stages are free once the submission that read them is over.
+      this.completePending();
+      this.uploads = this.device.beginCommandBuffer(false);
+      this.stageUsed = 0;
+      this.staged = 0;
+    }
+    return this.uploads;
+  }
+  // Where BYTES of texels go until the GPU copies them: the offset in the last of `stages`.
+  private stageRoom(bytes: number): number {
+    if (this.uploads !== 0 && this.staged + bytes > STAGED_MOST) this.sendUploads();
+    this.uploadList();
+    this.staged += bytes;
+    // Of every size of texel, and what the GPUs of phones like best.
+    const last = this.stages[this.stages.length - 1], at = (this.stageUsed + 255) & -256;
+    if (last !== undefined && at + bytes <= last.size) {
+      this.stageUsed = at + bytes;
+      return at;
+    }
+    this.stages.push(new VulkanRawBuffer(this.device, Math.max(Math.ceil(bytes / 4) * 4, last === undefined ? STAGE_FIRST : Math.min(last.size * 2, STAGE_KEPT)), 3));
+    this.stageUsed = bytes;
+    return 0;
+  }
+  // Lets the stages go but for the last one, when it is not larger than MOST.
+  private restStages(most: number): void {
+    const last = this.stages.pop();
+    for (const stage of this.stages) stage.destroy(this.device);
+    this.stages = [];
+    if (last === undefined) return;
+    if (last.size <= most) this.stages.push(last); else last.destroy(this.device);
+  }
+  // Sends the texture writes on their own, without waiting for them.
+  private sendUploads(): void {
+    const uploads = this.uploads;
+    if (uploads === 0) return;
+    this.completePending();
+    this.uploads = 0;
+    vkCheck(vkEndCommandBuffer(uploads), "vkEndCommandBuffer");
+    const mark = vkMark(), cbs = vkTemp(8), submit = vkTemp(72);
+    mem.writeUsize(cbs, 0, uploads);
+    mem.writeU32(submit, 0, VK_STYPE_SUBMIT_INFO);
+    mem.writeU32(submit, 40, 1);
+    mem.writeUsize(submit, 48, cbs);
+    vkCheck(vkQueueSubmit(this.handle, 1, submit, this.device.fence), "vkQueueSubmit");
+    vkRelease(mark);
+    this.flyingUploads = uploads;
+    this.rounds++;
+  }
+  // What the device had is let go. Nothing is in flight.
+  dropStages(): void { this.restStages(-1); }
 
   // Submits one command buffer and presents the surface it rendered into; it does not wait for the GPU.
   submitOne(cb: VulkanCommandBuffer): void {
@@ -1665,9 +1746,14 @@ export class VulkanQueue {
     this.completePending();
     this.lastWaitMicros = 0;
     this.lastRetireMicros = 0;
+    // A write of the queue comes before what is submitted after it.
+    const uploads = this.uploads;
+    this.uploads = 0;
+    if (uploads !== 0) vkCheck(vkEndCommandBuffer(uploads), "vkEndCommandBuffer");
     const mark = vkMark();
-    const cbs = vkTemp(8);
-    mem.writeUsize(cbs, 0, cb.handle);
+    const cbs = vkTemp(16);
+    mem.writeUsize(cbs, 0, uploads === 0 ? cb.handle : uploads);
+    mem.writeUsize(cbs, 8, cb.handle);
     const submit = vkTemp(72);
     mem.writeU32(submit, 0, VK_STYPE_SUBMIT_INFO);
     let surface: VulkanSurface | null = null;
@@ -1686,13 +1772,15 @@ export class VulkanQueue {
       mem.writeU32(submit, 56, 1);
       mem.writeUsize(submit, 64, signalSem);
     }
-    mem.writeU32(submit, 40, 1);
+    mem.writeU32(submit, 40, uploads === 0 ? 1 : 2);
     mem.writeUsize(submit, 48, cbs);
     const t0 = vkNowMicros();
     vkCheck(vkQueueSubmit(this.handle, 1, submit, dev.fence), "vkQueueSubmit");
     const t1 = vkNowMicros();
     vkRelease(mark);
     this.pending = cb;
+    this.flyingUploads = uploads;
+    this.rounds++;
     // The swapchain image is presented behind the render-done semaphore: the GPU orders it after the work.
     if (surface !== null) surface.present(this);
     const t2 = vkNowMicros();
@@ -1755,11 +1843,7 @@ export class VulkanQueue {
 
   writeTexture(destination: GPUImageCopyTexture, data: ArrayBuffer | Uint8Array, dataLayout: GPUImageDataLayout, size: GPUExtent3D): void {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer);
-    const mark = vkMark();
-    const staging = vkTemp(bytes.length > 0 ? bytes.length : 1);
-    for (let i = 0; i < bytes.length; i++) mem.writeU8(staging, i, bytes[i]!);
-    this.writeTextureFromPointer(destination, staging, dataLayout, size);
-    vkRelease(mark);
+    this.writeTextureFromPointer(destination, mem.bytes(bytes), dataLayout, size);
   }
 
   writeTextureFromPointer(destination: GPUImageCopyTexture, src: ptr, dataLayout: GPUImageDataLayout, size: GPUExtent3D): void {
@@ -1774,20 +1858,19 @@ export class VulkanQueue {
     const srcRow = dataLayout.bytesPerRow;
     const srcOffset = dataLayout.offset === undefined ? 0 : dataLayout.offset;
     const rows = dataLayout.rowsPerImage === undefined ? h : dataLayout.rowsPerImage;
-    // Tightly packed staging copy: the Vulkan side then needs no row-pitch rule.
-    const total = rowBytes * h * d;
-    const stage = new VulkanRawBuffer(this.device, Math.ceil(total / 4) * 4, 3);
+    // Tightly packed staging copy: the Vulkan side then needs no row-pitch rule. The GPU copies it with the next submit.
+    const at = this.stageRoom(rowBytes * h * d), stage = this.stages[this.stages.length - 1], cb = this.uploads;
+    if (stage === undefined) throw new Error("WebGPU/Vulkan: no room for a texture write");
     // `src` may be an opaque pointer handle: arithmetic goes through its address.
     const srcAddress = mem.addr(src);
     for (let z = 0; z < d; z++) {
       for (let y = 0; y < h; y++) {
-        mem.copy(stage.contents + (z * h + y) * rowBytes, srcAddress + srcOffset + z * rows * srcRow + y * srcRow, rowBytes);
+        mem.copy(stage.contents + at + (z * h + y) * rowBytes, srcAddress + srcOffset + z * rows * srcRow + y * srcRow, rowBytes);
       }
     }
-    const dev = this.device;
-    const cb = dev.beginCommandBuffer(false);
     const mark = vkMark();
     const region = vkTemp(56);
+    mem.writeUsize(region, 0, at);
     const origin = destination.origin === undefined ? null : destination.origin;
     mem.writeU32(region, 16, tex.aspect);
     mem.writeU32(region, 20, destination.mipLevel === undefined ? 0 : destination.mipLevel);
@@ -1810,12 +1893,10 @@ export class VulkanQueue {
     vkCmdCopyBufferToImage(cb, stage.handle, tex.image, VK_LAYOUT_TRANSFER_DST, 1, region);
     tex.useLayout(cb, resting);
     vkRelease(mark);
-    dev.endAndSubmitOnce(cb);
-    stage.destroy(dev);
   }
 
   onSubmittedWorkDone(): Promise<void> {
-    this.completePending();
+    this.settle();
     return Promise.resolve();
   }
 }
@@ -1997,7 +2078,7 @@ export class VulkanDevice {
   }
 
   // The pool has RESET_COMMAND_BUFFER_BIT. Beginning a completed primary
-  // implicitly resets that buffer alone. Uploads keep their synchronous path.
+  // implicitly resets that buffer alone.
   beginCommandBuffer(forEncoder: boolean): number {
     const mark = vkMark();
     let cb = forEncoder ? this.completedCommand.take() : 0;
@@ -2032,26 +2113,6 @@ export class VulkanDevice {
     vkRelease(mark);
   }
 
-  // Ends `cb`, runs it and waits for it (uploads and other work with no encoder).
-  endAndSubmitOnce(cb: number): void {
-    this.queue.completePending();
-    vkCheck(vkEndCommandBuffer(cb), "vkEndCommandBuffer");
-    const mark = vkMark();
-    const cbs = vkTemp(8);
-    mem.writeUsize(cbs, 0, cb);
-    const submit = vkTemp(72);
-    mem.writeU32(submit, 0, VK_STYPE_SUBMIT_INFO);
-    mem.writeU32(submit, 40, 1);
-    mem.writeUsize(submit, 48, cbs);
-    const fences = vkTemp(8);
-    mem.writeUsize(fences, 0, this.fence);
-    vkCheck(vkQueueSubmit(this.queue.handle, 1, submit, this.fence), "vkQueueSubmit");
-    vkCheck(vkWaitForFences(this.handle, 1, fences, 1, TIMEOUT_NS), "vkWaitForFences");
-    vkCheck(vkResetFences(this.handle, 1, fences), "vkResetFences");
-    vkRelease(mark);
-    this.freeCommandBuffer(cb);
-  }
-
   memoryBarrier(cb: number): void {
     const mark = vkMark();
     const b = vkTemp(24);
@@ -2064,7 +2125,7 @@ export class VulkanDevice {
 
   // A new image holds undefined bytes; WebGPU promises zeros. Clears it and parks it in its resting layout.
   zeroImage(tex: VulkanTexture): void {
-    const cb = this.beginCommandBuffer(false);
+    const cb = this.queue.uploadList();
     if (tex.aspect === 1) {
       recordImageBarrier(cb, tex.image, tex.aspect, tex.mipLevelCount, tex.layerCount(), VK_LAYOUT_UNDEFINED, VK_LAYOUT_TRANSFER_DST);
       const mark = vkMark();
@@ -2080,7 +2141,6 @@ export class VulkanDevice {
       recordImageBarrier(cb, tex.image, tex.aspect, tex.mipLevelCount, tex.layerCount(), VK_LAYOUT_UNDEFINED, tex.home);
     }
     tex.layout = tex.home;
-    this.endAndSubmitOnce(cb);
   }
 
   // ---- render passes ----
@@ -2199,7 +2259,8 @@ export class VulkanDevice {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.queue.completePending();
+    this.queue.settle();
+    this.queue.dropStages();
     const spare = this.completedCommand.take();
     if (spare !== 0) this.freeCommandBuffer(spare);
   }

@@ -9,6 +9,24 @@ interface Array<T> {
   splice(): T[];
 }
 
+interface String {
+  /** Whether no half of a surrogate pair is without the other one (ES2024). */
+  isWellFormed(): boolean;
+}
+
+interface ObjectConstructor {
+  /** An empty dictionary without a prototype. An object that inherits from another one is a class (`class … extends`). */
+  create<T extends object = Record<string, unknown>>(prototype: null): T;
+  /** Something to compare: with `Object.prototype`, `null`, `C.prototype` or the prototype of another value. */
+  getPrototypeOf(value: unknown): object | null;
+  /** Only what keeps the type true: `null` or `Object.prototype` on a plain object, and the class that the object already has. */
+  setPrototypeOf<T>(value: T, prototype: object | null): T;
+  /** The items by the key that `keyOf` gives for each, in the order of the items (ES2024). A key that no item gave is absent. */
+  groupBy<K extends PropertyKey, T>(items: Iterable<T>, keyOf: (item: T, index: number) => K): Partial<Record<K, T[]>>;
+}
+
+/** A deep copy: cycles and shared references stay. Functions, symbols, classes, errors, typed arrays and regular expressions are refused when compiling. */
+declare function structuredClone<T>(value: T): T;
 /** Node's global: runs `callback` from the microtask queue, after the current synchronous code (with promise reactions). */
 declare function queueMicrotask(callback: () => void): void;
 
@@ -3629,6 +3647,78 @@ declare module "native:util" {
   export function promisify<T = unknown>(fn: (...args: never[]) => void): (...args: unknown[]) => Promise<T>;
   /** @deprecated (DEP0060) Copies the source's own properties onto the target; use Object.assign(). */
   export function _extend<T, S>(target: T, source: S): T & S;
+  /** The reverse of promisify: the result comes to a callback as `(error, result)`. */
+  export function callbackify<Args extends unknown[], T>(fn: (...args: Args) => Promise<T>): (...args: [...Args, callback: (error: unknown, result: T) => void]) => void;
+  /** `fn`, that warns once when it is called; one warning for all the functions of the same code. */
+  export function deprecate<Args extends unknown[], T>(fn: (...args: Args) => T, message: string, code?: string): (...args: Args) => T;
+  /** Whether both have the same class and the same contents, whatever the order of the keys. */
+  export function isDeepStrictEqual(a: unknown, b: unknown): boolean;
+  /** The text without the escape sequences of a terminal. */
+  export function stripVTControlCharacters(text: string): string;
+  export type StyleTextFormat =
+    | "none" | "reset" | "bold" | "dim" | "italic" | "underline" | "blink" | "inverse" | "hidden" | "strikethrough" | "doubleunderline"
+    | "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "cyan" | "white"
+    | "bgBlack" | "bgRed" | "bgGreen" | "bgYellow" | "bgBlue" | "bgMagenta" | "bgCyan" | "bgWhite" | "framed" | "overlined"
+    | "gray" | "redBright" | "greenBright" | "yellowBright" | "blueBright" | "magentaBright" | "cyanBright" | "whiteBright"
+    | "bgGray" | "bgRedBright" | "bgGreenBright" | "bgYellowBright" | "bgBlueBright" | "bgMagentaBright" | "bgCyanBright" | "bgWhiteBright"
+    | "grey" | "blackBright" | "bgGrey" | "bgBlackBright" | "faint" | "crossedout" | "strikeThrough" | "crossedOut" | "conceal"
+    | "swapColors" | "swapcolors" | "doubleUnderline";
+  export interface StyleTextOptions {
+    /** true (the default): the text comes plain when the stream is not a terminal with colors. */
+    validateStream?: boolean;
+    /** Where the text goes; process.stdout by default. */
+    stream?: { readonly fd: number };
+  }
+  export function styleText(format: StyleTextFormat | readonly StyleTextFormat[], text: string, options?: StyleTextOptions): string;
+  export type ParseArgsOption =
+    | { type: "string"; short?: string; multiple?: false; default?: string }
+    | { type: "string"; short?: string; multiple: true; default?: string[] }
+    | { type: "boolean"; short?: string; multiple?: false; default?: boolean }
+    | { type: "boolean"; short?: string; multiple: true; default?: boolean[] };
+  export interface ParseArgsConfig {
+    /** The arguments; those of the program by default. */
+    args?: readonly string[];
+    options?: Record<string, ParseArgsOption>;
+    /** true (the default): an option that is not declared is an error. */
+    strict?: boolean;
+    /** false by default when `strict`. */
+    allowPositionals?: boolean;
+    /** `--no-name` sets a boolean option to false. */
+    allowNegative?: boolean;
+    tokens?: boolean;
+  }
+  type ParseArgsOne<O> = O extends { type: "string" } ? string : boolean;
+  type ParseArgsKind<O> = O extends { multiple: true } ? ParseArgsOne<O>[] : ParseArgsOne<O>;
+  type ParseArgsValue<O> = O extends { default: string | boolean | string[] | boolean[] } ? ParseArgsKind<O> : ParseArgsKind<O> | undefined;
+  /** What each declared option gives; without `strict` any name may come, with a value of any kind. */
+  export type ParseArgsValues<T> = T extends { strict: infer S }
+    ? S extends true ? ParseArgsDeclared<T> : { [name: string]: string | boolean | (string | boolean)[] | undefined }
+    : ParseArgsDeclared<T>;
+  type ParseArgsDeclared<T> = T extends { options: infer O } ? { -readonly [K in keyof O]: ParseArgsValue<O[K]> } : {};
+  export type ParseArgsToken =
+    | { kind: "option"; index: number; name: string; rawName: string; value: string | undefined; inlineValue: boolean | undefined }
+    | { kind: "positional"; index: number; value: string }
+    | { kind: "option-terminator"; index: number };
+  export function parseArgs<const T extends ParseArgsConfig>(config?: T): {
+    values: ParseArgsValues<T>;
+    positionals: string[];
+  } & (T extends { tokens: true } ? { tokens: ParseArgsToken[] } : {});
+  /** Questions about a value whose type is not known. */
+  export const types: {
+    isAnyArrayBuffer(value: unknown): value is ArrayBuffer;
+    isArrayBuffer(value: unknown): value is ArrayBuffer;
+    isArrayBufferView(value: unknown): value is ArrayBufferView;
+    isDataView(value: unknown): value is DataView;
+    isDate(value: unknown): value is Date;
+    isMap(value: unknown): value is Map<unknown, unknown>;
+    isNativeError(value: unknown): value is Error;
+    isPromise(value: unknown): value is Promise<unknown>;
+    isRegExp(value: unknown): value is RegExp;
+    isSet(value: unknown): value is Set<unknown>;
+    isTypedArray(value: unknown): value is ArrayBufferView;
+    isUint8Array(value: unknown): value is Uint8Array;
+  };
+  export { TextEncoder, TextDecoder };
   const util: {
     inspect: typeof inspect;
     format: typeof format;
@@ -3803,6 +3893,42 @@ declare module "native:fs" {
     fd: number | null;
     close(callback?: (error?: ErrnoException | null) => void): void;
   }
+  /** A folder opened by `opendir`. Its names are read when it opens; `for await` closes it. */
+  export class Dir {
+    readonly path: string;
+    readSync(): Dirent | null;
+    read(): Promise<Dirent | null>;
+    read(callback: (error: ErrnoException | null, entry: Dirent | null) => void): void;
+    closeSync(): void;
+    close(): Promise<void>;
+    close(callback: (error?: ErrnoException | null) => void): void;
+    entries(): AsyncIterableIterator<Dirent>;
+    [Symbol.asyncIterator](): AsyncIterableIterator<Dirent>;
+  }
+  export interface OpenDirOptions {
+    recursive?: boolean;
+  }
+  export interface CopyOptions {
+    /** Copies what a link points to, and not the link. */
+    dereference?: boolean;
+    /** With `force: false`, what is already there is an error. */
+    errorOnExist?: boolean;
+    /** Copies only what gives true; a folder left out leaves out what is in it. */
+    filter?: (source: string, destination: string) => boolean;
+    force?: boolean;
+    mode?: number;
+    recursive?: boolean;
+    /** Keeps the target of a link as it is written. */
+    verbatimSymlinks?: boolean;
+  }
+  export interface ReadPlace {
+    offset?: number;
+    length?: number;
+    position?: number | null;
+  }
+  /** Counts only in Windows, where a link is to a file or to a folder. */
+  export type SymlinkType = "dir" | "file";
+  type Done = (error: ErrnoException | null) => void;
   export const constants: {
     readonly F_OK: number;
     readonly R_OK: number;
@@ -3816,6 +3942,10 @@ declare module "native:fs" {
     readonly O_TRUNC: number;
     readonly O_APPEND: number;
     readonly O_SYNC: number;
+    readonly COPYFILE_EXCL: number;
+    readonly COPYFILE_FICLONE: number;
+    /** Always fails with ENOSYS: no copy that only shares the blocks. */
+    readonly COPYFILE_FICLONE_FORCE: number;
     readonly S_IFMT: number;
     readonly S_IFREG: number;
     readonly S_IFDIR: number;
@@ -3834,6 +3964,51 @@ declare module "native:fs" {
     readonly S_IWOTH: number;
     readonly S_IXOTH: number;
   };
+  export function accessSync(path: PathLike, mode?: number): void;
+  export function access(path: PathLike, callback: Done): void;
+  export function access(path: PathLike, mode: number | undefined, callback: Done): void;
+  export function exists(path: PathLike, callback: (exists: boolean) => void): void;
+  export function copyFileSync(src: PathLike, dest: PathLike, mode?: number): void;
+  export function copyFile(src: PathLike, dest: PathLike, callback: Done): void;
+  export function copyFile(src: PathLike, dest: PathLike, mode: number, callback: Done): void;
+  export function cpSync(source: string, destination: string, options?: CopyOptions): void;
+  export function cp(source: string, destination: string, callback: Done): void;
+  export function cp(source: string, destination: string, options: CopyOptions, callback: Done): void;
+  export function mkdtempSync(prefix: string): string;
+  export function mkdtemp(prefix: string, callback: (error: ErrnoException | null, folder: string) => void): void;
+  export function opendirSync(path: PathLike, options?: OpenDirOptions): Dir;
+  export function opendir(path: PathLike, callback: (error: ErrnoException | null, dir: Dir) => void): void;
+  export function opendir(path: PathLike, options: OpenDirOptions, callback: (error: ErrnoException | null, dir: Dir) => void): void;
+  export function symlinkSync(target: PathLike, path: PathLike, type?: SymlinkType | null): void;
+  export function symlink(target: PathLike, path: PathLike, callback: Done): void;
+  export function symlink(target: PathLike, path: PathLike, type: SymlinkType | null | undefined, callback: Done): void;
+  export function linkSync(existingPath: PathLike, newPath: PathLike): void;
+  export function link(existingPath: PathLike, newPath: PathLike, callback: Done): void;
+  export function readlinkSync(path: PathLike): string;
+  export function readlink(path: PathLike, callback: (error: ErrnoException | null, target: string) => void): void;
+  /** The path as the system knows it (Node's `realpathSync.native`). */
+  export function realpathSync(path: PathLike): string;
+  export function realpath(path: PathLike, callback: (error: ErrnoException | null, path: string) => void): void;
+  export function readvSync(fd: number, buffers: readonly Uint8Array[], position?: number | null): number;
+  export function readv<T extends readonly Uint8Array[]>(fd: number, buffers: T, callback: (error: ErrnoException | null, bytesRead: number, buffers: T) => void): void;
+  export function readv<T extends readonly Uint8Array[]>(fd: number, buffers: T, position: number | null, callback: (error: ErrnoException | null, bytesRead: number, buffers: T) => void): void;
+  export function writevSync(fd: number, buffers: readonly Uint8Array[], position?: number | null): number;
+  export function writev<T extends readonly Uint8Array[]>(fd: number, buffers: T, callback: (error: ErrnoException | null, bytesWritten: number, buffers: T) => void): void;
+  export function writev<T extends readonly Uint8Array[]>(fd: number, buffers: T, position: number | null, callback: (error: ErrnoException | null, bytesWritten: number, buffers: T) => void): void;
+  export function read<T extends Uint8Array>(fd: number, buffer: T, callback: (error: ErrnoException | null, bytesRead: number, buffer: T) => void): void;
+  export function read<T extends Uint8Array>(fd: number, buffer: T, options: ReadPlace, callback: (error: ErrnoException | null, bytesRead: number, buffer: T) => void): void;
+  export function read<T extends Uint8Array>(fd: number, buffer: T, offset: number, length: number, position: number | null, callback: (error: ErrnoException | null, bytesRead: number, buffer: T) => void): void;
+  export function write<T extends string | Uint8Array>(fd: number, data: T, callback: (error: ErrnoException | null, written: number, data: T) => void): void;
+  /** `place` is the offset in a buffer, and the position in the file for a text. */
+  export function write<T extends string | Uint8Array>(fd: number, data: T, place: number | null | undefined, callback: (error: ErrnoException | null, written: number, data: T) => void): void;
+  export function write(fd: number, string: string, position: number | null | undefined, encoding: BufferEncoding, callback: (error: ErrnoException | null, written: number, string: string) => void): void;
+  export function write<T extends Uint8Array>(fd: number, buffer: T, offset: number | null | undefined, length: number | null | undefined, callback: (error: ErrnoException | null, written: number, buffer: T) => void): void;
+  export function write<T extends Uint8Array>(fd: number, buffer: T, offset: number | null | undefined, length: number | null | undefined, position: number | null | undefined, callback: (error: ErrnoException | null, written: number, buffer: T) => void): void;
+  export function fsync(fd: number, callback: Done): void;
+  export function ftruncate(fd: number, callback: Done): void;
+  export function ftruncate(fd: number, len: number | undefined, callback: Done): void;
+  export function truncate(path: PathLike, callback: Done): void;
+  export function truncate(path: PathLike, len: number | undefined, callback: Done): void;
   export function existsSync(path: PathLike): boolean;
   export function statSync(path: PathLike, options: StatSyncOptions & { throwIfNoEntry: false }): Stats | undefined;
   export function statSync(path: PathLike, options?: StatSyncOptions): Stats;
@@ -3892,6 +4067,35 @@ declare module "native:fs" {
     constants: typeof constants;
     Stats: typeof Stats;
     Dirent: typeof Dirent;
+    Dir: typeof Dir;
+    access: typeof access;
+    accessSync: typeof accessSync;
+    exists: typeof exists;
+    copyFile: typeof copyFile;
+    copyFileSync: typeof copyFileSync;
+    cp: typeof cp;
+    cpSync: typeof cpSync;
+    mkdtemp: typeof mkdtemp;
+    mkdtempSync: typeof mkdtempSync;
+    opendir: typeof opendir;
+    opendirSync: typeof opendirSync;
+    symlink: typeof symlink;
+    symlinkSync: typeof symlinkSync;
+    link: typeof link;
+    linkSync: typeof linkSync;
+    readlink: typeof readlink;
+    readlinkSync: typeof readlinkSync;
+    realpath: typeof realpath;
+    realpathSync: typeof realpathSync;
+    readv: typeof readv;
+    readvSync: typeof readvSync;
+    writev: typeof writev;
+    writevSync: typeof writevSync;
+    read: typeof read;
+    write: typeof write;
+    fsync: typeof fsync;
+    ftruncate: typeof ftruncate;
+    truncate: typeof truncate;
     ReadStream: typeof ReadStream;
     WriteStream: typeof WriteStream;
     existsSync: typeof existsSync;
@@ -4223,6 +4427,7 @@ declare module "native:buffer" {
     | "utf8"
     | "utf-8"
     | "utf16le"
+    | "utf-16le"
     | "ucs2"
     | "ucs-2"
     | "base64"
@@ -4350,6 +4555,20 @@ declare module "native:buffer" {
     write(buffer: Uint8Array | string): string;
     end(buffer?: Uint8Array | string): string;
   }
+
+  /** Text of base64: each character of the answer is a byte. Throws a DOMException when `data` is not base64. */
+  export function atob(data: string): string;
+  /** Base64 of a text whose characters are bytes (up to U+00FF). Throws a DOMException for any other: use `Buffer.from(text).toString("base64")`. */
+  export function btoa(data: string): string;
+  /** Whether the bytes are text in UTF-8. */
+  export function isUtf8(input: Exclude<ArrayBufferView, DataView> | ArrayBuffer): boolean;
+  /** Whether every byte is under 0x80. */
+  export function isAscii(input: Exclude<ArrayBufferView, DataView> | ArrayBuffer): boolean;
+  type TranscodeEncoding = Exclude<BufferEncoding, "hex" | "HEX" | "base64" | "BASE64" | "base64url" | "BASE64URL">;
+  /** The bytes of a text from one encoding to another. What the target does not have becomes `?`. */
+  export function transcode(source: Uint8Array, fromEnc: TranscodeEncoding, toEnc: TranscodeEncoding): Buffer;
+  /** The classes of the globals of the same names. */
+  export { Blob, File };
 }
 
 declare module "native:stream" {
@@ -5434,6 +5653,8 @@ declare module "native:mem" {
     writePtr(p: ptr, off: usize, v: ptr): void;
     copy(dst: ptr, src: ptr, len: usize): void;
     fill(p: ptr, byte: number, len: usize): void;
+    /** Where the bytes of a typed array, a `DataView` or an `ArrayBuffer` are, to copy them whole. Good only while VIEW is in use. */
+    bytes(view: ArrayBuffer | ArrayBufferView): ptr;
     /**
      * The low 61 bits of a pointer, always a number. A `ptr` is already one, except a
      * word past 61 bits: that one goes whole to memory and to C, and nothing is summed to it.
@@ -6120,6 +6341,7 @@ declare module "native:ts" {
   export function __ntsc_array_push_native(array: unknown, value: unknown): unknown;
   /** [internal-abi-bridge] Address of a heap Value (object, string, array) as a usize. */
   export function __ntsc_mem_value_address_native(value: unknown): number;
+  export function __ntsc_mem_heap_block_native(bytes: number): unknown;
   /** [compiler-lowered-api] Native array pop intrinsic expanded inline by the emitter. */
   export function __ntsc_array_pop_native(array: unknown): unknown;
   /** [compiler-lowered-api] `array[index]` read inline (integer index, undefined outside the bounds); the array is trusted. */
@@ -6326,6 +6548,20 @@ declare module "native:json" {
     parse(text: string, reviver?: (key: string, value: unknown) => unknown): unknown;
     parse<T>(text: string): T;
   };
+
+  /**
+   * Reads a text as JSON in the form of `T`, as `JSON.parse<T>` does, and throws when the text has another form.
+   *
+   * It is how a function reads JSON for its caller: take it as the last parameter, optional. Where a call leaves it out, the compiler
+   * puts the reader of that call's `T`. A function whose own `T` is open receives one and passes it on.
+   *
+   *     function load<T>(path: string, read?: JsonReader<T>): T { return jsonReader(read)(readFileSync(path, "utf8")); }
+   *     const user = load<User>("user.json");
+   */
+  export interface JsonReader<T> { (text: string): T }
+
+  /** The reader that was given, or the one of `T` where nothing was: `jsonReader<User>()`. Throws when the compiler had no call to put one in. */
+  export function jsonReader<T>(read?: JsonReader<T>): JsonReader<T>;
 }
 
 declare module "native:date" {

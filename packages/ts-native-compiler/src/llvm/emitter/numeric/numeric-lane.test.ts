@@ -2,6 +2,10 @@
 // The numeric lane is an optimisation: every program prints the same with it and without it, and the loops it
 // covers carry neither tags nor frame slots.
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { compileToAssembly } from "../../../index.ts";
+import { scratchFolder } from "../../../pipeline/cache-root.ts";
 import { build, HOST_ARM64, instructions, sameWithAndWithout } from "./with-and-without.ts";
 
 // Each test compiles its program twice.
@@ -51,6 +55,52 @@ show("last", fill(100));
     const body = instructions(on.assembly, "__ntsc_num_fill");
     expect(body.length).toBeGreaterThan(0);
     expect(body.filter((line) => /^bl /.test(line))).toEqual([]);
+  });
+
+  test("the size of a word, a range of memory and what C returns do not take a function out", () => {
+    const on = sameWithAndWithout(`${PRELUDE}
+const libc = foreign.lib("c"), give = libc.fn<(address: usize) => void>("free");
+function twice(from: number, count: number): number {
+  const word = mem.wordBytes(), to = zeroed(count * 2, word);
+  mem.copy(to, from, count * word);
+  mem.copy(to + count * word, from, count * word);
+  mem.fill(to, 0, word);
+  let sum = 0;
+  for (let i = 0; i < count * 2; i++) sum += mem.readUsize(to, i * word);
+  give(to);
+  return sum;
+}
+for (let i = 0; i < 5; i++) mem.writeUsize(area, i * mem.wordBytes(), i + 7);
+show("twice", twice(area, 5));
+`);
+    expect(on.output).toBe("twice 83 " + 1 / 83 + "\nexit 0");
+    const body = instructions(on.assembly, "__ntsc_num_twice");
+    expect(body.filter((line) => /^bl .*memcpy|^bl .*memset/.test(line))).toHaveLength(3);
+    expect(body.filter((line) => /^bl .*(?:mem_copy|mem_fill|word_bytes)/.test(line))).toEqual([]);
+  });
+
+  test("the keys that a program adds to its objects are found and added without Values", () => {
+    const on = sameWithAndWithout(`
+import "native:array";
+import "native:object";
+import "native:string";
+import { console } from "native:console";
+import { JSON } from "native:json";
+const items: string[] = [];
+for (let i = 0; i < 300; i++) items.push("key" + String(i % 130));
+let total = 0;
+for (let turn = 0; turn < 40; turn++) {
+  const groups = Object.groupBy(items, (item: string) => item);
+  for (const [name, list] of Object.entries(groups)) total += name.length + (list === undefined ? 0 : list.length);
+}
+const few = Object.groupBy(["a", "", "é", "a"], (item: string) => item);
+console.log(total, Object.keys(few).join("|"), few.a?.length, JSON.stringify(few));
+`);
+    expect(on.output).toBe(`${40 * (300 + 10 * 4 + 90 * 5 + 30 * 6)} a||é 2 {"a":["a","a"],"":[""],"é":["é"]}\nexit 0`);
+    for (const name of ["add_key", "key_find", "key_store", "new_descriptor", "grow_externals", "give_back"]) {
+      expect(instructions(on.assembly, `__ntsc_num___ntsc_expando_${name}`).length).toBeGreaterThan(0);
+    }
+    expect(on.assembly).not.toMatch(/^_+ntsc_expando_(?:add_key|new_descriptor|grow_externals)__value:/m);
   });
 
   test("numbers keep the double semantics", () => {
@@ -304,4 +354,38 @@ for (const [low, high] of [[0x6dba91c9, 0x0400006d], [0x6dba91c9, 0x6d], [0x6dba
     expect(on.output).toBe("true true\ntrue true\ntrue true\nexit 0");
     expect(on.assembly).toContain("__ntsc_num_pass:");
   });
+
+  test("a function of the runtime that says its parameters are machine numbers has no general version", () => {
+    const source = `
+import { console } from "native:console";
+import { foreign, type f64, type i32, type usize } from "native:ffi";
+import { mem } from "native:mem";
+const libc = foreign.lib("c"), make = libc.fn<(size: usize) => usize>("malloc"), area = make(64);
+function __ntsc_probe_sum(at: usize, count: i32, start: f64): number { let sum = start; for (let i = 0; i < count; i++) sum += mem.readF64(at, i * 8); return sum; }
+function __ntsc_probe_loose(at: number, count: number): number { let sum = 0; for (let i = 0; i < count; i++) sum += mem.readF64(at, i * 8); return sum; }
+for (let i = 0; i < 8; i++) mem.writeF64(area, i * 8, i + 1);
+// -0 is a number of the heap: the entry makes it a word, for a parameter that is one.
+const counts: number[] = [4, -0, 12 / 4, 0.5 + 1.5];
+for (const count of counts) console.log(__ntsc_probe_sum(area, count, 0.5), __ntsc_probe_sum(area, count, NaN), __ntsc_probe_sum(area, count, -Infinity), __ntsc_probe_loose(area, count));
+`;
+    const on = sameWithAndWithout(source);
+    expect(on.output).toBe("10.5 NaN -Infinity 10\n0.5 NaN -Infinity 0\n6.5 NaN -Infinity 6\n3.5 NaN -Infinity 3\nexit 0");
+    expect(on.assembly).not.toContain("__ntsc_probe_sum__value:");
+    expect(on.assembly).toContain("__ntsc_probe_loose__value:");
+    // There an address is wider than an entry accepts, and only a general version reads it.
+    const dir = scratchFolder("numeric-lane"), entry = join(dir, "case.ts");
+    try {
+      writeFileSync(entry, source);
+      const keeps = (platform: "darwin" | "linux" | "android", arch: "arm64" | "x86_64"): boolean =>
+        /__ntsc_probe_sum__value:/.test(compileToAssembly({ entry, arch, platform, format: platform === "darwin" ? "macho" : "elf", optLevel: "O2" }).assembly);
+      expect([keeps("darwin", "arm64"), keeps("linux", "x86_64"), keeps("linux", "arm64"), keeps("android", "arm64")]).toEqual([false, false, true, true]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+test("a runtime function without parameters has no way out for a refused argument", () => {
+  const built = compileToAssembly({ entry: join(import.meta.dir, "../../../../../../fixtures/checks/language/object_literal_written_order.ts"), optLevel: "O2" });
+  const lines = (typeof built === "string" ? built : built.assembly).split("\n").map((line) => line.trim());
+  const defined = lines.some((line) => /^_+ntsc_num__words:$/.test(line));
+  expect(lines.some((line) => /^(b|jmp) _+ntsc_num__words$/.test(line))).toBe(defined);
 });

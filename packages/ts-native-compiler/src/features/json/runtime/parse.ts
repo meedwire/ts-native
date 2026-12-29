@@ -18,6 +18,7 @@ import {
   __ntsc_string_seal_native,
   __ntsc_string_slice_native,
 } from "native:ts";
+import type { f64, u32, usize } from "native:ffi";
 import { mem } from "native:mem";
 import { __NTSC_READ_ROOM, __ntsc_read_decimal } from "../../globals/runtime/number-read.ts";
 
@@ -32,39 +33,36 @@ function __ntsc_json_parse_fail(message: string): never {
   throw new SyntaxError(message);
 }
 
-function __ntsc_json_string_eq(left: string, right: string): boolean {
-  const length = __ntsc_string_byte_length_native(left);
-  if (__ntsc_string_byte_length_native(right) !== length) return false;
-  let i = 0;
-  while (i < length) {
-    if (
-      __ntsc_string_byte_at_native(left, i) !==
-      __ntsc_string_byte_at_native(right, i)
-    ) {
-      return false;
-    }
-    i = i + 1;
-  }
-  return true;
-}
+// The three loops over the bytes of the text. They take its address and only machine words, so each one runs whole in registers.
 
-function __ntsc_json_parse_is_ws(code: number): boolean {
-  return code === 32 || code === 9 || code === 10 || code === 13;
-}
-
-function __ntsc_json_parse_skip_ws(
-  text: string,
-  textLength: number,
-  index: number,
-): number {
-  let i = index;
-  while (
-    i < textLength &&
-    __ntsc_json_parse_is_ws(__ntsc_string_byte_at_native(text, i))
-  ) {
+function __ntsc_json_skip_space(bytes: usize, end: usize, at: usize): number {
+  let i = at;
+  while (i < end) {
+    const code = mem.readU8(bytes, i);
+    if (code !== 32 && code !== 9 && code !== 10 && code !== 13) return i;
     i = i + 1;
   }
   return i;
+}
+
+/** The first byte from `at` that is not plain text inside a string: a quote, a backslash or a control character. */
+function __ntsc_json_pass_text(bytes: usize, end: usize, at: usize): number {
+  let i = at;
+  while (i < end) {
+    const code = mem.readU8(bytes, i);
+    if (code === 34 || code === 92 || code < 32) return i;
+    i = i + 1;
+  }
+  return i;
+}
+
+function __ntsc_json_same_bytes(left: usize, right: usize, count: usize): boolean {
+  let i = 0;
+  while (i < count) {
+    if (mem.readU8(left, i) !== mem.readU8(right, i)) return false;
+    i = i + 1;
+  }
+  return true;
 }
 
 export function __ntsc_json_typed_fail_api(message: string): never {
@@ -79,8 +77,35 @@ function __ntsc_json_cursor_get(cursor: unknown): number {
   return (cursor as __NtscJsonCursor).index;
 }
 
-export function __ntsc_json_string_eq_api(left: string, right: string): boolean {
-  return __ntsc_json_string_eq(left, right);
+/**
+ * Passes the key that opens at the cursor and answers how many bytes it has, so that it is compared where it is and no text is made of
+ * it. One with an escape does not have the bytes of its name: -1, and the cursor stays.
+ */
+export function __ntsc_json_pass_key_cursor_api(text: string, textLength: number, cursor: unknown): number {
+  const start = (cursor as __NtscJsonCursor).index;
+  if (start >= textLength || __ntsc_string_byte_at_native(text, start) !== 34) {
+    __ntsc_json_parse_fail("native:json parse expected string");
+  }
+  const end = __ntsc_json_pass_text(__ntsc_string_data_address_native(text), textLength, start + 1);
+  const code = end < textLength ? __ntsc_string_byte_at_native(text, end) : 0;
+  if (code === 92) return -1;
+  if (code !== 34) __ntsc_json_bad_text(textLength, end);
+  (cursor as __NtscJsonCursor).index = end + 1;
+  return end - start - 1;
+}
+
+function __ntsc_json_bad_text(textLength: number, at: number): never {
+  __ntsc_json_parse_fail(at < textLength ? "native:json parse invalid control character in string" : "native:json parse unterminated string");
+}
+
+/** Where the key of `length` bytes that was just passed starts. */
+export function __ntsc_json_key_start_cursor_api(cursor: unknown, length: number): number {
+  return (cursor as __NtscJsonCursor).index - 1 - length;
+}
+
+/** Whether the `length` bytes of `text` from `start` are `name`, which has as many. */
+export function __ntsc_json_key_is_api(text: string, start: number, length: number, name: string): boolean {
+  return __ntsc_json_same_bytes(__ntsc_string_data_address_native(text) + start, __ntsc_string_data_address_native(name), length);
 }
 
 export function __ntsc_json_skip_ws_cursor_api(
@@ -88,10 +113,10 @@ export function __ntsc_json_skip_ws_cursor_api(
   textLength: number,
   cursor: unknown,
 ): void {
-  __ntsc_json_cursor_set(
-    cursor,
-    __ntsc_json_parse_skip_ws(text, textLength, __ntsc_json_cursor_get(cursor)),
-  );
+  const at = (cursor as __NtscJsonCursor).index;
+  // Most calls find nothing to skip.
+  if (at < textLength && __ntsc_string_byte_at_native(text, at) > 32) return;
+  (cursor as __NtscJsonCursor).index = __ntsc_json_skip_space(__ntsc_string_data_address_native(text), textLength, at);
 }
 
 export function __ntsc_json_peek_cursor_api(
@@ -99,16 +124,17 @@ export function __ntsc_json_peek_cursor_api(
   textLength: number,
   cursor: unknown,
 ): number {
-  const index = __ntsc_json_cursor_get(cursor);
-  if (index < 0 || index >= textLength) return -1;
+  const index = (cursor as __NtscJsonCursor).index;
+  if (index >= textLength) return -1;
   return __ntsc_string_byte_at_native(text, index);
 }
 
 export function __ntsc_json_advance_cursor_api(cursor: unknown, delta: number): void {
-  __ntsc_json_cursor_set(cursor, __ntsc_json_cursor_get(cursor) + delta);
+  const open = cursor as __NtscJsonCursor;
+  open.index = open.index + delta;
 }
 
-function __ntsc_json_parse_hex_digit(code: number): number {
+function __ntsc_json_parse_hex_digit(code: f64): number {
   if (code >= 48 && code <= 57) return code - 48;
   if (code >= 65 && code <= 70) return code - 55;
   if (code >= 97 && code <= 102) return code - 87;
@@ -116,7 +142,7 @@ function __ntsc_json_parse_hex_digit(code: number): number {
 }
 
 /** Writes one code point as UTF-8 and says where the next one goes: what `\uXXXX`, or a pair of them, stands for. */
-function __ntsc_json_put_code_point(bytes: number, at: number, code: number): number {
+function __ntsc_json_put_code_point(bytes: usize, at: usize, code: u32): number {
   if (code < 0x80) {
     mem.writeU8(bytes, at, code);
     return at + 1;
@@ -140,7 +166,7 @@ function __ntsc_json_put_code_point(bytes: number, at: number, code: number): nu
 }
 
 /** The second half of a surrogate pair is at `at`: right after a first one, the two are one character. Says where the next one goes. */
-function __ntsc_json_join_halves(bytes: number, at: number): number {
+function __ntsc_json_join_halves(bytes: usize, at: usize): number {
   if (at < 3 || mem.readU8(bytes, at - 3) !== 0xed) return at + 3;
   const lead = mem.readU8(bytes, at - 2);
   if (lead < 0xa0 || lead > 0xaf) return at + 3;
@@ -167,7 +193,7 @@ function __ntsc_json_parse_unicode_escape_at(
 }
 
 /** What `\n`, `\"` and the other escapes of one letter stand for; -1 for a letter that is not one. */
-function __ntsc_json_escaped_code(letter: number): number {
+function __ntsc_json_escaped_code(letter: f64): number {
   if (letter === 34 || letter === 92 || letter === 47) return letter;
   if (letter === 98) return 8;
   if (letter === 102) return 12;
@@ -194,24 +220,16 @@ export function __ntsc_json_parse_string_cursor_api(
   textLength: number,
   cursor: unknown,
 ): string {
-  const start = __ntsc_json_cursor_get(cursor);
-  if (start >= textLength || __ntsc_string_byte_at_native(text, start) !== 34) {
+  const start = (cursor as __NtscJsonCursor).index + 1;
+  if (start > textLength || __ntsc_string_byte_at_native(text, start - 1) !== 34) {
     __ntsc_json_parse_fail("native:json parse expected string");
   }
-  let i = start + 1;
-  while (i < textLength) {
-    const code = __ntsc_string_byte_at_native(text, i);
-    if (code === 34) {
-      __ntsc_json_cursor_set(cursor, i + 1);
-      return __ntsc_string_slice_native(text, start + 1, i);
-    }
-    if (code < 32) {
-      __ntsc_json_parse_fail("native:json parse invalid control character in string");
-    }
-    if (code === 92) return __ntsc_json_parse_escaped_string(text, textLength, cursor, start + 1, i);
-    i = i + 1;
-  }
-  __ntsc_json_parse_fail("native:json parse unterminated string");
+  const end = __ntsc_json_pass_text(__ntsc_string_data_address_native(text), textLength, start);
+  const code = end < textLength ? __ntsc_string_byte_at_native(text, end) : 0;
+  if (code === 92) return __ntsc_json_parse_escaped_string(text, textLength, cursor, start, end);
+  if (code !== 34) __ntsc_json_bad_text(textLength, end);
+  (cursor as __NtscJsonCursor).index = end + 1;
+  return __ntsc_string_slice_native(text, start, end);
 }
 
 /**
@@ -401,7 +419,7 @@ export function __ntsc_json_parse_null_cursor_api(
 
 /** The code of the next character that is not white space; -1 at the end of the text. */
 function __ntsc_json_next_code(text: string, textLength: number, cursor: __NtscJsonCursor): number {
-  const at = __ntsc_json_parse_skip_ws(text, textLength, cursor.index);
+  const at = __ntsc_json_skip_space(__ntsc_string_data_address_native(text), textLength, cursor.index);
   cursor.index = at;
   return at < textLength ? __ntsc_string_byte_at_native(text, at) : -1;
 }
@@ -459,6 +477,13 @@ function __ntsc_json_parse_value(text: string, textLength: number, cursor: __Nts
   return __ntsc_json_parse_number_cursor_api(text, textLength, cursor);
 }
 
+/** Goes past a value that nobody asked for. */
+export function __ntsc_json_skip_value_cursor_api(text: string, textLength: number, cursor: unknown): void {
+  const at: __NtscJsonCursor = { index: __ntsc_json_cursor_get(cursor) };
+  __ntsc_json_parse_value(text, textLength, at);
+  __ntsc_json_cursor_set(cursor, at.index);
+}
+
 export function __ntsc_json_parse_api(text: string): unknown {
   const textLength = __ntsc_string_byte_length_native(text);
   const cursor: __NtscJsonCursor = { index: 0 };
@@ -506,4 +531,10 @@ export function __ntsc_json_parse_reviver_api(
   reviver: (key: string, value: unknown) => unknown,
 ): unknown {
   return __ntsc_json_revive_value("", __ntsc_json_parse_api(text), reviver);
+}
+
+/** `jsonReader(read)`: a function kept under a type without the reader is called with none, and then nothing knows the form of `T`. */
+export function __ntsc_json_reader_api(read: unknown): unknown {
+  if (read === undefined) throw new TypeError("native:json: no JsonReader for this type: the call that has it must be written with its T");
+  return read;
 }

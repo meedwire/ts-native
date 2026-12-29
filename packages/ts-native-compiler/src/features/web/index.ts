@@ -131,9 +131,16 @@ function collectSource(source: ts.SourceFile, checker: ts.TypeChecker, globals: 
       (node.parent as ts.PropertyAssignment).name === node;
     if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) (given ? options : members).add(node.text);
     if (ts.isIdentifier(node) && isWebGlobal(node, checker)) globals.add(node.text);
+    // `import { Blob } from "native:buffer"` is the same class, whatever the program calls it.
+    if (ts.isImportSpecifier(node) && !node.isTypeOnly && ["Blob", "File"].includes((node.propertyName ?? node.name).text) && isImportOfBuffer(node)) globals.add((node.propertyName ?? node.name).text);
     ts.forEachChild(node, visit);
   };
   visit(source);
+}
+
+function isImportOfBuffer(node: ts.ImportSpecifier): boolean {
+  const from = node.parent.parent.parent;
+  return ts.isImportDeclaration(from) && ts.isStringLiteral(from.moduleSpecifier) && from.moduleSpecifier.text === "native:buffer";
 }
 
 export const nativeWebFeature: FeatureModule<WebBindings, NativeWebRuntimeCapabilities> = {

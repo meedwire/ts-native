@@ -30,21 +30,21 @@ Medido num Mac arm64, `-O2` ([programas e como medir](../../benchmarks/binary-si
 
 | O programa usa | Binário |
 | --- | ---: |
-| só `console.log` | 81 KB |
-| `Map` | 101 KB |
-| JSON | 140 KB |
-| temporizadores | 176 KB |
-| threads | 306 KB |
-| `fetch` com HTTPS | 923 KB |
-| arquivos | 1,7 MB |
-| servidor HTTP | 3,2 MB |
+| só `console.log` | 68 KB |
+| `Map` | 85 KB |
+| JSON | 102 KB |
+| temporizadores | 134 KB |
+| threads | 234 KB |
+| `fetch` com HTTPS | 796 KB |
+| arquivos | 1,4 MB |
+| servidor HTTP | 2,7 MB |
 
 O mesmo `console.log`, com o motor junto (`bun build --compile`), tem 139,5 MB.
 
 O que isso melhora:
 
-- **Início.** Não há motor para ligar nem código para interpretar: o sistema mapeia um arquivo pequeno e começa. 7 ms do início ao fim, contra 42 ms do executável do
-  Bun e 92 ms do Node, na mesma máquina.
+- **Início.** Não há motor para ligar nem código para interpretar: o sistema mapeia um arquivo pequeno e começa. 4 ms do início ao fim, contra 18 ms do executável do
+  Bun e 70 ms do Node, na mesma máquina.
 - **Memória.** 1,4 MB no programa mínimo, contra 8,4 MB e 41 MB.
 - **Menos superfície.** Código que não está no binário não tem defeito para explorar. O programa que só lê JSON não contém nenhuma função de HTTP; dá para conferir com `nm`.
 - **Custo visível.** Cada import tem um preço que se mede. Se o binário cresceu, foi uma linha sua.

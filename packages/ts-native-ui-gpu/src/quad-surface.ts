@@ -45,8 +45,11 @@ export function presentQuads(record: (device: GPUDevice, target: GPUTextureView,
   if (device === null || surface === undefined) return;
   // A frame is many calls of Metal, and one pool serves all of them.
   autoreleasepool(() => {
-    const target = surface.getCurrentTexture().createView(), encoder = device.createCommandEncoder();
-    record(device, target, encoder);
+    const texture = surface.nextTexture();
+    // Not shown: `QuadWindow` asks again.
+    if (texture === null) return;
+    const encoder = device.createCommandEncoder();
+    record(device, texture.createView(), encoder);
     device.queue.submit([encoder.finish()]);
   });
 }

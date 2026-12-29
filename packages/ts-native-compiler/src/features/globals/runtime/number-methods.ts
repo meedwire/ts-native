@@ -14,6 +14,7 @@ import {
   __ntsc_fmt_last_point,
   __ntsc_fmt_shortest,
   __ntsc_fmt_zeros,
+  __ntsc_nf_fixed,
   __ntsc_number_format,
 } from "./number-format.ts";
 import { __ntsc_fmt_big, __ntsc_fmt_mul_pow2, __ntsc_fmt_mul_small, __ntsc_fmt_trim } from "./limbs.ts";
@@ -162,6 +163,8 @@ export function __ntsc_number_to_fixed(x: number, digitsArg?: unknown): string {
   const negative = x < 0;
   const magnitude = negative ? -x : x;
   if (magnitude >= 1e21) return __ntsc_number_format(x, "0");
+  const short = __ntsc_nf_fixed(magnitude, f, negative ? 1 : 0);
+  if (short !== "") return short;
   let digits: number[] = [0];
   let point = 1;
   if (magnitude > 0) {

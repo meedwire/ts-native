@@ -4,7 +4,7 @@
  * Also weaves the runtime of properties added after an object was created
  * (`runtime/expando.ts`) into executables whose sources write a property through
  * a receiver typed with a string index signature (`Record<string, T>`), the
- * only typed way to reach a key an object's shape does not have, or that use
+ * typed way to reach a key an object's shape does not have, or write one on a function, or that use
  * `delete` (the runtime removes the key; see `__ntsc_object_delete`), and the
  * one of `get`/`set` in an object literal (`runtime/accessors.ts`) into those that write one.
  */
@@ -61,8 +61,8 @@ function writesInterfacePropertyOfClass(target: ts.PropertyAccessExpression, rec
 }
 
 /**
- * A property write whose receiver's type has a string index signature, or a
- * write by key name through native:ts: either may add a key the shape lacks.
+ * A property write whose receiver's type has a string index signature or is a
+ * function's, or a write by key name through native:ts: either may add a key the shape lacks.
  * A `delete` counts too: it removes one.
  */
 export function sourceWritesIndexSignatureProperty(source: ts.SourceFile, checker: ts.TypeChecker): boolean {
@@ -82,7 +82,8 @@ export function sourceWritesIndexSignatureProperty(source: ts.SourceFile, checke
       const target = node.left;
       if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
         const receiver = checker.getTypeAtLocation(target.expression);
-        if (checker.getIndexInfoOfType(receiver, ts.IndexKind.String) !== undefined) {
+        // A function starts without any property (KNOWN_ISSUES §610): each one written on it is added.
+        if (checker.getIndexInfoOfType(receiver, ts.IndexKind.String) !== undefined || checker.getSignaturesOfType(receiver, ts.SignatureKind.Call).length > 0) {
           found = true;
           return;
         }

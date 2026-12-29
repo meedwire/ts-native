@@ -17,6 +17,17 @@ host ─► Screen.insert("a")            texto pronto
 
 O texto digitado mora no modelo, por campo. O elemento recebe só o que mostrar.
 
+### Teclas do app: `onKey`
+
+`onKey(ouvir, camada = 0)` ouve as teclas até o componente (ou efeito) que chamou sair, ou até chamar o que ela devolve. É o `keydown` da página:
+`Screen.key` e `Screen.insert` perguntam ao app antes de a tecla fazer o que faz sozinha, e quem responde `true` fica com ela.
+
+- `key` tem o nome da web (`ArrowLeft`, `Escape`, `Enter`, `Tab`…) ou o caractere; `shift`, `ctrl`, `alt` e `meta` dizem o que está apertado.
+- Sem campo de texto em foco chegam também os caracteres (`"/"`, `"a"`). Num campo, o que se escreve é dele; as outras teclas chegam com `typing: true`.
+- Letra com ⌘, Ctrl ou Alt chega como a letra, em minúscula (`Screen.key` com o caractere, de 32 para cima). Ctrl só no Windows, Alt nos dois.
+- A camada mais alta ouve primeiro (um painel sobre a página); na mesma camada, quem chegou por último.
+- Não chegam: o que está em composição (acento), o que se cola, e os comandos do sistema (⌘/Ctrl + A, C, V, X, Z; ⌘Q e ⌘W; Ctrl+Y).
+
 ## 2. Valor
 
 - Sem `value`: o campo guarda o que a pessoa escreveu. Com `value`: depois de cada evento o campo mostra o que o app disser; se o app recusar, o
@@ -54,6 +65,8 @@ parágrafo novo ou removido desloca os nós seguintes. Quebra pela largura, plac
   `:focus-visible` (que o campo de texto tem sempre). Enter e espaço apertam só o que é controle: num `<div tabIndex={0}>` não fazem nada, como no navegador.
 - Ao soltar, `blur` e `focus` são avisados antes do clique, como no navegador, e o clique já encontra a tela com o que eles escreveram: um campo que guarda o valor no `onBlur` e um "Salvar" pedem um toque só. Se o aviso tirou da tela o elemento tocado, não há clique.
 - Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques escolhem a palavra.
+- `focusOn("#id")` dá o foco de fora, como `focus()` no navegador; vale para um elemento que só agora entra na página. Quem não está nela ou não
+  recebe foco não muda nada. Não rola até o elemento.
 - `<label>` com `htmlFor` ou em volta do campo repassa o clique.
 
 ## 4. Edição
@@ -105,5 +118,5 @@ No iOS: alças para arrastar as pontas da seleção (segurar e arrastar a estend
 
 ## 9. Provas
 
-`text-input.test.ts`, `pointers.test.ts`, `ts_native_ui_pointer_events` (também compilada), `screen.test.ts`, `textarea.test.ts`, `ts_native_ui_textarea_lines` (também compilada), a tela `fixtures/screens/textarea` contra o Chrome, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
+`text-input.test.ts`, `keys.test.ts`, `ts_native_ui_keys` (também compilada), `pointers.test.ts`, `ts_native_ui_pointer_events` (também compilada), `screen.test.ts`, `textarea.test.ts`, `ts_native_ui_textarea_lines` (também compilada), a tela `fixtures/screens/textarea` contra o Chrome, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
 Form Lab do exemplo pelo conferidor de tela alterada.

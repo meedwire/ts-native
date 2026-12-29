@@ -1,12 +1,55 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.3-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.4-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.3-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.4-beta init meu-app --template app
 ```
+
+## 0.0.4-beta · 2026-12-29
+
+**Novo**
+
+- **Atualização do app pela rede** (OTA), no Windows e no Android: só a diferença viaja, a versão que quebra volta sozinha para a anterior, e quem publica vê o que aconteceu em cada
+  aparelho, pausa ou cancela. Ver [Atualizar o app pela rede](updates.md).
+- **Bibliotecas com a API das que você já usa**, escritas em TypeScript e pagas só por quem importa: `ts-native-ui-react` (os hooks do React) e `ts-native-ui-react-native`
+  ([guia](react.md)), `native-axios` ([axios](axios.md)), `native-store` e `ts-native-ui-store` ([zustand](state.md)), `native-query` e `ts-native-ui-query` ([TanStack Query](query.md)).
+- **`native:fs` no Windows e no Android**, com `copyFile`, `cp`, `access`, `exists`, `mkdtemp`, `opendir`, links, `readv` e `writev`.
+- **Erros e travadas:** `onError` recebe o que o app lançou e ninguém tratou, sem fechar o app; `onStall` e `takeWork` medem o trabalho da tela.
+- **Linguagem e biblioteca:** `Object.groupBy`, `structuredClone`, `Object.freeze` que congela de verdade, `String.raw`, `codePointAt`, `toLocaleString` em português e inglês (com moeda e
+  porcentagem), `Blob`, `File`, `atob`, `btoa`, `util.parseArgs`, `util.styleText`, `util.isDeepStrictEqual`.
+- **`JsonReader<T>`:** uma função sua que lê JSON para quem a chama recebe a forma do `T` e confere o que chegou.
+
+**Mais leve e mais rápido** (o mesmo programa, na 0.0.3 e agora)
+
+| | 0.0.3 | 0.0.4 |
+| --- | --- | --- |
+| Programa com só `console.log` | 81 KB | 68 KB |
+| Programa com `fetch` | 923 KB | 796 KB |
+| Programa com `native:fs` | 1,7 MB | 1,4 MB |
+| Servidor HTTP | 3,2 MB | 2,7 MB |
+| App de loja no Android | 41,9 MB | 36,5 MB |
+| Instruções de um programa com classes | 100% | 85% |
+| Instruções de um programa com JSON e RegExp | 100% | 76% |
+| Lista rolando num Android de entrada: quadros atrasados | 7,6% | 1,0% |
+
+**Corrigido**
+
+- `console.log(n, f(), n)` mostrava nos dois lugares o `n` de depois de `f`.
+- `{ ...dicionário, campo }` põe as chaves na ordem em que foram escritas.
+- Uma lista ausente lida com `!` (`tabela[9]!.length`) lança `TypeError`; antes encerrava o programa.
+- Um getter de classe que entra num tipo que o declara como campo é recusado ao compilar; antes dava `undefined`, calado.
+- `persist` compara o que estava guardado com o tipo do estado antes de usar, e fica com o estado inicial se um campo mudou de tipo.
+- A foto que sai da tela devolve a memória da placa de vídeo, e volta quando reaparece.
+- Em alguns aparelhos com Android 16, o app fechava ao mostrar o primeiro emoji ou letra que só a fonte do sistema tem.
+
+### Quebra
+
+- `BigInt` é recusado com uma mensagem que diz o que usar no lugar.
+- `JSON.parse<T>` com `T` ainda aberto, dentro de função genérica, é recusado: receba um `JsonReader<T>`. O mesmo com `persist`.
+- Um valor com um getter, entregue a um tipo que o declara como campo, não compila mais: declare `get` no tipo.
 
 ## 0.0.3-beta · 2026-12-28
 

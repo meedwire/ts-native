@@ -240,7 +240,7 @@ export class MetalBuffer {
     if (mode === 1) {
       this.device.queue.completePending();
       const bytes = new Uint8Array(this.mappedCopy);
-      for (let i = 0; i < length; i++) bytes[i] = mem.readU8(this.contents, this.mappedOffset + i);
+      mem.copy(mem.bytes(bytes), this.contents + this.mappedOffset, length);
     }
     return Promise.resolve();
   }
@@ -255,7 +255,7 @@ export class MetalBuffer {
     if (this.mapState === 2 && this.mappedCopy !== null) {
       this.device.queue.completePending();
       const bytes = new Uint8Array(this.mappedCopy);
-      for (let i = 0; i < bytes.length; i++) mem.writeU8(this.contents, this.mappedOffset + i, bytes[i]!);
+      mem.copy(this.contents + this.mappedOffset, mem.bytes(bytes), bytes.length);
     }
     this.mapState = 0;
     this.mappedCopy = null;
@@ -1394,11 +1394,17 @@ export class MetalSurface {
   }
 
   getCurrentTexture(): MetalTexture {
+    return metalMade(this.nextTexture(), "the surface has no drawable available");
+  }
+  // The same, or null when the layer has none to give: the system waits up to a second for one of the pictures it lent to come back
+  // (another space, a sleeping display, a GPU that is behind). What a window does then is to leave that frame.
+  nextTexture(): MetalTexture | null {
     check(this.configured, "the surface is not configured");
     const before = this.current;
     if (before !== null) before.destroy();
     this.current = null;
-    const drawable = metalMade(this.layer.nextDrawable(), "the surface has no drawable available");
+    const drawable = this.layer.nextDrawable();
+    if (drawable === null) return null;
     const handle = drawable.texture;
     // The layer may hand out a drawable of another size than the one configured (a view that
     // resizes its own drawable): the texture reports what the GPU really has.

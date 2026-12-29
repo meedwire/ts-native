@@ -1,7 +1,7 @@
 // The pictures of a page, with a disk and a network of the test: which ones are asked for, when, how large, and what happens when one does not come.
 import { expect, test } from "bun:test";
 import { parse } from "@meedwire/ts-native-ui-css";
-import type { UINode } from "@meedwire/ts-native-ui";
+import { computed, signal, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { QUAD } from "@meedwire/ts-native-ui-engine/box-tree/paint";
@@ -170,4 +170,93 @@ test("where opening a file takes long, its size comes later: the page waits for 
   expect(picture("late.png").state).toBe(0);
   w.frame();
   expect([picture("late.png").state, w.reader.busy]).toEqual([1, false]);
+});
+
+// What left the page: a page that shows one of two things, and the numbers of the textures that were dropped at a rest.
+function leaving(w: World): (at: number) => number[] {
+  // Those of the tests before have none.
+  for (const old of pictures) old.covers = [];
+  return (at) => {
+    // The window has sent them all to the GPU by then.
+    pictureUploads.length = 0;
+    const gone: number[] = [];
+    w.reader.leave(at, (image) => { gone.push(image); });
+    return gone;
+  };
+}
+test("a large picture of the app that left the page gives its texture back after a while, and comes back when it is shown", () => {
+  const first = signal(true), w = world(jsx("div", { children: computed(() => first.get() ? jsx("img", { className: "photo", src: "big-of-the-app.png" }) : jsx("div", { className: "photo" })) }), 1200, 1000);
+  const rest = leaving(w), big = (): (typeof pictures)[number] => pictures.find((one) => one.source === "big-of-the-app.png")!;
+  for (let i = 0; i < 4; i++) w.frame();
+  const image = big().covers[0]!.image;
+  expect([w.opened.length, big().state]).toEqual([1, 1]);
+  // It is on the page: it stays, however long nothing happens.
+  expect([rest(1000), rest(90000)]).toEqual([[], []]);
+  first.set(false);
+  for (let i = 0; i < 3; i++) w.frame();
+  expect([rest(100000), rest(129999), rest(130000)]).toEqual([[], [], [image]]);
+  expect([big().state, big().width, big().covers.length]).toEqual([1, 1200, 0]);
+  expect(rest(500000)).toEqual([]);
+  // Nobody shows it: it is not read again.
+  for (let i = 0; i < 3; i++) w.frame();
+  expect(w.opened.length).toBe(1);
+  first.set(true);
+  for (let i = 0; i < 4; i++) w.frame();
+  expect(w.opened.length).toBe(2);
+  expect(big().covers[0]!.image).toBeGreaterThan(image);
+  expect(w.reader.busy).toBe(false);
+});
+test("the small pictures of the app stay", () => {
+  const first = signal(true), w = world(jsx("div", { children: computed(() => first.get() ? jsx("img", { className: "photo", src: "small-of-the-app.png" }) : jsx("div", { className: "photo" })) }), 200, 200);
+  const rest = leaving(w);
+  for (let i = 0; i < 4; i++) w.frame();
+  first.set(false);
+  for (let i = 0; i < 3; i++) w.frame();
+  expect([rest(1000), rest(900000)]).toEqual([[], []]);
+});
+test("of the pictures of the network that were scrolled by, the last ones stay, and one that went is downloaded again", () => {
+  const rows = Array.from({ length: 60 }, (_, i) => jsx("div", { className: "row", children: photo("far" + i, { className: "large" }) }));
+  const w = world(jsx("div", { className: "list", children: rows }), 512, 512), rest = leaving(w);
+  let answered = 0;
+  const settle = (): void => {
+    for (let i = 0; i < 12; i++) {
+      w.frame();
+      while (answered < w.asks.length) w.asks[answered++]!.got(bytes, "", false);
+    }
+  };
+  for (let y = 0; y < 60; y += 1) { settle(); w.screen.wheel(50, 50, 0, 180); }
+  settle();
+  const there = (): number[] => rows.map((_, i) => i).filter((i) => (pictures.find((one) => one.source === url("far" + i))?.covers.length ?? 0) > 0);
+  const before = there().length;
+  // Each takes 1 MB, and 32 MB may stay besides those of the page.
+  expect(before).toBeGreaterThan(40);
+  const gone = rest(1000);
+  expect(before - gone.length).toBeGreaterThanOrEqual(32);
+  expect(before - gone.length).toBeLessThan(40);
+  expect(there()[0]).toBeGreaterThan(10);
+  expect(there().at(-1)).toBe(59);
+  const asked = w.asks.length;
+  for (let y = 0; y < 60; y += 1) w.screen.wheel(50, 50, 0, -180);
+  settle();
+  expect(w.asks.slice(asked).map((ask) => ask.source)).toContain(url("far0"));
+  expect(there()).toContain(0);
+});
+test("one that went and does not come back shows its text and is tried again", () => {
+  const first = signal(true), told: string[] = [], w = world(jsx("div", { children: computed(() => first.get() ? jsx("img", { className: "photo", src: url("back.png"), alt: "Pizza", onError: () => { told.push("error"); } }) : jsx("div", { className: "photo" })) }), 10, 10);
+  const rest = leaving(w);
+  w.frame();
+  w.asks[0]!.got(bytes, "", false);
+  for (let i = 0; i < 3; i++) w.frame();
+  first.set(false);
+  for (let i = 0; i < 3; i++) w.frame();
+  w.reader.keepFar = 0;
+  expect(rest(1000).length).toBe(1);
+  first.set(true);
+  for (let i = 0; i < 3; i++) w.frame();
+  expect(w.asks.length).toBe(2);
+  w.asks[1]!.got(undefined, "the network did not answer", true);
+  for (let i = 0; i < 3; i++) w.frame();
+  expect([picture("back.png").state, w.later.length]).toEqual([-1, 1]);
+  // The app was told that it came: there is no error after that, as on the web.
+  expect(told).toEqual([]);
 });

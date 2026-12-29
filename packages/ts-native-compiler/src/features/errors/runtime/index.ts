@@ -6,6 +6,9 @@
  */
 import { __ntsc_json_plain_get_property_api } from "native:ts";
 
+/** `__ntsc_kind` of a Uint8Array, and so of a Buffer (`__NTSC_TYPED_UINT8` of the typed arrays). */
+const __NTSC_ERRORS_BYTE_VIEW = 1518206977;
+
 /** JSON.stringify of a string (runtimes have no JSON global): quotes, backslashes and control characters escaped. */
 export function __ntsc_errors_json_string(text: string): string {
   let out = "\"";
@@ -51,7 +54,8 @@ export function __ntsc_errors_received(received: unknown): string {
   if (typeof received === "object") {
     // Node names the constructor; here an Array, a byte view or a plain object.
     if (Array.isArray(received)) return "an instance of Array";
-    if (received instanceof Uint8Array) return "an instance of Buffer";
+    // The mark of a byte view, not its class: naming the class here weaves the typed arrays into every program that words an error.
+    if (__ntsc_json_plain_get_property_api(received, "__ntsc_kind") === __NTSC_ERRORS_BYTE_VIEW) return "an instance of Buffer";
     return "an instance of Object";
   }
   return "type " + typeof received;

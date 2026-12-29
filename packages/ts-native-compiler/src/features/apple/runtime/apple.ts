@@ -80,12 +80,8 @@ export function appleTextIn(text: string): ptr {
 }
 export function appleTextOrNothingIn(text: string | null): ptr { return text === null ? 0 : appleTextIn(text); }
 export function appleBytesIn(bytes: Uint8Array): ptr {
-  const memory = memoryOf(bytes.length + 1);
-  for (let i = 0; i < bytes.length; i += 1) mem.writeU8(memory, i, bytes[i] ?? 0);
   // An empty CFData of the other kind has no address, and the keychain takes that for no value.
-  const made = bytes.length === 0 ? bytesOpen(0, 0) : bytesMake(0, memory, bytes.length);
-  memoryBack(memory);
-  return autorelease(made);
+  return autorelease(bytes.length === 0 ? bytesOpen(0, 0) : bytesMake(0, mem.bytes(bytes), bytes.length));
 }
 export function appleBytesOrNothingIn(bytes: Uint8Array | null): ptr { return bytes === null ? 0 : appleBytesIn(bytes); }
 /** Text for a function of C: it lives as long as the pool of the call. */
@@ -121,10 +117,8 @@ export function appleTextOut(text: ptr): string {
 }
 export function appleTextOrNothingOut(text: ptr): string | null { return appleIsNothing(text) ? null : appleTextOut(text); }
 export function appleBytesOut(data: ptr): Uint8Array {
-  const length = sendSize(data, DATA_LENGTH), memory = memoryOf(length + 1), bytes = new Uint8Array(length);
-  sendBytes(data, DATA_BYTES, memory, length);
-  for (let i = 0; i < length; i += 1) bytes[i] = mem.readU8(memory, i);
-  memoryBack(memory);
+  const length = sendSize(data, DATA_LENGTH), bytes = new Uint8Array(length);
+  if (length > 0) sendBytes(data, DATA_BYTES, mem.bytes(bytes), length);
   return bytes;
 }
 export function appleBytesOrNothingOut(data: ptr): Uint8Array | null { return appleIsNothing(data) ? null : appleBytesOut(data); }

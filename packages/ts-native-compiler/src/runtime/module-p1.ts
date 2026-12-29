@@ -91,6 +91,20 @@ function describeImportContext(
 /** Declaration name node -> name it takes after the cross-module collision rename. */
 export type RenamedDeclarations = ReadonlyMap<ts.Node, string>;
 
+/** The `ns` of `import * as ns` that an export gives: the module has no name of its own, the binding is what holds it. */
+function namespaceImportOf(symbol: ts.Symbol, checker: ts.TypeChecker): ts.Identifier | undefined {
+  let at: ts.Symbol | undefined = symbol;
+  // The checker answers an alias it cannot take one step further with the alias itself.
+  const seen = new Set<ts.Symbol>();
+  while (at !== undefined && at.flags & ts.SymbolFlags.Alias && !seen.has(at)) {
+    seen.add(at);
+    const found = at.declarations?.find(ts.isNamespaceImport);
+    if (found !== undefined) return checker.getAliasedSymbol(at).declarations?.some(ts.isSourceFile) ? found.name : undefined;
+    at = checker.getImmediateAliasedSymbol(at);
+  }
+  return undefined;
+}
+
 function runtimeNameFromSymbol(
   symbol: ts.Symbol | undefined,
   checker: ts.TypeChecker,
@@ -100,6 +114,8 @@ function runtimeNameFromSymbol(
   if (!symbol) return null;
   if (seen.has(symbol)) return null;
   seen.add(symbol);
+  const namespaceName = namespaceImportOf(symbol, checker);
+  if (namespaceName) return renamed?.get(namespaceName) ?? namespaceName.text;
 
   const target =
     symbol.flags & ts.SymbolFlags.Alias
@@ -410,6 +426,8 @@ export function buildImportAliasPreludes(
   renamed?: RenamedDeclarations,
   /** The modules that those of `orderedSources` import from, when there are others. */
   exporting: readonly ts.SourceFile[] = orderedSources,
+  /** Writes also what nobody uses: the program changes while it runs, or who uses it is not in `orderedSources`. */
+  unusedToo = false,
 ): Pick<ModuleP1Preparation, "importAliasSourceByFile" | "exportMapByFile"> {
   const checker = program.getTypeChecker();
   const exportMapByFile = new Map<string, Map<string, string>>();
@@ -417,9 +435,9 @@ export function buildImportAliasPreludes(
     exportMapByFile.set(sf.fileName, buildExportMap(sf, checker, renamed));
   }
 
-  const importAliasSourceByFile = new Map<string, string>();
+  const importAliasSourceByFile = new Map<string, string>(), unused = unusedToo ? new Set<ts.Identifier>() : unusedNamespaces(orderedSources, checker);
   for (const sf of orderedSources) {
-    const prelude = buildImportBindingPrelude(program, sf, exportMapByFile, renamed).trim();
+    const prelude = buildImportBindingPrelude(program, sf, exportMapByFile, unused, renamed).trim();
     if (prelude.length > 0) {
       importAliasSourceByFile.set(sf.fileName, prelude);
     }
@@ -448,16 +466,73 @@ function isDeclarationRenamedByPlan(
     renamed.get(decl.name) === runtimeName);
 }
 
+/** Whether a file uses the value of a name: its imports, what only exports it and the types do not. */
+function usesName(sourceFile: ts.SourceFile, name: string): boolean {
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return false;
+    if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return false;
+    // `extends ns.Base` is one of the types too, and it runs.
+    if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return false;
+    return ts.isIdentifier(node) && node.text === name || (ts.forEachChild(node, (child) => visit(child) || undefined) ?? false);
+  };
+  return visit(sourceFile);
+}
+/**
+ * The `ns` of each `import * as ns` that its file only gives to others (`export default ns`) and that nobody takes: the object would hold everything
+ * that the module exports, used or not. A library with a default for `import Library from` costs that only to who uses its value, not to who
+ * names it in the types.
+ */
+function unusedNamespaces(sources: readonly ts.SourceFile[], checker: ts.TypeChecker): Set<ts.Identifier> {
+  const unused = new Set<ts.Identifier>();
+  for (const source of sources) {
+    for (const stmt of source.statements) {
+      const bindings = ts.isImportDeclaration(stmt) ? stmt.importClause?.namedBindings : undefined;
+      if (bindings !== undefined && ts.isNamespaceImport(bindings) && !usesName(source, bindings.name.text)) unused.add(bindings.name);
+    }
+  }
+  if (unused.size === 0) return unused;
+  const take = (symbol: ts.Symbol | undefined, by?: { source: ts.SourceFile; name: string }): void => {
+    const name = symbol && namespaceImportOf(symbol, checker);
+    if (name && unused.has(name) && (by === undefined || usesName(by.source, by.name))) unused.delete(name);
+  };
+  // The object of a module that gives one holds it.
+  const holders = (name: ts.Identifier, from: ts.Expression): void => {
+    if (unused.has(name)) return;
+    const held = checker.getSymbolAtLocation(from);
+    if (held !== undefined) for (const exported of checker.getExportsOfModule(held)) take(exported);
+  };
+  for (let before = -1; before !== unused.size;) {
+    before = unused.size;
+    for (const source of sources) {
+      for (const stmt of source.statements) {
+        const clause = ts.isImportDeclaration(stmt) ? stmt.importClause : undefined;
+        if (!ts.isImportDeclaration(stmt) || clause === undefined || clause.isTypeOnly) continue;
+        if (clause.name) take(checker.getSymbolAtLocation(clause.name), { source, name: clause.name.text });
+        const bindings = clause.namedBindings;
+        if (bindings === undefined) continue;
+        if (ts.isNamespaceImport(bindings)) holders(bindings.name, stmt.moduleSpecifier);
+        else for (const one of bindings.elements) if (!one.isTypeOnly) take(checker.getSymbolAtLocation(one.name), { source, name: one.name.text });
+      }
+    }
+  }
+  return unused;
+}
+
 function buildImportBindingPrelude(
   program: ts.Program,
   sourceFile: ts.SourceFile,
   exportMapByFile: Map<string, Map<string, string>>,
+  unused: ReadonlySet<ts.Identifier>,
   renamed?: RenamedDeclarations,
 ): string {
   const lines: string[] = [];
   const checker = program.getTypeChecker();
   // An import binding renamed by the cross-module collision plan binds its new name.
   const localNameOf = (node: ts.Identifier): string => renamed?.get(node) ?? node.text;
+  const isUnused = (node: ts.Identifier): boolean => {
+    const symbol = unused.size === 0 ? undefined : checker.getSymbolAtLocation(node), name = symbol && namespaceImportOf(symbol, checker);
+    return name !== undefined && unused.has(name);
+  };
 
   for (const stmt of sourceFile.statements) {
     if (!ts.isImportDeclaration(stmt)) continue;
@@ -475,7 +550,7 @@ function buildImportBindingPrelude(
     const importedSource = resolveRuntimeImportSource(program, edge);
     const exportMap = exportMapByFile.get(importedSource.fileName) ?? new Map();
 
-    if (clause.name) {
+    if (clause.name && !isUnused(clause.name)) {
       const localName = localNameOf(clause.name);
       const runtimeName = exportMap.get("default");
       if (!runtimeName) {
@@ -495,12 +570,13 @@ function buildImportBindingPrelude(
     if (!bindings) continue;
 
     if (ts.isNamespaceImport(bindings)) {
+      if (unused.has(bindings.name)) continue;
       lines.push(`const ${localNameOf(bindings.name)} = ${buildNamespaceLiteral(exportMap)};`);
       continue;
     }
 
     for (const el of bindings.elements) {
-      if (el.isTypeOnly) continue;
+      if (el.isTypeOnly || isUnused(el.name)) continue;
       const importedName = el.propertyName?.text ?? el.name.text;
       const localName = localNameOf(el.name);
       const runtimeName = exportMap.get(importedName);
@@ -570,6 +646,7 @@ export function checkExports(sources: readonly ts.SourceFile[]): void { for (con
 export function prepareModulesP1(
   program: ts.Program,
   entryPaths: readonly string[],
+  unusedToo = false,
 ): ModuleP1Preparation {
   const entrySources: ts.SourceFile[] = [];
   for (const entryPath of entryPaths) {
@@ -593,7 +670,7 @@ export function prepareModulesP1(
     validateP2ExportSyntax(sf);
   }
 
-  const { importAliasSourceByFile, exportMapByFile } = buildImportAliasPreludes(program, orderedSources);
+  const { importAliasSourceByFile, exportMapByFile } = buildImportAliasPreludes(program, orderedSources, undefined, orderedSources, unusedToo);
 
   return {
     orderedSources,
@@ -605,6 +682,7 @@ export function prepareModulesP1(
 export function prepareLocalModulesP1(
   program: ts.Program,
   entryPath: string,
+  unusedToo = false,
 ): ModuleP1Preparation {
-  return prepareModulesP1(program, [entryPath]);
+  return prepareModulesP1(program, [entryPath], unusedToo);
 }

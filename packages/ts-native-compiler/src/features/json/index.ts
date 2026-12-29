@@ -10,6 +10,7 @@ import {
   type NativeJsonBindings,
 } from "./bindings.ts";
 import type { FeatureModule } from "../contracts.ts";
+import { namesJsonReader } from "./reader.ts";
 
 export type { NativeJsonBindings } from "./bindings.ts";
 
@@ -83,6 +84,10 @@ export const nativeJsonFeature: FeatureModule<
         caps: params.manifest.nativeJson,
       });
     }
+    if (namesJsonReader(params.orderedSources)) {
+      params.manifest.nativeJson.parse = true;
+      params.manifest.nativeJson.parseTyped = true;
+    }
   },
   // Another runtime (native:child_process's IPC) may import the parse/stringify
   // entry points by name: the program itself need not use JSON.
@@ -117,11 +122,12 @@ export const nativeJsonFeature: FeatureModule<
       statements: params.statements,
       checker: params.checker,
       orderedSources: params.orderedSources,
+      readerNames: params.bindings.readerNames,
     });
   },
   extendSkipNames(namesToSkip, bindings): void {
-    for (const jsonName of bindings.jsonNames) {
-      namesToSkip.add(jsonName);
+    for (const name of [...bindings.jsonNames, ...bindings.readerNames]) {
+      namesToSkip.add(name);
     }
   },
 };

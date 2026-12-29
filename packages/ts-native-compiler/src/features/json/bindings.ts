@@ -6,6 +6,8 @@ import ts from "typescript";
 export interface NativeJsonBindings {
   hasNativeJson: boolean;
   jsonNames: Set<string>;
+  /** The local names of `jsonReader`. */
+  readerNames: Set<string>;
 }
 
 export function collectNativeJsonBindings(
@@ -14,6 +16,7 @@ export function collectNativeJsonBindings(
   const bindings: NativeJsonBindings = {
     hasNativeJson: false,
     jsonNames: new Set<string>(),
+    readerNames: new Set<string>(),
   };
 
   ts.forEachChild(sourceFile, (node) => {
@@ -25,6 +28,7 @@ export function collectNativeJsonBindings(
     if (!named || !ts.isNamedImports(named)) return;
     for (const entry of named.elements) {
       const exported = entry.propertyName?.text ?? entry.name.text;
+      if (exported === "jsonReader") bindings.readerNames.add(entry.name.text);
       if (exported !== "JSON") continue;
       bindings.jsonNames.add(entry.name.text);
     }
@@ -39,6 +43,7 @@ export function collectGlobalNativeJsonBindings(
   const result: NativeJsonBindings = {
     hasNativeJson: false,
     jsonNames: new Set<string>(),
+    readerNames: new Set<string>(),
   };
   for (const sf of program.getSourceFiles()) {
     if (sf.isDeclarationFile) continue;
@@ -46,6 +51,7 @@ export function collectGlobalNativeJsonBindings(
     if (!bindings.hasNativeJson) continue;
     result.hasNativeJson = true;
     for (const name of bindings.jsonNames) result.jsonNames.add(name);
+    for (const name of bindings.readerNames) result.readerNames.add(name);
   }
   return result;
 }

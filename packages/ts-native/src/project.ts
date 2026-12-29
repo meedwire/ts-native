@@ -50,11 +50,21 @@ export interface ProjectManifest {
   macos?: MacSettings;
   /** Somente `app`: o que o app pede ao Android. */
   android?: AndroidSettings;
+  /** Somente `app`: o app se atualiza pela rede (`ts-native update`); no Windows, sai com o lancador que troca a versao e volta sozinho. */
+  updates?: UpdateSettings;
+}
+
+export interface UpdateSettings {
+  /** Onde o servidor das versoes esta montado, como "https://exemplo.com/updates". */
+  url: string;
+  /** Quem recebe: "production", "test". */
+  channel: string;
 }
 
 /** Os campos do manifesto. Um nome fora daqui e recusado: ignorado, um campo mal escrito pareceria valer. */
 const FIELDS: Record<keyof ProjectManifest, true> = {
   name: true, template: true, entry: true, platforms: true, artifact: true, title: true, id: true, version: true, icon: true, scheme: true, macos: true, android: true,
+  updates: true,
 };
 
 export interface ProjectContext {
@@ -133,6 +143,7 @@ export function readManifest(root: string): ProjectManifest {
     ...appAbout(path, parsed),
     ...(parsed.macos ? { macos: macSettings(path, parsed.macos) } : {}),
     ...(parsed.android !== undefined ? { android: androidSettings(path, parsed.android) } : {}),
+    ...(parsed.updates !== undefined ? { updates: updateSettings(path, parsed.updates) } : {}),
   };
 }
 
@@ -155,6 +166,14 @@ function macSettings(path: string, given: MacSettings): MacSettings {
 function refuseUnknown(path: string, prefix: string, given: object, fields: readonly string[]): void {
   const wrong = Object.keys(given).find((key) => !fields.includes(key));
   if (wrong !== undefined) throw new Error(`${path}: campo desconhecido "${prefix}${wrong}" (aceitos: ${fields.map((field) => `"${field}"`).join(", ")})`);
+}
+
+function updateSettings(path: string, given: Partial<UpdateSettings>): UpdateSettings {
+  refuseUnknown(path, "updates.", given, ["url", "channel"]);
+  const { url, channel } = given;
+  if (typeof url !== "string" || !URL.canParse(url)) throw new Error(`${path}: "updates.url" deve ser o endereco do servidor das versoes`);
+  if (typeof channel !== "string" || !/^[a-z0-9-]+$/.test(channel)) throw new Error(`${path}: "updates.channel" deve ser um nome em minusculas, como "production"`);
+  return { url: url.replace(/\/+$/, ""), channel };
 }
 
 function androidSettings(path: string, given: unknown): AndroidSettings {

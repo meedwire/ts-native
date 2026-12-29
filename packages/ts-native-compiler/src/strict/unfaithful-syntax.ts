@@ -108,9 +108,11 @@ function readsCollectionMethod(node: ts.Node, checker: ts.TypeChecker): boolean 
 
 const ITERABLES: ReadonlySet<string> = new Set(["Iterable", "IterableIterator", "Iterator", "IteratorObject"]);
 
-function isArrayFrom(node: ts.Node): boolean {
-  return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "from" &&
-    ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Array";
+/** `Array.from(x)` and `Object.groupBy(x, f)`: the lowering lists what they are given. */
+function listsItsArgument(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || !ts.isIdentifier(node.expression.expression)) return false;
+  const { name, expression: owner } = node.expression;
+  return owner.text === "Array" && name.text === "from" || owner.text === "Object" && name.text === "groupBy";
 }
 
 /** `new Uint8Array(x)`, `Uint8Array.from(x)`. */
@@ -135,7 +137,7 @@ function entersIterable(node: ts.Expression, checker: ts.TypeChecker): boolean {
   const walkedOtherwise = isBytes || isCollection(value);
   if (!walkedOtherwise && (value.flags & ts.TypeFlags.StringLike) === 0) return false;
   const wanted = checker.getContextualType(node);
-  if (wanted === undefined || isArrayFrom(node.parent)) return false;
+  if (wanted === undefined || listsItsArgument(node.parent)) return false;
   const parts = (wanted.isUnion() ? wanted.types : [wanted]).filter((part) => checker.isTypeAssignableTo(value, part));
   return parts.length > 0 && parts.every((part) => {
     const symbol = part.getSymbol();

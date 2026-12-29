@@ -4,7 +4,7 @@ import { mem } from "native:mem";
 import { layoutOutside, layoutTree } from "./out-of-flow";
 import { naturalHeight, settle, sizes } from "./layout";
 import {
-  AUTO, B_ESCAPES, B_FORCED, B_LEARNED, B_OUTSIDE, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
+  AUTO, B_ESCAPES, B_FORCED, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
   N_LAST, N_MAX, N_MIN, N_UP, N_W, NODE, S_FLAGS, marginTable, styleOf,
 } from "./tables";
 
@@ -35,7 +35,7 @@ function reaches(n: number): boolean {
     settle(n, w, h);
   }
   const now = mem.readI32(n, N_BITS);
-  return mem.readI32(n, N_BASE) !== first || mem.readI32(n, N_LAST) !== last || ((now ^ bits) & B_THROUGH) !== 0
+  return mem.readI32(n, N_BASE) !== first || mem.readI32(n, N_LAST) !== last || ((now ^ bits) & (B_THROUGH | B_PERCENT)) !== 0
     || escaped(n, now, 0) !== m0 || escaped(n, now, 4) !== m1 || escaped(n, now, 8) !== m2 || escaped(n, now, 12) !== m3;
 }
 

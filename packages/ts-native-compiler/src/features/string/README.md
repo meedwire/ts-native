@@ -48,6 +48,10 @@ Ele é tecido só quando algum fonte tem essa chamada (`usesDynamicStringMethods
 programa que só usa string tipada mantém o codegen canônico (KNOWN_ISSUES §225). Toda
 `__ntsc_string_*_api` lança o TypeError do Node para receptor nulo (§229).
 
+`codePointAt`, `concat` e `isWellFormed` seguem a mesma regra dos outros métodos (tipados e no receptor sem tipo). `String.raw` antes de um template é montado
+pelo lowering com o texto cru; como função, com outro objeto, é recusado. `codePointAt` e
+`isWellFormed` moram em `runtime/code-points.ts`, que só entra quando um fonte os chama (`MEMBER_RUNTIMES`, `unicode.test.ts`). Canário: `language_string_code_points` (+`_o2`), com metades soltas de emoji.
+
 ## Bytes e caracteres
 
 O texto é guardado em UTF-8, com as duas contas na string: bytes e unidades UTF-16. São iguais só no texto ASCII, e aí toda operação usa a posição como byte.
@@ -63,7 +67,7 @@ variável como `string`.
 
 ## `toLowerCase`, `normalize` e `localeCompare`
 
-`toLowerCase`, `toUpperCase` e os dois `toLocale…` são de `runtime/case.ts`, que entra quando um fonte do programa ou de um runtime muda a caixa de um texto (`usesStringCase`), ou com
+`toLowerCase`, `toUpperCase` e os dois `toLocale…` são de `runtime/case.ts`, que entra quando um fonte do programa ou de um runtime muda a caixa de um texto (`stringMemberRuntimes`), ou com
 `runtime/dynamic.ts`. O texto ASCII não chega às tabelas; os outros passam por `case-raw.ts`, que as lê onde estão, sem nada no heap. Um texto escrito byte a byte termina em
 `__ntsc_unicode_sealed`, que marca o que tem metade de um emoji.
 

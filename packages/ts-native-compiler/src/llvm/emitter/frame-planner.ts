@@ -157,12 +157,12 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
     // `object[key] = value()` keeps the object, the key and the value (expr.ts stageMember).
     if (maybeNode.kind === "Assignment" && maybeNode.op === "assign" && maybeNode.target?.kind === "MemberAccess" && maybeNode.value !== undefined &&
       assignmentActs({ kind: "Assignment", op: "assign", target: maybeNode.target, value: maybeNode.value })) total += 3;
-    // ArraySetLength stages receiver/RHS plus four bounded scratch words.
+    // ArraySetLength stages receiver/RHS plus two bounded scratch words.
     if ((maybeNode.kind === "Assignment" || maybeNode.kind === "PostfixIncDec" || maybeNode.kind === "PrefixIncDec") &&
       maybeNode.target?.kind === "MemberAccess" &&
       (maybeNode.target.property === "length" ||
         (typeof maybeNode.target.property !== "string" && maybeNode.target.property.kind === "StringLiteral" &&
-          maybeNode.target.property.value === "length"))) total += 6;
+          maybeNode.target.property.value === "length"))) total += 4;
     if (maybeNode.kind === "Call" && Array.isArray(maybeNode.args)) {
       // args + 1: o alvo da chamada (closure/array do push) sobrevive a avaliacao dos
       // args num slot do frame (expr.ts emitInvokeClosure/call generico,
@@ -183,9 +183,9 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
       if ("thisArg" in maybeNode && maybeNode.thisArg) total += 2;
       // A function that is a value may be a method of a class, which gets bound (emitBindUnboundClassMethod).
       else if (directArity === 0 && !(maybeNode.callee?.kind === "Identifier" && maybeNode.callee.name.startsWith("__ntsc_"))) total += 1;
-      // Splice stages each operand plus ten bounded scratch words. The regular
+      // Splice stages each operand plus nine bounded scratch words. The regular
       // Call budget already accounts for the operands and one scratch word.
-      if (maybeNode.callee?.kind === "Identifier" && maybeNode.callee.name === NATIVE_TS_ARRAY_INTRINSICS.spliceNative) total += 9;
+      if (maybeNode.callee?.kind === "Identifier" && maybeNode.callee.name === NATIVE_TS_ARRAY_INTRINSICS.spliceNative) total += 8;
       // `new C(...)`: the class seen at emit time builds statically; otherwise
       // the callee, the argument list and the `__construct` call each take a slot
       // (expr.ts emitDynamicConstruct), and a spread list two more.

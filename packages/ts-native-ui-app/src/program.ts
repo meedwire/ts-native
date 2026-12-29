@@ -69,7 +69,17 @@ export function ntui_tick(): number {
 function __ntui_jobs(): void {}
 // A promise that failed and that nothing handled, once those have run. The compiler takes this out of an app that has no promises.
 function __ntui_rejected(error: unknown, place: string): void { logRejection(error, place); }
+// And a timer. The compiler takes this out of an app that has none.
+function __ntui_timer_failed(error: unknown): void { logTimerError(error); }
 function __ntui_frame(ms: number, us: number): number {
+  workStarts();
+  try {
+    const wait = __ntui_drawn(ms, us);
+    workEnds(true);
+    return wait;
+  } catch (error) { logFrameError(error); throw error; }
+}
+function __ntui_drawn(ms: number, us: number): number {
   __ntui_ready();
   ntui_tick();
   const wait = shown.frame(ms + us / 1000);
@@ -78,16 +88,20 @@ function __ntui_frame(ms: number, us: number): number {
   return hasChangedWatchers() || shown.pictures.news ? 0 : wait;
 }
 function __ntui_pointer(what: number, id: number, x: number, y: number, ms: number, mouse: number): void {
+  workStarts();
   shown.screen?.pointer(what, id, x / 1000, y / 1000, ms, mouse !== 0);
   __ntui_jobs();
+  workEnds(false);
 }
 function __ntui_wheel(x: number, y: number, dx: number, dy: number): void {
   shown.screen?.wheel(x / 1000, y / 1000, dx / 1000, dy / 1000);
   __ntui_jobs();
 }
 function __ntui_key(code: number, modifiers: number): number {
+  workStarts();
   const taken = shown.screen?.key(code, modifiers) === true;
   __ntui_jobs();
+  workEnds(false);
   return taken ? 1 : 0;
 }
 // Text comes as the bytes of its UTF-8, one by one: \`what\` says it is all there. 0 = put it in the field, 1 = show it as not certain yet, 2 = what is shown is certain, 3 = it was pasted.
@@ -119,9 +133,6 @@ const ANDROID = `
 const __ntui_log = foreign.lib("log").fn<(priority: i32, tag: string, text: string) => i32>("__android_log_write");
 // The console of an app goes nowhere on Android: what ends it is said in the log of the system first.
 function __ntui_said(error: unknown): void { __ntui_log(6, "NTUI", "uncaught: " + (error instanceof Error ? error.message : String(error))); }
-function __ntui_said_frame(ms: number, us: number): number {
-  try { return __ntui_frame(ms, us); } catch (error) { __ntui_said(error); throw error; }
-}
 function __ntui_said_tick(): void {
   try { ntui_tick(); } catch (error) { __ntui_said(error); throw error; }
 }
@@ -151,7 +162,7 @@ export class __NtuiHost {
   @jni.method() static nativeNativeAt(x: number, y: number): JInt { return (shown.screen?.nativeAt(x / 1000, y / 1000) === true ? 1 : 0) as JInt; }
   @jni.method() static nativeSurfaceLost(): void { shown.detach(); }
   @jni.method() static nativeResize(width: number, height: number, scale: number, left: number, top: number, right: number, bottom: number): void { shown.resize(width, height, scale / 1000, left, top, right, bottom); }
-  @jni.method() static nativeRenderFrame(ms: number, us: number): JInt { return __ntui_said_frame(ms, us) as JInt; }
+  @jni.method() static nativeRenderFrame(ms: number, us: number): JInt { return __ntui_frame(ms, us) as JInt; }
   @jni.method() static nativeTick(): void { __ntui_said_tick(); }
   @jni.method() static nativeFrameGc(): void { collectAfterFrame(); }
   @jni.method() static nativeIdleGc(rested: number): JInt {
@@ -280,7 +291,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   const pages = about.component ? onePage(entry, from) : routedPages(entry, from);
   if (pages === undefined) return undefined;
   registerExportedSymbolPrefix("ntui_");
-  registerHostTickFunction("ntui_tick", "__ntui_timers_ran");
+  registerHostTickFunction("ntui_tick", "__ntui_timers_ran", "__ntui_timer_failed");
   registerHostJobsFunction("__ntui_jobs", "__ntui_rejected");
 
   const { css, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
@@ -301,11 +312,11 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
   const imports = [
     'import "native:string";',
-    'import { __ntui_set_native_env, __ntui_set_native_host, __ntui_set_visible, back, canGoBack, getContentRevision, hasChangedWatchers, type UINode } from "@meedwire/ts-native-ui";',
+    'import { __ntui_set_native_env, __ntui_set_native_host, __ntui_set_visible, back, canGoBack, getContentRevision, hasChangedWatchers, workEnds, workStarts, type UINode } from "@meedwire/ts-native-ui";',
     'import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";',
     `import { QuadWindow } from ${gpu("quad-window.ts")};`,
     `import { readSheet } from ${engine("box-tree/ready-sheet.ts")};`,
-    `import { logRejection } from ${engine("box-tree/screen.ts")};`,
+    `import { logFrameError, logRejection, logTimerError } from ${engine("box-tree/screen.ts")};`,
     `import { ntuiInputCompositionBegin, ntuiInputCompositionPushByte, ntuiInputCompositionText } from ${engine("input/text-editing.ts")};`,
     ...pages.imports, baked.importLines, icons.importLines,
   ];

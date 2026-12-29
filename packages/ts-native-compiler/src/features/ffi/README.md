@@ -39,7 +39,7 @@ Feature built-in para interoperabilidade outbound `ts-native -> C/C++` com surfa
   decorators desconhecidos nem exclui erros de tipo do corpo da função.
 - Constante inteira de módulo `"use raw"` lida por módulo comum, ou o contrário: a palavra de máquina não
   é um `Value`, então `optimizer/raw-module-names-pass.ts` põe o inteiro no lugar
-  do nome; ler outra variável do outro lado é erro de compilação.
+  do nome; ler outra variável do outro lado é erro de compilação, e chamar uma função do outro lado também.
 - Export da ABI C (o C chamando TS: entry de `pthread_create`, JNI cru, callback
   de host, kernel cru chamado por endereço): função nomeada de topo seguida do
   statement `abi.c(nomeDaFuncao);`, em qualquer módulo — lane de Values ou

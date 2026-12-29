@@ -9,6 +9,7 @@ Cada exemplo ensina uma coisa e é compilado de verdade. Um caso de teste não �
 | `threads` | conta pesada em várias threads com a tela livre (`native:threads`) |
 | `native-view` | um componente do sistema (mapa, calendário) dentro da tela em TSX |
 | `battery` | falar com o sistema só com TypeScript: a bateria pelo IOKit no macOS, por `UIDevice` no iOS e por `Intent` no Android |
+| `react` | uma tela de React Native com os mesmos imports (`react`, `react-native`): lista, busca, formulário e mudança otimista |
 | `system` | área de transferência, links e encerrar, com o mesmo código em todos os sistemas |
 
 ```bash

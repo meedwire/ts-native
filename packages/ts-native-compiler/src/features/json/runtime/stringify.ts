@@ -14,6 +14,7 @@ import {
   __ntsc_string_seal_native,
   __ntsc_string_slice_native,
 } from "native:ts";
+import type { f64 } from "native:ffi";
 import { mem } from "native:mem";
 
 const __NTSC_JSON_VALUE_KIND_UNDEFINED = 0;
@@ -233,12 +234,12 @@ function __ntsc_json_written(out: __NtscJsonOut): string {
   return __ntsc_string_seal_native(__ntsc_string_slice_native(out.room, 0, out.at));
 }
 
-function __ntsc_json_hex_digit(value: number): number {
+function __ntsc_json_hex_digit(value: f64): number {
   return value < 10 ? 48 + value : 87 + value;
 }
 
 /** The letter of an escape of two characters; 0 for a byte that has none. */
-function __ntsc_json_escape_letter(code: number): number {
+function __ntsc_json_escape_letter(code: f64): number {
   if (code === 34 || code === 92) return code;
   if (code === 8) return 98;
   if (code === 12) return 102;

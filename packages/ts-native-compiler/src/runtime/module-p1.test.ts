@@ -144,3 +144,34 @@ test("a value of a package that has no TypeScript code is an error, and its type
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60000);
+
+test("the object of an import * that a module only exports is there when somebody imports it", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ntsc-namespace-default-"));
+  try {
+    const entry = join(directory, "entry.ts"), all = join(directory, "all.ts"), library = join(directory, "library.ts");
+    writeFileSync(all, "export function one() { return 1; }\nexport function two() { return 2; }\n");
+    writeFileSync(library, `import * as All from "./all";\nexport { one, two } from "./all";\nexport { All as Named };\nexport default All;\n`);
+    const made = (text: string, unusedToo = false): boolean => {
+      writeFileSync(entry, text);
+      const program = ts.createProgram([entry], { strict: true, noEmit: true, module: ts.ModuleKind.Preserve, moduleResolution: ts.ModuleResolutionKind.Bundler });
+      return prepareLocalModulesP1(program, entry, unusedToo).importAliasSourceByFile.has(library);
+    };
+    expect(made(`import { one } from "./library";\nconsole.log(one());\n`)).toBe(false);
+    // A program that changes while it runs may import it later.
+    expect(made(`import { one } from "./library";\nconsole.log(one());\n`, true)).toBe(true);
+    expect(made(`import Library from "./library";\nconsole.log(Library.one());\n`)).toBe(true);
+    expect(made(`import { default as Library } from "./library";\nconsole.log(Library.one());\n`)).toBe(true);
+    expect(made(`import { Named } from "./library";\nconsole.log(Named.one());\n`)).toBe(true);
+    expect(made(`import * as Whole from "./library";\nconsole.log(Whole.default.one());\n`)).toBe(true);
+    // Named only in the types.
+    writeFileSync(all, "export function one() { return 1; }\nexport function two() { return 2; }\nexport interface Shape { side: number }\n");
+    expect(made(`import Library, { one } from "./library";\nconst shape: Library.Shape = { side: one() };\nconsole.log(shape.side);\n`)).toBe(false);
+    expect(made(`import { Named, one } from "./library";\nconst shape: Named.Shape = { side: one() };\nconsole.log(shape.side);\n`)).toBe(false);
+    expect(made(`import Library from "./library";\nconst shape: Library.Shape = { side: Library.one() };\nconsole.log(shape.side);\n`)).toBe(true);
+    // It is used where it is.
+    writeFileSync(library, `import * as All from "./all";\nexport { one } from "./all";\nexport const three = All.one() + All.two();\nexport default All;\n`);
+    expect(made(`import { one } from "./library";\nconsole.log(one());\n`)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

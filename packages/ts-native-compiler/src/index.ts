@@ -474,8 +474,8 @@ export function compileToAssembly(
     ).bindings;
     const virtualRootNames = [...appVirtualModules.map((entry) => entry.virtualPath), ...exportsPath === undefined ? [] : [exportsPath]];
     const modulePrep = virtualRootNames.length > 0
-      ? prepareModulesP1(program, [options.entry, ...virtualRootNames])
-      : prepareLocalModulesP1(program, options.entry);
+      ? prepareModulesP1(program, [options.entry, ...virtualRootNames], options.live !== undefined)
+      : prepareLocalModulesP1(program, options.entry, options.live !== undefined);
     const availableNativeFeatures = new Set<string>([
       ...featureRegistry.map((feature) => feature.id),
       ...externalFeatures.descriptors.map((feature) => feature.featureId),
@@ -602,7 +602,7 @@ export function compileToAssembly(
     // The alias preludes were built before the plan; rebuild them so that an
     // aliased import (`import { f as g }`) binds the renamed `f` of its module.
     if (renamePlan.renamedDeclarations.size > 0) {
-      const rebuilt = buildImportAliasPreludes(program, modulePrep.orderedSources, renamePlan.renamedDeclarations);
+      const rebuilt = buildImportAliasPreludes(program, modulePrep.orderedSources, renamePlan.renamedDeclarations, modulePrep.orderedSources, options.live !== undefined);
       modulePrep.importAliasSourceByFile = rebuilt.importAliasSourceByFile;
       modulePrep.exportMapByFile = rebuilt.exportMapByFile;
     }
@@ -739,7 +739,7 @@ export function compileToAssembly(
         }));
       }
       if (yielded.refused.length > 0) return fail([]);
-      const rebuilt = buildImportAliasPreludes(program, modulePrep.orderedSources, renamePlan.renamedDeclarations);
+      const rebuilt = buildImportAliasPreludes(program, modulePrep.orderedSources, renamePlan.renamedDeclarations, modulePrep.orderedSources, options.live !== undefined);
       modulePrep.importAliasSourceByFile = rebuilt.importAliasSourceByFile;
       modulePrep.exportMapByFile = rebuilt.exportMapByFile;
     }
@@ -766,7 +766,7 @@ export function compileToAssembly(
     // Their import alias preludes (`const Y = X`) bind the renamed names.
     if (runtimeRenames.renamedDeclarations.size > 0) {
       for (const runtimeModule of allRuntimeModules) {
-        const rebuilt = buildImportAliasPreludes(runtimeModule.program, runtimeModule.allSources, runtimeRenames.renamedDeclarations);
+        const rebuilt = buildImportAliasPreludes(runtimeModule.program, runtimeModule.allSources, runtimeRenames.renamedDeclarations, runtimeModule.allSources, true);
         const kept = new Set(runtimeModule.orderedSources.map((source) => source.fileName));
         runtimeModule.importAliasSourceByFile = new Map(
           [...rebuilt.importAliasSourceByFile].filter(([fileName]) => kept.has(fileName)),
@@ -790,6 +790,7 @@ export function compileToAssembly(
     }
 
     ctx.nativeExports = collectFeatureExportNamesById(featureStates);
+    if (runtimeCapabilityManifest.nativeGlobals.library.includes("frozen")) ctx.freezing = new Set(modulePrep.orderedSources.map((source) => source.fileName));
     // Base classes of `class X extends Error/TypeError/...` in the program or in
     // a woven runtime, lowered before everything else.
     const errorPrelude = builtinErrorPrelude([

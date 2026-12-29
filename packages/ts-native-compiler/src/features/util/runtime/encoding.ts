@@ -305,3 +305,5 @@ export class __ntsc_util_TextDecoder {
     return __ntsc_string_from_bytes_native(__ntsc_encoding_address(out), at);
   }
 }
+
+export { __ntsc_util_TextEncoder as TextEncoder, __ntsc_util_TextDecoder as TextDecoder };

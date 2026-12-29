@@ -75,7 +75,7 @@ export function readWhole(path: string): Uint8Array | undefined {
         length += mem.readU32(at);
       }
       const bytes = new Uint8Array(size);
-      for (let i = 0; i < size; i++) bytes[i] = mem.readU8(at, 8 + i);
+      mem.copy(mem.bytes(bytes), at + 8, size);
       return bytes;
     });
   } finally { close(file); }
@@ -88,7 +88,7 @@ function writeWhole(path: string, bytes: Uint8Array): void {
     if (!isOpen(file)) return false;
     try {
       return withMemory(bytes.length + 8, (data: number): boolean => {
-        for (let i = 0; i < bytes.length; i++) mem.writeU8(data, 8 + i, bytes[i] ?? 0);
+        mem.copy(data + 8, mem.bytes(bytes), bytes.length);
         return give(file, data + 8, bytes.length, data, 0) !== 0 && mem.readU32(data) === bytes.length && sync(file) !== 0;
       });
     } finally { close(file); }

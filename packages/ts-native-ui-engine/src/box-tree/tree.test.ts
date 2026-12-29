@@ -7,7 +7,8 @@ import { loadSheet } from "./cascade";
 import { clearTree, nodeEnd } from "./compose";
 import { StyleBook } from "./styles";
 import { F_ATOMIC, F_INLINE, F_NONE, N_H, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, S_FLAGS, styleOf } from "./tables";
-import { candidatesSeen, Tree } from "./tree";
+import { boxesArranged } from "./layout";
+import { candidatesSeen, placesLooked, Tree } from "./tree";
 
 let seed = 1;
 function random(n: number): number { seed = (seed * 48271) % 2147483647; return seed % n; }
@@ -210,4 +211,59 @@ test("neither does a place that leaves in the frame in which it changed", () => 
   const again = treeOf(jsx("div", { children: [jsx(Says, {}), jsx(Leaves, {}), jsx(Comes, {})] })), made = nodesOf(again);
   again.unmount();
   expect(live).toBe(made);
+});
+test("one component among many costs that one, and who is around runs before who is inside", () => {
+  clearTree();
+  const book = new StyleBook(loadSheet(parse(".scrolls{height:20px;overflow:auto}.tall{height:90px}")), 800, 600), ran: string[] = [];
+  const counts = Array.from({ length: 300 }, () => signal(0)), outer = signal(0), inner = signal(0);
+  const Row = (p: { at: number }): UINode => { const count = counts[p.at]!.get(); ran.push("row " + p.at); return jsx("div", { className: p.at === 7 ? "scrolls" : "", onClick: () => count, children: jsx("div", { className: "tall", children: "row " + count }) }); };
+  const Inner = (): UINode => { ran.push("inner " + inner.get()); return jsx("b", { children: "in" }); };
+  const Outer = (): UINode => { ran.push("outer " + outer.get()); return jsx(Inner, {}); };
+  const tree = new Tree(book, 800, 600);
+  tree.mount(jsx("div", { children: [...counts.map((_, at) => jsx(Row, { at })), jsx(Outer, {})] }));
+  tree.update();
+  const places = tree.places, looked = placesLooked;
+  ran.length = 0;
+  counts[150]!.set(1);
+  tree.update();
+  expect(ran).toEqual(["row 150"]);
+  expect(placesLooked - looked).toBe(1);
+  expect(tree.places).toBe(places);
+  // What is scrolled goes on, also when it is what changes.
+  const scroller = (): (typeof places)[number] => tree.places.find((place) => place.element !== undefined && place.element.className === "scrolls")!;
+  tree.scrollTo(scroller(), 0, 30);
+  counts[8]!.set(1);
+  tree.update();
+  counts[7]!.set(1);
+  tree.update();
+  expect(tree.scrolled.map((place) => [place === scroller(), place.y > 0])).toEqual([[true, true]]);
+  ran.length = 0;
+  inner.set(1);
+  outer.set(1);
+  tree.update();
+  expect(ran[0]).toBe("outer 1");
+  tree.unmount();
+});
+test("a component written again as tall as it was does not lay out those beside it", () => {
+  clearTree();
+  const book = new StyleBook(loadSheet(parse(".list{padding:4px}.row{margin:3px 0;padding:1px;height:20px}.free{padding:1px}")), 300, 600);
+  const counts = Array.from({ length: 200 }, () => signal(0));
+  const Row = (p: { at: number; name: string }): UINode => { const n = counts[p.at]!.get(); return jsx("div", { className: p.name, children: n > 90 ? [jsx("i", { children: "tall" }), jsx("div", { children: "er" })] : "row " + n }); };
+  const page = (): UINode => jsx("div", { className: "list", children: counts.map((_, at) => jsx(Row, { at, name: at % 2 === 0 ? "row" : "free" })) });
+  const live = new Tree(book, 300, 600), whole = new Tree(book, 300, 600);
+  live.mount(page());
+  const costs: number[] = [], change = (at: number, to: number): void => { counts[at]!.set(to); const before = boxesArranged; live.update(); costs.push(boxesArranged - before); };
+  const boxes = (tree: Tree): number[] => { const out: number[] = []; for (let n = tree.root; n < tree.root + mem.readI32(tree.root, N_SPAN) * NODE; n += NODE) out.push(mem.readI32(n, N_X), mem.readI32(n, N_Y), mem.readI32(n, N_W), mem.readI32(n, N_H)); return out; };
+  change(100, 1);
+  change(101, 2);
+  change(100, 99);
+  expect(costs.every((cost) => cost <= 4)).toBe(true);
+  // It is taller now, and what is under it goes down.
+  change(101, 99);
+  change(101, 3);
+  const seen = boxes(live);
+  live.unmount();
+  whole.mount(page());
+  expect(seen).toEqual(boxes(whole));
+  whole.unmount();
 });

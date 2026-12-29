@@ -19,7 +19,8 @@ import {
 // costs one branch per registry access.
 //
 // A timer is here by its id from the moment it is made until it is cancelled or, when it runs once, runs: open addressing over three arrays,
-// where id 0 is a free place. Ids only grow, so most are where their last bits say.
+// where id 0 is a free place. Ids are one after the other, and so would be their places: a thousand timers would be one run, which each cancel walks.
+// `__NTSC_TIMERS_SPREAD` is odd, so that those of a table never share a place, and puts them apart.
 let __ntsc_timer_ids!: number[];
 let __ntsc_timer_callbacks!: Array<(() => void) | undefined>;
 let __ntsc_timer_flags!: number[];
@@ -27,13 +28,14 @@ let __ntsc_timers_mask = -1;
 let __ntsc_timers_held = 0;
 let __ntsc_timers_last_id = 0;
 let __ntsc_timers_unref_count = 0;
+const __NTSC_TIMERS_SPREAD = 40503;
 const __NTSC_TIMER_REPEATS = 1;
 // `timeout.unref()`: it still fires, but does not keep the native:process loop alive.
 const __NTSC_TIMER_UNREF = 2;
 
 // Where ID is, or the free place where it goes.
 function __ntsc_timers_place(id: number): number {
-  let at = id & __ntsc_timers_mask;
+  let at = (id * __NTSC_TIMERS_SPREAD) & __ntsc_timers_mask;
   while (__ntsc_timer_ids[at] !== 0 && __ntsc_timer_ids[at] !== id) at = (at + 1) & __ntsc_timers_mask;
   return at;
 }
@@ -92,7 +94,7 @@ function __ntsc_timers_delete_callback(id: number): void {
   let at = (hole + 1) & mask;
   while (__ntsc_timer_ids[at] !== 0) {
     const other = __ntsc_timer_ids[at]!;
-    if (((at - (other & mask)) & mask) >= ((at - hole) & mask)) {
+    if (((at - ((other * __NTSC_TIMERS_SPREAD) & mask)) & mask) >= ((at - hole) & mask)) {
       __ntsc_timer_ids[hole] = other;
       __ntsc_timer_callbacks[hole] = __ntsc_timer_callbacks[at];
       __ntsc_timer_flags[hole] = __ntsc_timer_flags[at]!;
@@ -256,6 +258,15 @@ export function __ntsc_timers_drain_ready(): number {
   return drained;
 }
 
+// A callback failed in the turn of a host. A weak hook, like the one above: the feature gives it a body when the host registered a function for it
+// (`registerHostTickFunction`), and the other timers go on. Without one it ends the program, like any exception that nothing caught.
+function __ntsc_timers_hook_failed(error: unknown): void { throw error; }
+
+function __ntsc_timers_run_told(id: number): number {
+  try { return __ntsc_timers_run_id(id); } catch (error) { __ntsc_timers_hook_failed(error); }
+  return 1;
+}
+
 // How long a turn of a host goes on running timers: half of a frame of 60 Hz, the other half is for the frame itself.
 const __NTSC_TIMERS_TURN_MS = 8;
 
@@ -268,7 +279,7 @@ export function __ntsc_timers_drain_turn(): number {
   const began = __ntsc_timer_clock_native();
   let drained = 0;
   while (id > 0) {
-    if (__ntsc_timers_run_id(id) > 0) {
+    if (__ntsc_timers_run_told(id) > 0) {
       drained += 1;
       __ntsc_timers_hook_microtasks();
       if (((__ntsc_timer_clock_native() - began) & 0x3fffffff) >= __NTSC_TIMERS_TURN_MS) return drained;

@@ -41,6 +41,7 @@ const MODULES_FOR_THREADS = new Set([
 ]);
 /** Names functions of the system; naming one computes nothing. */
 const FOREIGN_MODULE = "native:ffi";
+const FOREIGN_LIBRARY = "ForeignLibrary";
 /** Only its functions that end in Sync. */
 const FILES_MODULE = "native:fs";
 /** The globals of ts-native-types and of the language that wait for the program's own loop, or belong to it. */
@@ -530,6 +531,7 @@ class Planner {
     }
     if (checker.isArrayType(type)) return symbol?.name === "ReadonlyArray" && checker.getTypeArguments(type as ts.TypeReference).every((element) => this.isFrozenType(element, seen));
     if (symbol !== undefined && symbol.declarations?.[0]?.getSourceFile().isDeclarationFile === true) {
+      if (symbol.name === FOREIGN_LIBRARY && moduleOf(symbol.declarations[0]) === FOREIGN_MODULE) return true;
       return FROZEN_COLLECTIONS.has(symbol.name) && (type.aliasTypeArguments ?? []).every((part) => this.isFrozenType(part, seen));
     }
     const frozen = type.aliasSymbol?.name === "Readonly";

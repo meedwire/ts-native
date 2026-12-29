@@ -45,7 +45,7 @@ O que lembrar:
 - **É TypeScript de verdade, menos o que afrouxa os tipos.** Classes (com `implements`, `abstract` e genéricas), `enum`, `async`, desestruturação e `Map` em
   pares (`for (const [chave, valor] of mapa)`) funcionam como você espera. `any`, cast de `unknown` e objeto com chave que muda são recusados: use `Map`.
   Uma classe com `[Symbol.iterator]()` e uma função geradora (`function*`) entram em `for...of`, espalhamento e desestruturação, e `async function*` entra em `for await`.
-- **Pacote do npm em JavaScript não entra.** O compilador lista, com arquivo e linha, o que o impede, e a saída é uma versão em TypeScript. `otpauth` já está em `packages/`.
+- **Pacote do npm em JavaScript não entra.** O compilador lista, com arquivo e linha, o que o impede, e a saída é uma versão em TypeScript. `otpauth` já está em `packages/`, e a API do TanStack Query é o [`native-query`](query.md).
 
 ## Um app
 
@@ -121,6 +121,9 @@ Leve para outra thread o que passa de um ou dois milissegundos: abaixo disso, a 
 ### iOS
 
 `ts-native run --platform=ios` constrói e abre no simulador, num Mac com o Xcode: o que estiver ligado, ou o de `IOS_SIMULATOR` (nome ou número).
+
+No Android, `ts-native build --platform=android --release` assina com a chave de teste, que serve para medir. Para publicar, aponte `NTUI_ANDROID_SIGNING` para um arquivo **fora do projeto** com
+`storeFile`, `storePassword`, `keyAlias` e `keyPassword`. Uma versão nova só instala por cima da anterior com a mesma chave: escolha-a antes da primeira.
 
 `ts-native build --platform=ios --device` faz o mesmo app para um iPhone, em `dist/ios/<nome>.app`, **sem assinatura**: o aparelho recusa um app assim. O `ts-native` não
 usa a sua conta da Apple. Com um certificado de desenvolvimento e um perfil (`.mobileprovision`) do `id` do app, criados por você no site da Apple ou no Xcode, os passos

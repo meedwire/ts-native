@@ -63,9 +63,11 @@ export function pictureCases(): PictureCase[] {
   }
   return cases;
 }
-// What is wrong in the line of `picture-line.ts`, or nothing. A JPEG loses a little of each color.
+// What is wrong in the line of `picture-line.ts`, or nothing. A JPEG loses a little of each color. The state is that of `solid.ts`: 3 when nothing shows
+// through the picture.
 export function pictureFault(said: string, wanted: { size: string; decoded: string; colors: readonly Color[] }): string {
   const got = /PICTURE (\S+) (\S+) state (\S+) (.*)/.exec(said), colors = (got?.[4] ?? "").trim().split(" ").map((color) => color.split(",").map(Number));
   const near = wanted.colors.every((color, k) => color.every((value, c) => Math.abs((colors[k]?.[c] ?? -1000) - value) <= 6));
-  return got?.[1] === wanted.size && got[2] === wanted.decoded && got[3] === "1" && near ? "" : `${said.trim().slice(-200)}, wanted ${wanted.size} ${wanted.decoded} ${wanted.colors.join(" ")}`;
+  const state = wanted.colors.every((color) => color[3] === 255) ? "3" : "1";
+  return got?.[1] === wanted.size && got[2] === wanted.decoded && got[3] === state && near ? "" : `${said.trim().slice(-200)}, wanted ${wanted.size} ${wanted.decoded} state ${state} ${wanted.colors.join(" ")}`;
 }

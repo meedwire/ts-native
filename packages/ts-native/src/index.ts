@@ -8,6 +8,7 @@
  *   ts-native dev   [--platform macos|android]
  *   ts-native types
  *   ts-native eject --platform macos|android
+ *   ts-native update keys|publish|status|percent|pause|resume|cancel
  *   ts-native cache [clean]
  *
  * `ntsc compile` continua sendo a camada baixa; este bin so orquestra.
@@ -37,6 +38,7 @@ const USAGE = `uso:
   ts-native dev   [--platform macos|android|ios]   (abre o app e leva a ele cada arquivo salvo, sem perder o estado)
   ts-native types   (os modulos do sistema que o projeto importa, para o editor)
   ts-native eject --platform macos|android
+  ts-native update <o que>   (publica versoes do app pela rede, acompanha, pausa e cancela; "ts-native update" explica)
   ts-native cache [clean]   (o que o compilador guarda nesta maquina; TS_NATIVE_CACHE muda a pasta, TS_NATIVE_CACHE_MAX_MB o teto)
 
 moldes:
@@ -110,6 +112,11 @@ async function main(argv: string[]): Promise<number> {
     const entries = cacheEntries();
     console.log(`${cacheRoot()}: ${megabytes(entries.reduce((sum, one) => sum + one.bytes, 0))} de ${megabytes(cacheLimit())}, ${entries.length} itens`);
     return 0;
+  }
+
+  if (command === "update") {
+    const { update } = await import("./update.ts");
+    return update(args);
   }
 
   const ctx = loadProject();

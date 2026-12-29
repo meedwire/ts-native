@@ -13,8 +13,12 @@
  */
 import { plugin } from "bun";
 import { Buffer } from "node:buffer";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, createSign, createVerify, randomBytes, timingSafeEqual } from "node:crypto";
+import * as fs from "node:fs";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import * as http from "node:http";
+import * as https from "node:https";
+import * as path from "node:path";
 import { dirname, resolve } from "node:path";
 import { keep, kept, removeScratch, scratchFolder } from "../../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 
@@ -87,6 +91,8 @@ const NATIVE_MEM = {
   fill: (p: number, byte: number, bytes: number) => { LINEAR_BYTES.fill(byte, p, p + bytes); },
   wordBytes: () => 8,
   addr: (p: number) => p,
+  // Um typed array do Bun mora fora do bloco de LINEAR.
+  bytes: (): number => { throw new Error("bun-engine: mem.bytes so existe no programa compilado"); },
 };
 // So o `mmap` anonimo, que e o que o motor usa para reservar as tabelas. O que o app chama do sistema dele (JNI) devolve 0.
 const NATIVE_FOREIGN = {
@@ -144,8 +150,9 @@ const NATIVE_THREADS = {
 const NATIVE_MODULES: Record<string, Record<string, unknown>> = {
   "native:string": {},
   "native:console": { console },
-  "native:json": { JSON },
-  "native:crypto": { createHmac, randomBytes, timingSafeEqual },
+  // Here nobody puts the reader of a call's `T`: the text is read without a check, as `JSON.parse<T>` is.
+  "native:json": { JSON, jsonReader: (read?: (text: string) => unknown) => read ?? ((text: string): unknown => JSON.parse(text)) },
+  "native:crypto": { createHash, createHmac, createSign, createVerify, randomBytes, timingSafeEqual },
   "native:buffer": { Buffer },
   "native:date": { Date },
   "native:threads": NATIVE_THREADS,
@@ -154,7 +161,11 @@ const NATIVE_MODULES: Record<string, Record<string, unknown>> = {
   "native:mem": { mem: NATIVE_MEM },
   "native:ffi": { foreign: NATIVE_FOREIGN },
   "native:performance": { performance },
-  "native:fs": { readFileSync },
+  "native:fs": { ...fs },
+  "native:http": { ...http },
+  "native:https": { ...https },
+  "native:path": { ...path },
+  "native:process": { default: process },
   "native:timers": { setTimeout, clearTimeout, setInterval, clearInterval },
   "native:ts": {
     __ntsc_string_from_code_unit_native: (c: number) => String.fromCharCode(c),

@@ -176,7 +176,8 @@ no cache pelo conteúdo das fontes. Uma pasta de `examples/` ou de `fixtures/scr
 plataforma (`.android.ts`, `.windows.ts`) e o que o compilador recusa depois dos tipos (KNOWN_ISSUES §400).
 
 **Compilado** (`test:ui-native`). É o `check:ui` com a fixture `ts_native_ui_compiled_like_bun`: a saída do programa é, linha por linha, a do Bun. Forma de código
-certa no Bun e errada compilada vira uma cena em `fixtures/checks/ts-native-ui/compiled_like_bun/shapes.tsx`; cena que já é fixture entra por `import`. Só compila de novo
+certa no Bun e errada compilada vira uma cena em `fixtures/checks/ts-native-ui/compiled_like_bun/shapes.tsx`; cena que já é fixture entra por `import`. Uma biblioteca que o
+app só paga se importar é um programa à parte, com o id começando por `ts_native_ui_compiled_like_bun_` (`_react`): `check:budget --ui` mede o primeiro. Só compila de novo
 quando muda uma fonte do compilador ou do motor, ou um arquivo que a fixture importa.
 
 **Custo** (2026-12-25, Mac de 8 núcleos com outras compilações em curso, carga 110 a 160): `test:ui` com cache quente usa ~115 s de CPU, em 43 s de relógio; os tipos, a
@@ -184,7 +185,7 @@ frio, ~75 s de CPU, e 0,3 s guardados; `test:ui-native`, ~90 s de CPU ao compila
 ## O que uma mudança custa a quem não a usa
 
 `bun run check:budget` compila em `-O2` os programas de `benchmarks/budget/programs` (trabalho) e de `benchmarks/binary-size/programs` (o que cada import traz) e
-compara com `benchmarks/budget/baseline.json`: bytes do binário (+0,5%), instruções executadas (+2%) e pico de memória (+8%). Conta instruções, e não tempo, porque o
+compara com `benchmarks/budget/baseline.json`: bytes das seções do binário (+0,5%; o arquivo arredonda para páginas de 16 KB e enganaria), instruções executadas (+2%) e pico de memória (+8%). Conta instruções, e não tempo, porque o
 número quase não muda com a máquina ocupada (só nos programas de trabalho: num programa minúsculo o início do processo é quase tudo e oscila 5%). `-- --ui` inclui as cenas do `test:ui-native`. `-- --write` grava uma base nova, com o motivo no commit. Só Mac arm64.
 
 ## Programas ao acaso

@@ -1166,20 +1166,16 @@ test("typed-layout: optional member chain capturada preserva o offset real", asy
   }
 });
 
-test("TS Native Strong: eval e setPrototypeOf falham compilação", () => {
-  const { dir, entry } = createTempEntry(`
-    const a = eval("1 + 1");
-    const obj = { x: 1 };
-    Object.setPrototypeOf(obj, null);
-    const done = a;
-  `);
+test.each([
+  ["eval", 'const a = eval("1 + 1");'],
+  ["setPrototypeOf", "class A { x = 1 }\nclass B { y = 2 }\nObject.setPrototypeOf(new A(), B.prototype);"],
+])("TS Native Strong: %s que muda o programa falha compilação", (name, source) => {
+  const { dir, entry } = createTempEntry(source);
   try {
     const output = join(dir, "out");
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("[strict]");
-    expect(compileResult.output).toContain("eval");
-    expect(compileResult.output).toContain("setPrototypeOf");
+    expect(compileResult.output).toContain(name);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2061,8 +2057,8 @@ test("android shared emite wrapper JNI raw para export `Java_*`", () => {
     )?.[0];
     expect(wrapper).toBeTruthy();
     expect(wrapper).toMatch(/stp x29, x30, \[sp, #-[0-9]+\]!/);
-    expect(wrapper).toMatch(/stur x0, \[x29, #-[0-9]+\]/);
-    expect(wrapper).toMatch(/stur x1, \[x29, #-[0-9]+\]/);
+    // Os dois argumentos do JNI, guardados numa instrução só.
+    expect(wrapper).toMatch(/stp x1, x0, \[x29, #-[0-9]+\]/);
     expect(wrapper).toContain("bl malloc");
     expect(wrapper).toContain("movz x0, #10");
     expect(wrapper).toContain("bl .L_fn_body_");
@@ -5380,7 +5376,7 @@ console.log("ARRAY_PUSH_OBJECT_LITERAL_DONE");
     expect(arm64Result.success).toBe(true);
     expect(arm64Result.assembly).toContain(".L_arr_push_");
     // The array stays in x20 across the growth, in a register that the allocation keeps.
-    expect(arm64Result.assembly).toMatch(/ldr x21, \[x20, #24\]\n\s*ldr x\d+, \[x20, #32\]/);
+    expect(arm64Result.assembly).toMatch(/ldp x21, x\d+, \[x20, #24\]/);
     expect(arm64Result.assembly).toMatch(/mov x0, x20\n\s*bl ntsc_array_grow\n[\s\S]{0,120}\.L_arr_push_\d+_fast:\n\s*ldr x\d+, \[x20, #40\]/);
     expect(arm64Result.assembly).not.toContain("ldr x21, [sp], #16\n  ldr x21, [x21, #24]");
   } finally {

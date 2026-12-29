@@ -123,6 +123,8 @@ export interface ArchBackend {
   readonly frameReg: string;
   /** Registrador do ponteiro de pilha (base de `loadFloatArg` sobre a area de argumentos FP empilhados). */
   readonly stackReg: string;
+  /** The register that always reads 0, where the machine has one. */
+  readonly zeroReg?: string;
   /** Fallback for arg index beyond argRegs length */
   argFallback(index: number): string;
   /** Full program preamble: section, _start (call main + exit syscall), _main label. No .c file needed. */

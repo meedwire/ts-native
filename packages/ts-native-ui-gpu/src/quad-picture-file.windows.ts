@@ -29,7 +29,7 @@ const TURNS = [0, 0, 8, 2, 16, 11, 1, 9, 3];
 
 let resources = "", wideRoom = 0, namesRoom = 0, factoryKept = 0;
 // Those that a thread is opening, and the largest side that each one is asked for.
-const opening: { file: PictureFile; most: (width: number, height: number) => number }[] = [];
+const openingNow: { file: PictureFile; most: (width: number, height: number) => number }[] = [];
 
 // Where the pictures of the app are.
 export function setQuadResources(folder: string): void { resources = folder; }
@@ -108,10 +108,10 @@ export function openPicture(source: string, bytes: Uint8Array | undefined, most:
     return undefined;
   }
   const length = bytes.length, copy = reserveRegion(length);
-  for (let i = 0; i < length; i++) mem.writeU8(copy, i, bytes[i] ?? 0);
+  mem.copy(copy, mem.bytes(bytes), length);
   mem.writeUsize(job, WIN_JOB_BYTES, copy);
   mem.writeI32(job, WIN_JOB_LENGTH, length);
-  opening.push({ file, most });
+  openingNow.push({ file, most });
   if (!pictureStart(foreign.addressOf(ntuiOpenPicture), job)) mem.writeI32(job, WIN_JOB_STATE, -1);
   return file;
 }
@@ -119,9 +119,9 @@ export function openPicture(source: string, bytes: Uint8Array | undefined, most:
 export function pictureState(file: PictureFile): number {
   const state = mem.readI32(file.job, WIN_JOB_STATE);
   if (state === 0) return 0;
-  const at = opening.findIndex((one) => one.file === file), one = opening[at];
+  const at = openingNow.findIndex((one) => one.file === file), one = openingNow[at];
   if (one === undefined) return state;
-  opening.splice(at, 1);
+  openingNow.splice(at, 1);
   const length = mem.readI32(file.job, WIN_JOB_LENGTH);
   forgetRegion(mem.readUsize(file.job, WIN_JOB_BYTES), length);
   pictureOpened(file, length, one.most);

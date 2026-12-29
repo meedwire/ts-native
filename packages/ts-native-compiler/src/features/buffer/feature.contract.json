@@ -8,7 +8,11 @@
     "native:ts"
   ],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/base64.ts",
+    "runtime/blob.ts",
+    "runtime/check.ts",
+    "runtime/index.ts",
+    "runtime/transcode.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -19,12 +23,18 @@
   ],
   "fixtures": [
     "fixtures/checks/native-buffer/buffer_basic.ts",
-    "fixtures/checks/native-buffer/native_buffer_node.ts"
+    "fixtures/checks/native-buffer/native_buffer_node.ts",
+    "fixtures/checks/native-buffer/buffer_text_tools.ts",
+    "fixtures/checks/native-buffer/buffer_blob_import.ts"
   ],
   "matrixIds": [
     "buffer_basic",
     "native_buffer_node",
-    "native_buffer_node_o2"
+    "native_buffer_node_o2",
+    "native_buffer_text_tools",
+    "native_buffer_text_tools_o2",
+    "native_buffer_blob_import",
+    "native_buffer_blob_import_o2"
   ],
   "tests": [
     "packages/ts-native-compiler/src/features/buffer/buffer.test.ts"

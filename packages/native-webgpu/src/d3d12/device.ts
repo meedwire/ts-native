@@ -603,7 +603,7 @@ export class D3D12Buffer {
     this.mappedCopy = copy;
     if (mode === 1) {
       const bytes = new Uint8Array(copy);
-      for (let i = 0; i < length; i++) bytes[i] = mem.readU8(this.raw.contents, this.mappedOffset + i);
+      mem.copy(mem.bytes(bytes), this.raw.contents + this.mappedOffset, length);
     }
     return Promise.resolve();
   }
@@ -619,7 +619,7 @@ export class D3D12Buffer {
     const copy = this.mappedCopy;
     if (this.mapState === 2 && copy !== null) {
       const bytes = new Uint8Array(copy);
-      for (let i = 0; i < bytes.length; i++) mem.writeU8(this.raw.contents, this.mappedOffset + i, bytes[i] === undefined ? 0 : bytes[i]);
+      mem.copy(this.raw.contents + this.mappedOffset, mem.bytes(bytes), bytes.length);
     }
     this.mapState = 0;
     this.mappedCopy = null;
@@ -2275,11 +2275,7 @@ export class D3D12Queue {
 
   writeTexture(destination: GPUImageCopyTexture, data: ArrayBuffer | Uint8Array, dataLayout: GPUImageDataLayout, size: GPUExtent3D): void {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-    const mark = d3Mark();
-    const staging = d3Temp(bytes.length > 0 ? bytes.length : 1);
-    for (let i = 0; i < bytes.length; i++) mem.writeU8(staging, i, bytes[i] === undefined ? 0 : bytes[i]);
-    this.writeTextureFromPointer(destination, staging, dataLayout, size);
-    d3Release(mark);
+    this.writeTextureFromPointer(destination, mem.addr(mem.bytes(bytes)), dataLayout, size);
   }
 
   writeTextureFromPointer(destination: GPUImageCopyTexture, source: number, dataLayout: GPUImageDataLayout, size: GPUExtent3D): void {

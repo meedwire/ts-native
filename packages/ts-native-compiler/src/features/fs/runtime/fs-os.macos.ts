@@ -49,12 +49,13 @@ export const __NTSC_FS_EEXIST = 17;
 export const __NTSC_FS_ENOTDIR = 20;
 export const __NTSC_FS_EISDIR = 21;
 
-function __ntsc_fs_darwin_errno(): number {
+/** The errno of the last call of this thread that failed. */
+export function __ntsc_fs_os_errno(): number {
   return mem.readI32(__ntsc_fs_darwin_errno_address(), 0);
 }
 
 function __ntsc_fs_darwin_result(value: number): number {
-  return value < 0 ? -__ntsc_fs_darwin_errno() : value;
+  return value < 0 ? -__ntsc_fs_os_errno() : value;
 }
 
 export function __ntsc_fs_os_errno_code(errno: number): string {
@@ -135,7 +136,7 @@ export function __ntsc_fs_os_stat(path: string, follow: boolean, fd: number): nu
   const status = fd >= 0 ? __ntsc_fs_darwin_fstat(fd, buffer) : follow ? __ntsc_fs_darwin_stat(path, buffer) : __ntsc_fs_darwin_lstat(path, buffer);
   const out: number[] = [];
   if (status < 0) {
-    __ntsc_array_push_native(out, -__ntsc_fs_darwin_errno());
+    __ntsc_array_push_native(out, -__ntsc_fs_os_errno());
   } else {
     __ntsc_array_push_native(out, mem.readI32(buffer, 0));
     __ntsc_array_push_native(out, mem.readU16(buffer, 4));
@@ -205,7 +206,7 @@ export function __ntsc_fs_os_readdir(path: string): string[] {
   __ntsc_fs_darwin_dir_error = 0;
   const dir = __ntsc_fs_darwin_opendir(path);
   if (mem.addr(dir) === 0) {
-    __ntsc_fs_darwin_dir_error = -__ntsc_fs_darwin_errno();
+    __ntsc_fs_darwin_dir_error = -__ntsc_fs_os_errno();
     return names;
   }
   const offset = __ntsc_fs_darwin_name_offset();

@@ -247,20 +247,13 @@ export function androidAnyIn(env: ptr, value: NativeObject | string | null): ptr
 export function androidBytesIn(env: ptr, bytes: Uint8Array): ptr {
   const array = bytesNew(env, bytes.length);
   androidPassed(env, "byte[]");
-  const memory = memoryOf(bytes.length + 1);
-  for (let i = 0; i < bytes.length; i += 1) mem.writeU8(memory, i, bytes[i] ?? 0);
-  bytesSet(env, array, 0, bytes.length, memory);
-  memoryBack(memory);
+  if (bytes.length > 0) bytesSet(env, array, 0, bytes.length, mem.bytes(bytes));
   return array;
 }
 export function androidBytesOrNothingIn(env: ptr, bytes: Uint8Array | null): ptr { return bytes === null ? 0 : androidBytesIn(env, bytes); }
 /** Java may have written in the array: the program sees it in its own. */
 export function androidBytesBack(env: ptr, array: ptr, bytes: Uint8Array | null): void {
-  if (bytes === null) return;
-  const memory = memoryOf(bytes.length + 1);
-  bytesGet(env, array, 0, bytes.length, memory);
-  for (let i = 0; i < bytes.length; i += 1) bytes[i] = mem.readU8(memory, i);
-  memoryBack(memory);
+  if (bytes !== null && bytes.length > 0) bytesGet(env, array, 0, bytes.length, mem.bytes(bytes));
 }
 
 /** The arrays of numbers: `I`, `J`, `F` or `D`, as Java writes them. */
@@ -374,10 +367,8 @@ export function androidSequenceOut(env: ptr, value: ptr): string {
   return androidTextOut(env, androidPresent(text, "CharSequence.toString"));
 }
 export function androidBytesOut(env: ptr, array: ptr): Uint8Array {
-  const length = arrayLength(env, array), memory = memoryOf(length + 1), bytes = new Uint8Array(length);
-  bytesGet(env, array, 0, length, memory);
-  for (let i = 0; i < length; i += 1) bytes[i] = mem.readU8(memory, i);
-  memoryBack(memory);
+  const length = arrayLength(env, array), bytes = new Uint8Array(length);
+  if (length > 0) bytesGet(env, array, 0, length, mem.bytes(bytes));
   return bytes;
 }
 export function androidLongOut(value: ptr): number {

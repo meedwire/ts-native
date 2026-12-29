@@ -47,7 +47,7 @@ export function readSecret(service: string, account: string): string | undefined
 export function writeSecret(service: string, account: string, value: string): void {
   const bytes = new TextEncoder().encode(value);
   withPlace(service, account, (key: number, name: number): void => withMemory(bytes.length + 1, (at: number): void => {
-    for (let i = 0; i < bytes.length; i++) mem.writeU8(at, i, bytes[i] ?? 0);
+    mem.copy(at, mem.bytes(bytes), bytes.length);
     sealed(true, at, bytes.length, (data: number, size: number): void => {
       const status = valueSet(CURRENT_USER, key, name, BINARY, data, size);
       if (status !== 0) throw failed("write a secret", status);

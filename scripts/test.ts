@@ -15,8 +15,8 @@ const ROOT = resolve(import.meta.dir, ".."), words = process.argv.slice(2);
 const files = testFiles(repositoryFiles()).filter((file) => commandOf(file) === "test" && (words.length === 0 || words.some((word) => file.includes(word))));
 if (files.length === 0) throw new Error(`no test of this command has ${words.join(" or ")} in its path`);
 console.log(`${files.length} files`);
-// Those of the UI read the engine, which imports `native:*`: in Bun only the preload of `test:ui` has it. Most of the others compile a program.
-const ui = files.filter((file) => file.startsWith("packages/ts-native-ui")), rest = files.filter((file) => !ui.includes(file));
+// Those of the UI, of the updates and of the queries read code that imports `native:*`: in Bun only the preload of `test:ui` has it. Most of the others compile a program.
+const ui = files.filter((file) => /^packages\/(ts-native-ui|native-updates|native-query)/.test(file)), rest = files.filter((file) => !ui.includes(file));
 let failed = 0;
 for (const [group, preload] of [[rest, []], [ui, ["--preload", "./scripts/dev/bun-engine-preload.ts"]]] as const) {
   if (group.length === 0) continue;

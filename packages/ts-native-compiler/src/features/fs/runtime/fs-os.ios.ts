@@ -13,6 +13,7 @@ export {
   __NTSC_FS_EEXIST,
   __NTSC_FS_ENOTDIR,
   __NTSC_FS_EISDIR,
+  __ntsc_fs_os_errno,
   __ntsc_fs_os_errno_code,
   __ntsc_fs_os_open,
   __ntsc_fs_os_close,

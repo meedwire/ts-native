@@ -19,6 +19,7 @@ import { createConditionEmitter, isDecision } from "./conditions.ts";
 import { emitNullishFlag, emitTruthyFlag, inferStaticNullish } from "./value-tags.ts";
 import {
   CLASS_METHOD_HOME_SLOT,
+  FUNCTION_SLOTS,
   FunctionHeapFlags,
   HeapKind,
   RUNTIME_CORE_SYMBOLS,
@@ -69,14 +70,18 @@ import {
   emitNativeArraySplice,
   emitObjectAlloc,
   emitObjectAllocFromRegs,
+  emitUndefinedObject,
+  emitUnfilledObject,
   emitPropertyRead,
   ERROR_BUILTIN_SLOT,
   emitPropertyWrite,
+  emitTypedLayoutBranch,
   emitTypedLayoutShapeMatch,
   getShapeHintForNode,
   registerFunctionEnvShapeHint,
 } from "./runtime-core.ts";
 import { emitBoxForeignPointerValue, emitForeignPointerToRaw } from "./ffi.ts";
+import { joinsTexts, piecesOfOneCall, piecesOfSum, piecesOfTemplate } from "./text-join.ts";
 import {
   emitExactTaggedIntGuard,
   emitGuardedIntFastPath,
@@ -1952,15 +1957,13 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     // Preenche registradores e slots de pilha omitidos com `undefined`, pois o
     // callee le ambos ao entrar, antes de aplicar parametros com valor padrao.
     if (unknownCalleeArity) {
-      for (let index = argSlots.length; index < Math.max(regLimit, minimumArgCount); index++) {
-        if (index < regLimit) {
-          ctx.asm.emitUndefinedValue(ctx.asm.arg(index + 1));
-        } else {
-          const undefinedReg = ctx.asm.temp();
-          ctx.asm.emitUndefinedValue(undefinedReg);
-          ctx.asm.storeOutgoingStackArg(index - regLimit, undefinedReg);
-          ctx.asm.releaseTemp(undefinedReg);
-        }
+      for (let index = argSlots.length; index < regLimit; index++) ctx.asm.emitUndefinedValue(ctx.asm.arg(index + 1));
+      const onStack = Math.max(argSlots.length, regLimit);
+      if (onStack < minimumArgCount) {
+        const undefinedReg = ctx.asm.temp();
+        ctx.asm.emitUndefinedValue(undefinedReg);
+        for (let index = onStack; index < minimumArgCount; index++) ctx.asm.storeOutgoingStackArg(index - regLimit, undefinedReg);
+        ctx.asm.releaseTemp(undefinedReg);
       }
     }
     if (callInfo) ctx.asm.bindCallInfo(stackSlotCount);
@@ -2916,11 +2919,60 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     return emitValueToWord32Reg("uint32", valueReg, avoid);
   }
 
+  /** One text of all the pieces. The first `together` are evaluated before any of them is converted, the others are converted at once. */
+  function emitTextOf(pieces: readonly IRNode[], together: number, symtab: Symtab): string {
+    const most = piecesOfOneCall(ctx);
+    for (let index = 0; index < together; index++) {
+      const value = ctx.emitExpr(pieces[index]!, symtab);
+      ctx.asm.push(value);
+      ctx.asm.releaseTemp(value);
+    }
+    // What waits above the values of the first ones: the texts of a call not made yet.
+    let waiting = 0;
+    const join = (): void => {
+      for (let index = waiting - 1; index >= 0; index--) ctx.asm.pop(ctx.asm.arg(index));
+      ctx.runtimeStrcatUsed = true;
+      if (waiting === 2) {
+        ctx.asm.call("ntsc_strcat");
+      } else {
+        ctx.runtimeTextJoinUsed = true;
+        for (let index = waiting; index < most; index++) ctx.asm.movImm(ctx.asm.arg(index), 0);
+        ctx.asm.call(RUNTIME_CORE_SYMBOLS.textJoin);
+      }
+      ctx.asm.push(ctx.asm.returnReg);
+      waiting = 1;
+    };
+    pieces.forEach((piece, index) => {
+      if (waiting === most) join();
+      let value: string;
+      if (index < together) {
+        value = ctx.asm.temp();
+        ctx.asm.peekStack(value, together - 1 - index + waiting);
+      } else {
+        value = ctx.emitExpr(piece, symtab);
+      }
+      const text = emitToStringReg(piece, symtab, value);
+      ctx.asm.push(text.reg);
+      waiting++;
+      if (text.owned) ctx.asm.releaseTemp(text.reg);
+      if (value !== text.reg || !text.owned) ctx.asm.releaseTemp(value);
+    });
+    if (waiting > 1) join();
+    const out = ctx.asm.temp();
+    ctx.asm.pop(out);
+    if (together > 0) ctx.asm.dropPushed(together);
+    return out;
+  }
+
   function emitTemplateLiteral(
       quasis: string[],
       expressions: IRNode[],
       symtab: Symtab,
   ): string {
+    if (joinsTexts(ctx)) {
+      const pieces = piecesOfTemplate(quasis, expressions);
+      return pieces.length === 0 ? emitConstString("") : emitTextOf(pieces, 0, symtab);
+    }
     let current = emitConstString(quasis[0] ?? "");
     for (let i = 0; i < expressions.length; i++) {
       // The text so far waits on the machine stack while the expression is
@@ -4581,7 +4633,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     }
     const bound = ctx.asm.allocVarReg();
     ctx.asm.allocHeap(bound, 16);
-    ctx.asm.initHeapHeader(bound, HeapKind.Function, 0, null, 2);
+    ctx.asm.initHeapHeader(bound, HeapKind.Function, 0, null, FUNCTION_SLOTS);
     {
       const raw = ctx.asm.temp();
       ctx.asm.peekStack(raw, 1);
@@ -4758,14 +4810,10 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     presence: ReadonlyArray<{ wordOffset: number; bit: number } | null>,
     kind: "field" | "store",
   ): { fastLabel: string; doneLabel: string } {
-    // A non-reference already has a zero flag. Enter the fallback
-    // directly without testing that flag again after the shape check.
     const failure = `.L_typed_shape_not_ref_${ctx.ifLabelCounter++}`;
-    const matches = emitTypedLayoutShapeMatch(ctx, objectReg, keys, presence, failure);
     const id = ctx.ifLabelCounter++;
     const fastLabel = `.L_typed_${kind}_shape_ok_${id}`;
-    ctx.asm.jumpIfNonZero(matches, fastLabel);
-    ctx.asm.releaseTemp(matches);
+    emitTypedLayoutBranch(ctx, objectReg, keys, presence, fastLabel, failure);
     ctx.asm.emitLabel(failure);
     return { fastLabel, doneLabel: `.L_typed_${kind}_shape_done_${id}` };
   }
@@ -5280,14 +5328,8 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
   function emitAllocEmptyObject(
     keys: readonly string[],
   ): { reg: string; slotIndexByKey: Map<string, number> } {
-    const undef = allocUndefinedValue();
-    const reg = emitObjectAllocFromRegs(
-      ctx,
-      keys.map((key) => ({ key, valueReg: undef })),
-    );
-    ctx.asm.releaseTemp(undef);
     return {
-      reg,
+      reg: emitUndefinedObject(ctx, keys),
       slotIndexByKey: new Map(keys.map((key, index) => [key, index])),
     };
   }
@@ -5400,32 +5442,27 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       ctx.asm.releaseTemp(liveClass);
     }
     const methodKeys = collectMethodKeys(literal, symtab);
-    const tableSlot = allocFrameSlot(ctx);
-    const table = emitAllocEmptyObject(methodKeys);
-    storeSlot(ctx, tableSlot, table.reg);
-    ctx.asm.releaseTemp(table.reg);
-    const copyInto = (sourceSlot: string, sourceIndex: number, key: string): void => {
-      const target = ctx.asm.temp();
-      loadSlot(ctx, target, tableSlot);
-      const value = ctx.asm.temp();
-      loadSlot(ctx, value, sourceSlot);
-      ctx.asm.loadHeapSlot(value, value, sourceIndex);
-      emitStoreObjectProperty(target, table.slotIndexByKey, key, value);
+    // Every key is the base's or an own one: the two copies fill it, and nothing between them allocates.
+    const table = emitUnfilledObject(ctx, methodKeys);
+    const copyInto = (sourceSlot: string, pairs: readonly { from: number; key: string }[]): void => {
+      if (pairs.length === 0) return;
+      const source = ctx.asm.temp(), value = ctx.asm.temp();
+      loadSlot(ctx, source, sourceSlot);
+      for (const { from, key } of pairs) {
+        ctx.asm.loadHeapSlot(value, source, from);
+        ctx.asm.storeHeapSlot(table, methodKeys.indexOf(key), value);
+      }
       ctx.asm.releaseTemp(value);
-      ctx.asm.releaseTemp(target);
+      ctx.asm.releaseTemp(source);
     };
     if (baseLiteral) {
-      collectMethodKeys(baseLiteral, symtab).forEach((key, index) => {
-        if (!ownKeys.includes(key)) copyInto(homeSlot, index, key);
-      });
+      copyInto(homeSlot, collectMethodKeys(baseLiteral, symtab).map((key, from) => ({ from, key })).filter(({ key }) => !ownKeys.includes(key)));
     }
-    for (const key of ownKeys) copyInto(protoSlot, proto.slotIndexByKey.get(key)!, key);
+    copyInto(protoSlot, ownKeys.map((key) => ({ from: proto.slotIndexByKey.get(key)!, key })));
     const liveClass = peekPinnedClass();
-    const object = ctx.asm.temp();
-    loadSlot(ctx, object, tableSlot);
-    emitStoreObjectProperty(liveClass, classSlots, "__methods", object);
-    ctx.asm.releaseTemp(object);
+    emitStoreObjectProperty(liveClass, classSlots, "__methods", table);
     ctx.asm.releaseTemp(liveClass);
+    ctx.asm.releaseTemp(table);
   }
 
   function emitClassObjectAlloc(
@@ -5453,6 +5490,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
       "__extends",
       "__constructor",
       "__prototype",
+      // What the class has, for this compiler only: the slots stay empty (createObjectShapeHint counts them), and no program pays for the lists.
       "__instanceMembers",
       "__staticMembers",
       ...staticKeys,
@@ -5528,9 +5566,6 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     storeNodeValue("__construct", getObjectLiteralProperty(literal, "__construct"));
     if (!staticKeys.includes("name")) storeNodeValue("name", getObjectLiteralProperty(literal, "name"));
     emitClassMethodTables(literal, baseLiteral, slotIndexByKey, peekPinnedClass, symtab);
-    storeNodeValue("__instanceMembers", getObjectLiteralProperty(literal, "__instanceMembers"));
-    storeNodeValue("__staticMembers", getObjectLiteralProperty(literal, "__staticMembers"));
-
     for (const member of getClassOwnStaticMethodMetas(literal)) {
       const key = getClassMemberMetaName(member);
       const valueNode = getObjectLiteralProperty(member, "value");
@@ -5856,6 +5891,10 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         const laneResult = tryEmitNumberLane(ctx, n, symtab);
         if (laneResult !== null) return laneResult;
         if (isDecision(ctx, n)) return conditions.value(n, symtab);
+        if (n.op === "add" && joinsTexts(ctx)) {
+          const pieces = piecesOfSum(n, (operand) => isStringLike(operand, symtab));
+          if (pieces !== null && pieces.length > 2) return emitTextOf(pieces, 2, symtab);
+        }
         if (n.op === "in") {
           // Evaluate both source operands once before coercing the key. A read is
           // insufficient: an own property whose value is undefined is present.
@@ -6797,6 +6836,17 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
             ctx.asm.mov(out, val);
             ctx.asm.releaseTemp(val);
             if (!ctx.rawLaneActive) ctx.asm.boxIntValue(out, out);
+            return out;
+          }
+
+          if (n.callee.name === NATIVE_TS_MEM_INTRINSICS.heapBlockNative) {
+            const bytes = emitExpr(n.args[0]!, symtab);
+            if (ctx.rawLaneActive) ctx.asm.mov(ctx.asm.arg(0), bytes);
+            else ctx.asm.unboxIntValue(ctx.asm.arg(0), bytes);
+            ctx.asm.releaseTemp(bytes);
+            ctx.asm.call("ntsc_alloc_heap");
+            const out = ctx.asm.temp();
+            ctx.asm.mov(out, ctx.asm.returnReg);
             return out;
           }
 

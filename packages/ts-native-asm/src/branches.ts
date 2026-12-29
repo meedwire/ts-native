@@ -43,6 +43,8 @@ const X86_OPPOSITE = new Map(["e ne", "z nz", "b ae", "be a", "l ge", "le g", "s
   const [a = "", b = ""] = pair.split(" ");
   return [[a, b], [b, a]] as const;
 }));
+/** The labels of the far form: only the jump written with each one goes to it. */
+const OWN_LABEL = /^\.L_(?:near|jump_zero_skip)_\d+:$/;
 /** Past this many lines a conditional jump may not reach the other end of the function. */
 const NEAR = 200_000;
 
@@ -64,15 +66,29 @@ export function foldFarBranches(lines: string[], from: number, arch: BranchArch)
     return;
   }
   if (lines.length - from > NEAR) return;
-  for (let i = from; i + 2 < lines.length; i++) {
-    const jump = lines[i + 1] ?? "", past = lines[i + 2] ?? "";
-    if (!jump.startsWith("b ") || !past.endsWith(":")) continue;
-    const found = SHORT.exec(lines[i] ?? "");
-    if (found === null || past !== `${found[2] ?? found[5]}:`) continue;
-    const opposite = OPPOSITE.get(found[1] ?? "");
-    if (opposite !== undefined) lines[i] = `b.${opposite} ${jump.slice(2)}`;
-    else if (found[3] !== undefined) lines[i] = `${found[3] === "cbz" ? "cbnz" : "cbz"} ${found[4]}, ${jump.slice(2)}`;
-    else continue;
-    lines[i + 1] = "";
-  }
+  for (let i = from; i + 2 < lines.length; i++) while (foldAt(lines, i));
+}
+
+function lineAfter(lines: readonly string[], index: number): number {
+  let next = index + 1;
+  while (lines[next] === "") next++;
+  return next;
+}
+
+/** Folds the pair at `i`; true when its label went away too, for then the line may be half of another pair. */
+function foldAt(lines: string[], i: number): boolean {
+  const found = SHORT.exec(lines[i] ?? "");
+  if (found === null) return false;
+  const jumpAt = lineAfter(lines, i), jump = lines[jumpAt] ?? "";
+  if (!jump.startsWith("b ")) return false;
+  const pastAt = lineAfter(lines, jumpAt), past = lines[pastAt] ?? "";
+  if (past !== `${found[2] ?? found[5]}:`) return false;
+  const opposite = OPPOSITE.get(found[1] ?? "");
+  if (opposite !== undefined) lines[i] = `b.${opposite} ${jump.slice(2)}`;
+  else if (found[3] !== undefined) lines[i] = `${found[3] === "cbz" ? "cbnz" : "cbz"} ${found[4]}, ${jump.slice(2)}`;
+  else return false;
+  lines[jumpAt] = "";
+  if (!OWN_LABEL.test(past)) return false;
+  lines[pastAt] = "";
+  return true;
 }

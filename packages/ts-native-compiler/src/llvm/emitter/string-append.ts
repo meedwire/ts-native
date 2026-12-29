@@ -68,6 +68,16 @@ function emitAppend(ctx: EmitterContext): void {
   asm.mov(a1, asm.returnReg);
   asm.loadFromReg(a0, asm.frameReg, left);
   asm.storeHeapSlot(a0, DATA_SLOT, a1);
+  // The collector reads the block to its end: an old address of that memory would keep alive what nobody uses.
+  asm.loadStringDataPtr(a3, a0);
+  asm.loadHeapSize(a1, a0);
+  asm.loadFromReg(a2, asm.frameReg, bytes);
+  asm.shlImm(a2, a2, 1);
+  asm.addImm(a2, a2, 16);
+  asm.sub(a2, a2, a1);
+  asm.add(a0, a3, a1);
+  asm.movImm(a1, 0);
+  asm.call("memset");
 
   asm.emitLabel(L("fits"));
   asm.loadFromReg(a1, asm.frameReg, left);

@@ -238,7 +238,7 @@ export function FlatList<T>(props: FlatListProps<T>): UINode {
   if (props.scrollEnabled === false) {
     return View({
       ...listBox(props), nativeID: owner, onPress: rnPressHandler(props), onLayout: props.onLayout,
-      children: props.data.length === 0 ? props.ListEmptyComponent : props.data.map((item, index) => props.renderItem({ item, index })),
+      children: rowsOf(props),
     });
   }
   return (
@@ -252,31 +252,36 @@ export function FlatList<T>(props: FlatListProps<T>): UINode {
       onLayout={props.onLayout}
     >
       <View className={props.contentContainerClassName} style={props.contentContainerStyle}>
-        {props.data.length === 0 ? props.ListEmptyComponent : props.data.map((item, index) => props.renderItem({ item, index }))}
+        {rowsOf(props)}
       </View>
     </ScrollView>
   );
 }
 
+// The key says which row goes on when the data changes, for who keeps something with it.
+function rowsOf<T>(props: FlatListProps<T>): UIChildren {
+  const keyOf = props.keyExtractor;
+  if (props.data.length === 0) return props.ListEmptyComponent;
+  return props.data.map((item, index) => { const row = props.renderItem({ item, index }); return keyOf === undefined ? row : jsx(Fragment, { children: row }, keyOf(item, index)); });
+}
 // The box of the rows of a list that does not scroll: the list and its content are one.
 function listBox<T>(props: FlatListProps<T>): { className: string; style: InlineStyle } {
   return { className: rnClassName(props.contentContainerClassName ?? "", props.className), style: { ...props.contentContainerStyle, ...props.style } };
 }
 
+// One function for the rows of every list: a row with the same item and the same `renderItem` stays as it is.
+interface ListRowProps<T> extends ListRenderItemInfo<T> { renderItem: FlatListProps<T>["renderItem"] }
+function ListRow<T>(row: ListRowProps<T>): UINode { return row.renderItem({ item: row.item, index: row.index }); }
 // The page chooses which rows exist: the list only says their keys, a height to start from, and how to make one.
 function windowedList<T>(props: FlatListProps<T>, owner: string, keyOf: (item: T, index: number) => string, estimate: number): UINode {
   const scrolls = props.scrollEnabled !== false;
   const content = scrolls ? View({ className: props.contentContainerClassName, style: props.contentContainerStyle })
     : View({ ...listBox(props), nativeID: owner, onPress: rnPressHandler(props), onLayout: props.onLayout });
   if (!isElement(content)) return content;
-  const Row = (row: { index: number }): UINode => {
-    const item = props.data[row.index];
-    return item === undefined ? "" : props.renderItem({ item, index: row.index });
-  };
   const list: UIListContent = {
     nodeKind: NODE_LIST, tagName: "div", props: content.props, children: content.children, key: content.key, id: content.id, className: content.className,
     scrollOwner: owner, rowKeys: props.data.map((item, index) => keyOf(item, index)), rowEstimate: estimate,
-    rowNode: (index) => jsxComponent(Row, { index }),
+    rowNode: (index) => { const item = props.data[index]; return item === undefined ? "" : jsxComponent(ListRow, { item, index, renderItem: props.renderItem }); },
   };
   if (!scrolls) return list;
   return ScrollView({ nativeID: owner, className: props.className, style: props.style, onPress: rnPressHandler(props), onScroll: props.onScroll, onLayout: props.onLayout, children: list });

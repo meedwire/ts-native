@@ -59,14 +59,15 @@ const paneSet = paneKernel.fn<(event: ptr) => i32>("SetEvent");
 const paneClock = paneKernel.fn<(out: ptr) => i32>("QueryPerformanceCounter");
 const paneClockRate = paneKernel.fn<(out: ptr) => i32>("QueryPerformanceFrequency");
 const paneDebug = paneKernel.fn<(text: utf8) => void>("OutputDebugStringA");
-const paneExit = paneKernel.fn<(code: u32) => void>("ExitProcess");
+// The C library ends the program, not ExitProcess: only it runs what was left for the end (atexit), and it has to be the same library that keeps the list.
+const paneExit = foreign.lib("c").fn<(code: i32) => void>("exit");
 
 const DOWN = 0, MOVE = 1, UP = 2, CANCEL = 3;
 // How long without a frame is a pause between two moves, how long after that the page is at rest, and how long until the next look when a
 // frame that asked for another one showed nothing: only showing one waits for the display.
 const PAUSE_AFTER = 40, REST_AFTER = 600, UNSEEN = 8;
 const WIDTH = 1280, HEIGHT = 832;
-const WM_DESTROY = 0x02, WM_SIZE = 0x05, WM_CLOSE = 0x10, WM_ERASE = 0x14, WM_KEYDOWN = 0x100, WM_CHAR = 0x102, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,
+const WM_DESTROY = 0x02, WM_SIZE = 0x05, WM_CLOSE = 0x10, WM_ENDSESSION = 0x16, WM_ERASE = 0x14, WM_KEYDOWN = 0x100, WM_CHAR = 0x102, WM_SYSKEYDOWN = 0x104, WM_SYSCHAR = 0x106, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,
   WM_MOUSEWHEEL = 0x20a, WM_MOUSEHWHEEL = 0x20e, WM_CAPTURECHANGED = 0x215, WM_ENTERSIZEMOVE = 0x231, WM_EXITSIZEMOVE = 0x232, WM_MOUSELEAVE = 0x2a3, WM_DPICHANGED = 0x2e0;
 const VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_ALT = 0x12;
 const UNICODE = 13;
@@ -230,8 +231,13 @@ function pressKey(key: number): void {
     pane?.screen?.key(code, (isDown(VK_SHIFT) ? 1 : 0) + (control ? 2 : 0) + (alt ? 4 : 0));
     pressTaken = true;
   }
+  if (!pressTaken && control && !alt && isCharacter(key)) pressTaken = heldKey(key, 2);
   if (pressTaken) askFrame();
 }
+// The digits and the letters, by the number of the key.
+function isCharacter(key: number): boolean { return (key >= 0x30 && key <= 0x39) || (key >= 0x41 && key <= 0x5a); }
+// A shortcut of the app: the character of the key, with what is held. Says whether the app took it.
+function heldKey(key: number, held: number): boolean { return pane?.screen?.key(key, held + (isDown(VK_SHIFT) ? 1 : 0)) === true; }
 function writeUnit(unit: number): void {
   if (unit >= 0xd800 && unit < 0xdc00) { highHalf = unit; return; }
   const code = unit >= 0xdc00 && unit < 0xe000 ? 0x10000 + (highHalf - 0xd800) * 1024 + (unit - 0xdc00) : unit;
@@ -301,6 +307,13 @@ function takeMessage(message: number, wide: number, long: number): boolean {
     case WM_KEYDOWN:
       pressKey(wide);
       return true;
+    // Alt and a character: what the app does not take is the menu's, as always.
+    case WM_SYSKEYDOWN:
+      pressTaken = isCharacter(wide) && !isDown(VK_CONTROL) && heldKey(wide, 4);
+      if (pressTaken) askFrame();
+      return pressTaken;
+    case WM_SYSCHAR:
+      return pressTaken;
     case WM_CHAR:
       writeUnit(wide);
       return true;
@@ -310,6 +323,10 @@ function takeMessage(message: number, wide: number, long: number): boolean {
     case WM_CLOSE:
       paneOpen = false;
       return true;
+    // The person is leaving the system, and it ends the program as soon as this returns: what an app does at its end has to run now.
+    case WM_ENDSESSION:
+      if (wide !== 0) paneExit(0);
+      return false;
     case WM_DESTROY:
       paneOpen = false;
       return true;

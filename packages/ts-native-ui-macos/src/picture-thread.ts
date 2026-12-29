@@ -2,6 +2,7 @@
 import { abi, foreign } from "native:ffi";
 import type { i32, isize, ptr, u32, usize } from "native:ffi";
 import { mem } from "native:mem";
+import { readyState } from "@meedwire/ts-native-ui-engine/box-tree/solid";
 
 "use raw";
 
@@ -14,7 +15,7 @@ const threadWidth = threadSystem.fn<(picture: usize) => usize>("CGImageGetWidth"
 const threadHeight = threadSystem.fn<(picture: usize) => usize>("CGImageGetHeight");
 const threadTexels = threadSystem.fn<(into: usize, format: usize, behind: usize, picture: usize, flags: u32) => isize>("vImageBuffer_InitWithCGImage");
 
-// The job of the page: what became of it (0 = not yet, 1 = the texels are there, -1 = they will not be), how many texels it has across and down,
+// The job of the page: what became of it (0 = not yet, -1 = the texels will not be there, the rest in `solid.ts`), how many texels it has across and down,
 // where they go and how many bytes are there.
 export const PAGE_STATE = 0, PAGE_WIDTH = 4, PAGE_HEIGHT = 8, PAGE_TEXELS = 16, PAGE_ROOM = 24, PAGE_BYTES = 32;
 // What the thread is given: the job of the page, the file, how it is decoded, the queue of the main thread, what tells the page there, and what
@@ -38,7 +39,7 @@ export function ntuiReadPictureThread(read: usize): usize {
       mem.writeI32(format, BITS_OF_ONE, 8);
       mem.writeI32(format, BITS_OF_ALL, 32);
       mem.writeI32(format, ORDER, RGBA);
-      if (threadTexels(into, format, 0, picture, NO_ALLOCATE) === 0) state = 1;
+      if (threadTexels(into, format, 0, picture, NO_ALLOCATE) === 0) state = readyState(mem.readUsize(job, PAGE_TEXELS), width * height * 4);
     }
     threadLeave(picture);
   }

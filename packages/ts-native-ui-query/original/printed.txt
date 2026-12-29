@@ -1,0 +1,43 @@
+shared mount: data(-); busy(true); size(-); all(0); ask(word1); all(1) | - busy - 1
+shared answer: data(one); busy(false); size(3); all(0); all(0) | one calm 3 0
+shared invalidate: ask(word1); busy(true); all(1); all(1) | one busy 3 1
+shared same answer: busy(false); all(0); all(0) | one calm 3 0
+shared same size: ask(word1); busy(true); all(1); all(1); data(two); busy(false); all(0); all(0) | two calm 3 0
+shared written: data(three); size(5) | three calm 5 0
+shared close: 
+observers left 0
+keys first: pages(1:pending); ask(word1); pages(1:first) | next back again first
+keys next: pages(2:first old); ask(word2) | next back again first old
+keys second: pages(2:second) | next back again second
+keys back: pages(1:first); ask(word1) | next back again first
+keys fails: pages(3:error no) | next back again error no
+keys again: ask(word3); pages(3:second old) | next back again second old
+keys third: pages(3:third) | next back again third
+switches off: switches(pending:idle:-) | on follow write pending -
+switches on: switches(pending:fetching:-); ask(word7) | on follow write pending -
+switches answer: switches(success:idle:seven) | on follow write success seven
+switches leaves: switches(success:idle:seven); switches(success:idle:seven) | on follow write success seven
+switches written:  | on follow write success seven
+switches back: switches(success:fetching:written); ask(word7) | on follow write success written
+mutations ready: list(-); adds(idle); saving(0); ask(list); list(a) | a add wait reset idle 0
+mutations sent: onMutate; adds(pending b); saving(1); list(a+b); ask(add b); adds(pending b); saving(1) | a+b add wait reset pending b 1
+mutations done: onSuccess(9:b); onSettled; own onSuccess; own onSettled; adds(done 9); saving(0) | a+b add wait reset done 9 0
+mutations undone: onMutate; adds(pending c); saving(1); list(a+b+c); ask(add c); adds(pending c); saving(1); onError(full:c); list(a+b); onSettled; adds(failed full); saving(0); catch full | a+b add wait reset failed full 0
+mutations reset: adds(idle) | a+b add wait reset idle 0
+mutations after close: onSuccess(10:b); onSettled
+feed mount: feed(- end calm); ask(feed1) | more - end calm
+feed first: feed(p1 more calm) | more p1 more calm
+feed asks: ask(feed2); feed(p1 more busy) | more p1 more busy
+feed second: feed(p1,p2 end calm) | more p1,p2 end calm
+many mount: many(-,-); ready(0); ask(word1); ask(word2) | grow -,- 0
+many answer: many(x,x); ready(2) | grow x,x 2
+many grow: many(x,-,x); ask(word3); many(x,-,x) | grow x,-,x 2
+many again: many(x,y,x) | grow x,y,x 2
+many one written: many(z,y,x) | grow z,y,x 2
+itself first: clock(-); ask(time); shown; clock(t0); shown | stop t0
+itself interval: ask(time); clock(t1); shown | stop t1
+itself hidden:  | stop t1
+itself back: ask(time); clock(t2); shown | stop t2
+itself stopped: clock(t2) | stop t2
+itself close: 
+QUERY_HOOKS_DONE

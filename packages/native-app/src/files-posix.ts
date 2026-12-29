@@ -55,7 +55,7 @@ function readWhole(path: string): Uint8Array | undefined {
         length += got;
       }
       const bytes = new Uint8Array(size);
-      for (let i = 0; i < size; i++) bytes[i] = mem.readU8(at, i);
+      mem.copy(mem.bytes(bytes), at, size);
       return bytes;
     });
   } finally { close(file); }
@@ -67,7 +67,7 @@ function writeWhole(folder: string, path: string, bytes: Uint8Array): void {
   let written = false;
   try {
     withBytes(bytes.length, (at: number): void => {
-      for (let i = 0; i < bytes.length; i++) mem.writeU8(at, i, bytes[i] ?? 0);
+      mem.copy(at, mem.bytes(bytes), bytes.length);
       let length = 0;
       while (length < bytes.length) {
         const gone = give(file, at + length, bytes.length - length);

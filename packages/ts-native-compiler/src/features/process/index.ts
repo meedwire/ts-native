@@ -66,6 +66,13 @@ function sourceReadsStdin(source: ts.SourceFile, checker: ts.TypeChecker): boole
   return found;
 }
 
+/** Hooks whose arguments go to a function of process as they are. */
+const PASSED_ON: [hook: string, target: string][] = [
+  ["__ntsc_timers_hook_warning", "__ntsc_process_emit_warning"],
+  ["__ntsc_events_hook_warning", "__ntsc_process_emit_warning"],
+  ["__ntsc_events_hook_tick", "__ntsc_process_queue_tick"],
+];
+
 /**
  * The runtime's weak hooks reach the runtimes the program has: a hook gets a
  * body only when the function it calls was woven.
@@ -93,14 +100,15 @@ function fillWeakHooks(statements: TopLevelStmt[], artifactMode: "executable" | 
     bodies.set("__ntsc_process_hook_timers_wait", [callStmt("__ntsc_timers_phase_wait")]);
     bodies.set("__ntsc_process_hook_timers_shutdown", [callStmt("__ntsc_timer_shutdown_native")]);
   }
-  // The timers' TimeoutOverflowWarning goes through process.emitWarning.
-  const warnTimers = hasTimers && functions.has("__ntsc_timers_hook_warning") && functions.has("__ntsc_process_emit_warning");
-  if (bodies.size === 0 && !warnTimers) return statements;
+  // What the timers and the EventTarget runtime ask of process: they work without it.
+  const passed = new Map(PASSED_ON.filter(([hook, target]) => functions.has(hook) && functions.has(target)));
+  if (bodies.size === 0 && passed.size === 0) return statements;
   return statements.map((stmt) => {
     if (stmt.kind !== "function") return stmt;
-    if (warnTimers && stmt.name === "__ntsc_timers_hook_warning") {
+    const target = passed.get(stmt.name);
+    if (target !== undefined) {
       const args: IRNode[] = stmt.params.map((name) => ({ kind: "Identifier", name }));
-      return { ...stmt, body: [{ kind: "expr", ir: { kind: "Call", callee: { kind: "Identifier", name: "__ntsc_process_emit_warning" }, args } }] };
+      return { ...stmt, body: [{ kind: "expr", ir: { kind: "Call", callee: { kind: "Identifier", name: target }, args } }] };
     }
     // A library's host may have its own function for them (features/async).
     if (hasAsync && artifactMode === "executable" && stmt.name === "__ntsc_async_unhandled") {

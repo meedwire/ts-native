@@ -6,7 +6,7 @@ import {
   SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_FOCUS_WITHIN, SELECTOR_STATE_HOVER, SELECTOR_STATE_OPEN, SELECTOR_STATE_TAKES_FOCUS, type Stylesheet,
 } from "@meedwire/ts-native-ui-css";
 import {
-  attributeOn, attributeText, checkedHandler, controlKind, fieldHandler, runReactiveTransaction, type UICheckedTarget, type UIElement, type UIEventHandler, type UINode, type UIPointerEvent, type UIProps,
+  attributeOn, attributeText, checkedHandler, controlKind, fieldHandler, isKeyHeard, runReactiveTransaction, takeFocusWanted, takeScrollWishes, tellError, tellKey, type UICheckedTarget, type UIElement, type UIErrorPlace, type UIEventHandler, type UINode, type UIPointerEvent, type UIProps,
 } from "@meedwire/ts-native-ui";
 import {
   ntuiInputAnchor, ntuiInputBreakUndoGroup, ntuiInputCaret, ntuiInputCaretOn, ntuiInputClearMarkedText, ntuiInputBlinkTick, ntuiInputDisplayCaret, ntuiInputDisplayText, ntuiInputGetValue, ntuiInputHasMarkedText, ntuiInputHasValue, ntuiInputCount, ntuiInputMarkedAt,
@@ -25,20 +25,24 @@ import {
 import { pagePosition } from "./out-of-flow";
 import { PageScrolls } from "./page-scroll";
 import { BLOCKS_X, BLOCKS_Y, Pointers, SLOP, touchBlocked } from "./pointers";
-import { scrollRoom, pageRoom, snapPoint, snaps, startsAtEnd } from "./scroll";
+import { scrollRoom, pageRoom, snapPoint, snaps, startsAtEnd, withinRoom } from "./scroll";
 import { pictures } from "./pictures";
 import { StyleBook, anyTouchAction } from "./styles";
 import { E_ANIMATION, E_END, E_ITERATION, E_RUN, E_START } from "./transitions";
 import { F_NONE, F_PAN_X, F_PAN_Y, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_IB, S_IL, S_IR, S_IT, resolveFixed, styleOf } from "./tables";
 import { TEXT, T_LETTERS, T_WIDTH, measureText, newText, textLength, textTable } from "./text";
-import { P_ELEMENT, P_PAGE, Tree, addressOf, type Place } from "./tree";
+import { P_ELEMENT, P_PAGE, Tree, addressOf, newTree, type Place } from "./tree";
 
 // What a pointer does, and the keys, by the numbers of `text-editing.ts`.
 export const POINTER_DOWN = 0, POINTER_MOVE = 1, POINTER_UP = 2, POINTER_CANCEL = 3;
-export const KEY_BACKSPACE = 1, KEY_DELETE = 2, KEY_ENTER = 7, KEY_TAB = 8, KEY_ESCAPE = 9, KEY_UP = NTUI_INPUT_KEY_UP, KEY_DOWN = NTUI_INPUT_KEY_DOWN, MOD_SHIFT = 1, MOD_CTRL = 2, MOD_META = 8;
+export const KEY_BACKSPACE = 1, KEY_DELETE = 2, KEY_ENTER = 7, KEY_TAB = 8, KEY_ESCAPE = 9, KEY_UP = NTUI_INPUT_KEY_UP, KEY_DOWN = NTUI_INPUT_KEY_DOWN, MOD_SHIFT = 1, MOD_CTRL = 2, MOD_ALT = 4, MOD_META = 8;
 // The keys that the model of the text knows too.
 const KEY_LEFT = 3, KEY_RIGHT = 4;
 export const KEY_HOME = 5, KEY_END = 6;
+// From here on the code is a character: a letter pressed with a modifier, which writes nothing.
+const FIRST_CHARACTER = 32;
+// By the code, the names of the web.
+const KEY_NAMES = ["", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", "Tab", "Escape", "", "ArrowUp", "ArrowDown"];
 
 function overWhite(color: number): number {
   const a = color >>> 24, left = 255 - a, part = (at: number): number => Math.round((((color >> at) & 255) * a + 255 * left) / 255) << at;
@@ -86,10 +90,12 @@ export class Screen {
   base = 0;
   grip = 0;
   speed = new Speed();
-  // What goes on after it: how far, since when, for how long.
+  // What goes on after it: how far, since when (NOW = the next frame), for how long; and along the other axis, when the app asked for both.
   thrown = 0;
   thrownAt = 0;
   thrownFor = 0;
+  baseToo = 0;
+  thrownToo = 0;
   hoverX = -1;
   hoverY = -1;
 
@@ -127,7 +133,7 @@ export class Screen {
     this.height = height;
     this.scale = scale;
     this.pointers = new Pointers(this, callApp);
-    this.tree = new Tree(this.bookFor(width, height), width, height);
+    this.tree = newTree(this.bookFor(width, height), width, height);
     this.tree.composer.density = scale;
     this.tree.onCarry = (from: Place, to: Place): void => this.follow(from, to);
     this.root = this.tree.mount(app);
@@ -179,6 +185,7 @@ export class Screen {
     this.across = across;
     this.base = at;
     this.thrown = to - at;
+    this.thrownToo = 0;
     this.thrownFor = flies ? Math.max(GLIDE, throwTime(speed)) : GLIDE;
     this.thrownAt = now;
     this.changed();
@@ -201,6 +208,7 @@ export class Screen {
   frame(now: number): boolean {
     this.now = now;
     let next = NEVER;
+    if (this.tree.waitsShown()) callApp(() => this.tree.tellShown());
     if (this.pointers.waiting) this.pointers.flush();
     if (now >= this.releaseAt) { this.releaseAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, 0); }
     if (now >= this.pressAt) { this.pressAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, this.pressed?.node ?? 0); }
@@ -226,6 +234,7 @@ export class Screen {
       if (this.tellMotion()) this.settle();
     }
     if (this.tellSizes()) next = 0;
+    if (this.tree.waitsShown()) next = 0;
     if (this.focus !== undefined && isText(this.focus) && now >= this.blinkAt) {
       if (ntuiInputBlinkTick() === 1) this.dirty = true;
       this.blinkAt = now + BLINK;
@@ -332,20 +341,74 @@ export class Screen {
     }
     return -1;
   }
-  // What the signals that changed ask for.
+  // What the signals that changed ask for. What changes because it was laid out enters the same frame.
   settle(): void {
     for (let round = 0; round < 4; round++) {
       this.leavePage();
       if (this.tree.update()) this.dirty = true;
       if (this.pages.arrive(this.tree)) this.sent = this.dirty = true;
       this.dropGone();
-      const eager = this.tree.eager;
+      this.scrollWanted();
+      const eager = this.tree.eager, moved = this.focusWanted(takeFocusWanted());
       this.tree.eager = undefined;
       if (eager !== undefined && !eager.gone && this.focus === undefined && takesFocus(eager)) { this.setFocus(eager, true); this.tellFocus(); }
       this.findNamed();
       this.syncFocused();
-      if (eager === undefined) return;
+      if (eager !== undefined || moved) continue;
+      if (!this.tree.waitsLaidOut()) return;
+      callApp(() => this.tree.tellLaidOut());
+      round = -1;
     }
+  }
+  // Says if it gave the focus to the element with this id.
+  private focusWanted(id: string): boolean {
+    if (id === "") return false;
+    const place = this.tree.places.find((one) => takesFocus(one) && "#" + one.element!.id === id && this.isShown(one));
+    if (place === undefined || place === this.focus) return false;
+    this.setFocus(place, true);
+    this.tellFocus();
+    return true;
+  }
+  // Goes where the app asked. One box at a time goes smoothly: the one before gets to its place at once.
+  private scrollWanted(): void {
+    for (const wish of takeScrollWishes()) {
+      const place = this.tree.places.find((one) => one.kind === P_ELEMENT && one.element !== undefined && "#" + one.element.id === wish.id && this.isShown(one));
+      if (place === undefined) continue;
+      const own = this.moving === place, dragged = this.moving !== undefined && this.thrownFor === 0;
+      if (own) this.stop();
+      if (this.uneasy === place) { this.uneasy = undefined; this.snapAt = NEVER; }
+      const x = this.placeFor(place, true, wish.left), y = this.placeFor(place, false, wish.top);
+      if (x === place.x && y === place.y) continue;
+      this.noteScroll(place);
+      if (!wish.smooth || (dragged && !own)) { this.goTo(place, true, x); this.goTo(place, false, y); this.sent = true; continue; }
+      this.finishFlight();
+      const across = Math.abs(x - place.x) >= Math.abs(y - place.y);
+      this.moving = this.hold(place);
+      this.tree.grabbed = place;
+      this.across = across;
+      this.base = across ? place.x : place.y;
+      this.thrown = (across ? x : y) - this.base;
+      this.baseToo = across ? place.y : place.x;
+      this.thrownToo = (across ? y : x) - this.baseToo;
+      this.thrownFor = GLIDE;
+      this.thrownAt = NOW;
+      this.changed();
+    }
+  }
+  private placeFor(place: Place, across: boolean, wanted: number | undefined): number {
+    const n = addressOf(place.node), axis = across ? N_X : N_Y;
+    if (wanted === undefined || (mem.readI32(styleOf(n), S_FLAGS) & (across ? F_PAN_X : F_PAN_Y)) === 0) return across ? place.x : place.y;
+    const at = withinRoom(n, axis, Math.round(wanted * PX));
+    return snaps(n, axis) ? snapPoint(n, axis, at) : at;
+  }
+  private finishFlight(): void {
+    const place = this.moving;
+    if (place === undefined || this.thrownFor === 0) return;
+    this.noteScroll(place);
+    this.goTo(place, this.across, this.base + this.thrown);
+    if (this.thrownToo !== 0) this.goTo(place, !this.across, this.baseToo + this.thrownToo);
+    this.sent = true;
+    this.stop();
   }
   dropGone(): void {
     if (this.pressed?.gone) this.pressed = undefined;
@@ -428,14 +491,17 @@ export class Screen {
     this.downY = y;
     this.x = x;
     this.y = y;
-    this.stopped = this.moving !== undefined && this.thrownFor > 0;
+    const node = this.at(x, y), left = touchedX, holder = this.holderOf(node), flying = this.moving !== undefined && this.thrownFor > 0;
+    // A finger on what flies takes it, and that is all it does. The mouse, and a finger elsewhere, click while it goes on.
+    this.stopped = flying && !mouse && this.isIn(this.moving!, node);
     this.strayed = false;
-    this.uneasy = this.stopped ? this.moving : undefined;
-    this.snapAt = NEVER;
-    this.stop();
+    if (this.stopped || !flying) {
+      this.uneasy = this.stopped ? this.moving : undefined;
+      this.snapAt = NEVER;
+      this.stop();
+    }
     this.speed.clear();
     this.speed.add(now, x, y);
-    const node = this.at(x, y), left = touchedX, holder = this.holderOf(node);
     this.pressed = holder === undefined ? undefined : this.hold(holder);
     if (this.stopped) return;
     if (mouse) {
@@ -449,11 +515,14 @@ export class Screen {
       this.light(SELECTOR_STATE_ACTIVE, node);
     } else if (holder !== undefined) { this.pressAt = now + PRESS_AFTER; this.wake = Math.min(this.wake, this.pressAt); }
   }
+  isIn(place: Place, node: number): boolean {
+    return place.kind === P_PAGE || (node >= place.node && node < place.node + mem.readI32(addressOf(place.node), N_SPAN));
+  }
   drag(x: number, y: number, now: number): void {
     this.x = x;
     this.y = y;
     this.speed.add(now, x, y);
-    if (this.moving !== undefined) { this.changed(); return; }
+    if (this.moving !== undefined && this.thrownFor === 0) { this.changed(); return; }
     if (this.mouse) {
       if (!this.selecting || this.focus === undefined) return;
       const text = addressOf(this.focus.node + 1), left = pagePosition(this.root, text, N_X) - this.scrolledAcross(this.focus);
@@ -503,7 +572,7 @@ export class Screen {
     this.selecting = false;
     this.x = x;
     this.y = y;
-    const pressed = this.pressed, moving = this.moving;
+    const pressed = this.pressed, moving = this.thrownFor === 0 ? this.moving : undefined;
     this.pressed = undefined;
     if (moving !== undefined) {
       this.pressAt = NEVER;
@@ -555,8 +624,7 @@ export class Screen {
     this.selecting = false;
     this.pressed = undefined;
     this.pressAt = NEVER;
-    if (this.moving !== undefined) this.changed();
-    this.stop();
+    if (this.moving !== undefined && this.thrownFor === 0) { this.changed(); this.stop(); }
     this.light(SELECTOR_STATE_ACTIVE, 0);
   }
   hover(x: number, y: number): void {
@@ -596,8 +664,10 @@ export class Screen {
   move(now: number): boolean {
     const place = this.moving;
     if (place === undefined) return false;
+    if (this.thrownAt === NOW) this.thrownAt = now;
     const flying = this.thrownFor > 0, part = flying ? (now - this.thrownAt) / this.thrownFor : 0;
     const wanted = Math.round(flying ? this.base + this.thrown * throwPart(part) : this.base + (this.grip - (this.across ? this.x : this.y)) * PX);
+    if (flying && this.thrownToo !== 0) this.goTo(place, !this.across, Math.round(this.baseToo + this.thrownToo * throwPart(part)));
     if (wanted !== (this.across ? place.x : place.y)) {
       const further = this.goTo(place, this.across, wanted);
       // Rows that turned out to be taller or shorter than expected.
@@ -921,6 +991,7 @@ export class Screen {
 
   // A paste is undone on its own, apart from what was typed around it.
   paste(text: string): void {
+    if (this.focus === undefined || !isText(this.focus)) return;
     ntuiInputBreakUndoGroup();
     this.insert(text);
     ntuiInputBreakUndoGroup();
@@ -928,6 +999,7 @@ export class Screen {
   // Text a person typed.
   insert(text: string): void {
     const field = this.focus;
+    if ((field === undefined || !isText(field)) && this.heard(text, 0)) return;
     if (field === undefined) return;
     if (!isText(field)) { if (text === " " && isControl(field)) this.click(field.node, 0, 0); return; }
     const before = ntuiInputGetValue(field.field);
@@ -951,8 +1023,20 @@ export class Screen {
     const from = ntuiInputMarkedAt();
     return ntuiInputDisplayText(this.focus!.field).slice(from, ntuiInputDisplayCaret());
   }
+  // The shortcuts of the app. What an accent or an input method is still writing is not a key of the app.
+  private heard(key: string, modifiers: number): boolean {
+    if (key === "" || !isKeyHeard() || ntuiInputHasMarkedText()) return false;
+    const has = (one: number): boolean => (modifiers & one) !== 0, typing = this.focus !== undefined && isText(this.focus);
+    let taken = false;
+    callApp(() => { taken = tellKey({ key, shift: has(MOD_SHIFT), ctrl: has(MOD_CTRL), alt: has(MOD_ALT), meta: has(MOD_META), typing }); });
+    if (taken) this.settle();
+    return taken;
+  }
   // Returns whether the key meant something here.
   key(code: number, modifiers: number): boolean {
+    if (this.heard(code < FIRST_CHARACTER ? KEY_NAMES[code] ?? "" : String.fromCodePoint(code).toLowerCase(), modifiers)) return true;
+    // Of the keys held with META only the arrows and the ends of a line mean something in a field.
+    if (code >= FIRST_CHARACTER || ((modifiers & MOD_META) !== 0 && (code === KEY_ENTER || code === KEY_TAB || code === KEY_ESCAPE || code === KEY_BACKSPACE || code === KEY_DELETE))) return false;
     if (code === KEY_TAB) return this.focusNext((modifiers & MOD_SHIFT) !== 0);
     const field = this.focus;
     if (field !== undefined && code === KEY_ENTER && field.element!.tagName !== "input" && !isArea(field) && (isControl(field) || isLink(field.element!))) { this.click(field.node, 0, 0); return true; }
@@ -1203,13 +1287,22 @@ export function setErrorLog(log: (text: string) => void): void { logError = log;
 let followLink = (address: string): void => { throw new Error("nothing here opens " + address); };
 export function setLinks(follow: (address: string) => void): void { followLink = follow; }
 function callApp(run: () => unknown): void {
-  try { runReactiveTransaction(run); } catch (error) { logError("uncaught " + errorText(error)); }
+  try { runReactiveTransaction(run); } catch (error) { sayError("uncaught " + errorText(error), error, "event", ""); }
+}
+// To the log, and to who asked for it with `onError`. That one may fail too, and it goes no further than the log.
+function sayError(text: string, error: unknown, during: UIErrorPlace, at: string): void {
+  logError(text);
+  try { runReactiveTransaction(() => tellError(error, during, at)); } catch (failure) { logError("uncaught (in onError) " + errorText(failure)); }
 }
 function errorText(error: unknown): string { return error instanceof Error ? error.name + ": " + error.message : String(error); }
 // A promise of the app failed and nothing handled it: the same log, and the page goes on too. `place` is where the app wrote it, "" when it did not.
 export function logRejection(error: unknown, place: string): void {
-  logError("uncaught (in promise) " + errorText(error) + (place === "" ? "" : ", at " + place));
+  sayError("uncaught (in promise) " + errorText(error) + (place === "" ? "" : ", at " + place), error, "promise", place);
 }
+// And a timer of the app: the others go on.
+export function logTimerError(error: unknown): void { sayError("uncaught (in a timer) " + errorText(error), error, "timer", ""); }
+// The drawing of the page. The caller ends the program after this.
+export function logFrameError(error: unknown): void { sayError("uncaught: " + errorText(error), error, "frame", ""); }
 function tell(e: UIElement, handler: UIEventHandler | undefined, type: UIPointerEvent["type"], value: string | undefined): void {
   if (handler !== undefined) callApp(() => handler({ type, value, x: 0, y: 0, target: e, currentTarget: e }));
 }

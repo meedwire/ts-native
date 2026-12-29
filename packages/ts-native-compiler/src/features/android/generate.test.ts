@@ -69,6 +69,8 @@ describe.skipIf(!hasSdk)("android:", () => {
   test("a program without Java, another system and a package that does not exist are errors", () => {
     const uri = 'import { Uri } from "android:android.net";\nUri.parse("a:b");\n';
     expect(errorsOf(uri, "executable")).toContain("there is no Java in an executable");
+    // One that only gives the Activity, as the renderer does, has nobody to receive it, and runs.
+    expect(errorsOf('import { provideActivity } from "android:host";\nprovideActivity(0);\n', "executable")).toBe("");
     expect(errorsOf(uri, "shared", "darwin")).toContain("this program is for darwin");
     expect(errorsOf('import { A } from "android:nowhere";\nA.x();\n')).toContain("has no package of this name");
   }, 120000);

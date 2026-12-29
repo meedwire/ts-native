@@ -109,7 +109,7 @@ Um único código TypeScript chama o Windows; só o arquivo que fala com a plata
 por sufixo). Nenhum C no produto: C só no carregador de teste `fixtures/checks/native-ffi-windows/harness/loader.c`.
 
 - **DLL por nome, resolvida na ligação.** `foreign.lib("kernel32")`, `"user32"`, `"dxgi"`, `"d3d12"`, `"d3dcompiler_47"`,
-  `"ole32"`, `"vulkan-1"`... (qualquer nome simples, `.dll` opcional, minúsculo na chave) + `.fn<(…) => T>("Simbolo")`. O
+  `"ole32"`, `"vulkan-1"`... (qualquer nome simples, `.dll` opcional, minúsculo na chave; a que não é `.dll` leva a extensão: `"winspool.drv"`) + `.fn<(…) => T>("Simbolo")`. O
   compilador não tem lista de DLLs: devolve `CompileToAssemblyResult.importLibraries` / `<saida>.link.json`
   (`{ "dxgi": ["CreateDXGIFactory1"], … }`) e `writeWindowsImportLibraries` (`packages/ts-native-module-kit/src/windows.ts`) gera um `.def`
   só com os símbolos usados + `zig dlltool` por DLL, ligado antes dos `-l`. Um caminho único, com ou sem `.def` no zig (`vulkan-1`

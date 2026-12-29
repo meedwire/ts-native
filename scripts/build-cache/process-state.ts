@@ -28,7 +28,7 @@ export interface ModuleStateFinding {
 
 const MUTATORS = new Set(["set", "add", "push", "delete", "clear", "splice", "unshift", "pop", "shift", "sort", "reverse", "fill"]);
 const SAFE_CONSTRUCTORS = /^(Map|Set|WeakMap|WeakSet|Array|RegExp|TextEncoder|TextDecoder|Error)$/;
-const RUNTIME_SOURCE = /\/runtime\/|\/runtime[-.a-z0-9]*\.ts$|\.test\.tsx?$|\.d\.ts$/;
+const RUNTIME_SOURCE = /\/(?:runtime|testing)\/|\/runtime[-.a-z0-9]*\.ts$|\.test\.tsx?$|\.d\.ts$/;
 
 /**
  * O que roda dentro de uma compilação: o compilador com o seu `cli.ts`, assembler e, de

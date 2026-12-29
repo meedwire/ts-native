@@ -6,6 +6,7 @@
  * Identifier the emitter lowers inline). Unlike native:map, `mem` is a singleton
  * — there is no constructor and no per-variable tracking — so the receiver is not
  * threaded as an argument.
+ * `mem.bytes(view)` is a field of the runtime class of the view (`typedarray/runtime`).
  */
 import ts from "typescript";
 import type { IRMemberAccess, IRNode, TopLevelStmt } from "../../ir/nodes.ts";
@@ -129,6 +130,8 @@ function transformNode(node: IRNode, env: TransformEnv): IRNode {
         env.memBindingNames.has(callee.object.name) &&
         typeof callee.property === "string"
       ) {
+        const view = args[0];
+        if (callee.property === "bytes" && view !== undefined) return { kind: "MemberAccess", object: view, property: "__ntsc_address", loc: node.loc };
         const intrinsic = MEM_METHOD_TO_INTRINSIC[callee.property];
         if (intrinsic) {
           // Drop the `mem` receiver; the intrinsic takes the raw args directly.

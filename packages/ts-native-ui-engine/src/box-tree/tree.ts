@@ -7,7 +7,7 @@ import {
   attributeOn, attributeText, isComponentNode, isElement, isListContent, isSignal, newOwnerScope, nodeFromSignal, ownsSomething, releaseOwnerScope, runComponent, sameComponent, takeChangedWatchers,
   unwatchSignals, watchSignals, type OwnerScope, type UIComponentNode, type UIElement, type UINode, type OwnedRun, type SignalCell,
 } from "@meedwire/ts-native-ui";
-import { cased, classText, dropEarlyRuns, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes } from "./compose";
+import { cased, classText, dropEarlyRuns, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
 import { forgetLastFragment, scratchMark, scratchReset, scratchTake } from "./fragments";
 import { layoutTree } from "./out-of-flow";
 import { clearScrolls, setPageScroll, setScroll } from "./paint";
@@ -24,7 +24,7 @@ import { NTUI_WEB_MOTION_PHASE_AFTER, NTUI_WEB_MOTION_PHASE_BEFORE, ntuiWebMotio
 import { E_ANIMATION, E_ANIMATION_END, E_ITERATION, changesFor, changesInside, changesText, showChanges, writeChanges, type Changes, type Words } from "./transitions";
 import { anySnaps, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, firstStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
-  AUTO, B_ELEMENT, B_ESCAPES, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_SIZES, B_STALE, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_BITS, N_EXTRA, N_H, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
+  AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
   L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable,
 } from "./tables";
 import { measureText, textContent } from "./text";
@@ -143,7 +143,7 @@ export function placeEveryElement(on: boolean): void { everyElement = on; }
 // The places of every page by their number, which is what a signal that changes says. The number of a place that left is only given again
 // after what was said was heard: until then it may be about the place that left.
 const byId: (Place | undefined)[] = [], freeIds: number[] = [], leftIds: number[] = [];
-function forgetId(id: number): void {
+export function forgetId(id: number): void {
   byId[id] = undefined;
   leftIds.push(id);
 }
@@ -162,6 +162,7 @@ export class Tree {
   pool: Place[] = nothing;
   // The pool that the three chains are about: its components by themselves, by what they are given and the kind of parent, and by what they are given.
   sorted: Place[] = nothing;
+  poolMarked = false;
   own = new Chains<UIComponentNode>();
   alikeHere = new Chains<number>();
   alike = new Chains<number>();
@@ -204,7 +205,7 @@ export class Tree {
     this.book = book;
     this.width = width;
     this.height = height;
-    this.composer = new Composer(book, (element: UIElement, node: number): void => {
+    this.composer = this.newComposer(book, (element: UIElement, node: number): void => {
       if (this.wanted(element) || this.happens(node)) {
         const place = this.addPlace(P_ELEMENT, node, element, kindOfNode(node), undefined);
         if (element.tagName === "img") { place.picture = this.composer.picture; this.settled = -1; }
@@ -215,6 +216,17 @@ export class Tree {
     this.composer.rows = (source: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean => this.list(source, parent, kind, above);
   }
 
+  // What a page that keeps something with each component does in another way (`instances.ts`). There SAME says that the last run of a body gave what
+  // the one before gave, and it hears when the page is laid out and shown.
+  same = false;
+  newComposer(book: StyleBook, listener: NodeListener): Composer { return new Composer(book, listener); }
+  runAgain(_place: Place, component: UIComponentNode, scope: OwnerScope): OwnedRun<UINode> { return runComponent(component, scope); }
+  poolOf(old: Place[]): Place[] { return old.filter((place) => place.rows !== undefined); }
+  written(): void { dropEarlyRuns(); }
+  waitsLaidOut(): boolean { return false; }
+  tellLaidOut(): void {}
+  waitsShown(): boolean { return false; }
+  tellShown(): void {}
   mount(app: UINode): number {
     this.root = this.write(app);
     layoutTree(this.root, this.width * PX, this.height * PX);
@@ -225,7 +237,7 @@ export class Tree {
     const root = this.composer.page(app, (parent: number, kind: StyleKind): boolean => this.fill(this.addPlace(P_PAGE, nodeEnd(), app, kind, undefined), app, parent));
     this.places = this.fresh;
     this.fresh = [];
-    dropEarlyRuns();
+    this.written();
     this.moved = true;
     return root;
   }
@@ -337,13 +349,14 @@ export class Tree {
   writeRows(place: Place, rows: ListRows, parent: number): boolean {
     const pool = this.pool, given: (UIComponentNode | undefined)[] = [];
     let outside = false;
+    rows.single = true;
     this.composer.last = this.composer.plain || rows.start === 0 ? undefined : this.rowBefore(place, rows);
     this.composer.finish(this.composer.newNode(rows.before, parent, 0), false);
     for (let i = rows.start; i < rows.end; i++) {
       const row = rows.given[i - rows.was] ?? componentOf(rows.content.rowNode(i));
       given.push(row);
-      this.pool = i >= rows.was && i < rows.wasEnd ? pool : nothing;
-      if (row !== undefined && this.component(row, row, parent, place.inside, place.above, true)) outside = true;
+      if (row !== undefined && this.writeRow(row, rows.content.rowKeys[i] ?? "", i >= rows.was && i < rows.wasEnd ? pool : nothing, pool, parent, place)) outside = true;
+      if (row === undefined || (this.composer.last?.siblingIndex ?? i) !== i) rows.single = false;
     }
     this.pool = pool;
     rows.was = rows.start;
@@ -351,6 +364,11 @@ export class Tree {
     rows.given = given;
     this.composer.finish(this.composer.newNode(rows.after, parent, 0), false);
     return outside;
+  }
+  // POOL: where the row can be. ALL: where any row can.
+  writeRow(row: UIComponentNode, _key: string, pool: Place[], _all: Place[], parent: number, place: Place): boolean {
+    this.pool = pool;
+    return this.component(row, row, parent, place.inside, place.above, true);
   }
   watch(place: Place, run: OwnedRun<UINode>): void {
     unwatchSignals(place.cells, place.id);
@@ -384,6 +402,7 @@ export class Tree {
     if (this.sorted !== this.pool) this.sortPool();
     const same = this.among(this.own, source, source);
     if (same >= 0) return same;
+    if (!this.poolMarked) this.markPool();
     const mark = this.markOf(source, false);
     if (mark < 0) return -1;
     const inside = this.numbers.of(kind, false), here = inside < 0 ? -1 : this.among(this.alikeHere, mark * 31 + inside, source);
@@ -409,14 +428,22 @@ export class Tree {
     this.clearChains();
     this.sorted = this.pool;
     this.own.open(this.pool.length);
+    // From the end, for the first of each chain to be the first of the pool.
+    for (let i = this.pool.length - 1; i >= 0; i--) {
+      const place = this.pool[i]!, known = place.kind === P_COMPONENT ? componentOf(place.source) : undefined;
+      if (known !== undefined) this.own.add(known, i);
+    }
+  }
+  // By what they are given, which reads all of it: only once something that is not there itself is looked for. The rows of a list that scrolls
+  // are the very same ones.
+  markPool(): void {
+    this.poolMarked = true;
     this.alikeHere.open(this.pool.length);
     this.alike.open(this.pool.length);
-    // From the end, for the first of each chain to be the first of the pool.
     for (let i = this.pool.length - 1; i >= 0; i--) {
       const place = this.pool[i]!, known = place.kind === P_COMPONENT ? componentOf(place.source) : undefined;
       if (known === undefined) continue;
       const mark = this.markOf(known, true);
-      this.own.add(known, i);
       this.alikeHere.add(mark * 31 + this.numbers.of(place.inside, true), i);
       this.alike.add(mark, i);
     }
@@ -439,6 +466,8 @@ export class Tree {
     if (this.sorted === nothing) return;
     this.sorted = nothing;
     this.own.clear();
+    if (!this.poolMarked) return;
+    this.poolMarked = false;
     this.alikeHere.clear();
     this.alike.clear();
     this.numbers.clear();
@@ -530,22 +559,21 @@ export class Tree {
   update(): boolean {
     let any = false;
     for (let round = 0; round < 8; round++) {
-      const ids = takeChangedWatchers();
-      const changed: Place[] = [];
-      for (const id of ids) { const place = byId[id]; if (place !== undefined) { place.changed = true; marks += 1; } }
+      const ids = takeChangedWatchers(), told: Place[] = [];
+      for (const id of ids) { const place = byId[id]; if (place !== undefined) { place.changed = true; marks += 1; told.push(place); } }
       for (const id of leftIds) freeIds.push(id);
       leftIds.length = 0;
       if (this.marksSeen === marks) break;
+      // Only the few that a signal told, or whoever has a mark.
+      const changed = told.length <= FEW && marks - this.marksSeen === told.length ? this.inOrder(told) : this.marked();
       this.marksSeen = marks;
-      placesLooked += this.places.length;
-      for (const place of this.places) if (place.changed || place.again) changed.push(place);
       if (changed.length === 0) break;
       for (const place of changed) {
         if (place.gone || !(place.changed || place.again)) continue;
-        const again = !place.changed;
+        const again = !place.changed, written = place.again;
         place.changed = false;
         place.again = false;
-        if (again) this.replace(place, place.content); else this.refresh(place);
+        if (again) this.replace(place, place.content); else this.refresh(place, written);
       }
       any = true;
       this.layout();
@@ -592,7 +620,7 @@ export class Tree {
     for (const place of this.places) {
       const around = place.outer;
       if (place.picture !== id || around === undefined || place.element === undefined || place.element.tagName !== "img" || attributeText(place.element, "alt").length === 0) continue;
-      if (around.kind === P_PAGE || around.kind === P_LIST) { around.content = around.source; around.again = true; } else around.changed = true;
+      if (around.kind === P_PAGE || around.kind === P_LIST) { around.content = around.source; around.again = true; } else { around.changed = true; around.again = true; }
       marks += 1;
     }
   }
@@ -613,7 +641,8 @@ export class Tree {
       if (background > 0) for (const layer of backgrounds[background]!.layers) if (layer.picture > 0) this.shown[layer.picture] = this.showing;
     }
   }
-  refresh(place: Place): void {
+  // WRITTEN: its nodes are written again even if it gives the same.
+  refresh(place: Place, written: boolean): void {
     const source = place.source;
     if (isSignal(source)) {
       const value = nodeFromSignal(source);
@@ -625,9 +654,10 @@ export class Tree {
     if (component === undefined) return;
     const scope = place.scope ?? newOwnerScope();
     releaseOwnerScope(scope);
-    const run = runComponent(component, scope);
+    const run = this.runAgain(place, component, scope);
     place.scope = ownsSomething(scope) ? scope : undefined;
     this.watch(place, run);
+    if (this.same && !written) return;
     this.replace(place, run.value);
   }
   // One text in place of another.
@@ -643,9 +673,7 @@ export class Tree {
 
   replace(place: Place, content: UINode): void {
     const start = place.node, old = place.count, first = addressOf(start), parent = first - mem.readI32(first, N_UP) * NODE, from = numberOfNode(nodeEnd());
-    let low = 0;
-    while (this.places[low] !== place) low += 1;
-    low += 1;
+    const low = this.indexOf(place) + 1;
     let high = low;
     while (high < this.places.length && this.places[high]!.node < start + old) high += 1;
     const siblings = place.siblings;
@@ -662,19 +690,19 @@ export class Tree {
     for (const inner of had) if (!inner.kept) this.drop(inner);
     if (this.leaving.length > 0) this.leaving = this.leaving.filter((root) => !root.gone);
     this.emptyPool();
-    dropEarlyRuns();
-    const beside = this.statesIn(first, first + old * NODE);
+    this.written();
+    const beside = this.statesIn(first, first + old * NODE), box = leavers.length === 0 && isOneBox(first, old, parent) ? first : 0;
+    if (box !== 0) keepMeasures(box);
     releaseNodes(first, first + old * NODE);
     moveIn(start, old, from, count);
     for (let c = first; c < first + count * NODE; c += mem.readI32(c, N_SPAN) * NODE) mem.writeI32(c, N_UP, (c - parent) / NODE);
-    const next: Place[] = this.places.slice(0, low);
-    for (const inner of this.fresh) { inner.node += start - from; inner.kept = false; next.push(inner); }
-    for (let i = high; i < this.places.length; i++) { const after = this.places[i]!; after.node += delta; next.push(after); }
-    this.places = next;
+    // The lists of `layoutTouched` are the same when nothing of them was here, nothing is, and nothing after it went elsewhere.
+    if (delta !== 0 || this.fresh.length !== had.length || had.some(isListed) || this.fresh.some(isListed)) this.moved = true;
+    this.putFresh(low, high, start - from, delta);
     for (let o = place.outer; o !== undefined; o = o.outer) o.count += delta;
     this.settleParents(parent, first + count * NODE, delta, outside);
-    this.touched.push(numberOfNode(parent));
-    this.moved = true;
+    this.touched.push(box !== 0 && isOneBox(first, count, parent) && takeMeasures(first) ? start : numberOfNode(parent));
+    forgetLastFragment();
     this.besideAll(this.fresh);
     this.fresh = [];
     if (beside) this.beside(parent);
@@ -687,6 +715,36 @@ export class Tree {
     if (around === undefined) { around = place; while (around.outer !== undefined) around = around.outer; }
     around.again = true;
     marks += 1;
+  }
+  // Where a place is in `places`, which go by their nodes: those that begin at the same one are together. -1: it is of another page.
+  indexOf(place: Place): number {
+    const places = this.places;
+    let low = 0, high = places.length;
+    while (low < high) { const middle = (low + high) >> 1; if (places[middle]!.node < place.node) low = middle + 1; else high = middle; }
+    for (; low < places.length && places[low]!.node === place.node; low++) if (places[low] === place) return low;
+    return -1;
+  }
+  marked(): Place[] {
+    placesLooked += this.places.length;
+    return this.places.filter((place) => place.changed || place.again);
+  }
+  // Those of this page, as they are in it: who is around comes first.
+  inOrder(some: Place[]): Place[] {
+    const at: number[] = [];
+    for (const place of some) { const i = this.indexOf(place); if (i >= 0 && !at.includes(i)) at.push(i); }
+    placesLooked += at.length;
+    return at.sort((a, b) => a - b).map((i) => this.places[i]!);
+  }
+  // `fresh` in place of those from LOW to HIGH. BY: how far its nodes go; DELTA: those of the places after. As many as before: the others stay where they are.
+  putFresh(low: number, high: number, by: number, delta: number): void {
+    const fresh = this.fresh, places = this.places;
+    for (const inner of fresh) { inner.node += by; inner.kept = false; }
+    if (delta !== 0) for (let i = high; i < places.length; i++) places[i]!.node += delta;
+    if (fresh.length === high - low) { for (let i = 0; i < fresh.length; i++) places[low + i] = fresh[i]!; return; }
+    const next = places.slice(0, low);
+    for (const inner of fresh) next.push(inner);
+    for (let i = high; i < places.length; i++) next.push(places[i]!);
+    this.places = next;
   }
   // Gives what was kept in another kind of parent the styles it has there. Returns whether something in it is out of the flow.
   settleKinds(): boolean {
@@ -715,7 +773,8 @@ export class Tree {
     for (let c = place.node; c < end; c++) {
       while (i < this.fresh.length && (this.fresh[i]!.node < c || (this.fresh[i]!.node === c && this.fresh[i]!.kind !== P_ELEMENT))) i += 1;
       if ((i < this.fresh.length && this.fresh[i]!.node === c) || (mem.readI32(addressOf(c), N_BITS) & B_ELEMENT) === 0 || !this.happens(addressOf(c))) continue;
-      if (this.composer.plain) place.changed = true; else place.again = true;
+      if (this.composer.plain) place.changed = true;
+      place.again = true;
       marks += 1;
       return;
     }
@@ -1066,7 +1125,7 @@ export class Tree {
   resize(book: StyleBook, width: number, height: number): void {
     this.endLeaving(true);
     const app = this.places[0]!.source, old = this.places;
-    this.pool = old.filter((place) => place.rows !== undefined);
+    this.pool = this.poolOf(old);
     releaseNodes(this.root, this.root + mem.readI32(this.root, N_SPAN) * NODE);
     undoNodes(this.root);
     resetLooks();
@@ -1174,6 +1233,7 @@ export class Tree {
     if (kind.style.until <= 0) { place.motion = undefined; return; }
     const parent = kindOfNode(n - mem.readI32(n, N_UP) * NODE).style;
     place.motion = { style: old?.style ?? firstStyle(), kind, parent, matched: matchedRules(this.book.sheet, kind.node), looks: old?.looks ?? newLooks(), born, done: false, turn, waits: false };
+    if (born >= 0) this.carried.push(place);
   }
   // Moves the animations to an instant, in ms. Returns whether any goes on after it.
   tick(now: number): boolean {
@@ -1182,17 +1242,14 @@ export class Tree {
     let goes = false;
     for (const place of this.moving) {
       if (place.gone) continue;
-      if (place.motion === undefined) this.startMotion(place, now, -1);
+      if (place.motion === undefined) this.startMotion(place, -1, -1);
       const motion = place.motion;
       if (motion === undefined) continue;
       // It begins again when it is displayed.
       if (this.isHidden(place.node)) { motion.born = -1; motion.done = false; motion.turn = -1; motion.waits = false; continue; }
       if (motion.done) continue;
       if (motion.born < 0) motion.born = now;
-      const changes = place.changes;
-      if (changes !== undefined) this.showBase(place, changes);
-      this.moveOn(place, motion, now - motion.born);
-      if (changes !== undefined) { changes.bases[0] = mem.readI32(addressOf(place.node), N_STYLE); this.showOwn(place, changes); }
+      this.showInstant(place, motion, now - motion.born);
       this.tellMotion(place, motion, now - motion.born);
       if (now - motion.born >= motion.kind.style.until) motion.done = true; else goes = true;
     }
@@ -1201,6 +1258,21 @@ export class Tree {
     for (const event of told) this.events.push(event);
     this.endLeaving(false);
     return goes;
+  }
+  showInstant(place: Place, motion: Motion, time: number): void {
+    const changes = place.changes;
+    if (changes !== undefined) this.showBase(place, changes);
+    this.moveOn(place, motion, time);
+    if (changes !== undefined) { changes.bases[0] = mem.readI32(addressOf(place.node), N_STYLE); this.showOwn(place, changes); }
+  }
+  // The elements that were made again in the middle of an animation, or after it. They begin with its first instant: they go to the one the person
+  // sees with the layout, not with the next frame, because a click may come before it.
+  private carried: Place[] = [];
+  private catchUp(): void {
+    if (this.carried.length === 0) return;
+    const list = this.carried;
+    this.carried = [];
+    for (const place of list) if (!place.gone && place.motion !== undefined && place.motion.born >= 0 && !this.isHidden(place.node)) this.showInstant(place, place.motion, this.now - place.motion.born);
   }
   // Whether it, or something around it, is not displayed.
   isHidden(node: number): boolean {
@@ -1279,6 +1351,7 @@ export class Tree {
   // Lays out what changed, brings the rows that are in view now, and lets nothing be scrolled past its end.
   layout(): void {
     this.layoutTouched();
+    this.catchUp();
     this.settle();
   }
   settle(): void {
@@ -1337,19 +1410,90 @@ export class Tree {
       rows.start = range.start;
       rows.end = range.end;
       writeSpacers(rows);
-      this.replace(place, place.source);
-      return true;
-    }
-    if (!writeSpacers(rows)) return false;
+      if (!this.passRows(place, rows)) { this.replace(place, place.source); return true; }
+    } else if (!writeSpacers(rows)) return false;
     for (const at of [first, first + (place.count - 1) * NODE]) mem.writeI32(at, N_BITS, (mem.readI32(at, N_BITS) | B_STALE) & ~(B_SIZES | B_USED | B_LEARNED));
     this.touched.push(numberOfNode(box));
     return true;
+  }
+  // Takes out the rows that are no longer there and puts in those that come, and does not look into the others: what a frame of a scroll costs
+  // is what changed in it. Returns false, with nothing done, when a row that stays may have to change: then all of them are gone through.
+  passRows(place: Place, rows: ListRows): boolean {
+    const { was, wasEnd, start, end } = rows, places = this.places;
+    if (start >= wasEnd || end <= was || this.resizing || this.leaving.length > 0 || place.again || place.changed) return false;
+    if (!rows.single || (!this.composer.plain && this.book.sheet.siblings)) return false;
+    // The places that the first row that stays, the first one after them and what comes after the list begin at.
+    const at = this.indexOf(place) + 1, stop = place.node + place.count;
+    let row = was, first = at, last = -1, high = at;
+    for (; high < places.length && places[high]!.node < stop; high++) {
+      if (places[high]!.outer !== place) continue;
+      if (row === start) first = high;
+      if (row === end) last = high;
+      row += 1;
+    }
+    if (row !== wasEnd) return false;
+    const given = rows.given.slice(Math.max(0, start - was), end - was);
+    if (last >= 0) this.takeRows(place, last, high, stop - 1);
+    if (first > at) this.takeRows(place, at, first, places[first]!.node);
+    rows.given = given;
+    if (start < was) rows.given = this.putRows(place, rows, start, was, at, place.node + 1).concat(rows.given);
+    if (end > wasEnd) {
+      let next = at;
+      while (next < this.places.length && this.places[next]!.node < place.node + place.count) next += 1;
+      rows.given = rows.given.concat(this.putRows(place, rows, wasEnd, end, next, place.node + place.count - 1));
+      if (!this.composer.plain) place.after = this.composer.last;
+    }
+    rows.was = start;
+    rows.wasEnd = end;
+    this.moved = true;
+    return true;
+  }
+  // The rows with the places from LOW to HIGH go. The last one ends where the node END starts.
+  takeRows(place: Place, low: number, high: number, end: number): void {
+    const start = this.places[low]!.node, first = addressOf(start), count = end - start, parent = first - mem.readI32(first, N_UP) * NODE;
+    for (let i = low; i < high; i++) this.drop(this.places[i]!);
+    this.places.splice(low, high - low);
+    releaseNodes(first, first + count * NODE);
+    moveIn(start, count, numberOfNode(nodeEnd()), 0);
+    this.shift(start, numberOfNode(parent), -count);
+    place.count -= count;
+    this.settleParents(parent, addressOf(start), -count, false);
+  }
+  // Writes the rows from FROM to TO before the node START, with their places from LOW on. Returns what gives them.
+  putRows(place: Place, rows: ListRows, from: number, to: number, low: number, start: number): (UIComponentNode | undefined)[] {
+    const first = addressOf(place.node), parent = first - mem.readI32(first, N_UP) * NODE, at = numberOfNode(nodeEnd()), given: (UIComponentNode | undefined)[] = [];
+    const outer = this.outer, sources = this.composer.sources;
+    let outside = false;
+    this.fresh = [];
+    this.outer = place;
+    this.composer.sources = place.sources;
+    this.composer.last = this.composer.plain || from === 0 ? undefined : { tagName: "", id: "", className: "", parent: place.above, siblingIndex: from - 1 };
+    for (let i = from; i < to; i++) {
+      const row = componentOf(rows.content.rowNode(i));
+      given.push(row);
+      if (row !== undefined && this.writeRow(row, rows.content.rowKeys[i] ?? "", nothing, nothing, parent, place)) outside = true;
+      if (row === undefined || (this.composer.last?.siblingIndex ?? i) !== i) rows.single = false;
+    }
+    this.outer = outer;
+    this.composer.sources = sources;
+    this.written();
+    const fresh = this.fresh, count = numberOfNode(nodeEnd()) - at;
+    this.fresh = [];
+    if (count === 0) return given;
+    moveIn(start, 0, at, count);
+    for (let c = addressOf(start); c < addressOf(start + count); c += mem.readI32(c, N_SPAN) * NODE) mem.writeI32(c, N_UP, (c - parent) / NODE);
+    this.shift(start, numberOfNode(parent), count);
+    place.count += count;
+    for (const inner of fresh) inner.node += start - at;
+    this.places.splice(low, 0, ...fresh);
+    this.settleParents(parent, addressOf(start + count), count, outside);
+    return given;
   }
   // The height of a row goes to where the next one starts.
   measureRows(place: Place, rows: ListRows, first: number): void {
     const last = first + (place.count - 1) * NODE, stop = place.node + place.count, places = this.places;
     let row = rows.start - 1, seen = -1, from = 0, end = 0;
-    for (let i = places.indexOf(place) + 1; i < places.length && places[i]!.node < stop; i++) {
+    for (let i = this.indexOf(place) + 1; i < places.length && places[i]!.node < stop; i++) {
       const inner = places[i]!, next = addressOf(inner.node + inner.count);
       if (inner.outer !== place) continue;
       row += 1;
@@ -1382,9 +1526,9 @@ export class Tree {
       this.sized = [];
       this.moving = [];
       for (const place of this.places) {
-        if (place.kind === P_ELEMENT && place.inside.style.until > 0) this.moving.push(place);
+        if (isMoving(place)) this.moving.push(place);
         if (place.rows !== undefined) this.lists.push(place);
-        if (place.element !== undefined && place.element.props.onLayout !== undefined) this.sized.push(place);
+        if (isSized(place)) this.sized.push(place);
         if (place.x === 0 && place.y === 0) continue;
         this.scrolled.push(place);
         if (place.kind === P_PAGE) setPageScroll(place.x, place.y); else setScroll(addressOf(place.node), place.x, place.y, place.bars);
@@ -1404,6 +1548,10 @@ export class Tree {
 }
 
 const nothing: Place[] = [];
+function isMoving(place: Place): boolean { return place.kind === P_ELEMENT && place.inside.style.until > 0; }
+function isSized(place: Place): boolean { return place.element !== undefined && place.element.props.onLayout !== undefined; }
+// It is in one of the lists that `layoutTouched` makes.
+function isListed(place: Place): boolean { return place.rows !== undefined || place.x !== 0 || place.y !== 0 || place.bars !== 0 || isMoving(place) || isSized(place); }
 function wordsOf(c: ComputedStyle): Words { return { turn: c.turn, shadow: c.shadow, filter: c.filter, backdrop: c.backdrop, origin: c.origin, fontSize: c.fontSize, axis: c.axis }; }
 // An animation goes on in another style that has it too.
 function sameAnimation(a: ComputedStyle, b: ComputedStyle): boolean { return a.clock !== undefined && b.clock !== undefined && a.clock.name === b.clock.name; }
@@ -1460,14 +1608,19 @@ class Numbers {
   clear(): void { this.count = 5; this.texts.clear(); this.amounts.clear(); this.things.clear(); }
 }
 // Places of the pool that share something: the first with it, and after each the next one.
-class Chains<K> {
+export class Chains<K> {
   first = new Map<K, number>();
   next: number[] = [];
   open(size: number): void { for (let i = 0; i < size; i++) this.next.push(-1); }
   add(key: K, at: number): void { this.next[at] = this.first.get(key) ?? -1; this.first.set(key, at); }
   clear(): void { this.first.clear(); this.next = []; }
 }
-function componentOf(node: UINode): UIComponentNode | undefined {
+type TreeMaker = (book: StyleBook, width: number, height: number) => Tree;
+let treeMaker: TreeMaker | undefined = undefined;
+// The pages are of another kind from now on.
+export function makeTreesWith(maker: TreeMaker): void { treeMaker = maker; }
+export function newTree(book: StyleBook, width: number, height: number): Tree { return treeMaker === undefined ? new Tree(book, width, height) : treeMaker(book, width, height); }
+export function componentOf(node: UINode): UIComponentNode | undefined {
   return isComponentNode(node) ? node : undefined;
 }
 // The elements from the one after `before` to `last`, as other elements can ask for them.
@@ -1482,6 +1635,26 @@ function siblingsText(last: SelectorNode | undefined, before: SelectorNode | und
 }
 
 // The last `count` nodes of the table, from the number `from` on, take the place of the `old` nodes from `start` on.
+// One box in the flow of a parent that has boxes, and not lines.
+function isOneBox(n: number, count: number, parent: number): boolean {
+  return count > 0 && mem.readI32(n, N_SPAN) === count && (mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_NONE | F_ABSOLUTE | F_FIXED)) === 0
+    && (mem.readI32(n, N_BITS) & B_ESCAPES) === 0 && (mem.readI32(styleOf(parent), S_FLAGS) & (F_INLINE | F_ATOMIC)) !== F_INLINE;
+}
+// What a parent read of a box and gave it. The box in its place, with the same style, takes it: `layoutChange` then sees whether the parent would read
+// the same of it, and those beside it stay as they are.
+const MEASURES = [N_STYLE, N_MIN, N_MAX, N_X, N_Y, N_W, N_H, N_BASE, N_LAST, N_CONTAINER, N_AUTO] as const, taken: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const READ = B_SIZES | B_USED | B_FORCED | B_THROUGH | B_PERCENT;
+let readBits = 0;
+function keepMeasures(n: number): void {
+  for (let i = 0; i < MEASURES.length; i++) taken[i] = mem.readI32(n, MEASURES[i]!);
+  readBits = mem.readI32(n, N_BITS) & READ;
+}
+function takeMeasures(n: number): boolean {
+  if (mem.readI32(n, N_STYLE) !== taken[0]) return false;
+  for (let i = 1; i < MEASURES.length; i++) mem.writeI32(n, MEASURES[i]!, taken[i]!);
+  mem.writeI32(n, N_BITS, (mem.readI32(n, N_BITS) & ~READ) | B_STALE | readBits);
+  return true;
+}
 function moveIn(start: number, old: number, from: number, count: number): void {
   moveRecords(nodeTable, NODE, start, old, from, count);
   moveRecords(nodeKinds, 4, start, old, from, count);

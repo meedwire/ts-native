@@ -1367,6 +1367,11 @@ export function __ntsc_process_cwd(): string {
   return __ntsc_process_os_cwd();
 }
 
+/** For the other runtimes (native:util): the arguments of the program, without its own name. */
+export function __ntsc_process_arguments(): string[] {
+  return __ntsc_process.argv.slice(2);
+}
+
 /** For the other runtimes (native:util): `process.pid`. */
 export function __ntsc_process_pid(): number {
   return __ntsc_process.pid;

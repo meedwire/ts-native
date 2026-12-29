@@ -287,7 +287,7 @@ private final class Page: NSView, NSTextInputClient, CALayerDelegate {
     override func keyDown(with event: NSEvent) {
         let shift: Int32 = event.modifierFlags.contains(.shift) ? 1 : 0
         if event.modifierFlags.contains(.command) {
-            command(event.charactersIgnoringModifiers?.lowercased() ?? "", again: shift != 0)
+            command(event.charactersIgnoringModifiers?.lowercased() ?? "", again: shift != 0, held: shift | (event.modifierFlags.contains(.control) ? 2 : 0) | (event.modifierFlags.contains(.option) ? 4 : 0) | 8)
             return
         }
         let modifiers = shift | (event.modifierFlags.contains(.control) ? 2 : 0) | (event.modifierFlags.contains(.option) ? 4 : 0)
@@ -296,10 +296,15 @@ private final class Page: NSView, NSTextInputClient, CALayerDelegate {
             ask()
             return
         }
+        // With option the system writes another character ("¡"): the app hears the one on the key first.
+        if composing.isEmpty, modifiers & 4 != 0, let first = event.charactersIgnoringModifiers?.unicodeScalars.first, library.key(Int32(first.value), modifiers) != 0 {
+            ask()
+            return
+        }
         // The system puts accents and what an input method composes together and gives it back as text.
         interpretKeyEvents([event])
     }
-    private func command(_ letter: String, again: Bool) {
+    private func command(_ letter: String, again: Bool, held: Int32) {
         let board = NSPasteboard.general
         switch letter {
         case "a": library.command(1)
@@ -313,7 +318,10 @@ private final class Page: NSView, NSTextInputClient, CALayerDelegate {
         case "v": library.write(board.string(forType: .string) ?? "", PASTE)
         case "w": window?.performClose(nil)
         case "q": NSApp.terminate(nil)
-        default: return
+        // A shortcut of the app: a key by its number, a letter by its character.
+        default:
+            guard let first = letter.unicodeScalars.first else { return }
+            _ = library.key(Page.code(Int(first.value)) ?? Int32(first.value), held)
         }
         ask()
     }

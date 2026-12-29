@@ -18,6 +18,7 @@ import type { FeatureModule } from "../contracts.ts";
 export type { NativeTimersBindings } from "./bindings.ts";
 
 const TIMER_DRAIN_TURN = "__ntsc_timers_drain_turn";
+const TIMER_HOOK_FAILED = "__ntsc_timers_hook_failed";
 const TIMER_RUN_UNTIL_IDLE = "__ntsc_timers_run_until_idle";
 const TEST_FINALIZE = "__ntsc_test_finalize";
 
@@ -33,7 +34,7 @@ const TEST_FINALIZE = "__ntsc_test_finalize";
 // costurado — que e o comportamento de qualquer programa que nao tem laco de
 // quadros.
 // ---------------------------------------------------------------------------
-let hostTickFunctionName = "";
+let hostTickFunctionName = "", hostTickFailedFunctionName = "";
 let hostTickInvalidateFunctionName = "";
 
 /**
@@ -41,8 +42,9 @@ let hostTickInvalidateFunctionName = "";
  * drenados no inicio dele e, quando algo drena, `invalidateFunction` e chamada
  * com a revisao de conteudo corrente.
  */
-export function registerHostTickFunction(tickFunction: string, invalidateFunction: string): void {
+export function registerHostTickFunction(tickFunction: string, invalidateFunction: string, failedFunction = ""): void {
   hostTickFunctionName = tickFunction;
+  hostTickFailedFunctionName = failedFunction;
   hostTickInvalidateFunctionName = invalidateFunction;
 }
 
@@ -217,6 +219,16 @@ function fillMicrotaskHook(statements: TopLevelStmt[]): TopLevelStmt[] {
       : stmt);
 }
 
+/** What a callback throws in the turn of a host goes to the function that the host registered for it, instead of ending the program. */
+function fillFailedHook(statements: TopLevelStmt[]): TopLevelStmt[] {
+  const isNamed = (stmt: TopLevelStmt, name: string): boolean => name !== "" && stmt.kind === "function" && stmt.name === name;
+  if (!statements.some((stmt) => isNamed(stmt, hostTickFailedFunctionName))) return statements;
+  return statements.map((stmt) => {
+    if (stmt.kind !== "function" || stmt.name !== TIMER_HOOK_FAILED) return stmt;
+    return { ...stmt, body: [{ kind: "expr", ir: { kind: "Call", callee: id(hostTickFailedFunctionName), args: stmt.params.slice(0, 1).map(id) } }] };
+  });
+}
+
 export const nativeTimersFeature: FeatureModule<
   NativeTimersBindings,
   NativeTimersRuntimeCapabilities
@@ -322,9 +334,9 @@ export const nativeTimersFeature: FeatureModule<
     // run-until-idle to insert — return with only the self-hosting lowering.
     // Unless a runtime has threads that wake the program through a timer.
     const wakes = params.orderedSources.some((source) => source.fileName.endsWith("timers/runtime/signal.ts"));
-    if (!params.bindings.hasNativeTimers && !wakes) return statements;
+    if (!params.bindings.hasNativeTimers && !wakes) return statements.filter((stmt) => stmt.kind !== "function" || hostTickFailedFunctionName === "" || stmt.name !== hostTickFailedFunctionName);
 
-    const withUiDrain = fillMicrotaskHook(patchHostTick(statements));
+    const withUiDrain = fillFailedHook(fillMicrotaskHook(patchHostTick(statements)));
     if (params.artifactMode === "shared") return withUiDrain;
     return insertRunUntilIdleBeforeTestFinalize(withUiDrain);
   },

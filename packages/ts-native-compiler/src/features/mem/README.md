@@ -20,6 +20,8 @@ const x = mem.readU32(p, 0); // 0x11223344
 
 Intrinsics: `readU8/I8/U16/I16/U32/I32/F64/Usize`, `writeU8/I8/U16/I16/U32/I32/F64/Usize`,
 `copy(dst, src, len)` (memcpy), `fill(p, byte, len)` (memset). `off` defaults to 0.
+`bytes(view)` is the address of the first byte of a typed array, a `DataView` or an `ArrayBuffer`, to copy it whole:
+`mem.copy(room, mem.bytes(view), view.length)`. The collector may take the memory once nothing uses the view.
 
 ## Contract
 

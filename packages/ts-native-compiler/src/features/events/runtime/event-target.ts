@@ -8,19 +8,10 @@
  * as an uncaught exception on the next tick, the `on<event>` handler kept in
  * its place. Top-level names carry the __ntsc_events_ prefix.
  */
-import { __ntsc_array_push_native, __ntsc_json_plain_get_property_api, __ntsc_perf_now_native } from "native:ts";
+import { __ntsc_array_push_native, __ntsc_perf_now_native } from "native:ts";
 import { __ntsc_errors_invalid_arg_type } from "native:errors";
-import { __ntsc_process_emit_warning, __ntsc_process_queue_tick } from "native:process";
 import { setTimeout as __ntsc_events_set_timeout } from "native:timers";
-
-function __ntsc_events_option(options: unknown, key: string): unknown {
-  if (options === null || options === undefined || typeof options !== "object") return undefined;
-  return __ntsc_json_plain_get_property_api<unknown>(options, key);
-}
-
-function __ntsc_events_set(target: unknown, name: string, value: unknown): void {
-  (target as Record<string, unknown>)[name] = value;
-}
+import { __ntsc_events_DOMException, __ntsc_events_option, __ntsc_events_set } from "./dom-exception.ts";
 
 /** Node's ERR_MISSING_ARGS: 'The "a" and "b" arguments must be specified'. */
 function __ntsc_events_missing_args(names: string[]): TypeError {
@@ -138,44 +129,6 @@ export class __ntsc_events_CustomEvent extends __ntsc_events_Event {
   get detail(): unknown { return this.__ntsc_detail; }
 }
 
-/** The legacy codes DOMException names carry (WebIDL). */
-const __ntsc_events_DOM_EXCEPTION_CODES: { name: string; code: number }[] = [
-  { name: "IndexSizeError", code: 1 }, { name: "DOMStringSizeError", code: 2 }, { name: "HierarchyRequestError", code: 3 },
-  { name: "WrongDocumentError", code: 4 }, { name: "InvalidCharacterError", code: 5 }, { name: "NoDataAllowedError", code: 6 },
-  { name: "NoModificationAllowedError", code: 7 }, { name: "NotFoundError", code: 8 }, { name: "NotSupportedError", code: 9 },
-  { name: "InUseAttributeError", code: 10 }, { name: "InvalidStateError", code: 11 }, { name: "SyntaxError", code: 12 },
-  { name: "InvalidModificationError", code: 13 }, { name: "NamespaceError", code: 14 }, { name: "InvalidAccessError", code: 15 },
-  { name: "ValidationError", code: 16 }, { name: "TypeMismatchError", code: 17 }, { name: "SecurityError", code: 18 },
-  { name: "NetworkError", code: 19 }, { name: "AbortError", code: 20 }, { name: "URLMismatchError", code: 21 },
-  { name: "QuotaExceededError", code: 22 }, { name: "TimeoutError", code: 23 }, { name: "InvalidNodeTypeError", code: 24 },
-  { name: "DataCloneError", code: 25 },
-];
-
-/** Node's DOMException(message, nameOrOptions): an Error whose code comes from its name. */
-export class __ntsc_events_DOMException extends Error {
-  code: number;
-
-  constructor(message?: unknown, options?: unknown) {
-    super(message === undefined ? "" : "" + message);
-    let name = "Error";
-    if (options !== null && options !== undefined && typeof options === "object") {
-      name = "" + __ntsc_events_option(options, "name");
-      const cause = __ntsc_events_option(options, "cause");
-      if (cause !== undefined) __ntsc_events_set(this, "cause", cause);
-    } else if (options !== undefined) {
-      name = "" + options;
-    }
-    this.name = name;
-    let code = 0;
-    let index = 0;
-    while (index < __ntsc_events_DOM_EXCEPTION_CODES.length) {
-      if (__ntsc_events_DOM_EXCEPTION_CODES[index]!.name === name) code = __ntsc_events_DOM_EXCEPTION_CODES[index]!.code;
-      index += 1;
-    }
-    this.code = code;
-  }
-}
-
 type __NtscEventCallback = (this: unknown, event: unknown) => unknown;
 
 /** One registration (Node's Listener): in a list per type, in the order added. */
@@ -238,9 +191,14 @@ class __NtscEventHandlerSlot {
   }
 }
 
+// Weak hooks: native:process fills them when it is woven (features/process/index.ts). A program that only cancels a request
+// does not carry the whole of `process` for a warning and a tick; without it nobody listens to 'warning'.
+function __ntsc_events_hook_warning(_warning: Error): void {}
+function __ntsc_events_hook_tick(callback: () => void, _args: unknown[]): void { __ntsc_events_set_timeout(callback, 0); }
+
 /** Node's emitUncaughtException: a listener's error is thrown on the next tick. */
 function __ntsc_events_uncaught(error: unknown): void {
-  __ntsc_process_queue_tick((): void => { throw error; }, []);
+  __ntsc_events_hook_tick((): void => { throw error; }, []);
 }
 
 export class __ntsc_events_EventTarget {
@@ -314,7 +272,7 @@ export class __ntsc_events_EventTarget {
       warning.name = "AddEventListenerArgumentTypeWarning";
       __ntsc_events_set(warning, "target", this);
       __ntsc_events_set(warning, "type", type);
-      __ntsc_events_emit_warning(warning);
+      __ntsc_events_hook_warning(warning);
       return;
     }
     const list = this.__ntsc_list(type, true)!;
@@ -455,10 +413,6 @@ function __ntsc_events_watch_result(result: unknown): void {
   (then as (this: unknown, onFulfilled: unknown, onRejected: unknown) => unknown).call(result, undefined, (error: unknown): void => {
     __ntsc_events_uncaught(error);
   });
-}
-
-function __ntsc_events_emit_warning(warning: Error): void {
-  __ntsc_process_emit_warning(warning);
 }
 
 /** Node's DOMException("This operation was aborted", "AbortError"): the default abort reason. */

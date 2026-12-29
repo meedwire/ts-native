@@ -1,13 +1,12 @@
 /**
  * native:fs runtime: Node's fs in the synchronous calls, the callback forms (the
  * call runs, the callback comes on a later turn of the loop, as libuv's thread
- * pool delivers it; `readFile` reads a big file in a thread) and ReadStream/WriteStream. Woven only when a source
- * imports native:fs. The system calls live in `fs-os.<platform>.ts`.
+ * pool delivers it; `readFile` reads a big file in a thread). Woven only when a source imports native:fs; the streams
+ * (streams.ts) and the default object (default.ts) only when their names are. The system calls live in `fs-os.<platform>.ts`.
  *
  * Paths and file contents are byte strings (the ts-native string contract).
  * Top-level names carry the __ntsc_fs_ prefix: runtime names are global.
  */
-import { __ntsc_stream_Readable, __ntsc_stream_Writable } from "native:stream";
 import { __ntsc_buffer_Buffer, __ntsc_buffer_byte_string, __ntsc_buffer_encode_byte_string, __ntsc_buffer_from_byte_string } from "native:buffer";
 import { __ntsc_process_set_immediate } from "native:process";
 import { __ntsc_array_push_native, __ntsc_json_plain_get_property_api, __ntsc_string_data_address_native } from "native:ts";
@@ -542,14 +541,19 @@ function __ntsc_fs_writeSync(fdArg: unknown, data: unknown, offsetArg?: unknown,
   return written;
 }
 
+/** `/`, and in Windows `\` too: ENOENT has the number of libuv only there. */
+function __ntsc_fs_is_slash(byte: number): boolean {
+  return byte === 47 || (byte === 92 && __NTSC_FS_ENOENT === 4058);
+}
+
 /** The parent directory of `path` ("/" stays "/", "a" becomes "."). */
 function __ntsc_fs_parent(path: string): string {
   let end = path.byteLength;
-  while (end > 1 && path.byteAt(end - 1) === 47) end -= 1;
+  while (end > 1 && __ntsc_fs_is_slash(path.byteAt(end - 1))) end -= 1;
   let at = end - 1;
-  while (at >= 0 && path.byteAt(at) !== 47) at -= 1;
+  while (at >= 0 && !__ntsc_fs_is_slash(path.byteAt(at))) at -= 1;
   if (at < 0) return ".";
-  while (at > 0 && path.byteAt(at - 1) === 47) at -= 1;
+  while (at > 0 && __ntsc_fs_is_slash(path.byteAt(at - 1))) at -= 1;
   return at === 0 ? "/" : path.byteSlice(0, at);
 }
 
@@ -921,303 +925,9 @@ function __ntsc_fs_close(...args: unknown[]): void {
   if (callback !== null) __ntsc_fs_deliver(callback, null, undefined, false);
 }
 
-// --- streams ---------------------------------------------------------------------------
-
-function __ntsc_fs_stream_number(options: unknown, key: string): number {
-  const value = __ntsc_fs_option(options, key);
-  return typeof value === "number" ? value : -1;
-}
-
-/** The highWaterMark option, or `fallback`. */
-function __ntsc_fs_stream_hwm(options: unknown, fallback: number): number {
-  const value = __ntsc_fs_stream_number(options, "highWaterMark");
-  return value >= 0 ? value : fallback;
-}
-
-/** fs.ReadStream: opens on a later turn ('open', 'ready'), reads `highWaterMark` bytes at a time from `start` to `end` (inclusive). */
-class __ntsc_fs_ReadStream extends __ntsc_stream_Readable {
-  path: string;
-  fd: number | null;
-  flags: number;
-  mode: number;
-  start: number | undefined;
-  end: number;
-  bytesRead: number;
-  pending: boolean;
-  autoClose: boolean;
-  __ntsc_position: number;
-
-  constructor(pathArg: unknown, options?: unknown) {
-    super({ highWaterMark: __ntsc_fs_stream_hwm(options, __NTSC_FS_READ_CHUNK) });
-    const encoding = __ntsc_fs_encoding(options, null);
-    if (encoding !== null) this.setEncoding(encoding);
-    const fdOption = __ntsc_fs_option(options, "fd");
-    this.path = fdOption === undefined || fdOption === null ? __ntsc_fs_path(pathArg, "path") : "";
-    this.fd = typeof fdOption === "number" ? fdOption : null;
-    this.flags = __ntsc_fs_flags(__ntsc_fs_option(options, "flags"), __NTSC_FS_O_RDONLY);
-    this.mode = __ntsc_fs_mode(__ntsc_fs_option(options, "mode"), 438);
-    const start = __ntsc_fs_stream_number(options, "start");
-    this.start = start >= 0 ? start : undefined;
-    const end = __ntsc_fs_stream_number(options, "end");
-    this.end = end >= 0 ? end : Infinity;
-    this.bytesRead = 0;
-    this.pending = this.fd === null;
-    this.autoClose = __ntsc_fs_option(options, "autoClose") !== false;
-    this.__ntsc_position = start >= 0 ? start : -1;
-    if (this.fd === null) {
-      __ntsc_process_set_immediate((): void => { this.__ntsc_open(); }, []);
-    }
-  }
-
-  __ntsc_open(): void {
-    if (this.destroyed) return;
-    const fd = __ntsc_fs_os_open(this.path, this.flags, this.mode);
-    if (fd < 0) {
-      this.destroy(__ntsc_fs_error(fd, "open", this.path, undefined));
-      return;
-    }
-    this.fd = fd;
-    this.pending = false;
-    this.emit("open", fd);
-    this.emit("ready");
-  }
-
-  _read(size: number): void {
-    if (this.fd === null) {
-      this.once("open", (): void => { this._read(size); });
-      return;
-    }
-    const fd = this.fd;
-    let want = size;
-    if (this.end !== Infinity) {
-      const from = this.__ntsc_position >= 0 ? this.__ntsc_position : this.bytesRead;
-      const left = this.end - from + 1;
-      if (left < want) want = left;
-    }
-    __ntsc_process_set_immediate((): void => {
-      if (this.destroyed) return;
-      if (want <= 0) {
-        this.push(null);
-        return;
-      }
-      const bytes = __ntsc_fs_os_read(fd, want, this.__ntsc_position);
-      const result = __ntsc_fs_os_read_result();
-      if (result < 0) {
-        this.destroy(__ntsc_fs_error(result, "read", undefined, undefined));
-        return;
-      }
-      if (result === 0) {
-        this.push(null);
-        return;
-      }
-      if (this.__ntsc_position >= 0) this.__ntsc_position += result;
-      this.bytesRead += result;
-      this.push(__ntsc_buffer_from_byte_string(bytes));
-    }, []);
-  }
-
-  _destroy(error: unknown, callback: (error?: unknown) => void): void {
-    const fd = this.fd;
-    if (fd !== null && this.autoClose) {
-      this.fd = null;
-      __ntsc_process_set_immediate((): void => {
-        __ntsc_fs_os_close(fd);
-        callback(error);
-      }, []);
-      return;
-    }
-    callback(error);
-  }
-
-  close(callback?: (error?: unknown) => void): void {
-    if (callback !== undefined) this.once("close", (): void => { callback(); });
-    this.destroy();
-  }
-}
-
-/** fs.WriteStream: opens on a later turn ('open', 'ready'); writes are queued until then. */
-class __ntsc_fs_WriteStream extends __ntsc_stream_Writable {
-  path: string;
-  fd: number | null;
-  flags: number;
-  mode: number;
-  start: number | undefined;
-  bytesWritten: number;
-  pending: boolean;
-  autoClose: boolean;
-  __ntsc_position: number;
-
-  constructor(pathArg: unknown, options?: unknown) {
-    // Node's WriteStream default is 16 KiB, the Writable default.
-    super({ highWaterMark: __ntsc_fs_stream_hwm(options, 16384) });
-    const encoding = __ntsc_fs_encoding(options, null);
-    if (encoding !== null) this.setDefaultEncoding(encoding);
-    const fdOption = __ntsc_fs_option(options, "fd");
-    this.path = fdOption === undefined || fdOption === null ? __ntsc_fs_path(pathArg, "path") : "";
-    this.fd = typeof fdOption === "number" ? fdOption : null;
-    this.flags = __ntsc_fs_flags(__ntsc_fs_option(options, "flags"), __NTSC_FS_O_TRUNC | __NTSC_FS_O_CREAT | __NTSC_FS_O_WRONLY);
-    this.mode = __ntsc_fs_mode(__ntsc_fs_option(options, "mode"), 438);
-    const start = __ntsc_fs_stream_number(options, "start");
-    this.start = start >= 0 ? start : undefined;
-    this.bytesWritten = 0;
-    this.pending = this.fd === null;
-    this.autoClose = __ntsc_fs_option(options, "autoClose") !== false;
-    this.__ntsc_position = start >= 0 ? start : -1;
-    if (this.fd === null) {
-      __ntsc_process_set_immediate((): void => { this.__ntsc_open(); }, []);
-    }
-  }
-
-  __ntsc_open(): void {
-    if (this.destroyed) return;
-    const fd = __ntsc_fs_os_open(this.path, this.flags, this.mode);
-    if (fd < 0) {
-      this.destroy(__ntsc_fs_error(fd, "open", this.path, undefined));
-      return;
-    }
-    this.fd = fd;
-    this.pending = false;
-    this.emit("open", fd);
-    this.emit("ready");
-  }
-
-  _write(chunk: unknown, encoding: string, callback: (error?: unknown) => void): void {
-    if (this.fd === null) {
-      this.once("open", (): void => { this._write(chunk, encoding, callback); });
-      return;
-    }
-    const fd = this.fd;
-    const bytes: string = typeof chunk === "string"
-      ? __ntsc_buffer_encode_byte_string(chunk, encoding === "buffer" ? undefined : encoding)
-      : __ntsc_buffer_byte_string(chunk as Uint8Array);
-    __ntsc_process_set_immediate((): void => {
-      let failure: unknown = undefined;
-      try {
-        __ntsc_fs_write_all(fd, bytes, this.__ntsc_position);
-        if (this.__ntsc_position >= 0) this.__ntsc_position += bytes.byteLength;
-        this.bytesWritten += bytes.byteLength;
-      } catch (error) {
-        failure = error;
-      }
-      if (failure !== undefined) callback(failure);
-      else callback();
-    }, []);
-  }
-
-  _destroy(error: unknown, callback: (error?: unknown) => void): void {
-    const fd = this.fd;
-    if (fd !== null && this.autoClose) {
-      this.fd = null;
-      __ntsc_process_set_immediate((): void => {
-        __ntsc_fs_os_close(fd);
-        callback(error);
-      }, []);
-      return;
-    }
-    callback(error);
-  }
-
-  close(callback?: (error?: unknown) => void): void {
-    if (callback !== undefined) this.once("close", (): void => { callback(); });
-    if (this.writableFinished || this.destroyed) this.destroy();
-    else this.end();
-  }
-}
-
-function __ntsc_fs_createReadStream(path: unknown, options?: unknown): __ntsc_fs_ReadStream {
-  return new __ntsc_fs_ReadStream(path, typeof options === "string" ? { encoding: options } : options);
-}
-
-function __ntsc_fs_createWriteStream(path: unknown, options?: unknown): __ntsc_fs_WriteStream {
-  return new __ntsc_fs_WriteStream(path, typeof options === "string" ? { encoding: options } : options);
-}
-
-const __ntsc_fs_constants = {
-  F_OK: 0,
-  R_OK: 4,
-  W_OK: 2,
-  X_OK: 1,
-  O_RDONLY: __NTSC_FS_O_RDONLY,
-  O_WRONLY: __NTSC_FS_O_WRONLY,
-  O_RDWR: __NTSC_FS_O_RDWR,
-  O_CREAT: __NTSC_FS_O_CREAT,
-  O_EXCL: __NTSC_FS_O_EXCL,
-  O_TRUNC: __NTSC_FS_O_TRUNC,
-  O_APPEND: __NTSC_FS_O_APPEND,
-  O_SYNC: __NTSC_FS_O_SYNC,
-  S_IFMT: __NTSC_FS_S_IFMT,
-  S_IFREG: __NTSC_FS_S_IFREG,
-  S_IFDIR: __NTSC_FS_S_IFDIR,
-  S_IFLNK: __NTSC_FS_S_IFLNK,
-  // POSIX permission bits: the same values on Darwin and Linux (measured with a C probe on both).
-  S_IRWXU: 448,
-  S_IRUSR: 256,
-  S_IWUSR: 128,
-  S_IXUSR: 64,
-  S_IRWXG: 56,
-  S_IRGRP: 32,
-  S_IWGRP: 16,
-  S_IXGRP: 8,
-  S_IRWXO: 7,
-  S_IROTH: 4,
-  S_IWOTH: 2,
-  S_IXOTH: 1,
-};
-
-const __ntsc_fs = {
-  constants: __ntsc_fs_constants,
-  Stats: __ntsc_fs_Stats,
-  Dirent: __ntsc_fs_Dirent,
-  ReadStream: __ntsc_fs_ReadStream,
-  WriteStream: __ntsc_fs_WriteStream,
-  createReadStream: __ntsc_fs_createReadStream,
-  createWriteStream: __ntsc_fs_createWriteStream,
-  existsSync: __ntsc_fs_existsSync,
-  statSync: __ntsc_fs_statSync,
-  lstatSync: __ntsc_fs_lstatSync,
-  fstatSync: __ntsc_fs_fstatSync,
-  openSync: __ntsc_fs_openSync,
-  closeSync: __ntsc_fs_closeSync,
-  readSync: __ntsc_fs_readSync,
-  writeSync: __ntsc_fs_writeSync,
-  ftruncateSync: __ntsc_fs_ftruncateSync,
-  truncateSync: __ntsc_fs_truncateSync,
-  fsyncSync: __ntsc_fs_fsyncSync,
-  readFileSync: __ntsc_fs_readFileSync,
-  writeFileSync: __ntsc_fs_writeFileSync,
-  appendFileSync: __ntsc_fs_appendFileSync,
-  mkdirSync: __ntsc_fs_mkdirSync,
-  readdirSync: __ntsc_fs_readdirSync,
-  chmodSync: __ntsc_fs_chmodSync,
-  unlinkSync: __ntsc_fs_unlinkSync,
-  rmdirSync: __ntsc_fs_rmdirSync,
-  rmSync: __ntsc_fs_rmSync,
-  renameSync: __ntsc_fs_renameSync,
-  readFile: __ntsc_fs_readFile,
-  writeFile: __ntsc_fs_writeFile,
-  appendFile: __ntsc_fs_appendFile,
-  stat: __ntsc_fs_stat,
-  lstat: __ntsc_fs_lstat,
-  fstat: __ntsc_fs_fstat,
-  mkdir: __ntsc_fs_mkdir,
-  readdir: __ntsc_fs_readdir,
-  chmod: __ntsc_fs_chmod,
-  unlink: __ntsc_fs_unlink,
-  rmdir: __ntsc_fs_rmdir,
-  rm: __ntsc_fs_rm,
-  rename: __ntsc_fs_rename,
-  open: __ntsc_fs_open,
-  close: __ntsc_fs_close,
-};
-
 export {
-  __ntsc_fs_constants as constants,
   __ntsc_fs_Stats as Stats,
   __ntsc_fs_Dirent as Dirent,
-  __ntsc_fs_ReadStream as ReadStream,
-  __ntsc_fs_WriteStream as WriteStream,
-  __ntsc_fs_createReadStream as createReadStream,
-  __ntsc_fs_createWriteStream as createWriteStream,
   __ntsc_fs_existsSync as existsSync,
   __ntsc_fs_statSync as statSync,
   __ntsc_fs_lstatSync as lstatSync,
@@ -1254,8 +964,13 @@ export {
   __ntsc_fs_rename as rename,
   __ntsc_fs_open as open,
   __ntsc_fs_close as close,
-  // Raw names for other runtimes (native:tls reads NODE_EXTRA_CA_CERTS; process.stdin over a file).
-  __ntsc_fs_readFileSync,
-  __ntsc_fs_ReadStream,
+  // Raw names, for the files beside this one and for other runtimes (native:tls reads NODE_EXTRA_CA_CERTS).
+  __NTSC_FS_READ_CHUNK, __ntsc_fs_Dirent, __ntsc_fs_Stats, __ntsc_fs_appendFile, __ntsc_fs_appendFileSync, __ntsc_fs_chmod, __ntsc_fs_chmodSync,
+  __ntsc_fs_close, __ntsc_fs_closeSync, __ntsc_fs_encoding, __ntsc_fs_error, __ntsc_fs_existsSync, __ntsc_fs_flags,
+  __ntsc_fs_fstat, __ntsc_fs_fstatSync, __ntsc_fs_fsyncSync, __ntsc_fs_ftruncateSync, __ntsc_fs_lstat, __ntsc_fs_lstatSync, __ntsc_fs_mkdir,
+  __ntsc_fs_mkdirSync, __ntsc_fs_mode, __ntsc_fs_open, __ntsc_fs_openSync, __ntsc_fs_option, __ntsc_fs_path, __ntsc_fs_readFile,
+  __ntsc_fs_readFileSync, __ntsc_fs_readSync, __ntsc_fs_readdir, __ntsc_fs_readdirSync, __ntsc_fs_rename, __ntsc_fs_renameSync, __ntsc_fs_rm,
+  __ntsc_fs_rmSync, __ntsc_fs_rmdir, __ntsc_fs_rmdirSync, __ntsc_fs_stat, __ntsc_fs_statSync,
+  __ntsc_fs_truncateSync, __ntsc_fs_unlink, __ntsc_fs_unlinkSync, __ntsc_fs_writeFile, __ntsc_fs_writeFileSync, __ntsc_fs_writeSync,
+  __ntsc_fs_write_all, __ntsc_fs_fd, __ntsc_fs_is_slash, __ntsc_fs_parent, __ntsc_fs_set, __ntsc_fs_type_error,
 };
-export default __ntsc_fs;

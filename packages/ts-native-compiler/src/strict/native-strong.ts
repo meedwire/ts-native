@@ -6,17 +6,31 @@
 import { staticPrivateThroughSubclass } from "./static-private.ts";
 import { symbolKey, propertyKeyText } from "../parser/property-key.ts";
 import ts from "typescript";
+import { isLiteralAccessor } from "../parser/literal-accessor.ts";
 import { automaticJsxRuntime, readTsxRuntimeBindings, sourceFileContainsJsx } from "../pipeline/tsx.ts";
-import { isLibErrorToString } from "../parser/lower.ts";
+import { isLibErrorToString, isRawTemplate, ownPropertyQuestion } from "../parser/lower.ts";
 import { unicodeStringProblem } from "../features/string/index.ts";
+import { isObjectPrototypeValue } from "../features/globals/object-forms.ts";
 import { typeIsString } from "../parser/string-iterable.ts";
 import { typeIs } from "../parser/type-is.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { unsupportedLibMember } from "./lib-members.ts";
+import { refusedBigInt, refusedLibraryForm, refusedLibraryValue } from "./library-forms.ts";
 import { MATCH_TYPES, matchReaderAt, memberOf } from "../features/regexp/match-members.ts";
+import { isOpenType, missingReader, namesJsonReader, readsAnything, readsNothing } from "../features/json/reader.ts";
 import { unknownProcessEvent } from "./process-events.ts";
 import { unfaithfulSyntax } from "./unfaithful-syntax.ts";
 import { unsupportedSyntax } from "./unsupported-syntax.ts";
+
+/** A member the lowering takes whole with what is around it: `String.raw` before a template, `Object.prototype` where it is compared, and the ones of `Object.prototype.hasOwnProperty.call(o, key)`. */
+function isWrittenInPlace(node: ts.PropertyAccessExpression, checker: ts.TypeChecker): boolean {
+  if (isObjectPrototypeValue(node, checker)) return true;
+  if (ts.isTaggedTemplateExpression(node.parent)) return node.parent.tag === node && isRawTemplate(node.parent, checker);
+  let call: ts.Node = node;
+  while (ts.isPropertyAccessExpression(call.parent) && call.parent.expression === call) call = call.parent;
+  return call !== node && ts.isCallExpression(call.parent) && call.parent.expression === call && ownPropertyQuestion(call.parent, checker) !== null &&
+    ts.isPropertyAccessExpression(call) && call.name.text === "call";
+}
 
 export interface StrictViolation {
   message: string;
@@ -567,8 +581,12 @@ export function collectTsNativeStrongViolations(params: {
   all?: readonly ts.SourceFile[];
 }): StrictViolation[] {
   const checker = params.program.getTypeChecker();
+  const jsonReaders = namesJsonReader(params.all ?? params.sources);
   const violations: StrictViolation[] = [];
   const supportedNativeStringMembers = new Set([
+    "codePointAt",
+    "concat",
+    "isWellFormed",
     // toString()/valueOf() of a string is the string itself (the lowering drops the call).
     "toString",
     "valueOf",
@@ -1010,6 +1028,9 @@ export function collectTsNativeStrongViolations(params: {
       }
     }
 
+    const refusedValue = ts.isIdentifier(node) ? refusedLibraryValue(node, checker) ?? refusedBigInt(node, checker) : refusedBigInt(node, checker);
+    if (refusedValue !== null) push(node, refusedValue);
+
     // Standard-library globals the runtime has no implementation for: a clear error here instead of
     // `Unresolved identifier` at emit. Only the lib's own declaration counts (a user `Proxy` is a user symbol).
     if (ts.isIdentifier(node) && UNSUPPORTED_LIB_GLOBALS.has(node.text) &&
@@ -1019,6 +1040,9 @@ export function collectTsNativeStrongViolations(params: {
       push(node, `\`${node.text}\` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry)`);
     }
 
+    if (jsonReaders && ts.isNewExpression(node) && missingReader(checker, node) !== null) {
+      push(node, "em `new` o JsonReader<T> é passado à mão: `jsonReader<Tipo>()`, de native:json");
+    }
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
       const symbol = checker.getSymbolAtLocation(node.expression);
       // No wrapper objects: `new String("x")` is not a string, and `typeof`/`===` would tell them apart from primitives.
@@ -1160,7 +1184,13 @@ export function collectTsNativeStrongViolations(params: {
               );
             }
             const parsedType = checker.getTypeFromTypeNode(node.typeArguments[0]!);
-            if (!isJsonCompatibleType(checker, parsedType, "read")) {
+            if (isOpenType(checker, parsedType)) {
+              push(
+                node,
+                `JSON.parse<T>: a forma de ${checker.typeToString(parsedType)} não é conhecida aqui, dentro da função genérica; receba o leitor de quem chama ` +
+                  "(`read?: JsonReader<T>`, de native:json, como último parâmetro) e use `jsonReader(read)(texto)`",
+              );
+            } else if (!isJsonCompatibleType(checker, parsedType, "read")) {
               push(
                 node,
                 "JSON.parse<T> no modo TS Native Strong exige T dentro do subset canônico de native:json",
@@ -1169,17 +1199,21 @@ export function collectTsNativeStrongViolations(params: {
           }
         }
       }
+      const missing = jsonReaders ? missingReader(checker, node) : null;
+      if (missing !== null) {
+        const form = checker.typeToString(missing.type);
+        if (missing.index < 0) push(node, "a chamada com `...lista` esconde se o JsonReader<T> foi passado; escreva os argumentos um a um");
+        else if (isOpenType(checker, missing.type)) {
+          push(node, `a forma de ${form} não é conhecida aqui, dentro da função genérica; receba o leitor de quem chama (\`read?: JsonReader<T>\`, de native:json, como último parâmetro) e passe-o adiante`);
+        } else if (!readsAnything(missing.type) && !readsNothing(missing.type) && !isJsonCompatibleType(checker, missing.type, "read")) {
+          push(node, `${form} não pode ser lido de um JSON no modo TS Native Strong (sem \`any\`, função, Date, Map ou Set; união só de escalares, ou de objeto ou lista com null)`);
+        }
+      }
       if (ts.isIdentifier(node.expression) && node.expression.text === "eval") {
         push(node, "`eval` é proibido no modo TS Native Strong");
       }
-      if (
-        ts.isPropertyAccessExpression(node.expression) &&
-        ts.isIdentifier(node.expression.expression) &&
-        node.expression.expression.text === "Object" &&
-        node.expression.name.text === "setPrototypeOf"
-      ) {
-        push(node, "Object.setPrototypeOf é proibido no modo TS Native Strong");
-      }
+      const refusedForm = refusedLibraryForm(node, checker);
+      if (refusedForm !== null) push(node, refusedForm);
     }
 
     if (ts.isCallExpression(node)) {
@@ -1238,7 +1272,7 @@ export function collectTsNativeStrongViolations(params: {
 
     if (ts.isPropertyAccessExpression(node) && !typeIsString(checker.getTypeAtLocation(node.expression))) {
       const called = ts.isCallExpression(node.parent) && node.parent.expression === node;
-      const why = called && node.name.text === "toString" && isLibErrorToString(node, checker) ? null : unsupportedLibMember(params.program, checker.getTypeAtLocation(node.expression), checker.getSymbolAtLocation(node.name), called, node.expression);
+      const why = isWrittenInPlace(node, checker) || called && node.name.text === "toString" && isLibErrorToString(node, checker) ? null : unsupportedLibMember(params.program, checker.getTypeAtLocation(node.expression), checker.getSymbolAtLocation(node.name), called, node.expression);
       if (why !== null) push(node, why);
     }
     // `const { map } = xs`: the same read, as a pattern.
@@ -1299,6 +1333,8 @@ export function collectTsNativeStrongViolations(params: {
                   node,
                   `acesso por chave fora do layout tipado: "${key}"`,
                 );
+              } else if (staticKeys.length > 1 && symbol.declarations?.some((one) => ts.isAccessor(one) && !isLiteralAccessor(one) && !one.getSourceFile().hasNoDefaultLib)) {
+                push(node, `"${key}" é um \`get\` ou \`set\` de classe, e a chave aqui pode ser mais de uma; escreva cada caso (\`obj["${key}"]\`)`);
               }
             }
           }

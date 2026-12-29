@@ -132,6 +132,16 @@ layoutTouched ─► layoutChange (update.ts)
   Senão sobe um nível. Mais de 4 mudanças no mesmo quadro: uma passada só pela página, que pula o que não está marcado
 ```
 
+**O custo de um componente que muda não depende da página**: `update` vai direto aos lugares que os sinais avisaram (até `FEW`;
+com mais, ou com outra marca, olha todos uma vez), `replace` põe os lugares novos onde estavam os antigos quando são tantos quantos eram, e as listas de quem
+rola, anima ou ouve o tamanho só são refeitas quando algo delas entrou, saiu ou andou (`isListed`). O layout também para no componente: quando ele era e continua sendo
+uma caixa só, no fluxo e com o mesmo estilo, a caixa nova herda as medidas da antiga (`keepMeasures`, `takeMeasures`) e segue por `layoutChange`, como um texto que mudou; o
+pai só é refeito se leria dela outra coisa (KNOWN_ISSUES §599).
+
+**Quem guarda algo com cada componente** (`box-tree/instances.ts`, que só `ts-native-ui-react` importa): `makeTreesWith` troca a `Tree` e o `Composer` por derivados que
+dizem qual componente continua. O corpo roda em `ComponentHost.run`; `tellLaidOut` vem depois do layout e antes do desenho, no mesmo quadro; `tellShown`, no começo do
+quadro seguinte. O estado sabe o número do seu lugar (`ComponentState.watcher`) e avisa a mudança com `tellWatcher`, sem sinal. Ver `REACT_LIBRARIES.md`.
+
 **Achar o componente que já estava lá** (`Tree.find`): o que sai é indexado uma vez por três correntes (o próprio nó; igual no mesmo tipo de pai;
 igual em outro), e cada valor de prop ganha um número pela identidade. Um valor que nada do que sai tem encerra a busca na hora, e quem não
 serve mais sai da corrente. Trocar uma lista inteira custa o tamanho dela (KNOWN_ISSUES §556).
@@ -161,6 +171,7 @@ Regras que valem para quem escreve o app:
 - Animação de `opacity` ou `transform` faz do elemento um contexto de empilhamento enquanto corre ou espera, e depois só com `forwards` ou `both`,
   como no Chrome: um fundo `absolute` dentro dele cobre o que não tem `position`.
 - `display: none` não anima; ao aparecer, a animação começa do zero.
+- O elemento refeito no meio ou depois da animação vai ao instante que a pessoa vê junto com o layout (`Tree.catchUp`), sem esperar o próximo quadro: um clique pode chegar antes dele.
 - `style` no elemento aceita função com parênteses fechados (`transform`, `cubic-bezier()`, `calc()`); `url(` e comentário são recusados.
 - `leaveClassName` (`leaving.ts`): o elemento `absolute` ou `fixed` que saiu da árvore, sem outro igual no lugar, ganha essa classe e fica na tela até a animação ou transição acabar. O lugar dele não tem elemento: não recebe toque, não é achado por `id` e os sinais já pararam. Se nada se move, ou se ele não aparece (`display: none`), sai na hora. Elemento no fluxo sai na hora, porque seguraria o lugar dos vizinhos.
 - A animação que um estado ou uma classe liga começa no próximo quadro, não no último que houve.

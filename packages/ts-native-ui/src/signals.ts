@@ -14,7 +14,7 @@ export interface SignalCell {
   // The run that already counts it among what it read.
   readBy: number;
 }
-interface ValueCell<T> extends SignalCell { value: T }
+export interface ValueCell<T> extends SignalCell { value: T }
 interface Reaction {
   run: () => void;
   cells: SignalCell[];
@@ -39,33 +39,41 @@ export type ReactiveScalar = string | number | boolean | null | undefined;
 
 // Who created an effect or something computed: releasing it ends them.
 export interface OwnerScope {
-  cleanups: (() => void)[];
+  // None until there is one: most components have nothing to undo.
+  cleanups: (() => void)[] | undefined;
   // It created something that has to go on while it does, signals included.
   owns: boolean;
   ended: boolean;
+  // Of a component: what a library keeps with it from one run to the next (`instances.ts` of the engine).
+  state: ComponentState | undefined;
 }
+// WAITING: it is to be told when the page is laid out. SAME: the last run gave what the one before gave. WATCHER: the number of its place, for
+// `tellWatcher`; -1 before it has one. `end`: the component left the page.
+export interface ComponentState { waiting: boolean; same: boolean; watcher: number; end(): void }
 export interface OwnedRun<T> { value: T; cells: SignalCell[] }
 
 let readCells: SignalCell[] | undefined;
 let currentRun = 0, lastRun = 0;
 let currentScope: OwnerScope | undefined;
 
-export function newOwnerScope(): OwnerScope { return { cleanups: [], owns: false, ended: false }; }
-export function ownsSomething(scope: OwnerScope): boolean { return scope.owns; }
+export function newOwnerScope(): OwnerScope { return { cleanups: undefined, owns: false, ended: false, state: undefined }; }
+export function ownsSomething(scope: OwnerScope): boolean { return scope.owns || scope.state !== undefined; }
 // Ends what it created, the last first, and leaves it ready for another run.
 export function releaseOwnerScope(scope: OwnerScope): void {
   const cleanups = scope.cleanups;
   scope.owns = false;
-  if (cleanups.length === 0) return;
-  scope.cleanups = [];
+  if (cleanups === undefined) return;
+  scope.cleanups = undefined;
   for (let i = cleanups.length - 1; i >= 0; i--) cleanups[i]?.();
 }
 function endWith(scope: OwnerScope | undefined, cleanup: () => void): void {
   if (scope === undefined) return;
   if (scope.ended) { cleanup(); return; }
   scope.owns = true;
-  scope.cleanups.push(cleanup);
+  if (scope.cleanups === undefined) scope.cleanups = [cleanup]; else scope.cleanups.push(cleanup);
 }
+// What the component or the effect that runs now has to undo when it ends.
+export function endWithOwner(cleanup: () => void): void { endWith(currentScope, cleanup); }
 // Runs a task for a scope and says which signals it read.
 export function runOwned<T>(task: () => T, scope: OwnerScope): OwnedRun<T> {
   const cells: SignalCell[] = [], cellsBefore = readCells, runBefore = currentRun, scopeBefore = currentScope;
@@ -83,18 +91,18 @@ export function runOwned<T>(task: () => T, scope: OwnerScope): OwnedRun<T> {
   }
 }
 
-function newCell<T>(value: T): ValueCell<T> {
+export function newCell<T>(value: T): ValueCell<T> {
   if (currentScope !== undefined) currentScope.owns = true;
   return { value, level: 0, reactions: [], listeners: [], watchers: [], readBy: 0 };
 }
-function readCell<T>(cell: ValueCell<T>): T {
+export function readCell<T>(cell: ValueCell<T>): T {
   if (readCells !== undefined && cell.readBy !== currentRun) {
     cell.readBy = currentRun;
     readCells.push(cell);
   }
   return cell.value;
 }
-function writeCell<T>(cell: ValueCell<T>, value: T): void {
+export function writeCell<T>(cell: ValueCell<T>, value: T): void {
   if (cell.value === value) return;
   cell.value = value;
   contentTouched = true;
@@ -264,6 +272,14 @@ export function takeChangedWatchers(): number[] {
   const changed = changedWatchers;
   if (changed.length > 0) changedWatchers = [];
   return changed;
+}
+// Something that is not in a signal changed for this one.
+export function tellWatcher(watcher: number): void {
+  if (watcher < 0) return;
+  const first = changedWatchers.length === 0;
+  changedWatchers.push(watcher);
+  markContentChanged();
+  if (first) tellChanged?.();
 }
 let tellChanged: (() => void) | undefined = undefined;
 // TELL runs when what the page shows changes and nobody took the change before: a component of the system may set a signal at any time.

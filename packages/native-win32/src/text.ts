@@ -40,6 +40,6 @@ export function readWide(wide: number): string {
 }
 export function readUtf8(at: number, bytes: number): string {
   const read = new Uint8Array(bytes);
-  for (let i = 0; i < bytes; i++) read[i] = mem.readU8(at, i);
+  mem.copy(mem.bytes(read), at, bytes);
   return new TextDecoder().decode(read);
 }

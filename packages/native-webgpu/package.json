@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-webgpu",
-  "version": "0.0.3-beta",
+  "version": "0.0.4-beta",
   "license": "MIT",
   "type": "module",
   "repository": {

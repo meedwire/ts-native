@@ -11,6 +11,7 @@ Fronteira:
   `delete`, ou que escreve uma propriedade que só uma interface acrescenta a uma
   classe (`declare module` aumentando classe de runtime, interface fundida com
   classe; KNOWN_ISSUES §122);
+- função com propriedades (KNOWN_ISSUES §610): escrever `fn.x = v` tece o mesmo runtime, e os valores ficam todos fora da função;
 - `delete` (KNOWN_ISSUES §114): o lowering chama `__ntsc_object_delete` quando
   este runtime está tecido. Uma chave acrescentada sai do descritor próprio do
   objeto (descritor novo, valores externos seguintes uma casa abaixo). Um campo

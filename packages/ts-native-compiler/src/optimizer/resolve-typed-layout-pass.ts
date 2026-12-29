@@ -270,6 +270,18 @@ function objectLiteralType(checker: ts.TypeChecker, literal: ts.ObjectLiteralExp
   return (isSpreadSource(literal) ? undefined : checker.getContextualType(literal)) ?? checker.getTypeAtLocation(literal);
 }
 
+/**
+ * Whether the literal writes something after `...dictionary`, as `{ ...record, last: 1 }`. Laid out by its type, `last` would exist before the keys of the
+ * dictionary, which only the run knows, and come out before them; without a layout each key goes in where it was written (KNOWN_ISSUES §655).
+ */
+function writesAfterDictionary(checker: ts.TypeChecker, literal: ts.ObjectLiteralExpression): boolean {
+  return literal.properties.some((property, at) => {
+    if (at === literal.properties.length - 1 || !ts.isSpreadAssignment(property)) return false;
+    const type = checker.getTypeAtLocation(property.expression);
+    return (type.isUnion() ? type.types : [type]).some((part) => checker.getIndexTypeOfType(part, ts.IndexKind.String) !== undefined);
+  });
+}
+
 /** The layout an object literal is created with (resolveTypedObjectLiteral's choice), or null. */
 function objectLiteralLayoutId(
   checker: ts.TypeChecker,
@@ -477,6 +489,7 @@ function resolveTypedObjectLiteral(
   }
   // Its `get` and `set` are no field: a type that has the field finds them by name, as it does any object of another shape.
   if (ts.isObjectLiteralExpression(astNode) && astNode.properties.some(isLiteralAccessor)) return node;
+  if (ts.isObjectLiteralExpression(astNode) && writesAfterDictionary(localChecker, astNode) && internalRuntimeTypeName(objectType) === null) return node;
   const layout = resolveTypedObjectLayout(localChecker, layoutRegistry, objectType);
   if (!layout) return node;
 

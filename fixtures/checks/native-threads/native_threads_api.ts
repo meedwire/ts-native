@@ -24,8 +24,9 @@ function describe(item: Item, index: number): string {
   return index + item.name.toUpperCase() + ":" + item.tags.map((tag) => tag + LIMITS.high).join("|") + ":" + (item.extra?.deep ?? "none");
 }
 
-const calloc = foreign.lib("c").fn<(count: usize, bytes: usize) => ptr>("calloc");
-const usleep = foreign.lib("c").fn<(micros: usize) => void>("usleep");
+const system = foreign.lib("c");
+const calloc = system.fn<(count: usize, bytes: usize) => ptr>("calloc");
+const usleep = system.fn<(micros: usize) => void>("usleep");
 
 /** Each task says it arrived and waits for the others: only tasks that run at the same time get out. */
 async function meet(count: number): Promise<string> {

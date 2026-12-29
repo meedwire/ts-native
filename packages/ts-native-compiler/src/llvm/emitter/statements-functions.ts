@@ -3,6 +3,7 @@
  *
  * See `./README.md` for maintenance contracts and parity rules.
  */
+import { type AbsentListExit, emitAbsentListExit } from "./absent-list.ts";
 import type {
   IRFunctionDeclaration,
   IRNode,
@@ -1199,6 +1200,8 @@ export function emitFunction(
   const prevScopeExitBaseDepth = ctx.functionScopeExitBaseDepth;
   const prevF64SlotOffsets = ctx.f64SlotOffsets;
   ctx.f64SlotOffsets = f64SlotOffsets;
+  const prevAbsentList = ctx.absentList, absentList: AbsentListExit = { label: `.L_absent_list_${ctx.labelCounter++}`, used: false };
+  ctx.absentList = absentList;
   ctx.scope = fnScope;
   ctx.symtab = fnScope;
   ctx.activeFrame = {
@@ -1298,6 +1301,7 @@ export function emitFunction(
     ctx.rawLaneActive = prevRawLaneActive;
     ctx.functionScopeExitBaseDepth = prevScopeExitBaseDepth;
     ctx.f64SlotOffsets = prevF64SlotOffsets;
+    ctx.absentList = prevAbsentList;
   }
 
   // Only fallthrough reaches this assignment. Explicit returns jump directly
@@ -1306,4 +1310,5 @@ export function emitFunction(
   ctx.asm.emitLabel(epilogueLabel);
   ctx.asm.leaveFrame();
   ctx.asm.ret();
+  emitAbsentListExit(ctx, absentList);
 }

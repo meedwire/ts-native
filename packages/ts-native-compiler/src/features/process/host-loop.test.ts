@@ -93,6 +93,20 @@ function host_go(_port: i32): void {
   setTimeout(slice, 0);
 }
 `;
+// One of the timers fails, and it is one that repeats. The others go on, and so does it.
+const FAILS = `${HOST}
+import { clearInterval, setInterval, setTimeout } from "native:timers";
+function failed(error: unknown): void { console.log("failed " + (error instanceof RangeError ? error.message : "?")); }
+let beats = 0;
+function host_go(_port: i32): void {
+  const beat = setInterval((): void => {
+    beats += 1;
+    if (beats === 3) { clearInterval(beat); console.log("beats " + beats); left = 0; }
+    throw new RangeError("beat " + beats);
+  }, 5);
+  setTimeout((): void => { console.log("once"); }, 7);
+}
+`;
 const TASK_QUEUED = "[threads] a task queued work for the program's loop, and nothing runs that in a task: use the form of the function that returns the value";
 // It waits as the thread of a host does, and turns only when something is ready. Its own time and turns go in the last line.
 const RUN = `
@@ -157,6 +171,14 @@ async function hosted(name: string, source: string, optLevel: "O0" | "O2", serve
 }
 
 for (const optLevel of ["O0", "O2"] as const) {
+  test.skipIf(process.platform !== "darwin")(`a timer that fails goes to the function of the host, and the others go on (${optLevel})`, async () => {
+    registerHostTickFunction("host_tick", "ran", "failed");
+    try {
+      const { lines } = await hosted("fails" + optLevel, FAILS, optLevel, () => {});
+      expect(lines.filter((line) => line !== "once")).toEqual(["failed beat 1", "failed beat 2", "beats 3", "failed beat 3"]);
+      expect(lines).toContain("once");
+    } finally { registerHostTickFunction("host_tick", "ran"); }
+  }, 120000);
   test.skipIf(process.platform !== "darwin")(`a host that only waits for timers gets connect, data and close, and sleeps between them (${optLevel})`, async () => {
     const { lines, turns, busy } = await hosted(`talk-${optLevel}`, TALK, optLevel, (socket) => {
       socket.once("data", (data) => {

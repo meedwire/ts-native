@@ -212,8 +212,11 @@ function emitNumeric(ctx: EmitterContext, plan: NumericPlan, machine: Machine): 
   }
 }
 
-/** What the runtime of the threads asks of the program's own functions, over the C ABI: memory of the heap and a key more for an object. */
-function emitThreadEntries(ctx: EmitterContext): void {
+/**
+ * What the runtime that copies values (features/threads/runtime/message.ts: threads and `structuredClone`) asks of the program's own functions, over the
+ * C ABI: memory of the heap and a key more for an object.
+ */
+function emitThreadEntries(ctx: EmitterContext, threads: boolean): void {
   const { asm } = ctx;
   const entry = (name: string, parameters: number, body: () => void): void => {
     asm.emitHostAbiEntry(name, Array.from({ length: parameters }, () => "integer" as const));
@@ -225,8 +228,15 @@ function emitThreadEntries(ctx: EmitterContext): void {
   };
   entry("ntsc_threads_heap", 1, () => asm.call("ntsc_alloc_heap"));
   entry("ntsc_threads_raw", 1, () => asm.call("ntsc_alloc_raw"));
-  entry("ntsc_threads_live", 0, () => asm.call("ntsc_gc_live_bytes"));
-  entry("ntsc_threads_collect", 0, () => asm.call("ntsc_gc_collect"));
+  if (threads) {
+    entry("ntsc_threads_live", 0, () => asm.call("ntsc_gc_live_bytes"));
+    entry("ntsc_threads_collect", 0, () => asm.call("ntsc_gc_collect"));
+  } else {
+    // Of a program without threads (packages/ts-native-asm/src/thread-instance.ts): no function was copied.
+    const image = ".L_ntsc_clone_no_image";
+    asm.addCustomData([asm.dataSlotAlign(), `${image}:`, ...Array.from({ length: 6 }, () => asm.dataSlotInt(0))].join("\n"));
+    entry("ntsc_threads_image", 0, () => asm.loadGlobalAddress(asm.returnReg, image));
+  }
   entry("ntsc_threads_add_key", 2, () => {
     // Without it no object of the program has keys of its own.
     if (!ctx.functionNames.has("ntsc_object_add_key_runtime")) return;
@@ -315,7 +325,7 @@ export function emitProgram(
   // Before the bodies below are rewritten: the lane reads the original ones.
   const machine = live === undefined ? numericMachine(arch, options) : null;
   const numericPlan = machine
-    ? planNumericLane({ functions: ctx.functionDecls, main: ctx.mainStmts, isPrivate: (name) => ctx.functionSymbol(name) !== name, abi: (name) => f64Plan.functions.get(name) }, machine)
+    ? planNumericLane({ functions: ctx.functionDecls, main: ctx.mainStmts, isPrivate: (name) => ctx.functionSymbol(name) !== name, abi: (name) => f64Plan.functions.get(name), wideAddresses: asm.hasWideAddresses }, machine)
     : null;
   if (numericPlan) for (const { fn } of numericPlan.functions) if (fn.external) ctx.numericEntries.add(fn.name);
   const publishedVariables = new Set(numericPlan?.published.map((variable) => variable.name));
@@ -476,7 +486,7 @@ export function emitProgram(
   }
   if (numericPlan && machine) emitNumeric(ctx, numericPlan, machine);
 
-  if (threads !== undefined) emitThreadEntries(ctx);
+  if (threads !== undefined || options.runtimeCapabilities?.nativeGlobals.library.includes("clone")) emitThreadEntries(ctx, threads !== undefined);
   emitRuntimeHelpers(ctx);
   live?.emitted(runningProgram(ctx, running));
   const assembly = asm.emit();

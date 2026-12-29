@@ -10,6 +10,8 @@ import { checkName } from "./folder-name.ts";
 import { storeOver, type Store } from "./store.ts";
 
 export type { Store } from "./store.ts";
+/** Runs `run` as the program ends by itself or because the person closed it, and not when the system takes it away. The page is gone by then: only what is quick and does not wait. */
+export { atEnd } from "./files.ts";
 
 /** The private folder of the app, made if it is not there. `id` is for a program that is not an app (on Android the folder is of the app itself). */
 export function dataFolder(id?: string): string { return privateFolder(id); }

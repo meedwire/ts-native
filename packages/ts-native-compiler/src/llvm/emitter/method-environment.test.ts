@@ -23,6 +23,23 @@ for (const arch of targets) {
 }
 
 for (const arch of targets) {
+  test(arch + " makes the functions of a class in one place, not once per method", () => {
+    const entry = resolve(import.meta.dir, "../../../../../fixtures/checks/language/language_class_super_home.ts");
+    const { success, assembly } = compileToAssembly({ entry, arch, platform: "darwin", format: "macho" });
+    expect(success).toBe(true);
+    expect(assembly.match(/^\s*_ntsc_method_object:/gm)?.length).toBe(1);
+    expect(assembly.match(/\b(?:bl|call)\s+_ntsc_method_object\b/g)?.length ?? 0).toBeGreaterThan(3);
+  }, 30000);
+}
+
+test("a program without classes does not carry the maker of methods", () => {
+  const entry = resolve(import.meta.dir, "../../../../../fixtures/checks/language/function_default_parameters_lib.ts");
+  const { success, assembly } = compileToAssembly({ entry, arch: "arm64", platform: "darwin", format: "macho" });
+  expect(success).toBe(true);
+  expect(assembly).not.toContain("_ntsc_method_object");
+}, 30000);
+
+for (const arch of targets) {
   test.skipIf(process.platform !== "darwin")(arch + " keeps the selected method across arguments and escaped captures", () => {
     const dir = mkdtempSync(join(tmpdir(), "ntsc-method-env-"));
     try {

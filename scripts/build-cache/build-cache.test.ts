@@ -317,6 +317,7 @@ const KNOWN_MODULE_STATE: Record<string, string> = {
   "packages/ts-native-compiler/src/ir/source-place.ts#owners": "ZERAR: fica velho se um package.json nascer ou sumir entre duas compilações; só muda o caminho escrito numa mensagem",
   "packages/ts-native-compiler/src/features/timers/index.ts#hostTickFunctionName": "ZERAR: o provider registra o tick e ninguém limpa",
   "packages/ts-native-compiler/src/features/timers/index.ts#hostTickInvalidateFunctionName": "ZERAR: idem",
+  "packages/ts-native-compiler/src/features/timers/index.ts#hostTickFailedFunctionName": "ZERAR: idem",
   "packages/ts-native-compiler/src/pipeline/workspace-modules.ts#compilerWorkspaceCache": "ZERAR: fica velho se um package.json mudar e esconde a leitura do rastreio",
   "packages/ts-native-asm/src/exported-symbols.ts#registeredPrefixes": "ZERAR: `--export-prefix` acumula (o reset já existe)",
   "packages/ts-native-compiler/src/parser/lower.ts#PRIMITIVE_DISPATCHED": "seguro: WeakSet por nó do TypeScript, nós novos a cada compilação",

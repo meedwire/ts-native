@@ -49,7 +49,9 @@ for (const arch of architectures) {
       const resizeEnd = result.assembly.indexOf(".globl ", resizeStart + 1);
       const resize = result.assembly.slice(resizeStart, resizeEnd);
       expect(resize).not.toMatch(/\b(?:bl|call)\s+_ntsc_(?:get|set)_property\b/);
-      expect(resize.match(/\b(?:bl|call)\s+_ntsc_alloc_raw\b/g)).toHaveLength(1);
+      // The room comes from who clears what the list has not filled.
+      expect(resize).not.toMatch(/\b(?:bl|call)\s+_ntsc_alloc_raw\b/);
+      expect(resize.match(/\b(?:bl|call)\s+_ntsc_array_grow\b/g)).toHaveLength(1);
       const integerPath = resize.match(/\.L_arr_length_\d+_integer:([\s\S]*?)\.L_arr_length_\d+_convert:/);
       expect(integerPath).not.toBeNull();
       expect(integerPath?.[1]).not.toMatch(/\b(?:bl|call)\s/);

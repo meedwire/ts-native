@@ -11,6 +11,7 @@
  */
 import ts from "typescript";
 import { sourceExpressionOf } from "../../optimizer/member-source.ts";
+import { missingReader, namesJsonReader, readsAnything, readsNothing } from "./reader.ts";
 import type {
   IRNode,
   IRObjectLiteral,
@@ -35,12 +36,16 @@ const JSON_TYPED_RUNTIME = {
   skipWsCursorApi: "__ntsc_json_skip_ws_cursor_api",
   peekCursorApi: "__ntsc_json_peek_cursor_api",
   advanceCursorApi: "__ntsc_json_advance_cursor_api",
-  stringEqApi: "__ntsc_json_string_eq_api",
+  passKeyCursorApi: "__ntsc_json_pass_key_cursor_api",
+  keyStartCursorApi: "__ntsc_json_key_start_cursor_api",
+  keyIsApi: "__ntsc_json_key_is_api",
   parseStringCursorApi: "__ntsc_json_parse_string_cursor_api",
   parseNumberCursorApi: "__ntsc_json_parse_number_cursor_api",
   parseTrueCursorApi: "__ntsc_json_parse_true_cursor_api",
   parseFalseCursorApi: "__ntsc_json_parse_false_cursor_api",
   parseNullCursorApi: "__ntsc_json_parse_null_cursor_api",
+  readerApi: "__ntsc_json_reader_api",
+  skipValueCursorApi: "__ntsc_json_skip_value_cursor_api",
 } as const;
 
 // The characters a value of each kind starts with; `union` is flat, so it has none.
@@ -76,7 +81,17 @@ interface JsonTypedOuter {
   schema: Exclude<JsonTypedSchema, { kind: "ref" }> | null;
 }
 
+/** The reader to put in a call of the source that leaves it out. */
+interface CallReader {
+  readonly index: number;
+  readonly name: string;
+  placed: boolean;
+}
+
 interface JsonTypedHelperState {
+  /** The names of `jsonReader` in the program. */
+  readerNames: ReadonlySet<string>;
+  readers: Map<ts.Expression, CallReader>;
   nextId: number;
   schemaIdByKey: Map<string, string>;
   parserNameByKey: Map<string, string>;
@@ -429,6 +444,8 @@ function buildFailStmt(message: string, loc?: SourceLoc): TopLevelStmt {
 
 function createHelperState(): JsonTypedHelperState {
   return {
+    readerNames: new Set(),
+    readers: new Map(),
     nextId: 0,
     schemaIdByKey: new Map(),
     parserNameByKey: new Map(),
@@ -578,15 +595,17 @@ function separatedItemsBody(open: string, close: string, out: IRNode, item: TopL
   ];
 }
 
+/** `open`: a field that the form does not name is passed over, and not refused. */
 function ensureTypedJsonParserHelper(
   declared: JsonTypedSchema,
   state: JsonTypedHelperState,
+  open: boolean,
 ): string {
-  const schema = schemaOf(declared);
-  const cached = state.parserNameByKey.get(schema.key);
+  const schema = schemaOf(declared), key = open ? `open ${schema.key}` : schema.key;
+  const cached = state.parserNameByKey.get(key);
   if (cached) return cached;
   const name = `__ntsc_json_parse_schema_value_${state.nextId++}`;
-  state.parserNameByKey.set(schema.key, name);
+  state.parserNameByKey.set(key, name);
 
   if (schema.kind === "string") {
     state.helpers.push({
@@ -668,7 +687,7 @@ function ensureTypedJsonParserHelper(
     const choices: TopLevelStmt[] = [];
     let last: TopLevelStmt = buildFailStmt(`native:json typed parse expected ${schema.members.map((member) => member.kind).join(" or ")}`);
     for (const member of schema.members) {
-      const read: TopLevelStmt = { kind: "return", value: call(ensureTypedJsonParserHelper(member, state), [id("text"), id("textLength"), id("cursor")]) };
+      const read: TopLevelStmt = { kind: "return", value: call(ensureTypedJsonParserHelper(member, state, open), [id("text"), id("textLength"), id("cursor")]) };
       // A number starts with a digit or a sign: whatever is left goes to it, and it refuses what is not one.
       if (member.kind === "number") { last = read; continue; }
       for (const code of JSON_FIRST_CODES[schemaOf(member).kind]) choices.push({ kind: "if", condition: binary("strictEq", id("code"), num(code)), then: [read] });
@@ -689,7 +708,7 @@ function ensureTypedJsonParserHelper(
   }
 
   if (schema.kind === "array" || schema.kind === "record") {
-    const value = call(ensureTypedJsonParserHelper(schema.element, state), CURSOR_ARGS());
+    const value = call(ensureTypedJsonParserHelper(schema.element, state, open), CURSOR_ARGS());
     const body = schema.kind === "array"
       ? separatedItemsBody("[", "]", { kind: "ArrayLiteral", elements: [] }, [
           decl("parsedItem", value),
@@ -750,12 +769,19 @@ function ensureTypedJsonParserHelper(
   });
 
   const loopBody: TopLevelStmt[] = [
-    decl("key", call(JSON_TYPED_RUNTIME.parseStringCursorApi, [id("text"), id("textLength"), id("cursor")])),
-    decl("keyLength", call(NATIVE_TS_STRING_INTRINSICS.lengthNative, [id("key")])),
-    decl(
-      "keyCode0",
-      call(NATIVE_TS_STRING_INTRINSICS.byteAtNative, [id("key"), num(0)]),
-    ),
+    decl("keyText", id("text")),
+    decl("keyLength", call(JSON_TYPED_RUNTIME.passKeyCursorApi, CURSOR_ARGS())),
+    decl("keyStart", call(JSON_TYPED_RUNTIME.keyStartCursorApi, [id("cursor"), id("keyLength")])),
+    {
+      kind: "if",
+      condition: binary("strictEq", id("keyLength"), num(-1)),
+      then: [
+        assign("keyText", call(JSON_TYPED_RUNTIME.parseStringCursorApi, CURSOR_ARGS())),
+        assign("keyLength", call(NATIVE_TS_STRING_INTRINSICS.byteLengthNative, [id("keyText")])),
+        assign("keyStart", num(0)),
+      ],
+    },
+    decl("keyCode0", call(NATIVE_TS_STRING_INTRINSICS.byteAtNative, [id("keyText"), id("keyStart")])),
     expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
     {
       kind: "if",
@@ -773,10 +799,10 @@ function ensureTypedJsonParserHelper(
 
   for (let index = 0; index < schema.fields.length; index++) {
     const field = schema.fields[index]!;
-    const fieldHelper = ensureTypedJsonParserHelper(field.schema, state);
-    const fieldLength = field.name.length;
-    // `keyCode0` is the first byte of the key, not its first character.
-    const fieldCode0 = new TextEncoder().encode(field.name)[0] ?? -1;
+    const fieldHelper = ensureTypedJsonParserHelper(field.schema, state, open);
+    // Bytes, not characters. An empty key is followed by its closing quote.
+    const fieldBytes = new TextEncoder().encode(field.name);
+    const fieldLength = fieldBytes.length, fieldCode0 = fieldBytes[0] ?? 34;
     loopBody.push({
       kind: "if",
       condition: binary(
@@ -789,7 +815,7 @@ function ensureTypedJsonParserHelper(
         binary(
           "and",
           binary("strictEq", id("keyCode0"), num(fieldCode0)),
-          call(JSON_TYPED_RUNTIME.stringEqApi, [id("key"), str(field.name)]),
+          call(JSON_TYPED_RUNTIME.keyIsApi, [id("keyText"), id("keyStart"), id("keyLength"), str(field.name)]),
         ),
       ),
       then: [
@@ -809,7 +835,9 @@ function ensureTypedJsonParserHelper(
   loopBody.push({
     kind: "if",
     condition: binary("strictEq", id("handled"), num(0)),
-    then: [buildFailStmt("native:json typed parse object contains unknown field")],
+    then: open
+      ? [expr(call(JSON_TYPED_RUNTIME.skipValueCursorApi, CURSOR_ARGS())), expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, CURSOR_ARGS()))]
+      : [buildFailStmt("native:json typed parse object contains unknown field")],
   });
   loopBody.push(decl("code", call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")])));
   loopBody.push({
@@ -1082,12 +1110,14 @@ function ensureTypedJsonCloneHelper(
 function ensureTypedJsonEntryHelper(
   schema: JsonTypedSchema,
   state: JsonTypedHelperState,
+  open = false,
 ): string {
-  const cached = state.entryNameByKey.get(schema.key);
+  const key = open ? `open ${schema.key}` : schema.key;
+  const cached = state.entryNameByKey.get(key);
   if (cached) return cached;
-  const parserName = ensureTypedJsonParserHelper(schema, state);
-  const name = `__ntsc_json_parse_schema_cold_${getSchemaStableId(schema, state)}`;
-  state.entryNameByKey.set(schema.key, name);
+  const parserName = ensureTypedJsonParserHelper(schema, state, open);
+  const name = `__ntsc_json_parse_schema_${open ? "open" : "cold"}_${getSchemaStableId(schema, state)}`;
+  state.entryNameByKey.set(key, name);
   state.helpers.push({
     kind: "function",
     name,
@@ -1114,6 +1144,63 @@ function ensureTypedJsonEntryHelper(
     ],
   });
   return name;
+}
+
+/** The typed parse of `text`, by the form that `schema` tells. */
+function typedParseCall(schema: JsonTypedSchema, text: IRNode, state: JsonTypedHelperState, loc?: SourceLoc): IRNode {
+  const helperName = ensureTypedJsonEntryHelper(schema, state);
+  if (schema.kind !== "object") return call(helperName, [text], loc);
+  ensureTypedJsonCloneHelper(schema, state);
+  return call(NATIVE_TS_JSON_INTRINSICS.parseTypedNative, [text, str(encodeTypedJsonSchemaBlob(schema, state), loc)], loc);
+}
+
+function refusedForm(checker: ts.TypeChecker, type: ts.Type, what: string, at: ts.Node): Error {
+  const file = at.getSourceFile(), place = file.getLineAndCharacterOfPosition(at.getStart(file));
+  return new Error(
+    `[strict] ${what}: ${checker.typeToString(type)} tem parte que o parse tipado não sabe ler ` +
+      `(aceita objetos fechados, listas, Record<string, X>, tipo que contém a si mesmo, string, number, boolean, null, uniões desses escalares e objeto ou lista que pode ser null) ` +
+      `at ${file.fileName}:${place.line + 1}:${place.character + 1}`,
+  );
+}
+
+/** The function of the program that reads a text in the form of `type`: one for each form. */
+function ensureReaderHelper(checker: ts.TypeChecker, layoutRegistry: TypedObjectLayoutRegistry, state: JsonTypedHelperState, type: ts.Type, at: ts.Node): string {
+  if (readsAnything(type)) return ensureReader(state, "any", (text) => call(NATIVE_TS_JSON_INTRINSICS.parseApi, [text]));
+  if (readsNothing(type)) return ensureReader(state, "none", () => undef());
+  const schema = buildTypedJsonSchema(checker, layoutRegistry, type);
+  if (!schema) throw refusedForm(checker, type, "JsonReader<T>", at);
+  // What a reader is given comes from outside the program and is seldom the same twice: no copy of the last text is kept, as `JSON.parse<T>` keeps.
+  return ensureReader(state, getSchemaStableId(schema, state), (text) => call(ensureTypedJsonEntryHelper(schema, state, true), [text]));
+}
+
+function ensureReader(state: JsonTypedHelperState, form: string, read: (text: IRNode) => IRNode): string {
+  const name = `__ntsc_json_reader_${form}`;
+  if (state.helpers.some((one) => one.kind === "function" && one.name === name)) return name;
+  state.helpers.push({ kind: "function", name, params: ["text"], body: [{ kind: "return", value: read(id("text")) }] });
+  return name;
+}
+
+/** Works out the reader of every call of the program that leaves one out. */
+function collectCallReaders(checker: ts.TypeChecker, layoutRegistry: TypedObjectLayoutRegistry, state: JsonTypedHelperState, sources: readonly ts.SourceFile[]): void {
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const missing = missingReader(checker, node);
+      if (missing !== null) state.readers.set(node, { index: missing.index, name: ensureReaderHelper(checker, layoutRegistry, state, missing.type, node), placed: false });
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const source of sources) if (!source.isDeclarationFile) visit(source);
+}
+
+/** The arguments of `node`, with the reader that its source leaves out. */
+function withReader(node: Extract<IRNode, { kind: "Call" }>, args: IRNode[], state: JsonTypedHelperState): IRNode[] {
+  if (state.readers.size === 0 || (node.callee.kind === "Identifier" && node.callee.name.startsWith("__ntsc_"))) return args;
+  const source = sourceExpressionOf(node), reader = source === null ? undefined : state.readers.get(source);
+  if (reader === undefined) return args;
+  reader.placed = true;
+  const full = args.slice(0, reader.index);
+  while (full.length < reader.index) full.push(undef(node.loc));
+  return [...full, id(reader.name, node.loc)];
 }
 
 function transformNode(
@@ -1220,38 +1307,17 @@ function transformNode(
         if (typeArg) {
           const parsed = checker.getTypeFromTypeNode(typeArg);
           const schema = buildTypedJsonSchema(checker, layoutRegistry, parsed);
-          if (!schema && hasTypedLayout(checker, layoutRegistry, parsed)) {
-            const file = typeArg.getSourceFile(), at = file.getLineAndCharacterOfPosition(typeArg.getStart(file));
-            throw new Error(
-              `[strict] JSON.parse<T>: ${checker.typeToString(parsed)} tem parte que o parse tipado não sabe ler ` +
-                `(aceita objetos fechados, listas, Record<string, X>, tipo que contém a si mesmo, string, number, boolean, null, uniões desses escalares e objeto ou lista que pode ser null) ` +
-                `at ${file.fileName}:${at.line + 1}:${at.character + 1}`,
-            );
-          }
-          if (schema) {
-            const helperName = ensureTypedJsonEntryHelper(schema, helperState);
-            if (schema.kind === "object") {
-              ensureTypedJsonCloneHelper(schema, helperState);
-              return call(
-                NATIVE_TS_JSON_INTRINSICS.parseTypedNative,
-                [
-                  args[0] ?? str("", node.loc),
-                  str(encodeTypedJsonSchemaBlob(schema, helperState), node.loc),
-                ],
-                node.loc,
-              );
-            }
-            return call(helperName, args, node.loc);
-          }
+          if (!schema && hasTypedLayout(checker, layoutRegistry, parsed)) throw refusedForm(checker, parsed, "JSON.parse<T>", typeArg);
+          if (schema) return typedParseCall(schema, args[0] ?? str("", node.loc), helperState, node.loc);
         }
         return call(NATIVE_TS_JSON_INTRINSICS.parseApi, args, node.loc);
       }
+        const given = withReader(node, node.args.map((arg) => transformNode(checker, layoutRegistry, importedJsonNames, helperState, arg)), helperState);
+        if (node.callee.kind === "Identifier" && helperState.readerNames.has(node.callee.name)) return call(JSON_TYPED_RUNTIME.readerApi, given, node.loc);
         return {
           ...node,
           callee: transformNode(checker, layoutRegistry, importedJsonNames, helperState, node.callee),
-          args: node.args.map((arg) =>
-            transformNode(checker, layoutRegistry, importedJsonNames, helperState, arg)
-          ),
+          args: given,
           thisArg: node.thisArg
             ? transformNode(checker, layoutRegistry, importedJsonNames, helperState, node.thisArg)
             : undefined,
@@ -1455,13 +1521,24 @@ export function resolveNativeJsonPass(params: {
   statements: TopLevelStmt[];
   checker: ts.TypeChecker;
   orderedSources: readonly ts.SourceFile[];
+  readerNames: ReadonlySet<string>;
 }): TopLevelStmt[] {
   const importedJsonNames = collectImportedJsonNames(params.orderedSources);
-  if (importedJsonNames.size === 0) return params.statements;
+  const hasReaders = namesJsonReader(params.orderedSources);
+  if (importedJsonNames.size === 0 && !hasReaders) return params.statements;
   const layoutRegistry = createTypedObjectLayoutRegistry();
   const helperState = createHelperState();
+  if (hasReaders) {
+    helperState.readerNames = params.readerNames;
+    collectCallReaders(params.checker, layoutRegistry, helperState, params.orderedSources);
+  }
   const statements = params.statements.map((stmt) =>
     transformStatement(params.checker, layoutRegistry, importedJsonNames, helperState, stmt)
   );
+  for (const [source, reader] of helperState.readers) {
+    if (reader.placed) continue;
+    const file = source.getSourceFile(), at = file.getLineAndCharacterOfPosition(source.getStart(file));
+    throw new Error(`native:json: the call that leaves its JsonReader out was not found at ${file.fileName}:${at.line + 1}:${at.character + 1}`);
+  }
   return [...helperState.helpers, ...statements];
 }

@@ -12,7 +12,8 @@ import { addReadyShader } from "@meedwire/native-webgpu/ready-shader";
 import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { FILTER_STAGES } from "./generated/filter-spirv.ts";
 import { QUAD_STAGES } from "./generated/quad-spirv.ts";
-import { hasPictureAssets, ntuiPictureThread, setPictureAssets } from "./quad-picture-file.android.ts";
+import { hasPictureAssets, setPictureAssets } from "./quad-picture-file.android.ts";
+import { ntuiPictureThread } from "./quad-picture-thread.android.ts";
 import { FILTER_WGSL, QUAD_WGSL } from "./quad-shader.ts";
 
 export { closePicture, openPicture, pictureState } from "./quad-picture-file.android.ts";

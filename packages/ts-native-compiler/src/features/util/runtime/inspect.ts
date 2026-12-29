@@ -5,11 +5,16 @@
  * %c %%`), `debuglog` (NODE_DEBUG) and `promisify`.
  *
  * Not here: class names (`Foo { a: 1 }` prints as `{ a: 1 }`: a class object has
- * no `name` in ts-native), function names, Map/Set/Buffer contents, getters,
- * `showHidden`, colors and `util.inspect.custom`.
+ * no `name` in ts-native), function names, getters, `showHidden`, colors and
+ * `util.inspect.custom`.
  */
-import { __ntsc_array_push_native, __ntsc_json_object_keys_api } from "native:ts";
-import { __ntsc_process_emit_warning, __ntsc_process_env_value, __ntsc_process_pid, __ntsc_process_write_stderr } from "native:process";
+import { __ntsc_array_push_native, __ntsc_frame_load } from "native:ts";
+import { mem } from "native:mem";
+import {
+  __NTSC_BRAND_ARRAY_BUFFER, __NTSC_BRAND_DATA_VIEW, __NTSC_BRAND_DATE, __NTSC_BRAND_MAP, __NTSC_BRAND_PROMISE, __NTSC_BRAND_REGEXP, __NTSC_BRAND_SET,
+  __NTSC_BRAND_TYPED_ARRAY, __ntsc_util_brand, __ntsc_util_field,
+} from "./brand.ts";
+import { __ntsc_process_env_value, __ntsc_process_pid, __ntsc_process_write_stderr } from "native:process";
 import "native:string";
 
 export interface __NtscUtilInspectOptions {
@@ -206,6 +211,109 @@ function __ntsc_util_seen_index(list: unknown[], value: unknown): number {
   return -1;
 }
 
+/** The first element kind of a typed array, and their names in order (typedarray/runtime/index.ts). */
+const __NTSC_UTIL_FIRST_KIND = 1518206976;
+const __NTSC_UTIL_KIND_NAMES = ["Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array"];
+
+function __ntsc_util_element(kind: number, address: number, index: number): number {
+  if (kind === 0) return mem.readI8(address, index);
+  if (kind <= 2) return mem.readU8(address, index);
+  if (kind === 3) return mem.readI16(address, index * 2);
+  if (kind === 4) return mem.readU16(address, index * 2);
+  if (kind === 5) return mem.readI32(address, index * 4);
+  if (kind === 6) return mem.readU32(address, index * 4);
+  return kind === 7 ? mem.readF32(address, index * 4) : mem.readF64(address, index * 8);
+}
+
+/** `count` bytes as `00 ff`, and how many more there are. */
+function __ntsc_util_bytes(address: number, length: number, most: number): string {
+  let out = "";
+  for (let at = 0; at < length && at < most; at++) out = out + (at > 0 ? " " : "") + __ntsc_util_hex2(mem.readU8(address, at)).toLowerCase();
+  return length > most ? out + " ... " + (length - most) + " more byte" + (length - most > 1 ? "s" : "") : out;
+}
+
+function __ntsc_util_two(value: number, width: number): string {
+  let out = "" + value;
+  while (out.byteLength < width) out = "0" + out;
+  return out;
+}
+
+/** toISOString of `ms` (Howard Hinnant's calendar): a program that prints values does not carry native:date. */
+function __ntsc_util_date(ms: number): string {
+  const day = Math.floor(ms / 86400000), inDay = ms - day * 86400000, shifted = day + 719468;
+  const era = Math.floor(shifted / 146097), dayOfEra = shifted - era * 146097;
+  const yearOfEra = Math.floor((dayOfEra - Math.floor(dayOfEra / 1460) + Math.floor(dayOfEra / 36524) - Math.floor(dayOfEra / 146096)) / 365);
+  const dayOfYear = dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
+  const march = Math.floor((5 * dayOfYear + 2) / 153), month = march < 10 ? march + 3 : march - 9;
+  const year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0), seconds = Math.floor(inDay / 1000);
+  const yearText = year < 0 ? "-" + __ntsc_util_two(-year, 6) : year > 9999 ? "+" + __ntsc_util_two(year, 6) : __ntsc_util_two(year, 4);
+  return yearText + "-" + __ntsc_util_two(month, 2) + "-" + __ntsc_util_two(dayOfYear - Math.floor((153 * march + 2) / 5) + 1, 2) + "T" +
+    __ntsc_util_two(Math.floor(seconds / 3600), 2) + ":" + __ntsc_util_two(Math.floor(seconds / 60) % 60, 2) + ":" + __ntsc_util_two(seconds % 60, 2) + "." +
+    __ntsc_util_two(inDay % 1000, 3) + "Z";
+}
+
+/** A Map, a Set, a typed array or another object of the library: its contents as Node shows them, not the fields that hold them. */
+function __ntsc_util_format_library(ctx: __NtscUtilContext, value: unknown, brand: number, recurseTimes: number): string {
+  if (brand === __NTSC_BRAND_DATE) return __ntsc_util_field<boolean>(value, "__ntsc_date_valid") ? __ntsc_util_date(__ntsc_util_field<number>(value, "__ntsc_date_ms")) : "Invalid Date";
+  if (brand === __NTSC_BRAND_REGEXP) return "/" + __ntsc_util_field<string>(value, "source") + "/" + __ntsc_util_field<string>(value, "flags");
+  const isTyped = brand === __NTSC_BRAND_TYPED_ARRAY, isTable = brand === __NTSC_BRAND_MAP || brand === __NTSC_BRAND_SET;
+  let name = brand === __NTSC_BRAND_MAP ? "Map" : brand === __NTSC_BRAND_SET ? "Set" : brand === __NTSC_BRAND_PROMISE ? "Promise" : brand === __NTSC_BRAND_DATA_VIEW ? "DataView" : "ArrayBuffer";
+  let kind = 0, size = 0;
+  const address = isTable || brand === __NTSC_BRAND_PROMISE ? 0 : __ntsc_util_field<number>(value, "__ntsc_address");
+  if (isTable) size = __ntsc_util_field<number>(value, "size");
+  if (isTyped) {
+    size = __ntsc_util_field<number>(value, "length");
+    // Only the class of Buffer has `isBuffer`.
+    if (__ntsc_util_field<unknown>(__ntsc_util_field<unknown>(value, "__class"), "isBuffer") !== undefined) return "<Buffer " + __ntsc_util_bytes(address, size, 50) + ">";
+    kind = __ntsc_util_field<number>(value, "__ntsc_kind") - __NTSC_UTIL_FIRST_KIND;
+    name = __NTSC_UTIL_KIND_NAMES[kind]!;
+  }
+  const open = name + (isTable || isTyped ? "(" + size + ")" : "") + (isTyped ? " [" : " {"), close = isTyped ? "]" : "}";
+  if ((isTable || isTyped) && size === 0) return open + close;
+  if (recurseTimes > ctx.depth) return "[" + name + "]";
+  const depth = recurseTimes + 1;
+  __ntsc_array_push_native(ctx.seen, value);
+  ctx.currentDepth = depth;
+  const output: string[] = [];
+  const numbers: number[] = [];
+  ctx.indentationLvl += 2;
+  if (isTable) {
+    const hashes = __ntsc_util_field<number[]>(value, "__hashes"), values = __ntsc_util_field<unknown[]>(value, "__values");
+    const keys = brand === __NTSC_BRAND_MAP ? __ntsc_util_field<unknown[]>(value, "__keys") : values;
+    for (let at = 0; at < keys.length && output.length < __NTSC_UTIL_MAX_ARRAY_LENGTH; at++) {
+      if (hashes[at]! < 0) continue;
+      const key = __ntsc_util_format_value(ctx, keys[at], depth, true);
+      __ntsc_array_push_native(output, brand === __NTSC_BRAND_MAP ? key + " => " + __ntsc_util_format_value(ctx, values[at], depth, true) : key);
+    }
+  } else if (isTyped) {
+    for (let at = 0; at < size && at <= __NTSC_UTIL_MAX_ARRAY_LENGTH; at++) {
+      const element = __ntsc_util_element(kind, address, at);
+      __ntsc_array_push_native(numbers, element);
+      if (at < __NTSC_UTIL_MAX_ARRAY_LENGTH) __ntsc_array_push_native(output, __ntsc_util_number(element));
+    }
+  } else if (brand === __NTSC_BRAND_PROMISE) {
+    const state = __ntsc_frame_load(value, 1);
+    if (state === 0) __ntsc_array_push_native(output, "<pending>");
+    else if (state === 1) __ntsc_array_push_native(output, __ntsc_util_format_value(ctx, __ntsc_frame_load(value, 2), depth, true));
+    else __ntsc_array_push_native(output, "<rejected> " + __ntsc_util_format_value(ctx, __ntsc_frame_load(value, 3), depth, true));
+  } else {
+    const bytes = __ntsc_util_field<number>(value, "byteLength");
+    if (brand === __NTSC_BRAND_ARRAY_BUFFER) __ntsc_array_push_native(output, "[Uint8Contents]: <" + __ntsc_util_bytes(address, bytes, 100) + ">");
+    __ntsc_array_push_native(output, "[byteLength]: " + bytes);
+    if (brand === __NTSC_BRAND_DATA_VIEW) {
+      __ntsc_array_push_native(output, "[byteOffset]: " + __ntsc_util_field<number>(value, "byteOffset"));
+      __ntsc_array_push_native(output, "[buffer]: " + __ntsc_util_format_value(ctx, __ntsc_util_field<unknown>(value, "buffer"), depth, true));
+    }
+  }
+  ctx.indentationLvl -= 2;
+  const rest = (isTable || isTyped) && size > __NTSC_UTIL_MAX_ARRAY_LENGTH ? size - __NTSC_UTIL_MAX_ARRAY_LENGTH : 0;
+  if (rest > 0) __ntsc_array_push_native(output, "... " + rest + " more item" + (rest > 1 ? "s" : ""));
+  ctx.seen.pop();
+  const result = __ntsc_util_reduce(ctx, output, open, close, isTyped, depth, numbers);
+  const ref = __ntsc_util_seen_index(ctx.circular, value);
+  return ref >= 0 ? "<ref *" + (ref + 1) + "> " + result : result;
+}
+
 function __ntsc_util_format_value(ctx: __NtscUtilContext, value: unknown, recurseTimes: number, nested: boolean): string {
   if (typeof value === "string") return __ntsc_util_quote(value);
   if (typeof value === "number") return __ntsc_util_number(value);
@@ -223,6 +331,8 @@ function __ntsc_util_format_value(ctx: __NtscUtilContext, value: unknown, recurs
     }
     return "[Circular *" + (ref + 1) + "]";
   }
+  const brand = __ntsc_util_brand(value);
+  if (brand >= __NTSC_BRAND_PROMISE) return __ntsc_util_format_library(ctx, value, brand, recurseTimes);
   // There is no stack trace: Node's own form for an error whose `stack` has no frames,
   // `[Name: message]`, followed by the own properties (`code` ...) between braces.
   const base = value instanceof Error ? "[" + value.name + (value.message.byteLength > 0 ? ": " + value.message : "") + "]" : "";
@@ -492,55 +602,9 @@ export function __ntsc_util_debuglog(section: string): (...args: unknown[]) => v
   };
 }
 
-/** util.promisify(fn): calls fn with a Node-style callback and settles with its error or value. */
-export function __ntsc_util_promisify<T>(fn: (...args: unknown[]) => void): (...args: unknown[]) => Promise<T> {
-  if (typeof fn !== "function") throw new TypeError("The \"original\" argument must be of type function");
-  return (...args: unknown[]): Promise<T> => new Promise<T>((resolve, reject) => {
-    fn(...args, (error: unknown, value: T): void => {
-      if (error !== null && error !== undefined) reject(error);
-      else resolve(value);
-    });
-  });
-}
-
-let __ntsc_util_extend_warned = false;
-
-/**
- * Node's util._extend (DEP0060, warned once): the source's own keys copied onto
- * the target, last key first, as its `while (i--)` loop; a non-object source
- * leaves the target as it is.
- */
-export function __ntsc_util_extend<T>(target: T, source: unknown): T {
-  if (!__ntsc_util_extend_warned) {
-    __ntsc_util_extend_warned = true;
-    __ntsc_process_emit_warning("The `util._extend` API is deprecated. Please use Object.assign() instead.", "DeprecationWarning", "DEP0060");
-  }
-  if (source === null || typeof source !== "object") return target;
-  const from = source as Record<string, unknown>;
-  const into = target as unknown as Record<string, unknown>;
-  const keys = __ntsc_json_object_keys_api(from);
-  let index = keys.length;
-  while (index > 0) {
-    index -= 1;
-    into[keys[index]!] = from[keys[index]!];
-  }
-  return target;
-}
-
-const __ntsc_util = {
-  inspect: __ntsc_util_inspect,
-  format: __ntsc_util_format,
-  debuglog: __ntsc_util_debuglog,
-  promisify: __ntsc_util_promisify,
-  _extend: __ntsc_util_extend,
-};
-
 export {
   __ntsc_util_inspect as inspect,
   __ntsc_util_format as format,
   __ntsc_util_debuglog as debuglog,
   __ntsc_util_debuglog as debug,
-  __ntsc_util_promisify as promisify,
-  __ntsc_util_extend as _extend,
 };
-export default __ntsc_util;

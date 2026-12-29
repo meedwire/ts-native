@@ -2,6 +2,7 @@
 import { abi, foreign } from "native:ffi";
 import type { i32, ptr, u32, usize } from "native:ffi";
 import { mem } from "native:mem";
+import { readyState } from "@meedwire/ts-native-ui-engine/box-tree/solid";
 
 "use raw";
 
@@ -121,7 +122,7 @@ export function ntuiDecodePicture(job: usize): usize {
   if (source !== 0) source = ntuiPictureStep(job, source, threadConvert(job + WIN_JOB_FORMAT, source, out));
   if (source !== 0 && mem.readU32(job, WIN_JOB_TURN) !== 0) source = ntuiPictureTurned(job, source);
   if (source !== 0) {
-    if (threadCopy(source, 0, stride, stride * mem.readU32(job, WIN_JOB_HEIGHT), mem.readUsize(job, WIN_JOB_TEXELS)) >= 0) state = 1;
+    if (threadCopy(source, 0, stride, stride * mem.readU32(job, WIN_JOB_HEIGHT), mem.readUsize(job, WIN_JOB_TEXELS)) >= 0) state = readyState(mem.readUsize(job, WIN_JOB_TEXELS), stride * mem.readU32(job, WIN_JOB_HEIGHT));
     threadRelease(source);
   }
   if (entered >= 0) threadComLeave();

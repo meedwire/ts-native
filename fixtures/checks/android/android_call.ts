@@ -26,7 +26,7 @@ function all(): void {
   const uri = Uri.parse("https://a.b/c?d=ção");
   check("text", uri !== null && uri.getHost() === "a.b" && uri.getQueryParameter("d") === "ção");
   check("nothing", uri?.getFragment() === null);
-  check("a cut text", said(() => { Uri.parse("ç".slice(0, 1)); }).startsWith("TypeError: android: a text that is not whole"));
+  check("a cut text", said(() => { Uri.parse("😀".slice(0, 1)); }).startsWith("TypeError: android: a text that is not whole"));
   check("every text", new StringBuilder("\u0000\u0000é\u0000").toString() === "\u0000\u0000é\u0000" && new StringBuilder("a\u0000b 😀 ção").toString() === "a\u0000b 😀 ção" && new StringBuilder("").toString() === "");
 
   const intent = new Intent("a.b.VIEW", uri);

@@ -66,7 +66,7 @@ export async function resolve(specifier, context, nextResolve) {
       return { url: "data:text/javascript,export const console = globalThis.console;", shortCircuit: true };
     }
     // Built-ins ts-native imports explicitly are Node's globals.
-    const GLOBAL_EXPORTS = { json: "JSON", map: "Map", set: "Set", date: "Date" };
+    const GLOBAL_EXPORTS = { json: "JSON", map: "Map", set: "Set", date: "Date", performance: "performance" };
     if (name in GLOBAL_EXPORTS) {
       const global = GLOBAL_EXPORTS[name];
       return { url: `data:text/javascript,export const ${global} = globalThis.${global};`, shortCircuit: true };

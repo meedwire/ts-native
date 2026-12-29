@@ -20,7 +20,7 @@
 // now matches Android C's footprint and beats the old macOS C by 24 B/alloc.
 export const NTSC_ALLOCATION_HEADER_SIZE = 56;
 export const NTSC_HEADER_OFF_MAGIC = 0; // u64
-export const NTSC_HEADER_OFF_SIZE = 8; // u64 requested bytes
+export const NTSC_HEADER_OFF_SIZE = 8; // u64 requested bytes; of an object, a multiple of 8, and its bits 0 and 1 are marks (features/globals/runtime/frozen.ts, prototype.ts)
 export const NTSC_HEADER_OFF_ALLOCATION_SIZE = 16; // u64 header+payload+guard, 16-aligned
 export const NTSC_HEADER_OFF_KIND = 24; // u32 (NTSC_ALLOC_KIND_*)
 export const NTSC_HEADER_OFF_MARKED = 28; // u32

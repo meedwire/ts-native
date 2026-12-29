@@ -59,14 +59,17 @@ ECMAScript order: array (and string) indices, then integer keys ascending, then
 the rest in insertion order. A class instance lists its fields: its methods
 (copies of the class's `__methods`) and the internal `__class` are not own
 enumerable properties. `for...in` over null/undefined does not run;
-`Object.keys(null)` throws the TypeError. No prototype chain is walked
-(`Object.setPrototypeOf`/`getPrototypeOf`/`create` are not implemented). A
+`Object.keys(null)` throws the TypeError. No prototype chain is walked. A
 literal's `__proto__: null` creates no key (it only sets the prototype in JS),
 other `__proto__: v` values are still an ordinary key. Checked against Node:
 `language_object_statics` (+`_o2`).
 
 `{ a, ...x, b }` lowers to `__ntsc_object_put(__ntsc_object_spread({ a }, x), "b", b)`. Between two plain objects of
-compiled shapes the copy goes by position: the pairing of the two shapes is worked out once and kept; anything else goes by key. Each
+compiled shapes the copy goes by position: the pairing of the two shapes is worked out once and kept; anything else goes by key. A literal that
+begins with a spread and whose type is a type parameter (or is made of one, `isOpenType` of `parser/type-is.ts`) has no fields to be laid out by, and lowers to
+`__ntsc_object_spread_open(x)`: a whole copy of the first source, shape and all (`__ntsc_object_twin`), or the copy by key. What runs at each copy and at each
+`Object.keys`/`values`/`entries` is made of functions of the numeric lane (`__ntsc_copy_run`, `__ntsc_copy_whole`, `__ntsc_list_run`): a value of another kind
+in one of them takes it out of the registers and makes it four times slower; `NTSC_NUM_LANE_STATS=1` tells. Each
 spread copies x's own enumerable keys in order, later ones win, values are
 evaluated left to right, null/undefined spread nothing. A typed layout keeps
 its type's key order, so `Object.keys` of a merged typed object may list the
@@ -80,6 +83,29 @@ the address of the constant text in the place of the target shape. Checked again
 words, 53 random bits per number, seeded once from two allocations' addresses
 (ASLR). It is not a source for secrets, and it does not read the clock: this
 runtime is in every program that converts numbers.
+
+## Each one woven only when a source calls it (`library.ts`, 2026-12-28)
+
+`PIECES` finds the call by its symbol and weaves one file of `runtime/`; a program without it stays the same, byte for byte. The forms that the types do not
+prove are refused in `strict/library-forms.ts`, with what to write instead (KNOWN_ISSUES §640 to §644).
+
+| Call | Runtime | What is taken |
+|---|---|---|
+| `Object.groupBy` | `group-by.ts` | any list or iterable; the keys in the order of JavaScript |
+| `hasOwnProperty`, `Object.prototype.hasOwnProperty.call(o, k)` | `own-property.ts`, `own-key-raw.ts` | a plain object answers from its descriptor; the rest goes to `Object.hasOwn` (`index.ts`) |
+| `text.concat(...parts)` | `string-concat.ts` | a list of texts; without a spread it is `+` |
+| `Object.freeze` | `frozen.ts` | plain objects, instances, lists, errors; `parser/frozen-writes.ts` makes each write of the program ask before |
+| `x.toLocaleString(locale, options)` | `number-locale.ts` | what `number-locale.ts` of this folder lists: `pt-BR`, `pt-PT`, `en-US`, `en-GB`, 19 currencies, percent, digits, grouping |
+| `structuredClone` | `clone.ts`, `clone-words.ts` | data: the copy is a message of `features/threads/runtime/message.ts`, read back by a loop of its own, so that a program with threads carries nothing of it |
+| `Object.create(null)`, `getPrototypeOf`, `setPrototypeOf`, `Object.prototype` | `prototype.ts` | what `object-forms.ts` says; a prototype is a thing to compare, never to read or to write |
+
+`Object.is` is in `runtime/index.ts`, and it is `===` when the type of a side has no 0 and no NaN; `Object.defineProperty` with `value` is a write
+and has no runtime.
+
+A new piece is a file of its own, never one more function in `runtime/index.ts`: a function that nobody calls leaves the binary, but the texts and the variables of a
+woven file stay, and what it calls comes along. Frozen and without prototype are bits 0 and 1 of the size that the collector keeps before the object.
+
+Checked against Node: `language_object_is_group_by`, `language_object_freeze`, `language_number_locale`, `language_structured_clone`, `language_object_prototype` (+`_o2`).
 
 ## Globals as values (2026-10-03)
 

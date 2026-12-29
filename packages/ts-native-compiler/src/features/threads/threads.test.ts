@@ -53,6 +53,14 @@ describe("what a task may take", () => {
   }, 60000);
 });
 
+test("a function of the system reached through a constant with its library", () => {
+  expect(errorsOf(`import { foreign } from "native:ffi"; import type { i32 } from "native:ffi";
+    const system = foreign.lib("c");
+    const pid = system.fn<() => i32>("getpid");
+    function ask(): number { return pid(); }
+    export function run(): Promise<number> { return background(() => ask() + pid()); }`)).toBe("");
+}, 60000);
+
 describe("what a task may not take says the variable and the reason", () => {
   const cases: ReadonlyArray<readonly [name: string, source: string, ...expected: string[]]> = [
     ["a function around it", "export function run(send: () => void): void { void background(() => { send(); return 1; }); }",
@@ -89,6 +97,8 @@ describe("what a task may not take says the variable and the reason", () => {
     ["readFile by a key", "import fs from \"native:fs\";\nexport function run(): void { void background(() => { fs[\"readFile\"](\"/a\", () => {}); return 1; }); }", "`readFile` of native:fs belongs to the program's thread"],
     ["the whole of the files", "import * as fs from \"native:fs\";\nexport function run(): void { void background(() => { const { readFile } = fs; readFile(\"/a\", () => {}); return 1; }); }", "`fs` is the whole of native:fs"],
     ["a request by a key", "import * as http from \"native:http\";\nexport function run(): void { void background(() => { http[\"get\"](\"http://a\", () => {}); return 1; }); }", "`get` of native:http belongs to the program's thread"],
+    ["what a function of the system answered when the program started", "import { foreign } from \"native:ffi\"; import type { i32 } from \"native:ffi\";\nconst system = foreign.lib(\"c\");\nconst pid = system.fn<() => i32>(\"getpid\");\nconst mine = pid();\nfunction read(): number { return mine; }\nexport function run(): void { void background(() => read()); }",
+      "`mine` is a variable of the program's thread"],
     ["a call without a name", "export const calls = [background];", "`background` can only be called"],
   ];
   for (const [name, source, ...expected] of cases) {

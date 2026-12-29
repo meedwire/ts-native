@@ -16,6 +16,9 @@ PictureReader.look (`quad-pictures.ts`), a cada quadro com imagem pendente:
 <svg> ou arquivo .svg ─► documento lido uma vez ─► marcas no tamanho em que aparece (coverOf) ─► quads, com as máscaras na folha dos glifos
 ```
 
+A thread que decodifica também lê o alfa e diz se algo aparece através da imagem (`box-tree/solid.ts`): a que não deixa ver nada é pintada sem mistura.
+Na linha da tela ficam só a cópia em bloco do arquivo (`mem.bytes`), o cabeçalho e o envio da textura.
+
 Sem mudança de lugar quando a imagem chega: o tamanho do arquivo é lido antes de decodificar. Da rede isso só vale se a caixa tem tamanho no CSS,
 como na web.
 
@@ -26,6 +29,14 @@ como na web.
 - Sem resposta, 408, 429 e 5xx são tentados de novo depois de 2 s, dobrando até 60 s; o `alt` sai quando ela chega. Outro 4xx ou arquivo que não é
   imagem é final. O motivo do `onError` nunca leva o endereço, que pode ter uma chave.
 - O código que baixa só entra no programa de um app que pode mostrar uma (`showsFarPictures`, `ts-native-ui-app/src/app-sources.ts`).
+
+**Fora da tela** (KNOWN_ISSUES §574). Cada pintura marca as fotos que usou. No descanso (`QuadWindow.rest`), `PictureReader.leave` devolve a textura das
+que a última pintura não mostrou, da que saiu há mais tempo para a mais nova:
+- do app: depois de 30 s fora, enquanto as de fora somam mais de 4 MB. Um ícone fica; uma foto de tela inteira sai;
+- da rede: só o que passa de 32 MB, porque para voltar ela é baixada de novo.
+
+Quando volta à tela é lida outra vez, no mesmo lugar, e o app não ouve outro `onLoad`. Por uns instantes o lugar fica vazio, como na primeira vez. Se
+não chega, segue o caminho de qualquer uma que falhou: `alt` e nova tentativa.
 
 ## 2. Escolha do arquivo
 

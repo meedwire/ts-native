@@ -328,7 +328,7 @@ módulo de Swift: o host da UI usa isso, e o compilador não sabe o nome dela.
 - `native:json` requer import explícito; `JSON` global sem `import { JSON } from "native:json"` falha em compilação.
 - Globais do Node que não pertencem a módulo nenhum do Node (`queueMicrotask`, `EventTarget`, `Event`, `CustomEvent`, `DOMException`, `AbortSignal`, `AbortController`) não têm import: o ts-native-types os declara no escopo global, o lowering troca o identificador livre pelo nome do runtime (`__ntsc_queue_microtask`, `EVENT_TARGET_GLOBALS`) e a feature dona tece o runtime só quando o programa os nomeia (KNOWN_ISSUES §182, §201). Um import `native:x` para eles não existiria no Node (o oráculo mapeia `native:x` para `node:x`).
 - `native:json` nesta fase cobre `JSON.stringify(value, replacer?, space?)`, `JSON.parse(text, reviver?)` e `JSON.parse<T>(text)` no subset canônico do projeto; o hot path forte continua reservado para `JSON.stringify(value)` sem extras e `JSON.parse<T>(text)` sem `reviver`.
-- o hot path atual de `JSON.parse<T>` fechado passa por `__ntsc_json_parse_typed_native(text, schemaBlob)` com cache do último `(schema, texto)` e clonagem tipada do template canônico; `JSON.parse(text)` sem generic fechado continua no caminho dinâmico.
+- o hot path atual de `JSON.parse<T>` fechado passa por `__ntsc_json_parse_typed_native(text, schemaBlob)` que anota o último `(schema, texto)`: só quando o mesmo texto volta a leitura vira modelo, e daí em diante cada resposta é uma cópia dele; `JSON.parse(text)` sem generic fechado continua no caminho dinâmico.
 - `native:ts` é o catálogo avançado e documentado de intrínsecos do compilador; app code pode importá-lo, mas a surface recomendada continua sendo a das features públicas de mais alto nível.
   - `native:ffi` é uma feature built-in orientada a interop outbound e bridges TS-first:
   - o app declara bindings TS-like via `import { foreign } from "native:ffi"`;
@@ -408,7 +408,7 @@ resposta foi um REGISTRO, nao um nome escrito no compilador:
 | o que o compilador precisava saber | ponto de extensao |
 | --- | --- |
 | quais simbolos ficam visiveis num `.so`/`.dylib` | `registerExportedSymbolPrefix(prefix)` em `packages/ts-native-asm/src/exported-symbols.ts` |
-| qual funcao e o tique do laco de quadros do host (onde drenar timers) | `registerHostTickFunction(tick, invalidate)` em `packages/ts-native-compiler/src/features/timers/index.ts` |
+| qual funcao e o tique do laco de quadros do host (onde drenar timers) | `registerHostTickFunction(tick, invalidate, failed?)`, em que `failed(error)` recebe o que um timer lança e os outros seguem; em `packages/ts-native-compiler/src/features/timers/index.ts` |
 | qual funcao o host chama no fim de cada evento (onde roda o que ficou depois de um `await`) | `registerHostJobsFunction(jobs, rejected?)` em `packages/ts-native-compiler/src/features/async/index.ts`; `rejected(error, place)` recebe a promise que ninguém tratou |
 | quais aliases de tipo viajam como ponteiro na fronteira FFI | `registerFfiPointerTypeAlias(name)` em `packages/ts-native-compiler/src/features/ffi/index.ts` |
 

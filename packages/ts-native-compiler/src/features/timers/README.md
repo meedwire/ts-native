@@ -48,6 +48,9 @@ once while the ring is not empty, so the host asks for another tick. Work cut in
 between slices, however many chains of slices there are. One long callback still blocks: only the program can cut it. Checked by
 `features/process/host-loop.test.ts`.
 
+What a callback throws in the tick goes to the third name of `registerHostTickFunction`, and the other timers go on; without that name it ends the
+program. A program with no timers loses that function.
+
 ## Promise jobs between timers (2026-10-02)
 
 `__ntsc_timers_drain_ready` (run-until-idle) and `__ntsc_timers_drain_turn` (the host tick) call the weak

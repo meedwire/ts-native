@@ -24,15 +24,28 @@ Quando os filhos vêm um abaixo do outro (`goesDown`), a pintura vai direto ao p
 
 | Momento | O que acontece |
 | --- | --- |
-| Toca | O elemento fica pressionado depois de 80 ms (`PRESS_AFTER`), para não piscar em quem só quer rolar. Se algo voava, para ali, e esse toque não clica |
+| Toca | O elemento fica pressionado depois de 80 ms (`PRESS_AFTER`), para não piscar em quem só quer rolar. Se a caixa tocada voava, para ali, e esse toque não clica. O mouse, e o dedo fora dela, clicam enquanto ela segue |
 | Anda mais de 8 px (`SLOP`) | Deixa de ser toque (`strayed`), mesmo que nada role e que o dedo volte. `scrollerFrom` procura, do ponto para cima, a primeira caixa que pode andar naquele sentido; sem nenhuma, a página. O eixo é o de maior movimento |
 | `touch-action` | O eixo que o CSS não deixa não rola, e aquele gesto não passa a rolar depois ([TS_NATIVE_UI_INPUT_FLOW.md](TS_NATIVE_UI_INPUT_FLOW.md) §7). Quem ouve `onPointer*` recebe `pointercancel` quando a rolagem leva o dedo |
 | Segura e arrasta | A posição segue o dedo, descontados os 8 px |
 | Solta | `glide`: a velocidade vem da reta que melhor passa pelos últimos 100 ms. Abaixo de 50 px/s não há arremesso |
 | Voa | A posição é função só do tempo (`throwPart`): quadro atrasado cai no lugar certo, sem acumular erro. A curva é a do `OverScroller` do Android |
+| O app pede (`scrollTo`) | Na hora, ou suave em 250 ms (`GLIDE`) a partir do próximo quadro. Um pedido novo no caminho parte de onde a caixa está; o dedo, a roda e a barra tomam o lugar |
 | Roda ou trackpad | Anda na hora. 120 ms depois do último movimento (`QUIET`), encaixa em 250 ms (`GLIDE`) |
 
 O host manda o tempo de cada ponto e o do quadro. Nada no motor lê relógio.
+
+### Rolar pelo app
+
+```ts
+import { scrollTo } from "@meedwire/ts-native-ui";
+scrollTo("#board", { left: 292, behavior: "smooth" });
+```
+
+É o `scrollTo()` do elemento no navegador, pelo `id`. `left` e `top` são em px desde o começo, o mesmo número do `scrollX` e do `scrollY` do evento; o que não vem fica
+como está. Vai até onde o conteúdo vai, encaixa se a caixa encaixa, e a caixa ouve no `onScroll`. Só rola o que a pessoa também rolaria (`overflow` `auto` ou `scroll`), e
+um `id` que não está na página não faz nada. A tela atende o pedido depois de recompor, então vale para uma caixa que só agora entra. Só uma caixa vai suave por vez: a
+anterior chega ao destino na hora.
 
 ## 3. Limites e encaixe
 
@@ -90,6 +103,10 @@ uma lista só, com o título do grupo como mais uma linha.
 
 - **Quais existem** (`rowsFor`): as que estão à vista entram no mesmo quadro. Meia tela à frente entra aos poucos, uma por quadro, para nenhum
   quadro ter mais trabalho que o vizinho. O que passou de uma tela de distância sai.
+- **O que um quadro refaz** (`Tree.passRows`): só as linhas que entram e as que saem. As outras não são lidas nem copiadas. Todas são percorridas de novo
+  (`Tree.replace`) quando a folha tem regra que lê o que são os irmãos (`a + b`, `a ~ b`, `:nth-of-type()`, `:nth-child(2 of .a)`: `CascadeSheet.siblings`),
+  quando uma linha não é um elemento só e há regras de posição, durante uma troca de tamanho da janela, com um elemento de saída animada na página, ou quando a tela
+  salta para um trecho sem linha em comum.
 - **Alturas** (`list-heights.ts`): árvore de somas. Mudar uma altura ou achar a linha de um ponto custa log(n). Em 1.000 ou 100.000 linhas, rolar
   custa o mesmo.
 - **Âncora**: quando uma altura medida difere da estimada, a primeira linha à vista fica onde está, e o resto se ajusta. O dedo nunca sente.
@@ -110,6 +127,7 @@ como um menu do layout, fica onde está.
 
 | Causa | Como se vê | Correção |
 | --- | --- | --- |
+| Regra com `+`, `~` ou `:nth-of-type()` em qualquer folha do app | `Tree.passRows` devolve `false`; o quadro em que entra linha custa todas as que existem | uma classe na linha, ou `:nth-child()` |
 | Linha muito cara de compor | `nodesWritten` por passo alto em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
 | `onScroll` que muda um sinal lido por componente grande | quadro com composição durante o arrasto | ler o sinal só no texto ou em um componente pequeno |
 | Sombras grandes e transparências sobrepostas | tempo de GPU, não de CPU | menos camadas |
@@ -128,8 +146,11 @@ como um menu do layout, fica onde está.
 App de paridade, a mesma tela em três tecnologias: perdidos 0,47 a 0,95% aqui, 0 a 0,24% no RecyclerView e 1,42 a 2,15% no Compose; CPU por
 quadro 3,9 ms contra 5,0 e 5,3 ms.
 
+Lista de produtos de um app de verdade, com foto, preço e etiquetas em cada linha (2026-12-29, mesmo aparelho, arremessos seguidos): atrasados 7,6% antes e 0,7 a 1,0% depois; pior
+quadro de 44 para 24 ms. O que atrasava era a foto e a letra nova esperando a GPU (KNOWN_ISSUES §638) e a linha trocada, que refazia tudo o que ela tinha (§5).
+
 ## 8. Provas
 
-`screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `culling.test.ts` (nós visitados com 300 e 6.000 linhas, e a
-página igual à de uma janela sem corte), `scroll-bars.test.ts` (mouse na barra), `routes.test.ts` (páginas), as fixtures
+`screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `packages/ts-native-ui-engine/tools/list-cost.tsx` (tempo e memória por quadro, compilado e sem janela), `culling.test.ts` (nós visitados com 300 e 6.000 linhas, e a
+página igual à de uma janela sem corte), `scroll-bars.test.ts` (mouse na barra), `scroll-by-app.test.ts` (`scrollTo`), `routes.test.ts` (páginas), as fixtures
 `ts_native_ui_*scroll*` e as páginas Scroll Lab, List Lab e Touch Lab do exemplo, pelo conferidor de tela alterada.

@@ -38,17 +38,23 @@ const __ntsc_web_make_url = foreign.indirect<(allocator: ptr, bytes: ptr, length
 let __ntsc_web_table = 0;
 let __ntsc_web_library = 0;
 let __ntsc_web_session = 0;
+// Functions of the system, looked up once: a request asks for some thirty names, and a lookup goes through every library that is loaded.
+let __ntsc_web_class_of = 0;
+let __ntsc_web_selector_of = 0;
+let __ntsc_web_push_pool = 0;
+let __ntsc_web_pop_pool = 0;
+let __ntsc_web_url_of = 0;
 
 function __ntsc_web_symbol(name: string): number {
   return mem.addr(__ntsc_web_dlsym(__ntsc_web_library, name));
 }
 
 function __ntsc_web_class(name: string): number {
-  return mem.addr(__ntsc_web_by_name(__ntsc_web_symbol("objc_getClass"), name));
+  return mem.addr(__ntsc_web_by_name(__ntsc_web_class_of, name));
 }
 
 function __ntsc_web_selector(name: string): number {
-  return mem.addr(__ntsc_web_by_name(__ntsc_web_symbol("sel_registerName"), name));
+  return mem.addr(__ntsc_web_by_name(__ntsc_web_selector_of, name));
 }
 
 function __ntsc_web_tell(self: number, what: string): number {
@@ -83,6 +89,11 @@ function __ntsc_web_start_apple(): void {
   // RTLD_LAZY; the framework is in the system's shared cache.
   __ntsc_web_library = mem.addr(__ntsc_web_dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 1));
   if (__ntsc_web_library === 0) throw new TypeError("fetch failed: Foundation is not available");
+  __ntsc_web_class_of = __ntsc_web_symbol("objc_getClass");
+  __ntsc_web_selector_of = __ntsc_web_symbol("sel_registerName");
+  __ntsc_web_push_pool = __ntsc_web_symbol("objc_autoreleasePoolPush");
+  __ntsc_web_pop_pool = __ntsc_web_symbol("objc_autoreleasePoolPop");
+  __ntsc_web_url_of = __ntsc_web_symbol("CFURLCreateAbsoluteURLWithBytes");
   const table = __ntsc_web_room(120);
   __ntsc_web_table = table;
   // The order of apple-delegate.ts.
@@ -122,12 +133,12 @@ function __ntsc_web_start_apple(): void {
 /** Starts the request; its answer comes to `box`. `body` is null when there is none. */
 export function __ntsc_web_transport_open(box: number, method: string, url: string, headers: string[], body: { address: number; length: number } | null): void {
   if (__ntsc_web_library === 0) __ntsc_web_start_apple();
-  const pool = mem.addr(__ntsc_web_push(__ntsc_web_symbol("objc_autoreleasePoolPush")));
+  const pool = mem.addr(__ntsc_web_push(__ntsc_web_push_pool));
   // CFURL takes the bytes of the URL as they are; NSURL's own parser is RFC 3986's and refuses some of WHATWG's.
-  const address = mem.addr(__ntsc_web_make_url(__ntsc_web_symbol("CFURLCreateAbsoluteURLWithBytes"), 0,
+  const address = mem.addr(__ntsc_web_make_url(__ntsc_web_url_of, 0,
     __ntsc_string_data_address_native(url), __ntsc_string_byte_length_native(url), 0x08000100, 0, 1));
   if (address === 0) {
-    __ntsc_web_pop(__ntsc_web_symbol("objc_autoreleasePoolPop"), pool);
+    __ntsc_web_pop(__ntsc_web_pop_pool, pool);
     throw new TypeError("Failed to parse URL from " + url);
   }
   const request = __ntsc_web_tell_p(__ntsc_web_class("NSMutableURLRequest"), "requestWithURL:", address);
@@ -156,7 +167,7 @@ export function __ntsc_web_transport_open(box: number, method: string, url: stri
   __ntsc_web_keep(box);
   __ntsc_web_set_box(mem.readUsize(__ntsc_web_table, 16), task, __ntsc_web_table, box, 0);
   __ntsc_web_tell(task, "resume");
-  __ntsc_web_pop(__ntsc_web_symbol("objc_autoreleasePoolPop"), pool);
+  __ntsc_web_pop(__ntsc_web_pop_pool, pool);
 }
 
 /** The queue has room again. */

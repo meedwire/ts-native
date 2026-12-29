@@ -10,6 +10,7 @@
  * uses only native:ts intrinsics (no string or globals runtime is woven for it).
  */
 import { abi } from "native:ffi";
+import type { f64, i32, usize } from "native:ffi";
 import { mem } from "native:mem";
 import {
   __ntsc_array_push_native,
@@ -276,24 +277,24 @@ function __ntsc_nf_init(): void {
   __ntsc_nf_scratch = __ntsc_string_data_address_native(text);
 }
 
-function __ntsc_nf_len(g: number): number {
+function __ntsc_nf_len(g: i32): number {
   return mem.readU32(__ntsc_nf_scratch, __NTSC_NF_LENGTHS + g * 4);
 }
 
-function __ntsc_nf_set_len(g: number, length: number): void {
+function __ntsc_nf_set_len(g: i32, length: i32): void {
   mem.writeU32(__ntsc_nf_scratch, __NTSC_NF_LENGTHS + g * 4, length);
 }
 
-function __ntsc_nf_limb(g: number, index: number): number {
+function __ntsc_nf_limb(g: i32, index: i32): number {
   return mem.readU32(__ntsc_nf_scratch, g * 256 + index * 4);
 }
 
-function __ntsc_nf_set_limb(g: number, index: number, value: number): void {
+function __ntsc_nf_set_limb(g: i32, index: i32, value: f64): void {
   mem.writeU32(__ntsc_nf_scratch, g * 256 + index * 4, value);
 }
 
 /** g = value, para um inteiro 0 <= value < 2^53. */
-function __ntsc_nf_from(g: number, value: number): void {
+function __ntsc_nf_from(g: i32, value: f64): void {
   let length = 0;
   let rest = value;
   while (rest > 0) {
@@ -305,7 +306,7 @@ function __ntsc_nf_from(g: number, value: number): void {
   __ntsc_nf_set_len(g, length);
 }
 
-function __ntsc_nf_copy(to: number, from: number): void {
+function __ntsc_nf_copy(to: i32, from: i32): void {
   const length = __ntsc_nf_len(from);
   let index = 0;
   while (index < length) {
@@ -316,7 +317,7 @@ function __ntsc_nf_copy(to: number, from: number): void {
 }
 
 /** g * k para 0 <= k <= 2^24, no lugar. */
-function __ntsc_nf_mul_small(g: number, k: number): void {
+function __ntsc_nf_mul_small(g: i32, k: i32): void {
   const count = __ntsc_nf_len(g);
   let length = count;
   let carry = 0;
@@ -337,7 +338,7 @@ function __ntsc_nf_mul_small(g: number, k: number): void {
   __ntsc_nf_set_len(g, length);
 }
 
-function __ntsc_nf_mul_pow2(g: number, exponent: number): void {
+function __ntsc_nf_mul_pow2(g: i32, exponent: i32): void {
   let rest = exponent;
   while (rest >= 24) {
     __ntsc_nf_mul_small(g, __NTSC_FMT_BASE);
@@ -351,7 +352,7 @@ function __ntsc_nf_mul_pow2(g: number, exponent: number): void {
   if (factor > 1) __ntsc_nf_mul_small(g, factor);
 }
 
-function __ntsc_nf_mul_pow10(g: number, exponent: number): void {
+function __ntsc_nf_mul_pow10(g: i32, exponent: i32): void {
   let rest = exponent;
   while (rest >= 7) {
     __ntsc_nf_mul_small(g, 10000000);
@@ -366,7 +367,7 @@ function __ntsc_nf_mul_pow10(g: number, exponent: number): void {
 }
 
 /** a += b, no lugar (a e b distintos). */
-function __ntsc_nf_add_assign(a: number, b: number): void {
+function __ntsc_nf_add_assign(a: i32, b: i32): void {
   const lengthA = __ntsc_nf_len(a);
   const lengthB = __ntsc_nf_len(b);
   const length = lengthA > lengthB ? lengthA : lengthB;
@@ -392,7 +393,7 @@ function __ntsc_nf_add_assign(a: number, b: number): void {
 }
 
 /** a -= b para a >= b, no lugar. */
-function __ntsc_nf_sub(a: number, b: number): void {
+function __ntsc_nf_sub(a: i32, b: i32): void {
   const lengthA = __ntsc_nf_len(a);
   const lengthB = __ntsc_nf_len(b);
   let borrow = 0;
@@ -413,7 +414,7 @@ function __ntsc_nf_sub(a: number, b: number): void {
   __ntsc_nf_set_len(a, length);
 }
 
-function __ntsc_nf_compare(a: number, b: number): number {
+function __ntsc_nf_compare(a: i32, b: i32): number {
   const lengthA = __ntsc_nf_len(a);
   const lengthB = __ntsc_nf_len(b);
   if (lengthA !== lengthB) return lengthA < lengthB ? -1 : 1;
@@ -427,48 +428,92 @@ function __ntsc_nf_compare(a: number, b: number): number {
   return 0;
 }
 
-function __ntsc_nf_write(offset: number, byte: number): void {
+function __ntsc_nf_write(offset: i32, byte: i32): void {
   mem.writeU8(__ntsc_nf_scratch, __NTSC_NF_OUT + offset, byte);
 }
 
+// These three take and give only numbers, which is what lets the compiler keep every step of them in the registers: one boolean or text
+// among the arguments, and each digit is a box in the heap.
+
 /**
- * The text of 10^-6 <= v < 10^15 when up to 15 digits say it, which is nearly every number a program writes; "" when they do not.
+ * The fewest decimal places that say 10^-6 <= v < 10^15 with up to 15 digits, which is nearly every number a program writes, and at
+ * `whole` those digits; -1 when 15 do not say it.
  *
  * Two decimals of 15 digits never read back to the same double, so one that reads back to `v` is the one with the shortest digits,
- * and the fewest decimal places leave no zero at its end. `whole` and `power` (up to 10^21) are exact in a double, and so their
- * division is `v` exactly when the decimal reads back to it. Nothing here allocates but the text.
+ * and the fewest places leave no zero at its end. The digits and `power` (up to 10^21) are exact in a double, and so their division
+ * is `v` exactly when the decimal reads back to it.
  */
-function __ntsc_nf_short(v: number, negative: boolean): string {
+function __ntsc_nf_places(v: f64, whole: usize): number {
   let places = 0;
   let power = 1;
-  let whole = 0;
-  for (;;) {
-    const scaled = v * power;
-    if (scaled >= 1000000000000000) return "";
-    whole = Math.floor(scaled + 0.5);
-    if (whole / power === v) break;
+  let scaled = v;
+  let digits = Math.floor(scaled + 0.5);
+  while (scaled < 1000000000000000 && digits / power !== v) {
     places += 1;
     power = power * 10;
+    scaled = v * power;
+    digits = Math.floor(scaled + 0.5);
   }
-  // From the last digit to the first.
-  let at = __NTSC_NF_SHORT_END;
+  if (scaled >= 1000000000000000) return -1;
+  mem.writeF64(whole, 0, digits);
+  return places;
+}
+
+/**
+ * The digits of 0 <= v < 10^15 rounded to 0 <= places <= 15, half up of the exact value as `toFixed` asks, at `whole`; -1 when the
+ * product cannot tell the side of the half it is on, or passes 10^15. The product is the exact one but for half of its last bit.
+ */
+function __ntsc_nf_rounded(v: f64, places: i32, whole: usize): number {
+  let power = 1;
+  let index = 0;
+  while (index < places) {
+    power = power * 10;
+    index += 1;
+  }
+  const scaled = v * power;
+  if (scaled >= 1000000000000000) return -1;
+  const digits = Math.floor(scaled);
+  const beyond = scaled - digits - 0.5;
+  const doubt = scaled * 2.220446049250313e-16;
+  if (beyond <= doubt && -beyond <= doubt) return -1;
+  mem.writeF64(whole, 0, beyond > 0 ? digits + 1 : digits);
+  return places;
+}
+
+/** Writes at `end`, from the last one to the first, the digits at `whole` with `places` after the point; gives where they start. */
+function __ntsc_nf_decimal(whole: usize, places: i32, minus: i32, end: i32): number {
+  let rest = mem.readF64(whole, 0);
+  let at = end;
   let written = 0;
-  while (whole > 0 || written <= places) {
+  while (rest > 0 || written <= places) {
     if (written === places && places > 0) {
       at -= 1;
-      __ntsc_nf_write(at, 46);
+      mem.writeU8(at, 0, 46);
     }
-    const rest = Math.floor(whole / 10);
+    const next = Math.floor(rest / 10);
     at -= 1;
-    __ntsc_nf_write(at, 48 + (whole - rest * 10));
-    whole = rest;
+    mem.writeU8(at, 0, 48 + (rest - next * 10));
+    rest = next;
     written += 1;
   }
-  if (negative) {
+  if (minus > 0) {
     at -= 1;
-    __ntsc_nf_write(at, 45);
+    mem.writeU8(at, 0, 45);
   }
-  return __ntsc_string_from_bytes_native(__ntsc_nf_scratch + __NTSC_NF_OUT + at, __NTSC_NF_SHORT_END - at);
+  return at;
+}
+
+function __ntsc_nf_text(places: number, minus: number): string {
+  const end = __ntsc_nf_scratch + __NTSC_NF_OUT + __NTSC_NF_SHORT_END;
+  const at = __ntsc_nf_decimal(__ntsc_nf_scratch + __NTSC_NF_BITS, places, minus, end);
+  return __ntsc_string_from_bytes_native(at, end - at);
+}
+
+/** `toFixed` of 0 <= v with its sign; "" when it takes the exact digits to say it. Nothing here allocates but the text. */
+export function __ntsc_nf_fixed(v: number, places: number, minus: number): string {
+  if (places > 15) return "";
+  if (__ntsc_nf_scratch === 0) __ntsc_nf_init();
+  return __ntsc_nf_rounded(v, places, __ntsc_nf_scratch + __NTSC_NF_BITS) < 0 ? "" : __ntsc_nf_text(places, minus);
 }
 
 /** Number::toString(10); `negativeZero` is how -0 prints ("0", or "-0" for console.log). */
@@ -481,8 +526,8 @@ export function __ntsc_number_format(x: number, negativeZero: string): string {
   const negative = x < 0;
   const v = negative ? -x : x;
   if (v >= 0.000001 && v < 1000000000000000) {
-    const short = __ntsc_nf_short(v, negative);
-    if (short !== "") return short;
+    const places = __ntsc_nf_places(v, __ntsc_nf_scratch + __NTSC_NF_BITS);
+    if (places >= 0) return __ntsc_nf_text(places, negative ? 1 : 0);
   }
 
   // v = f * 2^e com f inteiro de 53 bits (ou o menor de um subnormal), lido dos bits do double: sem

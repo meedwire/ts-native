@@ -34,6 +34,7 @@ export const WRITES = new Map<string, MemoryCell>([
   [NATIVE_TS_MEM_INTRINSICS.writeUsizeNative, cell(8, false)],
   [NATIVE_TS_MEM_INTRINSICS.writeF32Native, cell(4, true, true)], [NATIVE_TS_MEM_INTRINSICS.writeF64Native, cell(8, true, true)],
 ]);
+const RANGES = new Map<string, "memcpy" | "memset">([[NATIVE_TS_MEM_INTRINSICS.copyNative, "memcpy"], [NATIVE_TS_MEM_INTRINSICS.fillNative, "memset"]]);
 const MATH = new Map<string, MathOp>([
   ["floor", "floor"], ["ceil", "ceil"], ["trunc", "trunc"], ["abs", "abs"], ["sqrt", "sqrt"], ["min", "min"], ["max", "max"],
   ["__ntsc_math_abs", "abs"], ["__ntsc_math_sqrt", "sqrt"], ["__ntsc_math_trunc", "trunc"],
@@ -201,6 +202,11 @@ class Builder {
         if (!base || !offset || !value || node.args.length !== 3) refuse("arguments of a memory write");
         return [{ kind: "store", cell: write, base: this.number(base), offset: this.number(offset), value: this.number(value) }];
       }
+      const range = RANGES.get(node.callee.name);
+      if (range) {
+        if (node.args.length !== 3) refuse("arguments of a memory range");
+        return [{ kind: "range", callee: range, args: node.args.map((arg) => this.number(arg)) }];
+      }
       const { name } = node.callee, fn = this.local(name) ? undefined : this.context.function(name);
       if (fn?.returnType === "undefined") return [{ kind: "run", callee: fn.name, args: this.args(fn, node) }];
       if (!fn && !this.local(name) && !READS.has(name) && this.context.outside(name)?.fn.returnType === "undefined") return [{ kind: "evaluate", value: this.outside(name, node) }];
@@ -361,6 +367,8 @@ class Builder {
       if (!first || node.args.length > 2) refuse("arguments of a memory read");
       return { kind: "load", type: "number", cell: cellRead, base: this.number(first), offset: second ? this.number(second) : numberOf(0), range: null };
     }
+    // The lane is of processors with words of 64 bits.
+    if (name === NATIVE_TS_MEM_INTRINSICS.wordBytesNative) return numberOf(8);
     if (name === NATIVE_TS_STRING_INTRINSICS.byteLengthApi && first) return { kind: "textLength", type: "number", text: this.typed(this.expression(first), "string"), verified: true, range: null };
     if (name === NATIVE_TS_STRING_INTRINSICS.byteAtApi && first && second) {
       return { kind: "textByte", type: "number", text: this.typed(this.expression(first), "string"), index: this.number(second), verified: true, inside: true, range: null };

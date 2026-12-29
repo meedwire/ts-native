@@ -175,6 +175,8 @@ export interface AssemblyBuilder {
    * mantem os helpers de Value. Os metodos abaixo lancam sem lane.
    */
   readonly hasF64Lane: boolean;
+  /** An address of the system may be wider than 47 bits: Android marks the high byte, and Linux on arm64 uses 48 bits. */
+  readonly hasWideAddresses: boolean;
   f64Push(): void;
   f64Pop(reg: 0 | 1): void;
   f64Move01(): void;
@@ -373,6 +375,8 @@ export interface AssemblyBuilder {
   setPresenceBit(base: string, presenceWordOffset: number, bitIndex: number): void;
   clearPresenceBit(base: string, presenceWordOffset: number, bitIndex: number): void;
   cmpHeapShape(dstFlag: string, base: string, shapeLabel: string): string;
+  /** Goes to `hit` when `value` is a heap object of that shape, to `miss` when it is not a reference; falls through for another shape. */
+  branchOnHeapShape(value: string, shapeLabel: string, hit: string, miss: string): void;
   allocStringObjectFromPtrLen(dst: string, ptrReg: string, lenReg: string): string;
   resetRegisterState(): void;
 
@@ -1927,6 +1931,7 @@ export function build(options: {
       return dst;
     },
     hasF64Lane: backend.f64Lane !== undefined,
+    hasWideAddresses: target.platform === "android" || (target.platform === "linux" && arch === "arm64"),
     f64Push() {
       requireF64Lane().push(lines);
     },
@@ -2340,18 +2345,18 @@ export function build(options: {
     initHeapHeader(base, kind, flags, shapeLabel, size) {
       const tmpR = reserveInternalTemp([base]);
       const tmp = tmpR.reg;
-      backend.movImm(lines, tmp, kind);
-      backend.storeToReg(lines, base, HEAP_KIND_OFFSET, tmp, nextTemp);
-      backend.movImm(lines, tmp, flags);
-      backend.storeToReg(lines, base, HEAP_FLAGS_OFFSET, tmp, nextTemp);
+      const put = (offset: number, value: number): void => {
+        const zero = value === 0 ? backend.zeroReg : undefined;
+        if (zero === undefined) backend.movImm(lines, tmp, value);
+        backend.storeToReg(lines, base, offset, zero ?? tmp, nextTemp);
+      };
+      put(HEAP_KIND_OFFSET, kind);
+      put(HEAP_FLAGS_OFFSET, flags);
       if (shapeLabel) {
         backend.loadGlobalAddress(lines, tmp, shapeLabel);
-      } else {
-        backend.movImm(lines, tmp, 0);
-      }
-      backend.storeToReg(lines, base, HEAP_SHAPE_OFFSET, tmp, nextTemp);
-      backend.movImm(lines, tmp, size);
-      backend.storeToReg(lines, base, HEAP_SIZE_OFFSET, tmp, nextTemp);
+        backend.storeToReg(lines, base, HEAP_SHAPE_OFFSET, tmp, nextTemp);
+      } else put(HEAP_SHAPE_OFFSET, 0);
+      put(HEAP_SIZE_OFFSET, size);
       releaseInternalTemp(tmp);
     },
     loadHeapKind(dst, base) {
@@ -2636,6 +2641,16 @@ export function build(options: {
       releaseInternalTemp(expected.reg);
       releaseInternalTemp(shapePtr.reg);
       return dstFlag;
+    },
+    branchOnHeapShape(value, shapeLabel, hit, miss) {
+      const flag = reserveInternalTemp([value]);
+      backend.andImm(lines, flag.reg, value, VALUE_TAG_MASK, nextTemp);
+      backend.jumpIfNonZero(lines, flag.reg, miss);
+      this.jumpIfZero(value, miss);
+      this.cmpHeapShape(flag.reg, value, shapeLabel);
+      branchOnDeadFlag(flag.reg, hit);
+      releaseInternalTemp(flag.reg);
+      releaseReservedTemps(flag.skipped);
     },
     allocStringObjectFromPtrLen(dst, ptrReg, lenReg) {
       const base = reserveInternalTemp([dst, ptrReg, lenReg]);

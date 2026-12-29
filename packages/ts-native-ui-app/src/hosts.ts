@@ -52,7 +52,9 @@ export interface AppBuild {
 }
 export interface AndroidBuild extends AppBuild { abi?: "arm64-v8a" | "armeabi-v7a"; release?: boolean;
   // The assembly of the app, when it was compiled before.
-  program?: string }
+  program?: string;
+  // And the one of the launcher, in an app with updates.
+  launcher?: string }
 
 const COMPILER = fileOf("@meedwire/ts-native-compiler", "src/cli.ts");
 export const macHost = (): string => fileOf("@meedwire/ts-native-ui-macos", "host");
@@ -308,7 +310,8 @@ export function runAndroidHost(app: AndroidBuild, tasks: string[]): void {
   const props = {
     ...androidTools(), ntuiEntry: app.entry, ntuiAppId: app.id, ntuiAppName: app.name, ntuiOut: app.out, ntuiAbi: app.abi ?? "arm64-v8a", ntuiOpt: app.opt ?? "O2",
     ntuiVersion: versionOf(app), ntuiVersionCode: String(androidVersionCode(versionOf(app))), ...(app.icon === undefined ? {} : { ntuiRes: join(app.out, "res") }),
-    ...(app.program === undefined ? {} : { ntuiProgram: app.program }), ntuiPermissions: (app.android?.permissions ?? []).join(","),
+    ...(app.program === undefined ? {} : { ntuiProgram: app.program }), ...(app.launcher === undefined ? {} : { ntuiLauncher: app.launcher }),
+    ntuiPermissions: (app.android?.permissions ?? []).join(","),
     ...(app.scheme === undefined ? {} : { ntuiScheme: checkScheme(app.scheme) }),
   };
   runTool("gradle", [

@@ -10,6 +10,7 @@ Fronteira:
   - `features/json/runtime/stringify.ts` para helpers de stringify
   - `features/json/runtime/parse.ts` para parser V1
   - `features/json/resolve-pass.ts`
+  - `features/json/reader.ts` para achar a chamada que deixa o `JsonReader<T>` de fora
 
 Objetivo:
 - expor `import { JSON } from "native:json"` com um V2 pragmático:
@@ -21,6 +22,8 @@ Objetivo:
 Contrato atual:
 - `JSON.parse` sem tipo devolve objetos e listas comuns, com as chaves na ordem do texto;
 - `JSON.stringify` aceita também `unknown`, chaves abertas, `Date` e objeto com `toJSON`; a escrita olha o valor em execução, sem forma preparada na compilação;
+- `T` aberto (dentro de função genérica) é recusado; a função recebe um `JsonReader<T>` opcional, que o compilador preenche em cada chamada (`reader.ts`, KNOWN_ISSUES §611);
+- campo que o `T` não cita: `JSON.parse<T>` recusa o texto; `JsonReader<T>` passa por ele, e ele não fica no valor;
 - `JSON.parse<T>(text, reviver)` permanece fora do subset forte e falha cedo em `TS Native Strong`;
 - Unicode BMP via `\uXXXX` é estável no parse dinâmico, no parse tipado e no stringify;
 - garantias de performance continuam valendo apenas para:

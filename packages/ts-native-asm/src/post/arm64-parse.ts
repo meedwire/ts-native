@@ -280,11 +280,13 @@ function parseMemoryInsn(text: string, op: string, operands: Operands): ParsedLi
     const single = !isPair && regs[0] !== undefined && regs[0].cls === "gp" && regs[0].wide && regs[0].n >= 9 && regs[0].n <= 15
       ? regs[0].n
       : null;
+    // `stp x29, x30, [sp, #-96]!` also makes room for the saved registers. It is the last of the frame, so nothing above it counts its bytes.
+    const record = isPair && regs[0]?.cls === "gp" && regs[0].n === 29 && mem.imm !== null && mem.imm % 16 === 0;
     if (mem.mode === "pre") {
-      if (isLoad || mem.imm !== -16 || (op !== "str" && op !== "stp")) return reject(`sp-writeback:${op}`);
+      if (isLoad || mem.imm !== -16 && !(record && mem.imm !== null && mem.imm < 0) || (op !== "str" && op !== "stp")) return reject(`sp-writeback:${op}`);
       stack = { kind: "push", regs: names, single };
     } else if (mem.mode === "post") {
-      if (!isLoad || mem.imm !== 16 || (op !== "ldr" && op !== "ldp")) return reject(`sp-writeback:${op}`);
+      if (!isLoad || mem.imm !== 16 && !(record && mem.imm !== null && mem.imm > 0) || (op !== "ldr" && op !== "ldp")) return reject(`sp-writeback:${op}`);
       stack = { kind: "pop", regs: names, single };
     } else {
       if (mem.index !== null || mem.imm === null || mem.symbolic) return reject(`sp-index:${op}`);

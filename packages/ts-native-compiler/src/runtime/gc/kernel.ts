@@ -299,9 +299,6 @@ const OFF_MEMALIGN_OUT = 600;
 // 608: bytes allocated since the last collect (allocation_size accounting) —
 // the Android finish_frame churn trigger (C: g_ntsc_bytes_allocated_since_gc).
 const OFF_BYTES_SINCE_GC = 608;
-// Cabecas das listas de blocos livres, uma por classe de tamanho (ver
-// ntsc_free_class_index). Ficam no CB porque o alocador nao pode alocar.
-const OFF_FREE_LIST_HEADS = 616;
 // 0 ate o renderer bater a primeira fronteira de quadro; ver o marcapasso de
 // startup em ntsc_alloc_tracked.
 const OFF_FRAME_PACING_ACTIVE = 696;
@@ -362,7 +359,11 @@ const OFF_MARK_ENTRIES = 1032; // what _ntsc_host_entries said after the last pi
 const OFF_HOST_ENTRIES_ADDR = 1040;
 const OFF_EXPANDO_DEAD = 1048; // own descriptors of the objects that died, linked by the word of their magic
 const OFF_EXPANDO_ASKED = 1056; // 1 once the runtime that builds them asked for the list
-const CB_SIZE = 1064;
+// The free blocks (see ntsc_free_list_take). They are here because the allocator cannot allocate.
+const OFF_FREE_TOP = 1064; // every list from this one on is empty
+const OFF_FREE_GAP = 1072; // the free block that small requests are cut from; it is in no list
+const OFF_FREE_LIST_HEADS = 1080; // one per ntsc_free_class_index
+const CB_SIZE = 1640;
 const MARK_LIST_INITIAL_BYTES = 65536;
 const MARK_CYCLE_LAST = 0x7fffffff;
 // What an object costs over its words, in words: a mark reads its header, which is seldom in the cache.
@@ -728,39 +729,35 @@ function ntsc_allocate_chunk(cb: number, min_bytes: number): number {
 // varios steps, mas o allocator nao as consome ate a publicacao completa. E o
 // que garante que nenhuma entrada aponte para chunk ja devolvido ao SO: a
 // reconstrucao roda DEPOIS da fase release, entao so blocos de chunks vivos
-// entram. Entre coletas as listas so encolhem (alocacao tira), nunca crescem.
+// entram. Entre coletas so entra nelas o que saiu delas: o que sobra do bloco corrente quando ele e trocado.
 //
 // A varredura linear que a reconstrucao usa nao e nova: ntsc_allocation_lookup
 // ja andava bloco a bloco por allocation_size no modo conservador. Blocos mortos
 // preservam allocation_size e zeram o magic, que e exatamente o que distingue
 // morto de vivo aqui.
-const FREE_CLASS_COUNT = 10;
+// Up to FREE_EXACT_BYTES there is a list for each size, so its first block fits without looking at others: most objects are small, and
+// looking at blocks that are too short, spread over the heap, was half of what an allocation cost. Then one for each power of two.
+const FREE_EXACT_BYTES = 1024;
+const FREE_EXACT_COUNT = 64;
+const FREE_CLASS_COUNT = 70;
 const FREE_SPLIT_MIN_BYTES = 128; // sobra menor que isso fica com o bloco
 const FREE_FIT_SCAN_LIMIT = 8; // passos de first-fit dentro de uma classe
 
 function ntsc_gc_clear_free_lists(cb: number): void {
-  let index = 0;
-  while (index < FREE_CLASS_COUNT) {
-    mem.writeUsize(cb, OFF_FREE_LIST_HEADS + index * 8, 0);
-    index = index + 1;
-  }
+  mem.fill(cb + OFF_FREE_LIST_HEADS, 0, FREE_CLASS_COUNT * 8);
+  mem.writeUsize(cb, OFF_FREE_TOP, 0);
+  mem.writeUsize(cb, OFF_FREE_GAP, 0);
 }
 
-// Classe por faixa de potencia de dois: c0=[64,128) c1=[128,256) ... c9=[32768,+).
-// Cadeia de comparacoes, nao logaritmo: isto roda em TODA alocacao, e
-// ntsc_u64_div e divisao por software — a versao com divisoes custava caro o
-// bastante para aparecer no p90 de quadro do device.
+// Cadeia de comparacoes, nao logaritmo: ntsc_u64_div e divisao por software.
 function ntsc_free_class_index(allocation_size: number): number {
-  if (allocation_size < 128) return 0;
-  if (allocation_size < 256) return 1;
-  if (allocation_size < 512) return 2;
-  if (allocation_size < 1024) return 3;
-  if (allocation_size < 2048) return 4;
-  if (allocation_size < 4096) return 5;
-  if (allocation_size < 8192) return 6;
-  if (allocation_size < 16384) return 7;
-  if (allocation_size < 32768) return 8;
-  return 9;
+  if (allocation_size < FREE_EXACT_BYTES) return allocation_size >>> 4;
+  if (allocation_size < 2048) return 64;
+  if (allocation_size < 4096) return 65;
+  if (allocation_size < 8192) return 66;
+  if (allocation_size < 16384) return 67;
+  if (allocation_size < 32768) return 68;
+  return 69;
 }
 
 function ntsc_free_list_push(cb: number, header: number, span: number): void {
@@ -768,53 +765,75 @@ function ntsc_free_list_push(cb: number, header: number, span: number): void {
   const head_off = OFF_FREE_LIST_HEADS + class_index * 8;
   mem.writeUsize(header, HDR_OFF_NEXT, mem.readUsize(cb, head_off));
   mem.writeUsize(cb, head_off, header);
+  if (class_index >= mem.readUsize(cb, OFF_FREE_TOP)) mem.writeUsize(cb, OFF_FREE_TOP, class_index + 1);
 }
 
-// Corta a sobra de um bloco grande demais em um bloco livre proprio. Sem isso um
-// bloco de 8 KiB atenderia um pedido de 64 bytes e o resto morreria de novo.
-function ntsc_free_block_split(cb: number, block: number, span: number, wanted: number): void {
-  const remainder = span - wanted;
+// Takes out of its list a block with at least allocation_size bytes, the shortest there is of the exact sizes, or gives 0.
+function ntsc_free_list_find(cb: number, class_index: number, allocation_size: number): number {
+  const top = mem.readUsize(cb, OFF_FREE_TOP);
+  let index = class_index;
+  while (index < top) {
+    const head_off = OFF_FREE_LIST_HEADS + index * 8;
+    let previous = 0;
+    let block = mem.readUsize(cb, head_off);
+    let steps = 0;
+    // Every block of a list above that of the request fits: only a list of a power of two that is its own takes more than one step.
+    while (block !== 0 && steps < FREE_FIT_SCAN_LIMIT) {
+      const next = mem.readUsize(block, HDR_OFF_NEXT);
+      if (mem.readUsize(block, HDR_OFF_ALLOCATION_SIZE) >= allocation_size) {
+        if (previous === 0) mem.writeUsize(cb, head_off, next);
+        else mem.writeUsize(previous, HDR_OFF_NEXT, next);
+        return block;
+      }
+      previous = block;
+      block = next;
+      steps = steps + 1;
+    }
+    index = index + 1;
+  }
+  // Nothing from here on: until a block is given back, nobody looks again.
+  if (class_index < FREE_EXACT_COUNT && class_index < top) mem.writeUsize(cb, OFF_FREE_TOP, class_index);
+  return 0;
+}
+
+// Devolve um bloco livre com pelo menos allocation_size bytes, ou 0. Primeiro um do tamanho exato; senao, um pedaco do bloco livre
+// corrente (o gap), que so e trocado quando nao cabe mais: assim um pedido nao procura, e o que nasce junto fica junto.
+function ntsc_free_list_take(cb: number, allocation_size: number): number {
+  const class_index = ntsc_free_class_index(allocation_size);
+  if (class_index < FREE_EXACT_COUNT) {
+    const head_off = OFF_FREE_LIST_HEADS + class_index * 8;
+    const exact = mem.readUsize(cb, head_off);
+    if (exact !== 0) {
+      mem.writeUsize(cb, head_off, mem.readUsize(exact, HDR_OFF_NEXT));
+      return exact;
+    }
+  }
+  let block = mem.readUsize(cb, OFF_FREE_GAP);
+  let span = 0;
+  if (block !== 0) span = mem.readUsize(block, HDR_OFF_ALLOCATION_SIZE);
+  if (span < allocation_size) {
+    const found = ntsc_free_list_find(cb, class_index, allocation_size);
+    if (found === 0) return 0;
+    if (block !== 0) ntsc_free_list_push(cb, block, span);
+    block = found;
+    span = mem.readUsize(found, HDR_OFF_ALLOCATION_SIZE);
+  }
+  const remainder = span - allocation_size;
   if (remainder < FREE_SPLIT_MIN_BYTES) {
     // Sobra pequena demais para virar bloco: fica com o alocado (e contabilizada
     // como tal, porque live_bytes acompanha allocation_size).
-    mem.writeUsize(block, HDR_OFF_ALLOCATION_SIZE, span);
-    return;
+    mem.writeUsize(cb, OFF_FREE_GAP, 0);
+    return block;
   }
-  mem.writeUsize(block, HDR_OFF_ALLOCATION_SIZE, wanted);
-  const tail = block + wanted;
+  // The rest has a header of its own: who goes from block to block of a chunk goes by it.
+  mem.writeUsize(block, HDR_OFF_ALLOCATION_SIZE, allocation_size);
+  const tail = block + allocation_size;
   mem.writeUsize(tail, HDR_OFF_MAGIC, 0);
   mem.writeUsize(tail, HDR_OFF_SIZE, 0);
   mem.writeUsize(tail, HDR_OFF_ALLOCATION_SIZE, remainder);
   mem.writeUsize(tail, HDR_OFF_CHUNK, mem.readUsize(block, HDR_OFF_CHUNK));
-  ntsc_free_list_push(cb, tail, remainder);
-}
-
-// Devolve um bloco livre com pelo menos allocation_size bytes, ou 0.
-function ntsc_free_list_take(cb: number, allocation_size: number): number {
-  let class_index = ntsc_free_class_index(allocation_size);
-  while (class_index < FREE_CLASS_COUNT) {
-    const head_off = OFF_FREE_LIST_HEADS + class_index * 8;
-    let previous = 0;
-    let block = mem.readUsize(cb, head_off);
-    let steps = 0;
-    while (block !== 0 && steps < FREE_FIT_SCAN_LIMIT) {
-      const span = mem.readUsize(block, HDR_OFF_ALLOCATION_SIZE);
-      if (span >= allocation_size) {
-        const next = mem.readUsize(block, HDR_OFF_NEXT);
-        if (previous === 0) mem.writeUsize(cb, head_off, next);
-        else mem.writeUsize(previous, HDR_OFF_NEXT, next);
-        ntsc_free_block_split(cb, block, span, allocation_size);
-        return block;
-      }
-      previous = block;
-      block = mem.readUsize(block, HDR_OFF_NEXT);
-      steps = steps + 1;
-    }
-    // Classes acima tem piso maior que qualquer tamanho desta, entao a partir
-    // daqui qualquer bloco serve — o first-fit acima e so para a classe exata.
-    class_index = class_index + 1;
-  }
-  return 0;
+  mem.writeUsize(cb, OFF_FREE_GAP, tail);
+  return block;
 }
 
 // --- Tracked allocation (C L375-432) ---
@@ -1072,7 +1091,7 @@ function ntsc_gc_release_expando(cb: number, header: number): void {
   if (mem.readU32(header, HDR_OFF_KIND) !== ALLOC_KIND_HEAP) return;
   const object = header + HEADER_SIZE;
   const heap_kind = mem.readUsize(object, 0);
-  if (heap_kind !== HEAP_KIND_OBJECT && heap_kind !== HEAP_KIND_ERROR) return;
+  if (heap_kind !== HEAP_KIND_OBJECT && heap_kind !== HEAP_KIND_ERROR && heap_kind !== HEAP_KIND_FUNCTION) return;
   const shape = mem.readUsize(object, 16);
   if (shape === 0 || mem.readUsize(shape - 16, 0) !== EXPANDO_DESCRIPTOR_MAGIC) return;
   mem.writeUsize(object, 16, 0);
@@ -1189,7 +1208,6 @@ function ntsc_gc_mark_allocation(cb: number, header: number): void {
     ntsc_gc_mark_later(cb, payload + 8, 1);
   } else if (
     heap_kind === HEAP_KIND_OBJECT ||
-    heap_kind === HEAP_KIND_FUNCTION ||
     heap_kind === HEAP_KIND_ERROR ||
     heap_kind === HEAP_KIND_ASYNC_FRAME
   ) {
@@ -1205,9 +1223,12 @@ function ntsc_gc_mark_allocation(cb: number, header: number): void {
       payload + payload_offset * 8,
       heap_size < slots_available ? heap_size : slots_available,
     );
-    if (heap_kind === HEAP_KIND_OBJECT || heap_kind === HEAP_KIND_ERROR) {
-      ntsc_gc_mark_expando(cb, object, heap_size);
-    }
+  } else if (heap_kind === HEAP_KIND_FUNCTION) {
+    // Its words are the code and what it captured, counted by the allocation: heap_size counts slots of properties, and is 0 (FUNCTION_SLOTS).
+    ntsc_gc_mark_later(cb, payload, (mem.readUsize(header, HDR_OFF_SIZE) >> 3) - 4);
+  }
+  if (heap_kind === HEAP_KIND_OBJECT || heap_kind === HEAP_KIND_FUNCTION || heap_kind === HEAP_KIND_ERROR) {
+    ntsc_gc_mark_expando(cb, object, heap_size);
   }
   // NUMBER / FOREIGN_HANDLE / I64(9) / U64(10): leaves — no children.
 }

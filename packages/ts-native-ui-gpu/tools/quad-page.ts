@@ -49,7 +49,9 @@ async function main(): Promise<void> {
   const renderer = new QuadRenderer(device, "rgba8unorm");
   for (let i = 0, image = sheet + at(9) * at(10); i < at(11); i++) {
     const wide = mem.readI32(image, 4), tall = mem.readI32(image, 8);
-    renderer.setImage(mem.readI32(image, 0), wide, tall, image + 12);
+    let solid = true;
+    for (let at = 0; solid && at < wide * tall; at++) solid = mem.readU8(image, 15 + at * 4) === 255;
+    renderer.setImage(mem.readI32(image, 0), wide, tall, image + 12, solid);
     image += 12 + wide * tall * 4;
   }
   const target = device.createTexture({ size: { width: width + LEFT + 2, height: height + TOP + 3 }, format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });

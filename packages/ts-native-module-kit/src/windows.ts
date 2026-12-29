@@ -43,7 +43,7 @@ export function writeWindowsImportLibraries(
     if (symbols.length === 0) continue;
     const def = join(directory, `${dll}.def`);
     const lib = join(directory, `${dll}.import.lib`);
-    writeFileSync(def, `LIBRARY ${dll}.dll\nEXPORTS\n${symbols.map((symbol) => `  ${symbol}`).join('\n')}\n`);
+    writeFileSync(def, `LIBRARY ${dll.includes(".") ? dll : `${dll}.dll`}\nEXPORTS\n${symbols.map((symbol) => `  ${symbol}`).join('\n')}\n`);
     kit.runOrFail([cc, 'dlltool', '-m', 'i386:x86-64', '-d', def, '-l', lib]);
     libraries.push(lib);
   }

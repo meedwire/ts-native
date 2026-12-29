@@ -115,6 +115,10 @@ se prepara atrás. Como funciona, tempos e limites: `HOT_RELOAD.md`.
 Copia o host do motor para `<projeto>/<plataforma>/`. Só existe para o molde `app`. Detalhes em
 [`eject`](#eject-o-que-muda-e-o-que-fica).
 
+### `ts-native update <keys\|publish\|status\|percent\|pause\|resume\|cancel>`
+
+Publica uma versão do app pela rede, acompanha cada aparelho, pausa e cancela. `publish` e `cancel` só agem com `--send`. Tudo em [APP_UPDATES.md](APP_UPDATES.md).
+
 ## O manifesto `ts-native.json`
 
 Escrito pelo `init`, lido por `build`/`run`/`eject`. É ele que marca a raiz do
@@ -134,6 +138,7 @@ projeto.
 | `scheme` | só `app` | `meuapp`: os endereços `meuapp://...` abrem o app; quem os ouve é `native-app/links` |
 | `android` | só `app` | `permissions`: o que o app pede ao Android, com o nome inteiro (`["android.permission.CAMERA"]`). Ver [Permissões do Android](#permissões-do-android) |
 | `macos` | só `app` | `menuBar: { symbol, width, height }`: o app vira um ícone da barra de menus (nome do SF Symbols) com a página num painel, sem janela nem ícone no Dock. `sign`: identidade do `codesign --sign`; sem ela a assinatura é avulsa, e o sistema volta a perguntar pelo Chaveiro a cada build |
+| `updates` | só `app` | `{ "url", "channel" }`: o app se atualiza pela rede. No Windows o build põe o lançador em `<Nome>.exe` e o programa em `app/`. Ver [APP_UPDATES.md](APP_UPDATES.md) |
 
 Um campo fora desta tabela é erro, com o nome dele: ignorado, um campo mal escrito pareceria valer.
 

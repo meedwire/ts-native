@@ -2,7 +2,7 @@
  * A value of the program as bytes that belong to no heap: how it goes from one
  * thread to another. Shared references and cycles stay as they are; numbers,
  * strings, plain objects, arrays, dictionaries and errors go, and a function
- * goes only when the compiler copied it for the threads.
+ * goes only when the compiler copied it for the threads. `structuredClone` copies with the same steps (globals/runtime/clone-words.ts).
  *
  * A message is a block of the system's malloc: MESSAGE_NEXT to MESSAGE_ROOT,
  * then one record for each object of the graph, in the order they were found.
@@ -19,17 +19,17 @@ const messageC = foreign.lib("c");
 const messageMalloc = messageC.fn<(size: usize) => ptr>("malloc");
 const messageCalloc = messageC.fn<(count: usize, size: usize) => ptr>("calloc");
 const messageRealloc = messageC.fn<(address: ptr, size: usize) => ptr>("realloc");
-const messageFreeBlock = messageC.fn<(address: ptr) => void>("free");
+export const messageFreeBlock = messageC.fn<(address: ptr) => void>("free");
 const messageImage = messageC.fn<() => ptr>("ntsc_threads_image");
 const messageHeap = messageC.fn<(bytes: usize) => ptr>("ntsc_threads_heap");
-const messageRaw = messageC.fn<(bytes: usize) => ptr>("ntsc_threads_raw");
+export const messageRaw = messageC.fn<(bytes: usize) => ptr>("ntsc_threads_raw");
 const messageAddKey = messageC.fn<(object: ptr, key: ptr) => void>("ntsc_threads_add_key");
 
 export const MESSAGE_NEXT = 0;
 export const MESSAGE_ID = 8;
 export const MESSAGE_STATUS = 16;
 export const MESSAGE_COUNT = 24;
-const MESSAGE_ROOT = 32;
+export const MESSAGE_ROOT = 32;
 export const MESSAGE_HEAD = 40;
 
 const MESSAGE_REF = 5;
@@ -38,6 +38,8 @@ const MESSAGE_REF = 5;
 const KIND_OBJECT = 1;
 const KIND_ARRAY = 2;
 export const KIND_FUNCTION = 3;
+/** FunctionHeapFlags.ClassMethod: it has a home beside its environment, which stays in this thread. */
+const FUNCTION_CLASS_METHOD = 1;
 const KIND_ERROR = 4;
 const KIND_STRING = 5;
 /** STRING_FLAG_HAS_SURROGATE of string-core.ts; the static flag stays behind, the copy is not static. */
@@ -48,8 +50,8 @@ const KIND_DICTIONARY = 64;
 const KIND_ERROR_DICTIONARY = 65;
 const HEAP_FLAGS = 8;
 const HEAP_SHAPE = 16;
-const HEAP_SIZE = 24;
-const HEAP_SLOTS = 32;
+export const HEAP_SIZE = 24;
+export const HEAP_SLOTS = 32;
 const HEAP_HEAD = 32;
 
 const VALUE_UNDEFINED = 2;
@@ -57,7 +59,7 @@ const EXPANDO_MAGIC = 87395438548312;
 
 // Why a value cannot go; index.ts says it in words.
 export const MESSAGE_NO_MEMORY = 1;
-const MESSAGE_HAS_FUNCTION = 2;
+export const MESSAGE_HAS_FUNCTION = 2;
 const MESSAGE_HAS_OTHER = 3;
 
 /** The writer's state, one block of malloc: a pack is never interrupted by another in the same thread. */
@@ -241,10 +243,10 @@ function packDictionary(pack: ptr, object: ptr, kind: usize): void {
   }
 }
 
-/** kind, code, flags, environment. */
+/** kind, code, flags, environment. One with properties written on it (it has a shape) is refused, not sent without them. */
 function packFunction(pack: ptr, object: ptr): void {
   const code = packCodeOf(mem.readUsize(object, HEAP_SLOTS));
-  if (code === 0 || mem.readUsize(object, HEAP_SIZE) !== 2) {
+  if (code === 0 || mem.readUsize(object, HEAP_SHAPE) !== 0 || (mem.readUsize(object, HEAP_FLAGS) & FUNCTION_CLASS_METHOD) !== 0) {
     packFail(pack, MESSAGE_HAS_FUNCTION);
     return;
   }
@@ -343,7 +345,7 @@ function unpackString(record: ptr): ptr {
 }
 
 /** The object of a record, whole for the collector but with undefined where another object goes. */
-function unpackNew(record: ptr): ptr {
+export function unpackNew(record: ptr): ptr {
   const kind = mem.readUsize(record, 0);
   if (kind === KIND_STRING) return unpackString(record);
   if (kind === KIND_NUMBER) {
@@ -367,7 +369,7 @@ function unpackNew(record: ptr): ptr {
     return array;
   }
   if (kind === KIND_FUNCTION) {
-    const task = heapNew(KIND_FUNCTION, 2, 2);
+    const task = heapNew(KIND_FUNCTION, 2, 0);
     mem.writeUsize(task, HEAP_FLAGS, mem.readUsize(record, 16));
     mem.writeUsize(task, HEAP_SLOTS, mem.readUsize(record, 8));
     mem.writeUsize(task, HEAP_SLOTS + 8, VALUE_UNDEFINED);
@@ -385,7 +387,7 @@ function unpackNew(record: ptr): ptr {
   return object;
 }
 
-function unpackWord(objects: ptr, word: usize): usize {
+export function unpackWord(objects: ptr, word: usize): usize {
   return (word & 7) === MESSAGE_REF ? mem.readUsize(objects, (word >>> 3) * 8) : word;
 }
 
@@ -415,7 +417,7 @@ function unpackDictionary(objects: ptr, record: ptr, object: ptr): void {
 }
 
 /** Gives an object the values of its record; returns the record after it. */
-function unpackFill(objects: ptr, record: ptr, object: ptr): ptr {
+export function unpackFill(objects: ptr, record: ptr, object: ptr): ptr {
   const kind = mem.readUsize(record, 0);
   if (kind === KIND_STRING) return record + 32 + ((mem.readUsize(record, 8) + 8) & -8);
   if (kind === KIND_NUMBER) return record + 16;

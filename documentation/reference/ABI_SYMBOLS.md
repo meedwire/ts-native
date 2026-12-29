@@ -305,9 +305,11 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
 - `_ntsc_get_index`
 - `_ntsc_get_property_at` (arg2: endereço das duas palavras do lugar) e `_ntsc_set_property_at` (arg3): respondem e ensinam a forma ao lugar
 - `_ntsc_array_grow` (lista, lugares pedidos): espaço novo com o dobro da capacidade, no mínimo 4 e no mínimo o pedido; o que a lista ainda não preencheu fica zerado, porque o coletor lê o espaço até o fim. Emitido só quando algum ponto do programa faz uma lista crescer.
+- `_ntsc_text_join` (pedaço, pedaço, ...): os pedaços um depois do outro, num texto só. Recebe até seis, o que couber nos registradores de argumento (quatro no Windows); os que faltam, sempre no fim, vão zero. Um pedaço que é a resposta inteira volta como está. Só em 64 bits, e só no programa que soma três textos ou mais.
 - `_ntsc_string_append` (texto, parte): `texto + parte`. Um texto com a marca `STRING_FLAG_GROWING` (bit 2 de flags) recebe os bytes no fim, num bloco que dobra quando enche, e é a resposta; qualquer outro dá um texto novo, marcado. Só o emissor chama, no `Assignment` marcado `append` (IR_SPEC).
 - `_ntsc_string_settle` (texto): o mesmo texto sem a marca; o que sobra de mais de 48 bytes e de um quarto do texto é devolvido. Nenhum texto com a marca sai da variável que o monta. Os dois são emitidos só quando algum ponto do programa monta um texto em laço.
 - `_ntsc_method_environment` (método, receptor): o ambiente de um método de classe; o próprio receptor quando a função tem `ReceiverEnvironment`
+- `_ntsc_method_object` (código, ambiente, flags): a função de um método de classe, com o lugar do `super` em `undefined`. Emitido só quando o programa cria uma.
 - `_ntsc_trap_not_function` (arg0: string estática da mensagem, só com try/throw no programa; nunca retorna: lança `TypeError` ou aborta com exit 1)
 - `_ntsc_timer_reserve_runtime`
 - `_ntsc_timer_arm_runtime`
@@ -359,6 +361,9 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
   de um módulo.
 - `__ntsc_mem_value_address_native(value)` (intrínseco): endereço de um Value
   de heap como inteiro com tag (os runtimes leem headers com `mem.*`).
+- `__ntsc_mem_heap_block_native(bytes)` (intrínseco): bloco novo do heap com esse
+  tamanho, header incluído, como Value. Quem pede o preenche inteiro antes de
+  alocar outra coisa. Usado por `__ntsc_object_twin`.
 - `native:process`: `__ntsc_process_run_loop` (laço de eventos, no fim do
   `main` do executável, no lugar de `__ntsc_timers_run_until_idle`),
   `__ntsc_process_finish` (`exit` e término), `__ntsc_process_queue_tick`,
@@ -484,6 +489,8 @@ Contrato completo em `packages/ts-native-compiler/src/features/crypto/README.md`
 - `__ntsc_json_get_index_api`
 - `__ntsc_json_set_index_api`
 - `__ntsc_json_typed_fail_api`
+- `__ntsc_json_*_cursor_api` (o cursor de um `JSON.parse<T>`; `skip_value` passa por um campo que o `T` de um `JsonReader` não cita)
+- `__ntsc_json_reader_*` (um por forma lida; `__ntsc_json_reader_api` recusa a falta dele)
 - `__ntsc_array_push_native`
 - `__ntsc_array_pop_native`
 - `__ntsc_timer_reserve_native`
@@ -520,6 +527,7 @@ Observação:
 - `tsNativeAppRouter` V1 é tratado como feature de alto nível sem novos símbolos reservados; o contrato atual restringe-se a dados de rota compilados no fluxo de código e não estende a tabela de ABI/`ntsc_*` estáveis nesta fase.
 
 Observação:
+- `structuredClone` não tem símbolo público. Um programa que o chama tem `ntsc_clone_pack(array) -> mensagem` e `ntsc_clone_unpack(mensagem, array, todos)`, e as entradas `ntsc_threads_heap`, `ntsc_threads_raw` e `ntsc_threads_add_key` que o `message.ts` usa, mesmo sem threads.
 - `native:threads` não tem símbolo público. O sufixo `__thread` é reservado: a cópia de uma função para as threads se chama `<função>__thread`, é local ao arquivo e só existe em programa que usa `native:threads`. No programa de `ts-native dev`, a cópia que uma troca traz se chama `<função>__thread<n>`, e a tabela dela, `ntsc_threads_table_<n>`. Os nomes `__ntsc_threads_*` são do runtime da feature e podem mudar.
 
 Observação:
@@ -561,6 +569,7 @@ Observação:
   - `shape @ +16`
   - `size @ +24`
   - payload a partir de `+32`
+  - numa função, `size` é sempre 0 (`FUNCTION_SLOTS`): ele conta propriedades guardadas dentro do objeto, e as palavras de uma função são o código e o que ela fecha, contadas pelo tamanho da alocação
 - Kinds efetivos do runtime core:
   - `1 = Object`
   - `2 = Array`

@@ -22,6 +22,11 @@ function writeLiteral(ctx: EmitterContext, text: string, stream: OutputStream): 
   ctx.writeStdoutSafe(ctx.asm.addData(text), stream);
 }
 
+/** A value written in the source, which nothing changes. */
+function isLiteral(node: IRNode): boolean {
+  return node.kind === "StringLiteral" || node.kind === "Literal" || node.kind === "BooleanLiteral" || node.kind === "NullLiteral" || node.kind === "UndefinedLiteral";
+}
+
 function allocScratchReg(
   ctx: EmitterContext,
   avoid: readonly string[],
@@ -393,15 +398,14 @@ export function createConsoleEmitter(
 
     // JavaScript evaluates every argument before console.log writes anything: an
     // argument that throws (or writes) must not leave the earlier ones printed
-    // (KNOWN_ISSUES §230). A literal, a variable or a literal structure cannot,
-    // and keeps the direct output.
+    // (KNOWN_ISSUES §230), and what a later argument changes is not seen by the
+    // ones before it (§617). A literal, and a variable after the last argument
+    // that runs code, keep the direct output.
     const preEvaluated = new Map<number, string>();
     if (args.length > 1) {
-      for (let i = 0; i < args.length; i++) {
-        const kind = args[i]!.kind;
-        if (kind === "StringLiteral" || kind === "Literal" || kind === "BooleanLiteral" || kind === "NullLiteral" ||
-          kind === "UndefinedLiteral" || kind === "Identifier" || kind === "ObjectLiteral" || kind === "ArrayLiteral" ||
-          kind === "TemplateLiteral") continue;
+      const lastWithCode = args.findLastIndex((arg) => !isLiteral(arg) && arg.kind !== "Identifier");
+      for (let i = 0; i <= lastWithCode; i++) {
+        if (isLiteral(args[i]!)) continue;
         const slot = allocFrameSlot(ctx);
         const value = ctx.emitExpr(args[i]!, symtab);
         storeSlot(ctx, slot, value);

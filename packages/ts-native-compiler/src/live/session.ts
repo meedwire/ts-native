@@ -235,7 +235,7 @@ export class LiveSession {
 
   /** The `const`s that the imports of each file make, one by line. */
   private preludesOf(parts: CompiledParts, sources: readonly ts.SourceFile[], names: Map<ts.Node, string>): Map<string, readonly string[]> {
-    const own = buildImportAliasPreludes(parts.program, sources, names, parts.orderedSources).importAliasSourceByFile;
+    const own = buildImportAliasPreludes(parts.program, sources, names, parts.orderedSources, true).importAliasSourceByFile;
     const native = collectNativeImportAliasSourceByFile({ featureStates: parts.featureStates, orderedSources: sources, renamedDeclarations: names });
     return new Map(sources.map(({ fileName }) => [fileName, `${native.get(fileName) ?? ""}\n${own.get(fileName) ?? ""}`.split("\n").filter((line) => line.trim() !== "")]));
   }

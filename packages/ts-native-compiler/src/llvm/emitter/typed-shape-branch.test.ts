@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { compileToAssembly } from "../../index.ts";
 
 const targets: { arch: "arm64" | "x86_64"; branch: string; otherwise: string }[] = [
-  { arch: "arm64", branch: "cbnz x[0-9]+,", otherwise: "cbz x[0-9]+," },
+  { arch: "arm64", branch: "b[.]eq", otherwise: "cbz x[0-9]+," },
   { arch: "x86_64", branch: "jnz", otherwise: "jz" },
 ];
 

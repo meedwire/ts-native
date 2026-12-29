@@ -7,7 +7,7 @@ import { functionProperty } from "../parser/function-properties.ts";
 import ts from "typescript";
 import { ARRAY_METHOD_TO_RUNTIME } from "../features/array/methods.ts";
 import { isPartlyOfMatch, MATCH_TYPES } from "../features/regexp/match-members.ts";
-import { MATH_CONSTANTS, MATH_RUNTIME_CALLS, OBJECT_STATIC_CALLS } from "../parser/lower.ts";
+import { MATH_CONSTANTS, MATH_RUNTIME_CALLS, OBJECT_STATIC_CALLS, STRING_STATIC_CALLS } from "../parser/lower.ts";
 
 interface Members {
   called: ReadonlySet<string>;
@@ -23,13 +23,14 @@ const OTHER_TYPED_ARRAYS = ["Int8Array", "Uint8ClampedArray", "Int16Array", "Uin
 const SUPPORTED = new Map<string, Members>([
   ["Array", ARRAY],
   ["ReadonlyArray", ARRAY],
-  ["Number", { called: new Set(["toString", "toFixed", "toExponential", "toPrecision", "valueOf"]), read: NONE }],
+  ["Number", { called: new Set(["toString", "toFixed", "toExponential", "toPrecision", "toLocaleString", "valueOf"]), read: NONE }],
   ["Boolean", { called: new Set(["valueOf"]), read: NONE }],
   ["Function", FUNCTION],
   ["CallableFunction", FUNCTION],
   ["NewableFunction", FUNCTION],
-  ["Object", { called: NONE, read: new Set(["constructor"]) }],
+  ["Object", { called: new Set(["hasOwnProperty"]), read: new Set(["constructor"]) }],
   ["ObjectConstructor", { called: new Set(Object.keys(OBJECT_STATIC_CALLS)), read: NONE }],
+  ["StringConstructor", { called: new Set(Object.keys(STRING_STATIC_CALLS)), read: NONE }],
   // Four of them are written in place by the emitter.
   ["Math", { called: new Set([...Object.keys(MATH_RUNTIME_CALLS), "floor", "ceil", "max", "min"]), read: new Set(Object.keys(MATH_CONSTANTS)) }],
   // A match is a list of texts, and the runtime keeps these two with it (`features/regexp`).
@@ -43,9 +44,13 @@ const KNOWN_ONLY = "o nome da própria função (`function f` ou `const f = …`
 const INSTEAD = new Map([
   ["Function.name", KNOWN_ONLY],
   ["Function.length", KNOWN_ONLY],
-  ["Object.hasOwnProperty", "Object.hasOwn(objeto, chave)"],
   ["Object.toString", "um template `${valor}`"],
   ...OTHER_TYPED_ARRAYS.flatMap((name): [string, string][] => ["from", "of"].map((made) => [`${name}Constructor.${made}`, `new ${name}(lista)`])),
+]);
+/** Members with a reason of their own, said whole. */
+const REFUSED = new Map([
+  ["ObjectConstructor.prototype", "Object.prototype só pode ser comparado (`Object.getPrototypeOf(x) === Object.prototype`) ou usado em Object.prototype.hasOwnProperty.call(objeto, chave); guardar ou mudar não é suportado no ts-native"],
+  ["StringConstructor.raw", "String.raw só existe como marca de um template (String.raw`C:\\pasta`); como função ou como valor não é suportado no ts-native"],
 ]);
 const PRIMITIVE = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike;
 
@@ -77,6 +82,8 @@ export function unsupportedLibMember(program: ts.Program, receiver: ts.Type, sym
     if (owner === "Object" && called && name === "toString" && plain.symbol?.name === "RegExp") continue;
     if (name === "name" && members === FUNCTION && isClassValue(program.getTypeChecker(), receiver, from)) continue;
     if (members === FUNCTION && from !== null && functionProperty(from, name, program.getTypeChecker()) !== null) continue;
+    const refused = REFUSED.get(`${owner}.${name}`);
+    if (refused !== undefined) return refused;
     const instead = INSTEAD.get(`${owner}.${name}`), shown = `${owner.replace(/Constructor$/, "")}.${name}`;
     if (members.called.has(name)) return `${shown} só pode ser chamado direto no valor, não lido como função`;
     return `${shown} ainda não é suportado no modo TS Native Strong${instead === undefined ? "" : `; use ${instead}`}`;

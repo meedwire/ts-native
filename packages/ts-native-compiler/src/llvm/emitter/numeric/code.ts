@@ -697,6 +697,11 @@ class Lowering {
       }
       case "store": this.store(s); return;
       case "evaluate": if (s.value.type === "number" && this.isFloat(s.value, false)) this.float(s.value, false); else this.whole(s.value); return;
+      case "range": {
+        const uses = s.args.map((arg, i) => this.held(this.whole(arg), s.args.slice(i + 1)));
+        this.emit({ op: "call", def: null, uses, callee: s.callee, first: 0, host: true });
+        return;
+      }
       case "run": this.call(s.callee, s.args, null); return;
       case "if": {
         const settled = this.settled(s.condition);

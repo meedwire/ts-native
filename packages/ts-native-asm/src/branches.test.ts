@@ -13,6 +13,13 @@ test("a far conditional jump becomes its opposite, and the count of lines stays"
   expect(fold("x86_64", "jb .S", "jmp .L", ".S:")).toEqual(["jae .L", "", ".S:"]);
 });
 
+test("a pair left by another pair folds too, and the label only the first one used goes away", () => {
+  expect(fold("arm64", "b.eq .L_near_7", "b .X", ".L_near_7:", "b .Y", ".X:")).toEqual(["b.eq .Y", "", "", "", ".X:"]);
+  expect(fold("arm64", "cbnz x9, .L_jump_zero_skip_7", "b .X", ".L_jump_zero_skip_7:", "b .Y", ".X:")).toEqual(["cbnz x9, .Y", "", "", "", ".X:"]);
+  // Any other label may be reached from elsewhere.
+  expect(fold("arm64", "b.eq .S", "b .X", ".S:", "b .Y", ".X:")).toEqual(["b.ne .X", "", ".S:", "b .Y", ".X:"]);
+});
+
 test("the opposite of a comparison of doubles holds for NaN too", () => {
   // After `fcmp` with a NaN, C and V are on: `ls` fails and `hi` holds, `mi` fails and `pl` holds.
   expect(fold("arm64", "b.ls .S", "b .L", ".S:")[0]).toBe("b.hi .L");

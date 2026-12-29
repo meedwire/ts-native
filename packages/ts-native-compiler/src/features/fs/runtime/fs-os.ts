@@ -1,6 +1,5 @@
 /**
- * native:fs fallback: the targets without a validated system layer (Android
- * until its struct layouts are proven on the target, Windows) get the
+ * native:fs fallback: a target without a validated system layer gets the
  * same names, and every operation throws.
  */
 export const __NTSC_FS_O_RDONLY = 0;
@@ -19,6 +18,10 @@ export const __NTSC_FS_EISDIR = 21;
 
 function __ntsc_fs_os_unsupported(): never {
   throw new Error("native:fs: operação de sistema não implementada nesta plataforma");
+}
+
+export function __ntsc_fs_os_errno(): number {
+  return __ntsc_fs_os_unsupported();
 }
 
 export function __ntsc_fs_os_errno_code(_errno: number): string {

@@ -1,0 +1,40 @@
+{
+  "name": "@meedwire/ts-native-ui-store",
+  "version": "0.0.4-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-store"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "What an app imports from `zustand` 5: a store read by components, over native-store and the hooks of ts-native-ui-react.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vanilla": "./src/vanilla.ts",
+    "./middleware": "./src/middleware.ts",
+    "./shallow": "./src/shallow.ts",
+    "./vanilla/shallow": "./src/vanilla-shallow.ts",
+    "./react/shallow": "./src/use-shallow.ts",
+    "./traditional": "./src/traditional.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-store": "workspace:*",
+    "react": "workspace:@meedwire/ts-native-ui-react@*"
+  },
+  "files": [
+    "src",
+    "LICENSE.md",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

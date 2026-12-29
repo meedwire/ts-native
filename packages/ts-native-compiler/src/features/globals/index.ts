@@ -6,13 +6,16 @@
  * its runtime function (`runtime/index.ts`), woven only when a source names one.
  */
 import ts from "typescript";
-import { GLOBAL_FUNCTION_VALUES, isGlobalFunctionValuePosition, isLibErrorToString } from "../../parser/lower.ts";
+import { GLOBAL_FUNCTION_VALUES, isGlobalFunctionValuePosition, isLibErrorToString, isObjectPrototypeMember } from "../../parser/lower.ts";
 import { resolve } from "path";
-import type { NativeGlobalsRuntimeCapabilities } from "../../runtime/capability-types.ts";
+import type { LibraryRuntime, NativeGlobalsRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import { typeIsString } from "../../parser/string-iterable.ts";
 import type { FeatureModule } from "../contracts.ts";
+import { libraryRuntimes } from "./library.ts";
 
 interface GlobalsBindings {
+  /** The pieces of the library with a runtime of their own (library.ts). */
+  library: LibraryRuntime[];
   used: boolean;
   /** A source turns a value of object type into text (sourceConvertsObjectsToText). */
   valueText: boolean;
@@ -36,7 +39,7 @@ const MATH_ANGLES = new Set(["sin", "cos", "tan", "asin", "acos", "atan", "atan2
 /** The functions of runtime/math-hyperbolic.ts, woven apart. */
 const MATH_HYPERBOLIC = new Set(["sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "expm1", "log1p", "fround"]);
 const NUMBER_STATICS = new Set(["isNaN", "isFinite", "isInteger", "isSafeInteger", "parseInt", "parseFloat"]);
-const OBJECT_STATICS = new Set(["keys", "values", "entries", "assign", "hasOwn", "fromEntries"]);
+const OBJECT_STATICS = new Set(["keys", "values", "entries", "assign", "hasOwn", "fromEntries", "is"]);
 const STRING_STATICS = new Set(["fromCharCode", "fromCodePoint"]);
 
 /**
@@ -94,6 +97,7 @@ export function sourceUsesGlobals(sourceFile: ts.SourceFile): boolean {
       if (ts.isIdentifier(callee) && GLOBAL_FUNCTIONS.has(callee.text)) found = true;
       // `fn.bind(...)` (by name: weaving a little extra for another `bind` is harmless).
       if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind") found = true;
+      if (ts.isPropertyAccessExpression(callee) && (callee.name.text === "hasOwnProperty" || isObjectPrototypeMember(callee.expression, "hasOwnProperty"))) found = true;
       if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
         if (callee.expression.text === "Math" && (MATH_FUNCTIONS.has(callee.name.text) || MATH_ANGLES.has(callee.name.text) || MATH_HYPERBOLIC.has(callee.name.text))) found = true;
         if (callee.expression.text === "Number" && NUMBER_STATICS.has(callee.name.text)) found = true;
@@ -128,12 +132,18 @@ const DOUBLE_SOURCES = new Set([
   "getFloat32", "getFloat64", "readFloatLE", "readFloatBE", "readDoubleLE", "readDoubleBE", "toFixed", "toPrecision",
 ]);
 
+const COMPARISONS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
 /**
  * Whether a source can produce a double for a number-to-string conversion: a
  * fractional or exponent literal, a division, `**`, Math, parsing, JSON, clocks
  * or float views. Number::toString of the runtime (number-format.ts) is woven
  * only then; a program of integers keeps the core's conversion, which is exact
- * below 10^15.
+ * below 10^15. A division that is compared where it is written (`1 / a === 1 / b`,
+ * which tells 0 from -0) gives a boolean, and its value goes nowhere else.
  */
 export function sourceMayProduceDoubles(sourceFile: ts.SourceFile): boolean {
   let found = false;
@@ -145,6 +155,14 @@ export function sourceMayProduceDoubles(sourceFile: ts.SourceFile): boolean {
       if (/[.eE]/.test(text) && !/^0[xXbBoO]/.test(text) || !Number.isSafeInteger(value) || Math.abs(value) >= 1e15) found = true;
     } else if (ts.isBinaryExpression(node)) {
       const kind = node.operatorToken.kind;
+      if (COMPARISONS.has(kind)) {
+        for (const side of [node.left, node.right]) {
+          const value = ts.skipParentheses(side);
+          if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.SlashToken) ts.forEachChild(value, visit);
+          else visit(side);
+        }
+        return;
+      }
       if (kind === ts.SyntaxKind.SlashToken || kind === ts.SyntaxKind.SlashEqualsToken ||
         kind === ts.SyntaxKind.AsteriskAsteriskToken || kind === ts.SyntaxKind.AsteriskAsteriskEqualsToken) found = true;
     } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
@@ -268,6 +286,7 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
   collectBindings(program: ts.Program): GlobalsBindings {
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
     return {
+      library: libraryRuntimes(sources, () => program.getTypeChecker()),
       used: sources.some(sourceUsesGlobals) || sources.some((source) => sourceConvertsToNumber(source, program.getTypeChecker())),
       numberMethods: sources.some(sourceCallsNumberMethods),
       mathAngles: sources.some(callsMathAngles),
@@ -278,6 +297,7 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
   },
   collectRuntimeCapabilities(params): void {
     if (params.bindings.used) params.manifest.nativeGlobals.used = true;
+    params.manifest.nativeGlobals.library = params.bindings.library;
     if (params.bindings.numberMethods) params.manifest.nativeGlobals.numberMethods = true;
     if (params.bindings.mathAngles) params.manifest.nativeGlobals.mathAngles = true;
     if (params.bindings.mathHyperbolic) params.manifest.nativeGlobals.mathHyperbolic = true;
@@ -294,6 +314,8 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
         break;
       }
     }
+    const { library } = params.manifest.nativeGlobals, asked = libraryRuntimes(params.orderedSources, (source) => params.checkerByFile.get(source.fileName));
+    if (asked.some((one) => !library.includes(one))) params.manifest.nativeGlobals.library = [...new Set([...library, ...asked])].sort();
     if (params.orderedSources.some(sourceCallsNumberMethods)) params.manifest.nativeGlobals.numberMethods = true;
     if (params.orderedSources.some(callsMathAngles)) params.manifest.nativeGlobals.mathAngles = true;
     if (params.orderedSources.some(callsMathHyperbolic)) params.manifest.nativeGlobals.mathHyperbolic = true;
@@ -309,6 +331,7 @@ export const nativeGlobalsFeature: FeatureModule<GlobalsBindings, NativeGlobalsR
     if (params.capabilities.valueText) modules.push({ entryPath: resolve(import.meta.dir, "runtime/value-text.ts") });
     if (params.capabilities.mathAngles) modules.push({ entryPath: resolve(import.meta.dir, "runtime/math.ts") });
     if (params.capabilities.mathHyperbolic) modules.push({ entryPath: resolve(import.meta.dir, "runtime/math-hyperbolic.ts") });
+    for (const runtime of params.capabilities.library) modules.push({ entryPath: resolve(import.meta.dir, `runtime/${runtime}.ts`) });
     // number-methods.ts imports number-format.ts: one entry weaves both.
     if (params.capabilities.numberMethods) modules.push({ entryPath: resolve(import.meta.dir, "runtime/number-methods.ts") });
     else if (params.capabilities.numberFormat) modules.push({ entryPath: resolve(import.meta.dir, "runtime/number-format.ts") });

@@ -50,19 +50,28 @@
     "check:compiler:ts-native-ui": "bun run scripts/check-compiler.ts --mode=quick --domain=ts-native-ui"
   },
   "devDependencies": {
+    "@tanstack/react-query": "workspace:@meedwire/ts-native-ui-query@*",
     "@types/bun": "latest",
     "@meedwire/native-app": "workspace:*",
+    "@meedwire/native-axios": "workspace:*",
     "@meedwire/native-clipboard": "workspace:*",
     "@meedwire/native-file-picker": "workspace:*",
     "@meedwire/native-image": "workspace:*",
+    "@meedwire/native-query": "workspace:*",
     "@meedwire/native-secrets": "workspace:*",
+    "@meedwire/native-store": "workspace:*",
     "@meedwire/otpauth": "workspace:*",
+    "react": "workspace:@meedwire/ts-native-ui-react@*",
+    "react-native": "workspace:@meedwire/ts-native-ui-react-native@*",
     "@meedwire/ts-native-ui": "workspace:*",
     "@meedwire/ts-native-ui-app": "workspace:*",
     "@meedwire/ts-native-ui-css": "workspace:*",
     "@meedwire/ts-native-ui-engine": "workspace:*",
     "@meedwire/ts-native-ui-gpu": "workspace:*",
+    "@meedwire/ts-native-ui-query": "workspace:*",
+    "@meedwire/ts-native-ui-react": "workspace:*",
     "@meedwire/ts-native-ui-react-native": "workspace:*",
+    "@meedwire/ts-native-ui-store": "workspace:*",
     "@meedwire/ts-native-ui-test": "workspace:*"
   },
   "dependencies": {

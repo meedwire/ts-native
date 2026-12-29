@@ -9,6 +9,7 @@ compilador, o emissor ou UI: a entrada é uma lista de linhas asm, a saída é a
 | `cfg-liveness.ts` | CFG por função + vivacidade para trás; `splitTextFunctions` separa um `.s` inteiro (usado por `scripts/dev/asm-traffic.ts`). |
 | `save-elim.ts` | Remove pares `str xR,[sp,#-16]!` ... `ldr xR,[sp],#16` (R em x9..x15) com R morto depois do restore. |
 | `frame-access.ts` | Substitui endereços temporários de slots por deslocamentos positivos a partir de SP. |
+| `neighbours.ts` | Junta uma linha com a seguinte só pelo texto: duas gravações ou leituras vizinhas viram `stp`/`ldp`; ler o que acabou de ser gravado vira `mov` ou nada. |
 | `register-allocation.ts` | Alocação por varredura linear: cada `temp()` é um registrador virtual próprio, e aqui ele recebe um físico ou uma posição no frame. Não conhece arquitetura. |
 | `arm64-allocation.ts` | O que a alocação precisa saber do arm64 (`AllocationTarget`): virtuais são `x100` em diante. Cada linha é lida pela forma (virtuais na ordem em que aparecem, um rótulo só para os desvios): são poucos milhares por programa, e só elas passam pelo parser. |
 | `x86_64-allocation.ts` | O mesmo para o x86_64: virtuais são `%v100` em diante. `Operation.implicit` são os registradores que a instrução usa sem escrever (`cl` no deslocamento, `rax`/`rdx` na divisão): nenhum virtual vivo mora neles ali. |
@@ -20,6 +21,7 @@ compilador, o emissor ou UI: a entrada é uma lista de linhas asm, a saída é a
 - `NTSC_ASM_POST=0` desliga tudo (`1` liga; o padrão está em `POST_ON_BY_DEFAULT`, `index.ts`).
 - `NTSC_ASM_SAVE_ELIM=0` desliga a análise de pilha e os dois passes.
 - `NTSC_ASM_FRAME_ACCESS=0` desliga apenas a conversão de endereços.
+- `NTSC_ASM_NEIGHBOURS=0` desliga apenas a junção de linhas vizinhas.
 - `NTSC_ASM_ALLOC=0` volta ao pool de temporários (o de armv7); `NTSC_ASM_ALLOC_CHECK=1` prova cada alocação (os testes e o fuzz ligam).
 - `NTSC_ASM_POISON_DEAD=1` troca cada restore removido por `movz xR, #0xdead, lsl #48` (valor que não é ponteiro válido
   nem inteiro taggeado plausível): se a vivacidade estiver errada, o teste quebra em vez de passar por sorte.

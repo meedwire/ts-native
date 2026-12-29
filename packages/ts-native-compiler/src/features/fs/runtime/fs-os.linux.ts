@@ -9,9 +9,9 @@ import { foreign } from "native:ffi";
 import type { i32, isize, ptr, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { __ntsc_array_push_native, __ntsc_string_from_bytes_native } from "native:ts";
+import { __ntsc_fs_errno_address } from "./errno.ts";
 
 const __ntsc_fs_linux = foreign.lib("c");
-const __ntsc_fs_linux_errno_address = __ntsc_fs_linux.fn<() => ptr>("__errno_location");
 const __ntsc_fs_linux_malloc = __ntsc_fs_linux.fn<(size: usize) => ptr>("malloc");
 const __ntsc_fs_linux_free = __ntsc_fs_linux.fn<(address: ptr) => void>("free");
 // open(2) is variadic, but on Linux arm64 variadic arguments travel in registers like the fixed ones.
@@ -50,12 +50,13 @@ export const __NTSC_FS_EEXIST = 17;
 export const __NTSC_FS_ENOTDIR = 20;
 export const __NTSC_FS_EISDIR = 21;
 
-function __ntsc_fs_linux_errno(): number {
-  return mem.readI32(__ntsc_fs_linux_errno_address(), 0);
+/** The errno of the last call of this thread that failed. */
+export function __ntsc_fs_os_errno(): number {
+  return mem.readI32(__ntsc_fs_errno_address(), 0);
 }
 
 function __ntsc_fs_linux_result(value: number): number {
-  return value < 0 ? -__ntsc_fs_linux_errno() : value;
+  return value < 0 ? -__ntsc_fs_os_errno() : value;
 }
 
 export function __ntsc_fs_os_errno_code(errno: number): string {
@@ -151,7 +152,7 @@ export function __ntsc_fs_os_stat(path: string, follow: boolean, fd: number): nu
   const status = fd >= 0 ? __ntsc_fs_linux_fstat(fd, buffer) : follow ? __ntsc_fs_linux_stat(path, buffer) : __ntsc_fs_linux_lstat(path, buffer);
   const out: number[] = [];
   if (status < 0) {
-    __ntsc_array_push_native(out, -__ntsc_fs_linux_errno());
+    __ntsc_array_push_native(out, -__ntsc_fs_os_errno());
   } else {
     __ntsc_array_push_native(out, mem.readUsize(buffer, 0));
     __ntsc_array_push_native(out, mem.readU32(buffer, 16));
@@ -208,7 +209,7 @@ export function __ntsc_fs_os_readdir(path: string): string[] {
   __ntsc_fs_linux_dir_error = 0;
   const dir = __ntsc_fs_linux_opendir(path);
   if (mem.addr(dir) === 0) {
-    __ntsc_fs_linux_dir_error = -__ntsc_fs_linux_errno();
+    __ntsc_fs_linux_dir_error = -__ntsc_fs_os_errno();
     return names;
   }
   const offset = __ntsc_fs_linux_name_offset;

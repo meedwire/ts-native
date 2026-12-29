@@ -8,9 +8,12 @@
 //   ntuiOpt     O0, O1 or O2 (left out)
 //   ntuiPermissions  the permissions the app asks for, with commas between them; the ones of the network go by themselves
 //   ntuiScheme  the addresses of the app are `<scheme>://...` (left out: it has none)
+//   ntuiLauncher  the assembly of the launcher, in an app with updates (left out: the Activity opens the app itself)
+// NTUI_ANDROID_SIGNING, in the environment and never in a project: a file with storeFile, storePassword, keyAlias and keyPassword, the key of who publishes.
 //   ntuiProgram the assembly of the app, when it was compiled before: only `ts-native dev` does it, and that app may use the network
 import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -34,6 +37,8 @@ val classes = program.resolveSibling("app.so.classes.jar")
 // And what the program needs of who puts it in an app.
 val needs = program.resolveSibling("app.so.link.json")
 val pictures = generated.resolve("assets")
+val launcher = given("ntuiLauncher")?.let { rootDir.resolve(it).canonicalFile }
+val note = generated.resolve("note")
 // The compiler of Kotlin of this build compiles them.
 val kotlinJars by configurations.creating
 
@@ -79,6 +84,8 @@ abstract class WritePermissions : DefaultTask() {
     @get:InputFile abstract val needs: RegularFileProperty
     @get:Input @get:Optional abstract val scheme: Property<String>
     @get:OutputFile abstract val manifest: RegularFileProperty
+    // What an update cannot change, for the app and who publishes to compare: a version that needs another one waits for the installer.
+    @get:OutputFile @get:Optional abstract val note: RegularFileProperty
 
     @TaskAction fun write() {
         val needed = (JsonSlurper().parse(needs.get().asFile) as Map<*, *>)["androidPermissions"] as List<*>? ?: emptyList<String>()
@@ -91,6 +98,7 @@ abstract class WritePermissions : DefaultTask() {
 """
         } ?: ""
         manifest.get().asFile.writeText("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n$lines$links</manifest>\n")
+        note.orNull?.asFile?.writeText(lines + links)
     }
 }
 val writePermissions by tasks.registering(WritePermissions::class) {
@@ -98,6 +106,7 @@ val writePermissions by tasks.registering(WritePermissions::class) {
     asked = given("ntuiPermissions")?.split(",") ?: emptyList()
     needs = this@Build_gradle.needs
     scheme = given("ntuiScheme")
+    if (launcher != null) note = this@Build_gradle.note.resolve("ts-native-host.txt")
 }
 androidComponents { onVariants { it.sources.manifests.addGeneratedManifestFile(writePermissions, WritePermissions::manifest) } }
 
@@ -106,6 +115,7 @@ android {
     compileSdk = 35
     ndkVersion = "28.2.13676358"
     sourceSets.getByName("main").assets.srcDir(pictures)
+    if (launcher != null) sourceSets.getByName("main").assets.srcDir(note)
     if (compiled != null) sourceSets.getByName("debug").manifest.srcFile("src/live/AndroidManifest.xml")
     given("ntuiRes")?.let { sourceSets.getByName("main").res.srcDir(rootDir.resolve(it)) }
     compileOptions {
@@ -122,7 +132,7 @@ android {
         manifestPlaceholders["appName"] = given("ntuiAppName") ?: needed("ntuiAppId")
         manifestPlaceholders["appIcon"] = if (given("ntuiRes") == null) "@android:drawable/sym_def_app_icon" else "@mipmap/ic_launcher"
         ndk { abiFilters += abi }
-        externalNativeBuild { cmake { arguments += listOf("-DAPP=$program", "-DLIVE=${compiled != null}") } }
+        externalNativeBuild { cmake { arguments += listOf("-DAPP=$program", "-DLIVE=${compiled != null}", "-DLAUNCHER=${launcher ?: ""}") } }
     }
     externalNativeBuild {
         cmake {
@@ -130,19 +140,28 @@ android {
             given("ntuiOut")?.let { buildStagingDirectory = rootDir.resolve(it).resolve("cxx") }
         }
     }
+    val signing = System.getenv("NTUI_ANDROID_SIGNING")?.takeIf { it.isNotBlank() }?.let { File(it) }
+    if (signing != null) signingConfigs.create("publisher") {
+        val key = Properties().apply { signing.inputStream().use { load(it) } }
+        fun part(name: String): String = key.getProperty(name)?.takeIf { it.isNotBlank() } ?: throw GradleException("${signing.name} has no $name")
+        storeFile = signing.absoluteFile.parentFile.resolve(part("storeFile"))
+        storePassword = part("storePassword")
+        keyAlias = part("keyAlias")
+        keyPassword = part("keyPassword")
+    }
     buildTypes {
-        // Signed with the key of debug, to be installed and measured: the one of a shop is of who publishes.
+        // Without the key of who publishes, the one of debug: to be installed and measured. A later version only installs over this one with the same key.
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("publisher") ?: signingConfigs.getByName("debug")
         }
     }
 }
 
 tasks.matching { it.name == "preBuild" || it.name.contains("CMake") || it.name.contains("externalNativeBuild") }
-    .configureEach { dependsOn(compileApp, copyPictures) }
+    .configureEach { dependsOn(compileApp, copyPictures, writePermissions) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")

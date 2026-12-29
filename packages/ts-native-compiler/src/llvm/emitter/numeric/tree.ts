@@ -98,6 +98,8 @@ export type Statement =
   | { readonly kind: "set"; readonly variable: Variable; readonly value: Expression }
   | { readonly kind: "setModule"; readonly module: ModuleVariable; readonly value: Expression }
   | { readonly kind: "store"; readonly cell: MemoryCell; readonly base: Expression; readonly offset: Expression; readonly value: Expression }
+  /** Copies or fills a range of memory: the arguments of the C function of that name. */
+  | { readonly kind: "range"; readonly callee: "memcpy" | "memset"; readonly args: readonly Expression[] }
   | { readonly kind: "evaluate"; readonly value: Expression }
   /** A call whose callee returns nothing. */
   | { readonly kind: "run"; readonly callee: string; readonly args: readonly Expression[] }
@@ -170,7 +172,7 @@ export function visitStatements(list: readonly Statement[], visitor: Visitor): v
     switch (s.kind) {
       case "set": case "setModule": case "evaluate": visitExpression(s.value, visitor); break;
       case "store": visitExpression(s.base, visitor); visitExpression(s.offset, visitor); visitExpression(s.value, visitor); break;
-      case "run": for (const arg of s.args) visitExpression(arg, visitor); break;
+      case "run": case "range": for (const arg of s.args) visitExpression(arg, visitor); break;
       case "if": visitExpression(s.condition, visitor); visitStatements(s.then, visitor); visitStatements(s.otherwise, visitor); break;
       case "loop":
         if (s.before) visitExpression(s.before, visitor);
@@ -267,7 +269,7 @@ class Copier {
         case "set": return [{ ...s, variable: this.variable(s.variable), value: this.expression(s.value) }];
         case "setModule": case "evaluate": return [{ ...s, value: this.expression(s.value) }];
         case "store": return [{ ...s, base: this.expression(s.base), offset: this.expression(s.offset), value: this.expression(s.value) }];
-        case "run": return [{ ...s, args: s.args.map((arg) => this.expression(arg)) }];
+        case "run": case "range": return [{ ...s, args: s.args.map((arg) => this.expression(arg)) }];
         case "if": return [{ ...s, condition: this.expression(s.condition), then: this.statements(s.then), otherwise: this.statements(s.otherwise) }];
         case "loop": return [{
           ...s, before: s.before && this.expression(s.before), body: this.statements(s.body), update: this.statements(s.update),
@@ -373,6 +375,7 @@ export function inlineCalls(functions: ReadonlyMap<string, NumericFunction>): vo
         case "return": return { ...s, value: s.value && inExpression(s.value) };
         case "block": return { ...s, body: inStatements(s.body) };
         case "jump": return s;
+        case "range": return { ...s, args: s.args.map(inExpression) };
         case "run": {
           const args = s.args.map(inExpression), callee = accepts(s.callee);
           if (!callee) return { ...s, args };

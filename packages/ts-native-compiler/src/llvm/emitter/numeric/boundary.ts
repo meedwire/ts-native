@@ -8,7 +8,7 @@
 import type { F64FunctionAbi } from "../f64-abi.ts";
 import { isIntegerVariable, returnsInteger, TAG_SHIFT } from "./code.ts";
 import { addressOf, ARM64_REGISTERS, emitFunction, moveBits } from "./arm64.ts";
-import { hexBits, KIND_NUMBER, kindOf, NUMBER_PAYLOAD, type Machine, type Readiness, type Symbols } from "./machine.ts";
+import { hexBits, KIND_NUMBER, kindOf, NUMBER_PAYLOAD, type Elsewhere, type Machine, type Readiness, type Symbols } from "./machine.ts";
 import { WORD_BITS } from "./range.ts";
 import { VALUE, type ModuleVariable, type NumericFunction } from "./tree.ts";
 
@@ -23,10 +23,12 @@ function checkKind(value: string, kind: number, fail: string): string[] {
  * The entry of `fn` for code outside the lane, with the general convention: Values in x1..x7 and then on the stack, or
  * the doubles that `abi` puts in d0...
  */
-export function emitEntry(fn: NumericFunction, prefix: string, lane: string, general: string, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
+export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
   const out: string[] = [], fail = `.L_num_${prefix}_general`, early = `.L_num_${prefix}_early`, extra = Math.max(0, fn.params.length - REGISTER_ARGUMENTS), frame = Math.ceil(extra / 2) * 16;
   let label = 0;
   const fresh = (): string => { label += 1; return `.L_num_${prefix}_e${label}`; };
+  const start = `.L_num_${prefix}_start`;
+  if (other.kind === "words") out.push(`${start}:`);
   if (ready) {
     const { page, low } = addressOf(symbols, ready.label);
     out.push(`adrp x16, ${page}`, `ldr x16, [x16, ${low}]`, `cmp x16, #${ready.count}`, `b.ne ${early}`);
@@ -83,7 +85,27 @@ export function emitEntry(fn: NumericFunction, prefix: string, lane: string, gen
     else out.push(`bl ${symbols.numberFromDouble}`);
     out.push("ldp x29, x30, [sp], #16", "ret");
   }
-  out.push(`${fail}:`, ...(frame > 0 ? [`add sp, sp, #${frame}`] : []), `${early}:`, `b ${general}`);
+  // Nothing was checked, so nothing comes here.
+  if (fn.params.length === 0 && !ready) return out;
+  out.push(`${fail}:`, ...(frame > 0 ? [`add sp, sp, #${frame}`] : []), `${early}:`);
+  if (other.kind === "words") out.push("mov x15, #0", `mov x16, #${fn.params.length}`, `adr x17, ${start}`);
+  out.push(`b ${other.label}`);
+  return out;
+}
+
+/** x16 has the number of arguments, x17 where to go back, x15 zero. */
+export function emitWords(count: number): string[] {
+  const out: string[] = [];
+  for (let i = 1; i <= count; i++) {
+    const value = `x${i}`, next = `.L_num_words_${i}`;
+    out.push(
+      `tst ${value}, #7`, `b.ne ${next}`, `cbz ${value}, ${next}`, `ldr x9, [${value}]`, `cmp x9, #${KIND_NUMBER}`, `b.ne ${next}`,
+      `ldr d30, [${value}, #${NUMBER_PAYLOAD}]`, "fcvtzs x9, d30", "scvtf d31, x9", "fcmp d30, d31", `b.ne ${next}`,
+      `sbfx x10, x9, #0, #${WORD_BITS + 1}`, "cmp x10, x9", `b.ne ${next}`, `lsl x9, x9, #${TAG_SHIFT}`, `add ${value}, x9, #1`, "mov x15, #1", `${next}:`,
+    );
+    if (i < count) out.push(`cmp x16, #${i}`, "b.eq .L_num_words_done");
+  }
+  out.push(".L_num_words_done:", "cbz x15, .L_num_words_end", "br x17", ".L_num_words_end:", "brk #1");
   return out;
 }
 
@@ -100,4 +122,4 @@ export function emitPublish(variable: ModuleVariable, slot: string, raw: string 
   return out;
 }
 
-export const ARM64: Machine = { registers: ARM64_REGISTERS, emitFunction, emitEntry, emitPublish };
+export const ARM64: Machine = { registers: ARM64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish };

@@ -62,6 +62,9 @@ No Mac, enquanto a janela é arrastada o host liga `presentsWithTransaction` na 
 quem apresenta é o próprio desenhável, depois de `commit` e `waitUntilScheduled`; o `presentDrawable:` do command buffer não chega à tela
 (`MetalQueue.submit`). O host decide o modo a cada quadro, e por isso ele acaba com o arraste.
 
+A camada do Metal pode não ter imagem para dar. `getCurrentTexture()` lança; `MetalSurface.nextTexture()` responde `null`, e é o que `quad-surface.ts` usa: o quadro
+fica para depois e `QuadWindow` o pede de novo (KNOWN_ISSUES §575).
+
 ## 3. O tradutor (`src/wgsl/`)
 
 `lexer` → `parser` → `check` (tipos e validação) → emissores `msl`, `spirv`, `hlsl`; `reflect` dá os bindings. Cobre o subconjunto usado e cresce pela
@@ -146,7 +149,8 @@ nos 147 entry points comparados) e sem nome de UI. Contrato:
   `ExecuteCommandLists` só; nada espera a GPU. Os texels ficam em buffers de envio guardados (64 KB, dobrando até 2 MB; maior que isso é solto quando
   a GPU termina), e a cada 32 MB o lote segue sozinho. Destruir uma textura, `onSubmittedWorkDone` e fechar o aparelho mandam o que falta e esperam.
   Antes cada envio esperava a sua volta: 65 envios de 4 bytes foram de 33 ms para 1,5 ms (Intel), 41 para 0,3 (NVIDIA) e 12 para 0,5 (WARP); a letra
-  nova de uma tela é um envio. O Vulkan ainda manda e espera um a um (`endAndSubmitOnce`).
+  nova de uma tela é um envio. O Vulkan faz o mesmo (`VulkanQueue.uploads`), e também o zero de uma textura nova vai no lote: no Redmi 14C os 65
+  envios foram de 70 ms para 2 a 3 ms, e um quadro que traz foto ou letra nova não para mais à espera da GPU.
 - **Prova (PC real, SSH sem desktop, fora da tela; `bun run scripts/windows/d3d12-prove.ts`, `NTSC_WINDOWS_SSH`/`NTSC_WINDOWS_DIR`).** Triângulo contra
   `packages/native-webgpu/fixtures/wgsl/chrome-triangle.json` (igualdade exata, a mesma do Vulkan), sondas de recurso (`tools/d3d12-features.ts`: uniform, offset
   dinâmico, vertex+index, blend, textura+sampler, A8, scissor, 4 bind groups com samplers diferentes num mesmo encoder, e o lote de envios) e o corpus de

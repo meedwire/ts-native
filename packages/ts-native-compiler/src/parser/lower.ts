@@ -15,7 +15,7 @@ import { namespaceHasValues } from "./namespace.ts";
 import { liveLoop } from "./live-loop.ts";
 import { assignedToPattern, isBuiltinSetConstructor, nodeIsStringIterable, nodeMayBeString, typeIsString } from "./string-iterable.ts";
 import { assignmentPatternType } from "./pattern-type.ts";
-import { typeIs } from "./type-is.ts";
+import { isOpenType, typeIs } from "./type-is.ts";
 import { buildJniExportName } from "../features/jni/symbols.ts";
 import { EVENT_TARGET_GLOBALS, isEventTargetGlobal } from "../features/events/index.ts";
 import { TEXT_ENCODING_GLOBALS, isTextEncodingGlobal } from "../features/util/index.ts";
@@ -63,6 +63,10 @@ import {
   jsxExpressionContainsReactiveGetCall,
 } from "../pipeline/tsx.ts";
 import type { WaitingModule } from "../pipeline/module-await.ts";
+import { isObjectPrototypeValue, mayBeInstance, readDefineProperty, readSetPrototype } from "../features/globals/object-forms.ts";
+import { isStructuredClone, mayHoldObjectKeys } from "../features/globals/structured-clone.ts";
+import { isNumberLocaleCall, readNumberLocale } from "../features/globals/number-locale.ts";
+import { frozenWrite, lowerFrozenWrite } from "./frozen-writes.ts";
 import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_FILLED, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TEXT_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS, NATIVE_POW_RUNTIME, NATIVE_LOGICAL_MEMBER_INTRINSIC } from "../features/ts/catalog.ts";
 import {
   CLASS_SUPER_BINDING,
@@ -473,7 +477,15 @@ function heldKey(key: ts.Expression, out: TopLevelStmt[], ctx: LoweringContext):
 function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: LoweringContext): TopLevelStmt[] {
   while (ts.isParenthesizedExpression(target)) target = target.expression;
   if (!ts.isObjectLiteralExpression(target) && !ts.isArrayLiteralExpression(target)) {
-    return [{ kind: "expr", ir: { kind: "Assignment", op: "assign", target: lowerAssignmentTarget(target, ctx), value: source } }];
+    const place = lowerAssignmentTarget(target, ctx);
+    if (ctx.freezing?.has(ctx.sourceFile.fileName) !== true || ts.isIdentifier(target) || place.kind !== "MemberAccess") {
+      return [{ kind: "expr", ir: { kind: "Assignment", op: "assign", target: place, value: source } }];
+    }
+    const holder: IRIdentifier = { kind: "Identifier", name: destructureTemp(ctx) };
+    return [
+      { kind: "decl", name: holder.name, initializer: place.object },
+      { kind: "expr", ir: { kind: "Assignment", op: "assign", target: { ...place, object: holder }, value: frozenWrite({ ...holder }, source, getLoc(target)) } },
+    ];
   }
   const temp = destructureTemp(ctx);
   const holder: IRNode = { kind: "Identifier", name: temp };
@@ -774,6 +786,10 @@ export interface LoweringContext {
   currentClassSuperName: string | null;
   /** What is before a `?.`, already evaluated and not nullish: how the rest of its chain reads it (`lowerOptionalChain`). */
   chainBases?: Map<ts.Node, IRNode>;
+  /** The sources of a program that calls `Object.freeze`: their writes ask first (`frozen-writes.ts`). */
+  freezing?: ReadonlySet<string>;
+  /** The writes being lowered now with their question already made. */
+  asking?: Set<ts.Node>;
   /** Values that a scope gives back when it ends (see `ownership.ts`), and the ones being lowered now. */
   ownership?: OwnershipPlan;
   /** The functions that go to other threads (features/threads/plan.ts). */
@@ -1015,9 +1031,13 @@ function isDerivedClass(node: ts.ClassLikeDeclarationBase): boolean {
 
 /** `constructor(readonly name: string)`: a field that gets the argument, from where the constructor keeps it: a closure may have moved it to a record. */
 function lowerParameterProperties(node: ts.ConstructorDeclaration, ctx: LoweringContext): TopLevelStmt[] {
-  return node.parameters.flatMap((parameter) => ts.isParameterPropertyDeclaration(parameter, node) && ts.isIdentifier(parameter.name)
-    ? [buildInstanceFieldAssignment(parameter.name.text, bindingReference(parameter.name.text, ctx, getLoc(parameter.name)), parameter)]
-    : []);
+  // What `super()` froze takes no field.
+  const asks = ctx.freezing?.has(ctx.sourceFile.fileName) === true && node.parent.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword) === true;
+  return node.parameters.flatMap((parameter) => {
+    if (!ts.isParameterPropertyDeclaration(parameter, node) || !ts.isIdentifier(parameter.name)) return [];
+    const { text } = parameter.name, value = bindingReference(text, ctx, getLoc(parameter.name));
+    return [buildInstanceFieldAssignment(text, asks ? frozenWrite(lowerClassEnvAccess("this", parameter), value, getLoc(parameter)) : value, parameter)];
+  });
 }
 
 /** The constructor of a derived class has no `this` before `super(...)`. */
@@ -1241,12 +1261,11 @@ function lowerClassLike(
       explicitConstructorName = ctorName;
       for (const [index, parameter] of member.parameters.entries()) {
         if (!ts.isParameterPropertyDeclaration(parameter, member) || !ts.isIdentifier(parameter.name)) continue;
-        const key = parameter.name.text, loc = getLoc(parameter), classParams = { className, thisName, superName };
+        const key = parameter.name.text, loc = getLoc(parameter);
         instanceMembers.push({ kind: "ObjectLiteral", loc, properties: [
           { key: "name", value: { kind: "StringLiteral", value: key, loc } },
           { key: "kind", value: { kind: "StringLiteral", value: "field", loc } },
           { key: "static", value: { kind: "BooleanLiteral", value: false, loc } },
-          { key: "initializer", value: lowerClassFieldInitializerThunk(undefined, `__class_field_init_${safeName}_${key}_parameter_${index}_${classId}`, ctx, classParams, parameter) },
         ] });
       }
       instanceMembers.push(
@@ -1266,13 +1285,16 @@ function lowerClassLike(
       thisName,
       superName,
     };
-    runtimeValue = lowerClassFieldInitializerThunk(
-      member.initializer,
-      `__class_field_init_${safeName}_${keyInSymbol(runtimeKey, memberIndex)}_${hasModifier(member, ts.SyntaxKind.StaticKeyword) ? "static" : "instance"}_${memberIndex}_${classId}`,
-      ctx,
-      fieldParams,
-      member,
-    );
+    // Only a static field is a step of the making of the class; the constructor writes the others.
+    if (isStatic) {
+      runtimeValue = lowerClassFieldInitializerThunk(
+        member.initializer,
+        `__class_field_init_${safeName}_${keyInSymbol(runtimeKey, memberIndex)}_static_${memberIndex}_${classId}`,
+        ctx,
+        fieldParams,
+        member,
+      );
+    }
     const metadata = lowerClassMemberMetadata(
       member,
       ctx,
@@ -1283,7 +1305,9 @@ function lowerClassLike(
       staticMembers.push(metadata);
     } else {
       const { value, temporaries } = lowerClassFieldInitializer(member.initializer, ctx, fieldParams, member);
-      instanceFieldInitializers.push(...temporaries, buildInstanceFieldAssignment(runtimeKey, value, member));
+      // What `super()` froze takes no field.
+      const asks = hasExtends && ctx.freezing?.has(ctx.sourceFile.fileName) === true && !ts.isPrivateIdentifier(member.name);
+      instanceFieldInitializers.push(...temporaries, buildInstanceFieldAssignment(runtimeKey, asks ? frozenWrite(lowerClassEnvAccess("this", member), value, getLoc(member)) : value, member));
       instanceMembers.push(metadata);
     }
   }
@@ -2018,6 +2042,20 @@ function lowerFunction(
 }
 
 /** Parameter annotations exclude the implicit undefined of optional parameters. */
+const MACHINE_WORDS: ReadonlySet<string> = new Set(["usize", "isize", "i8", "u8", "i16", "u16", "i32", "u32"]);
+
+/** The parameters of a function, when each one is declared with a number type of native:ffi (`IRFunctionDeclaration.machineParams`). A `ptr` is none: it may be an object. */
+function lowerMachineParams(node: ts.SignatureDeclaration): IRFunctionDeclaration["machineParams"] {
+  const out: ("word" | "real")[] = [];
+  for (const { type, questionToken, initializer, dotDotDotToken } of node.parameters) {
+    if (type === undefined || questionToken !== undefined || initializer !== undefined || dotDotDotToken !== undefined || !ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return undefined;
+    const name = type.typeName.text;
+    if (name !== "f64" && !MACHINE_WORDS.has(name)) return undefined;
+    out.push(name === "f64" ? "real" : "word");
+  }
+  return out;
+}
+
 function lowerParameterTypeHint(
   parameter: ts.ParameterDeclaration,
   ctx: LoweringContext,
@@ -2255,7 +2293,10 @@ function newTargetIsClassName(expression: ts.Expression, ctx: LoweringContext): 
   if (!checker) return false;
   let symbol = checker.getSymbolAtLocation(expression);
   if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = checker.getAliasedSymbol(symbol);
-  return symbol !== undefined && (symbol.flags & ts.SymbolFlags.Class) !== 0;
+  if (symbol === undefined) return false;
+  // The standard library has its classes as variables (`declare var Uint8Array: Uint8ArrayConstructor`): the name says which one it is all the same.
+  return (symbol.flags & ts.SymbolFlags.Class) !== 0 ||
+    symbol.valueDeclaration !== undefined && ts.isVariableDeclaration(symbol.valueDeclaration) && symbol.valueDeclaration.getSourceFile().hasNoDefaultLib;
 }
 
 /** A named function expression whose body reads its own name (`function f() { ... f ... }`). */
@@ -2290,30 +2331,46 @@ function accessorMethodKey(member: ts.AccessorDeclaration, ctx: LoweringContext)
   return (ts.isGetAccessorDeclaration(member) ? "__ntsc_get_" : "__ntsc_set_") + memberKey(member, ctx);
 }
 
+/** `obj.x`, and `obj["x"]` with a key that is one text. */
+type NamedAccess = ts.PropertyAccessExpression | ts.ElementAccessExpression;
+const isNamedAccess = (node: ts.Node): node is NamedAccess => ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
+
+function accessedKey(node: NamedAccess, checker: ts.TypeChecker): string | null {
+  if (ts.isPropertyAccessExpression(node)) return memberNameKey(node.name);
+  const key = node.argumentExpression;
+  if (ts.isStringLiteralLike(key)) return key.text;
+  const type = ts.isIdentifier(key) ? checker.getTypeAtLocation(key) : null;
+  return type?.isStringLiteral() === true ? type.value : null;
+}
+
 /**
- * Whether `obj.x` resolves to a getter/setter declared outside the standard
+ * Whether `obj.x` or `obj["x"]` resolves to a getter/setter declared outside the standard
  * library (a class of the program or of a runtime, or the native types, whose
  * runtimes implement those members as accessors). One of an object literal is
  * called here only when `obj` is that literal; otherwise it is read by name.
  */
-function propertyAccessor(node: ts.PropertyAccessExpression, kind: "get" | "set", ctx: LoweringContext): boolean {
+function propertyAccessor(node: NamedAccess, kind: "get" | "set", ctx: LoweringContext): boolean {
   const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
   if (!checker || node.pos < 0) return false;
-  const symbol = checker.getSymbolAtLocation(node.name);
+  const key = accessedKey(node, checker);
+  if (key === null) return false;
+  const symbol = ts.isPropertyAccessExpression(node) ? checker.getSymbolAtLocation(node.name)
+    : checker.getPropertyOfType(checker.getApparentType(checker.getNonNullableType(checker.getTypeAtLocation(node.expression))), key);
   const declarations = symbol?.declarations ?? [];
   return declarations.some((declaration) =>
     (kind === "get" ? ts.isGetAccessorDeclaration(declaration) : ts.isSetAccessorDeclaration(declaration)) &&
     !declaration.getSourceFile().hasNoDefaultLib && (!isLiteralAccessor(declaration) || isMadeByLiteralOf(node.expression, declaration, checker)));
 }
 
-function lowerAccessorCall(node: ts.PropertyAccessExpression, kind: "get" | "set", args: IRNode[], ctx: LoweringContext): IRNode {
-  const loc = getLoc(node);
+function lowerAccessorCall(node: NamedAccess, kind: "get" | "set", args: IRNode[], ctx: LoweringContext): IRNode {
+  const loc = getLoc(node), checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), key = checker === undefined ? null : accessedKey(node, checker);
+  if (key === null) throw unsupportedLoweringError("expression", node, ctx);
   return {
     kind: "Call",
     callee: {
       kind: "MemberAccess",
       object: lowerExpression(node.expression, ctx),
-      property: (kind === "get" ? "__ntsc_get_" : "__ntsc_set_") + memberNameKey(node.name),
+      property: (kind === "get" ? "__ntsc_get_" : "__ntsc_set_") + key,
       computed: false,
       loc,
     },
@@ -2347,10 +2404,10 @@ const ACCESSOR_COMPOUND_OPS: Partial<Record<ts.SyntaxKind, ArithmeticOp | "band"
  */
 function lowerAccessorWrite(node: ts.Expression, ctx: LoweringContext): IRNode | null {
   const loc = getLoc(node);
-  let target: ts.PropertyAccessExpression | null = null;
+  let target: NamedAccess | null = null;
   let valueOf: ((read: () => IRNode) => IRNode) | null = null;
   let resultAfter: ((read: () => IRNode) => IRNode) | null = null;
-  if (ts.isBinaryExpression(node) && ts.isPropertyAccessExpression(node.left)) {
+  if (ts.isBinaryExpression(node) && isNamedAccess(node.left)) {
     const operator = node.operatorToken.kind;
     if (operator === ts.SyntaxKind.EqualsToken) {
       target = node.left;
@@ -2364,7 +2421,7 @@ function lowerAccessorWrite(node: ts.Expression, ctx: LoweringContext): IRNode |
     }
   } else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
     (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) &&
-    ts.isPropertyAccessExpression(node.operand)) {
+    isNamedAccess(node.operand)) {
     target = node.operand;
     const delta = node.operator === ts.SyntaxKind.PlusPlusToken ? 1 : -1;
     valueOf = (read) => ({ kind: "Binary", op: "add", left: read(), right: { kind: "Literal", value: delta, loc }, loc } as IRNode);
@@ -2720,7 +2777,18 @@ export const OBJECT_STATIC_CALLS: Record<string, string> = {
   values: "__ntsc_object_values",
   entries: "__ntsc_object_entries",
   assign: "__ntsc_object_assign",
-  hasOwn: "__ntsc_object_has_own",
+  // features/globals/runtime/own-property.ts
+  hasOwn: "__ntsc_object_has_own_property",
+  is: "__ntsc_object_is",
+  // features/globals/runtime/frozen.ts
+  freeze: "__ntsc_object_freeze",
+  // features/globals/runtime/group-by.ts
+  groupBy: "__ntsc_object_group_by",
+  create: "__ntsc_object_create_null",
+  getPrototypeOf: "__ntsc_prototype_of",
+  setPrototypeOf: "__ntsc_set_prototype",
+  // A write (features/globals/object-forms.ts).
+  defineProperty: NATIVE_SEQUENCE_INTRINSIC,
   fromEntries: "__ntsc_object_from_entries",
 };
 /** The Promise object API of the async runtime (a promise is an async task). */
@@ -2756,6 +2824,31 @@ function promiseCall(name: string, args: IRNode[], loc: SourceLoc | undefined): 
   return { kind: "Call", callee: { kind: "Identifier", name, loc }, args: full, loc };
 }
 
+/**
+ * The object and the key of `o.hasOwnProperty(key)`, when it is the one of the standard library, or of `Object.prototype.hasOwnProperty.call(o, key)`;
+ * null for any other call.
+ */
+export function ownPropertyQuestion(node: ts.CallExpression, checker: ts.TypeChecker | undefined): { object: ts.Expression; key: ts.Expression } | null {
+  if (checker === undefined || node.pos < 0 || !ts.isPropertyAccessExpression(node.expression) || node.arguments.some(ts.isSpreadElement)) return null;
+  const isLib = (name: ts.Node): boolean => checker.getSymbolAtLocation(name)?.declarations?.some((declaration) => declaration.getSourceFile().hasNoDefaultLib) === true;
+  const { name, expression: object } = node.expression, [first, second] = node.arguments;
+  if (name.text === "hasOwnProperty") return node.arguments.length === 1 && first !== undefined && isLib(name) ? { object, key: first } : null;
+  if (name.text !== "call" || node.arguments.length !== 2 || first === undefined || second === undefined || !isObjectPrototypeMember(object, "hasOwnProperty") || !isLib(object.name)) return null;
+  return { object: first, key: second };
+}
+
+/** `Object.prototype.<name>`, as it is written. */
+export function isObjectPrototypeMember(node: ts.Expression, name: string): node is ts.PropertyAccessExpression {
+  return ts.isPropertyAccessExpression(node) && node.name.text === name && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "prototype" &&
+    ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Object";
+}
+
+/** `String.raw` before a template, of the standard library: the text as it is written, joined where it is. */
+export function isRawTemplate(node: ts.TaggedTemplateExpression, checker: ts.TypeChecker | undefined): boolean {
+  return ts.isPropertyAccessExpression(node.tag) && node.tag.name.text === "raw" && ts.isIdentifier(node.tag.expression) && node.tag.expression.text === "String" &&
+    checker?.getSymbolAtLocation(node.tag.name)?.declarations?.some((declaration) => declaration.getSourceFile().hasNoDefaultLib) === true;
+}
+
 /** Whether the expression's type is the standard library's Promise (or PromiseLike). */
 /** The type a value has where it is read: before a `.` it is there, since the chain asked (`lowerOptionalChain`) or the checker proved it. */
 export function readTypeOf(expression: ts.Expression, checker: ts.TypeChecker): ts.Type {
@@ -2785,7 +2878,7 @@ export function typeIsLibPromise(type: ts.Type): boolean {
   return (symbol.declarations ?? []).some((declaration) => declaration.getSourceFile().hasNoDefaultLib);
 }
 
-const STRING_STATIC_CALLS: Record<string, string> = {
+export const STRING_STATIC_CALLS: Record<string, string> = {
   fromCharCode: "__ntsc_string_from_char_code",
   fromCodePoint: "__ntsc_string_from_code_point",
 };
@@ -3008,6 +3101,16 @@ function ownEntry<T>(table: Record<string, T>, key: string): T | undefined {
  */
 function lowerSpreadGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode | null {
   const callee = node.expression;
+  // s.concat(...parts)
+  if (ts.isPropertyAccessExpression(callee) && callee.name.text === "concat" && expressionIsString(callee.expression, ctx)) {
+    const loc = getLoc(node), [only] = node.arguments;
+    const joined = (list: IRNode): IRNode => ({ kind: "Call", callee: { kind: "Identifier", name: "__ntsc_string_concat_list", loc }, args: [list], loc });
+    // One list alone is read where it is.
+    if (node.arguments.length === 1 && only !== undefined && ts.isSpreadElement(only)) {
+      return { kind: "Binary", op: "add", left: lowerExpression(callee.expression, ctx), right: joined(listedValues(only.expression, lowerIterationSource(only.expression, ctx), ctx)), loc };
+    }
+    return joined(lowerSpreadList([callee.expression, ...node.arguments], ctx, loc));
+  }
   if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression) ||
     !isLibGlobal(callee.expression, ctx)) return null;
   const loc = getLoc(node);
@@ -3047,6 +3150,10 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
       const declaration = ctx.checkerByFile?.get(ctx.sourceFile.fileName)?.getSymbolAtLocation(callee)?.declarations?.[0];
       if (declaration !== undefined && declaration.getSourceFile().isDeclarationFile) return call("__ntsc_queue_microtask");
     }
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), copied = node.arguments[0];
+    if (copied !== undefined && checker !== undefined && isStructuredClone(node, checker)) {
+      return typedCall("__ntsc_structured_clone", [...args(), { kind: "BooleanLiteral", value: mayHoldObjectKeys(checker.getTypeAtLocation(copied), checker), loc }], loc);
+    }
     if (!isLibGlobal(callee, ctx)) return null;
     if (callee.text === "String") {
       const first = node.arguments[0];
@@ -3071,6 +3178,15 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
   if (ts.isPropertyAccessExpression(callee) && node.arguments.length > 0) {
     const regexpCall = lowerRegExpStringCall(node, callee, ctx);
     if (regexpCall !== null) return regexpCall;
+  }
+  // s.concat(a, b): the joins that `+` makes, each argument evaluated once and in order.
+  if (ts.isPropertyAccessExpression(callee) && callee.name.text === "concat" && expressionIsString(callee.expression, ctx)) {
+    return args().reduce((left, right): IRNode => ({ kind: "Binary", op: "add", left, right, loc }), lowerExpression(callee.expression, ctx));
+  }
+  // o.hasOwnProperty(key), and `Object.prototype.hasOwnProperty.call(o, key)`: what Object.hasOwn(o, key) answers. A type with a method of that name keeps it.
+  if (ts.isPropertyAccessExpression(callee)) {
+    const owner = ownPropertyQuestion(node, ctx.checkerByFile?.get(ctx.sourceFile.fileName));
+    if (owner !== null) return { kind: "Call", callee: { kind: "Identifier", name: "__ntsc_object_has_own_property", loc }, args: [lowerExpression(owner.object, ctx), lowerExpression(owner.key, ctx)], loc };
   }
   // s.toString() / s.valueOf() of a string: the string itself.
   if (ts.isPropertyAccessExpression(callee) && node.arguments.length === 0 &&
@@ -3128,6 +3244,14 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
   }
   // n.toString(radix), n.toFixed(d), n.toPrecision(p), n.toExponential(d) on a number.
   if (ts.isPropertyAccessExpression(callee)) {
+    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), written = checker !== undefined && isNumberLocaleCall(node, checker) ? readNumberLocale(node, checker) : null;
+    if (written !== null && typeof written !== "string") {
+      const text = (value: string): IRNode => ({ kind: "StringLiteral", value, loc }), number = (value: ts.Expression | null): IRNode => (value === null ? { kind: "UndefinedLiteral", loc } : lowerExpression(value, ctx));
+      return typedCall("__ntsc_number_to_locale_string", [
+        lowerExpression(callee.expression, ctx), lowerExpression(written.locale, ctx), text(written.style), written.currency === null ? text("") : lowerExpression(written.currency, ctx),
+        number(written.least), number(written.most), { kind: "Literal", value: written.grouping, loc },
+      ], loc);
+    }
     const method = ownEntry(NUMBER_METHOD_CALLS, callee.name.text);
     if (method && expressionIsNumber(callee.expression, ctx)) {
       const receiver = lowerExpression(callee.expression, ctx);
@@ -3148,6 +3272,33 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
     }
     if (callee.expression.text === "Object") {
       const runtime = ownEntry(OBJECT_STATIC_CALLS, callee.name.text);
+      const [items, keyOf] = node.arguments;
+      const operands = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+      if (callee.name.text === "is" && node.arguments.length === 2 && operands !== undefined && (neverZeroOrNaN(items!, operands) || neverZeroOrNaN(keyOf!, operands))) {
+        return { kind: "Binary", op: "strictEq", left: lowerExpression(items!, ctx), right: lowerExpression(keyOf!, ctx), loc };
+      }
+      if (callee.name.text === "groupBy" && items !== undefined && keyOf !== undefined) {
+        const list = listedValues(items, lowerIterationSource(items, ctx), ctx);
+        return { kind: "Call", callee: { kind: "Identifier", name: OBJECT_STATIC_CALLS.groupBy!, loc }, args: [list, lowerArgument(keyOf, ctx)], loc };
+      }
+      if (callee.name.text === "assign" && ctx.freezing?.has(ctx.sourceFile.fileName) === true && items !== undefined) {
+        const held: IRIdentifier = { kind: "Identifier", name: `__ntsc_held_${ctx.state.nextEnvId++}`, loc };
+        ctx.lexical.temporaries.push(held.name);
+        const sources = node.arguments.slice(1).map((source): IRNode => typedCall("__ntsc_frozen_source", [{ ...held }, lowerArgument(source, ctx)], loc));
+        return typedCall(NATIVE_SEQUENCE_INTRINSIC, [
+          { kind: "Assignment", op: "assign", target: held, value: lowerArgument(items, ctx), loc }, typedCall(OBJECT_STATIC_CALLS.assign!, [{ ...held }, ...sources], loc),
+        ], loc);
+      }
+      const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+      if (callee.name.text === "create") return typedCall(OBJECT_STATIC_CALLS.create!, [], loc);
+      if (callee.name.text === "getPrototypeOf" && items !== undefined) {
+        return typedCall(OBJECT_STATIC_CALLS.getPrototypeOf!, [lowerArgument(items, ctx), { kind: "BooleanLiteral", value: checker !== undefined && mayBeInstance(checker.getTypeAtLocation(items)), loc }], loc);
+      }
+      if (callee.name.text === "setPrototypeOf" && items !== undefined && checker !== undefined) {
+        const read = readSetPrototype(node, checker);
+        if (typeof read !== "string" && read.form === "same") return lowerExpression(items, ctx);
+      }
+      if (callee.name.text === "defineProperty" && checker !== undefined) return lowerDefineProperty(node, checker, ctx);
       return runtime ? call(runtime) : null;
     }
     if (callee.expression.text === "String") {
@@ -3160,6 +3311,27 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
     }
   }
   return null;
+}
+
+/** No value of the expression is 0, -0 or NaN: `Object.is` with it is `===`. */
+function neverZeroOrNaN(node: ts.Expression, checker: ts.TypeChecker): boolean {
+  if (ts.isSpreadElement(node)) return false;
+  const type = checker.getTypeAtLocation(node), apart = ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Object;
+  return (type.isUnion() ? type.types : [type]).every((part) => (part.isNumberLiteral() ? part.value !== 0 : (part.flags & apart) !== 0));
+}
+
+/** `Object.defineProperty(o, "k", { value })`: `o.k = value`, and the result is `o`. */
+function lowerDefineProperty(node: ts.CallExpression, checker: ts.TypeChecker, ctx: LoweringContext): IRNode | null {
+  const read = readDefineProperty(node, checker), loc = getLoc(node);
+  if (typeof read === "string") return null;
+  const held: IRIdentifier = { kind: "Identifier", name: `__ntsc_held_${ctx.state.nextEnvId++}`, loc };
+  ctx.lexical.temporaries.push(held.name);
+  const value = lowerExpression(read.value, ctx), asks = ctx.freezing?.has(ctx.sourceFile.fileName) === true;
+  return typedCall(NATIVE_SEQUENCE_INTRINSIC, [
+    { kind: "Assignment", op: "assign", target: held, value: lowerExpression(read.holder, ctx), loc },
+    { kind: "Assignment", op: "assign", target: { kind: "MemberAccess", object: { ...held }, property: read.key, computed: false, loc }, value: asks ? frozenWrite({ ...held }, value, loc) : value, loc },
+    { ...held },
+  ], loc);
 }
 
 /** Reading it twice is reading it once: a name, a literal or a field path of them. */
@@ -3194,7 +3366,7 @@ function lowerLogicalAssignment(node: ts.BinaryExpression, ctx: LoweringContext)
   const loc = getLoc(node);
   const code = TYPED_ARRAY_UPDATE_OPS[operator]!;
   const left = node.left;
-  if (ts.isPropertyAccessExpression(left) && propertyAccessor(left, "set", ctx) && propertyAccessor(left, "get", ctx) && isRepeatableReceiver(left.expression)) {
+  if (isNamedAccess(left) && propertyAccessor(left, "set", ctx) && propertyAccessor(left, "get", ctx) && isRepeatableReceiver(left.expression)) {
     // Through the accessors: the property itself is not where the value lives.
     const read = (): IRNode => lowerAccessorCall(left, "get", [], ctx);
     const set = lowerAccessorCall(left, "set", [lowerExpression(node.right, ctx)], ctx);
@@ -3301,6 +3473,38 @@ function lowerOptionalChain(node: ts.OptionalChain, ctx: LoweringContext): IRNod
   };
 }
 
+/** What `then` lowers reads `value` where `node` is written. */
+function replacingNode(node: ts.Node, value: IRNode, then: () => IRNode, ctx: LoweringContext): IRNode {
+  const bases = ctx.chainBases ??= new Map<ts.Node, IRNode>();
+  bases.set(node, value);
+  const made = then();
+  bases.delete(node);
+  return made;
+}
+
+/** The write `node`, asking first whether the object is frozen; null in a program that never freezes. */
+function lowerAskingWrite(node: ts.Expression, ctx: LoweringContext): IRNode | null {
+  const checker = ctx.freezing?.has(ctx.sourceFile.fileName) === true ? ctx.checkerByFile?.get(ctx.sourceFile.fileName) : undefined;
+  if (checker === undefined || node.pos < 0) return null;
+  const asking = ctx.asking ??= new Set<ts.Node>();
+  if (asking.has(node)) return null;
+  asking.add(node);
+  const made = lowerFrozenWrite(node, {
+    lower: (inner) => lowerExpression(inner, ctx),
+    replacing: (inner, value, then) => replacingNode(inner, value, then, ctx),
+    temporary: () => {
+      const name = `__ntsc_held_${ctx.state.nextEnvId++}`;
+      ctx.lexical.temporaries.push(name);
+      return name;
+    },
+    checker,
+    isAccessor: (inner, kind) => propertyAccessor(inner, kind, ctx),
+    loc: getLoc(node),
+  });
+  asking.delete(node);
+  return made;
+}
+
 export function lowerExpression(
   node: ts.Expression,
   ctx: LoweringContext,
@@ -3340,6 +3544,9 @@ export function lowerExpression(
     const chain = lowerOptionalChain(node, ctx);
     if (chain !== null) return chain;
   }
+
+  const asked = lowerAskingWrite(node, ctx);
+  if (asked !== null) return asked;
 
   const typedAccess = lowerTypedArrayElementAccess(node, ctx);
   if (typedAccess !== null) return typedAccess;
@@ -3789,7 +3996,7 @@ export function lowerExpression(
     } satisfies IRConditional;
   }
 
-  if (ts.isPropertyAccessExpression(node) && propertyAccessor(node, "get", ctx)) {
+  if (isNamedAccess(node) && propertyAccessor(node, "get", ctx)) {
     return lowerAccessorCall(node, "get", [], ctx);
   }
   if (ts.isPropertyAccessExpression(node)) {
@@ -3797,6 +4004,7 @@ export function lowerExpression(
     if (member !== undefined) return typeof member === "number" ? { kind: "Literal", value: member, loc: getLoc(node) } : { kind: "StringLiteral", value: member, loc: getLoc(node) };
     const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), known = checker === undefined ? null : functionProperty(node.expression, node.name.text, checker);
     if (known !== null) return typeof known === "number" ? { kind: "Literal", value: known, loc: getLoc(node) } : { kind: "StringLiteral", value: known, loc: getLoc(node) };
+    if (checker !== undefined && isObjectPrototypeValue(node, checker)) return typedCall("__ntsc_object_prototype", [], getLoc(node));
     // `C.prototype` of a class is its `__methods` table, which every `new C()`
     // copies: `C.prototype.m = f` replaces `m` for the instances made after it
     // (KNOWN_ISSUES §118).
@@ -3902,13 +4110,17 @@ export function lowerExpression(
     // `{ a, ...x, b }`: the properties before the first spread make the new object, with the literal's type; then each
     // spread is copied into it (`__ntsc_object_spread`) and each later property is put in it (`__ntsc_object_put`), in
     // order. Each call gives the object back, so the next one takes it as its first argument: values are evaluated left
-    // to right and nothing else is allocated.
+    // to right and nothing else is allocated. When the literal's type is a type parameter there is nothing to lay the new object out by:
+    // what is spread first is copied whole (`__ntsc_object_spread_open`).
     const firstSpread = node.properties.findIndex((prop) => ts.isSpreadAssignment(prop));
     if (firstSpread >= 0) {
       const loc = getLoc(node);
       const call = (name: string, args: IRNode[]): IRNode => ({ kind: "Call", callee: { kind: "Identifier", name, loc }, args, loc });
-      let made: IRNode = { kind: "ObjectLiteral", properties: lowerProperties(node.properties.slice(0, firstSpread)), loc };
-      for (const prop of node.properties.slice(firstSpread)) {
+      const first = node.properties[firstSpread]!, checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+      const open = firstSpread === 0 && ts.isSpreadAssignment(first) && checker !== undefined && isOpenType(checker.getTypeAtLocation(node), checker);
+      let made: IRNode = open ? call("__ntsc_object_spread_open", [lowerExpression(first.expression, ctx)])
+        : { kind: "ObjectLiteral", properties: lowerProperties(node.properties.slice(0, firstSpread)), loc };
+      for (const prop of node.properties.slice(open ? 1 : firstSpread)) {
         if (ts.isSpreadAssignment(prop)) made = call("__ntsc_object_spread", [made, lowerExpression(prop.expression, ctx)]);
         else for (const { key, value } of lowerProperties([prop])) made = call("__ntsc_object_put", [made, { kind: "StringLiteral", value: key, loc }, value]);
       }
@@ -3962,6 +4174,10 @@ export function lowerExpression(
 
   if (ts.isTaggedTemplateExpression(node)) {
     const parts = getTemplateParts(node.template);
+    if (isRawTemplate(node, ctx.checkerByFile?.get(ctx.sourceFile.fileName))) {
+      if (parts.expressions.length === 0) return { kind: "StringLiteral", value: parts.raw[0]!, loc: getLoc(node) };
+      return { kind: "TemplateLiteral", quasis: parts.raw, expressions: parts.expressions.map((expr) => lowerExpression(expr, ctx)), loc: getLoc(node) };
+    }
     return {
       kind: "TaggedTemplate",
       tag: lowerExpression(node.tag, ctx),
@@ -4811,7 +5027,7 @@ function lowerStatementInner(
       }
       paramTypes.push(lowerParameterTypeHint(p, ctx));
     }
-    const callThis = planCallThis(node, ctx);
+    const machineParams = lowerMachineParams(node), callThis = planCallThis(node, ctx);
     // A module function is called with no environment: only module globals are free in it.
     const capturedParams = params.filter((_p, index) => ctx.state.capturedVars.has(paramKeys[index] as string));
     const { bodyCtx, prologue } = enterFunctionScope(node, name, ctx, params, paramKeys, callThis, patternParams);
@@ -4867,7 +5083,9 @@ function lowerStatementInner(
         kind: "function",
         name,
         params,
-        paramTypes,
+        // The checker sees a marked number, which is no type of the language.
+        paramTypes: machineParams === undefined ? paramTypes : machineParams.map((): IRTypeHint => "number"),
+        ...(machineParams === undefined ? {} : { machineParams }),
         ...lowerFunctionReturnType(node, ctx),
         ...suspension(node),
         ...(callThis ? { bindsThis: true } : {}),

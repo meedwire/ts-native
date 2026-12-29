@@ -6,12 +6,21 @@
     "native:string"
   ],
   "runtimeEntries": [
+    "runtime/clone-words.ts",
+    "runtime/clone.ts",
+    "runtime/frozen.ts",
+    "runtime/group-by.ts",
     "runtime/index.ts",
     "runtime/limbs.ts",
     "runtime/math.ts",
     "runtime/math-hyperbolic.ts",
     "runtime/number-format.ts",
+    "runtime/number-locale.ts",
     "runtime/number-methods.ts",
+    "runtime/own-key-raw.ts",
+    "runtime/own-property.ts",
+    "runtime/prototype.ts",
+    "runtime/string-concat.ts",
     "runtime/number-read.ts",
     "runtime/value-text.ts"
   ],
@@ -36,7 +45,12 @@
     "fixtures/checks/language/language_number_text_rounding.ts",
     "fixtures/checks/language/uri_component_globals.ts",
     "fixtures/checks/language/aggregate_error.ts",
-    "fixtures/checks/language/global_functions_as_values.ts"
+    "fixtures/checks/language/global_functions_as_values.ts",
+    "fixtures/checks/language/language_object_is_group_by.ts",
+    "fixtures/checks/language/language_object_freeze.ts",
+    "fixtures/checks/language/language_number_locale.ts",
+    "fixtures/checks/language/language_structured_clone.ts",
+    "fixtures/checks/language/language_object_prototype.ts"
   ],
   "matrixIds": [
     "language_logical_assignment_and_conversions",
@@ -65,7 +79,17 @@
     "language_aggregate_error",
     "language_aggregate_error_o2",
     "language_global_functions_as_values",
-    "language_global_functions_as_values_o2"
+    "language_global_functions_as_values_o2",
+    "language_object_is_group_by",
+    "language_object_is_group_by_o2",
+    "language_object_freeze",
+    "language_object_freeze_o2",
+    "language_number_locale",
+    "language_number_locale_o2",
+    "language_structured_clone",
+    "language_structured_clone_o2",
+    "language_object_prototype",
+    "language_object_prototype_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

@@ -24,7 +24,7 @@ export const first = (text) => text[0];
 /** @param {string} text */
 export const second = (text) => text[1];
 /** @param {{ size: number }} box */
-export const seal = (box) => Object.defineProperty(box, "size", { value: twice(2) });
+export const seal = (box) => Object.defineProperty(box, "size", { get: () => twice(2) });
 export const hash = createHash;
 export const encoder = scope.TextEncoder;
 `;
@@ -49,7 +49,7 @@ test("a package in JavaScript says each thing that keeps it out, where it is, an
   expect(at("`any` no JSDoc")).toBe("node_modules/codes/index.js:4:28");
   expect(at("acesso indexado/dinâmico em string é proibido")).toBe("node_modules/codes/index.js:7:32");
   expect(warnings.find((one) => one.message.includes("acesso indexado/dinâmico em string"))?.message).toContain("(2 lugares)");
-  expect(at("Object.defineProperty ainda não é suportado")).toBe("node_modules/codes/index.js:11:30");
+  expect(at("Object.defineProperty com `get` não é suportado")).toBe("node_modules/codes/index.js:11:30");
   expect(at("CommonJS")).toBe("node_modules/helper/index.js:1:1");
   // The TypeScript checker sees the JavaScript too, once `@ts-nocheck` is out of the way.
   expect(at("implicitly has an 'any' type")).toBe("node_modules/helper/index.js:1:27");

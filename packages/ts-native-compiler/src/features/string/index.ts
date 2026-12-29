@@ -3,7 +3,7 @@
  */
 import ts from "typescript";
 import { resolve } from "path";
-import { resolveNativeStringPass, usesDynamicStringMethods, usesDynamicStringMethodsInRuntime, usesNativeStringMembers, usesStringCase } from "./resolve-pass.ts";
+import { resolveNativeStringPass, usesDynamicStringMethods, usesDynamicStringMethodsInRuntime, stringMemberRuntimes, usesNativeStringMembers } from "./resolve-pass.ts";
 import { unicodeStringRuntimes } from "./unicode.ts";
 import type { NativeStringRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import {
@@ -29,8 +29,8 @@ export const nativeStringFeature: FeatureModule<
   collectBindings(program: ts.Program): NativeStringBindings {
     const bindings = collectGlobalNativeStringBindings(program), checker = program.getTypeChecker(), orderedSources = program.getSourceFiles();
     const unicode = unicodeStringRuntimes(program), checkerByFile = new Map(orderedSources.map((source) => [source.fileName, checker]));
-    if (usesStringCase({ orderedSources, checkerByFile })) unicode.unshift("case");
-    return { ...bindings, dynamicMethods: bindings.hasNativeString && usesDynamicStringMethods(program), unicode };
+    unicode.push(...stringMemberRuntimes({ orderedSources, checkerByFile }));
+    return { ...bindings, dynamicMethods: bindings.hasNativeString && usesDynamicStringMethods(program), unicode: unicode.sort() };
   },
   collectRuntimeCapabilities(params): void {
     if (!params.bindings.hasNativeString) return;
@@ -40,7 +40,8 @@ export const nativeStringFeature: FeatureModule<
   collectRuntimeCapabilitiesFromRuntimeSources(params): void {
     if (usesNativeStringMembers(params)) params.manifest.nativeString.enabled = true;
     const { unicode } = params.manifest.nativeString;
-    if (!unicode.includes("case") && usesStringCase(params)) params.manifest.nativeString.unicode = [...unicode, "case"].sort();
+    const more = stringMemberRuntimes(params).filter((runtime) => !unicode.includes(runtime));
+    if (more.length > 0) params.manifest.nativeString.unicode = [...unicode, ...more].sort();
     // Only a runtime that is actually woven is scanned (includeAllRuntimeModules), so a program whose
     // runtimes never call a string method on an `any` receiver does not get the dispatcher.
     if (usesDynamicStringMethodsInRuntime(params)) {

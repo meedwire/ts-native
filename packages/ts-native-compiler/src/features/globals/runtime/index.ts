@@ -20,6 +20,7 @@ import {
   __ntsc_string_from_code_unit_native,
   __ntsc_string_seal_native,
   __ntsc_string_slice_native,
+  __ntsc_mem_heap_block_native,
   __ntsc_mem_value_address_native,
 } from "native:ts";
 import { foreign } from "native:ffi";
@@ -546,7 +547,7 @@ function __ntsc_object_list_data(list: unknown): number {
 }
 
 /** The address of slot `index`: inside the object, or in the values that a descriptor of its own keeps outside (objects/runtime/expando.ts). */
-function __ntsc_object_slot(address: number, shape: number, index: number): number {
+function __ntsc_object_slot(address: usize, shape: usize, index: usize): number {
   const inline = mem.readUsize(address, 24);
   if (index < inline) return address + HEADER_BYTES + (mem.readUsize(address, 8) + index) * 8;
   return mem.readUsize(shape, -8) + (index - inline) * 8;
@@ -557,59 +558,101 @@ const LIST_KEYS = 0;
 const LIST_VALUES = 1;
 const LIST_ENTRIES = 2;
 
-/**
- * The common object, walked once by position: `raw` (its keys, a list that is only ours) becomes the answer in place. False, with `raw` as it was,
- * when the order or the set of keys is not the one of the slots: a class instance, a key that is not listed (accessor, private), array indices out of order.
- */
-function __ntsc_object_list_slots(value: unknown, raw: unknown[], what: number): boolean {
-  if (mem.wordBytes() !== 8 || typeof value !== "object") return false;
-  const address = __ntsc_mem_value_address_native(value);
-  if (mem.readUsize(address, 0) !== OBJECT_KIND) return false;
-  const shape = mem.readUsize(address, 16);
-  if (shape === 0) return raw.length === 0;
-  const count = mem.readUsize(shape, 0);
-  if (raw.length !== count) return false;
+// The four that follow run at each `Object.keys`, `values`, `entries` and copy, and are made only of numbers and raw memory (see `__ntsc_copy_pair`).
+
+/** The array index that the text at `key` is, or -1. */
+function __ntsc_list_index(key: usize): number {
+  let value = 0;
+  let length = 0;
+  while (length < 11 && mem.readU8(key, length) >= 48 && mem.readU8(key, length) <= 57) {
+    value = value * 10 + (mem.readU8(key, length) - 48);
+    length += 1;
+  }
+  if (length === 0 || length > 10 || mem.readU8(key, length) !== 0 || (length > 1 && mem.readU8(key, 0) === 48)) return -1;
+  return value < 4294967295 ? value : -1;
+}
+
+/** Whether the keys of the shape are listed as they are, in the order of the slots. `hidden`: the bytes of "__class", the key that only an instance has. */
+function __ntsc_list_in_order(shape: usize, count: usize, hidden: usize): boolean {
   let lastIndex = -1;
   let named = false;
   for (let index = 0; index < count; index++) {
     const key = mem.readUsize(shape, 8 + index * 16);
     const first = mem.readU8(key, 0);
-    if (first >= 48 && first <= 57) {
-      const position = __ntsc_object_index_key(raw[index] as string);
-      if (position >= 0) {
-        if (named || position <= lastIndex) return false;
-        lastIndex = position;
-        continue;
-      }
-    } else if (first === 95 && raw[index] === "__class") return false;
-    named = true;
+    const position = first >= 48 && first <= 57 ? __ntsc_list_index(key) : -1;
+    if (position >= 0) {
+      if (named || position <= lastIndex) return false;
+      lastIndex = position;
+    } else {
+      if (first === 95 && __ntsc_copy_same_text(key, hidden)) return false;
+      named = true;
+    }
   }
+  return true;
+}
+
+/** Whether slot `index` has a property: an optional field of a typed layout without its presence bit is absent. */
+function __ntsc_list_has(address: usize, presence: usize, index: usize): boolean {
+  if (presence === 0) return true;
+  const at = mem.readUsize(presence, index * 16);
+  const bit = mem.readUsize(presence, index * 16 + 8);
+  return at < 0 || (mem.readU8(address, at + (bit >> 3)) & (1 << (bit & 7))) !== 0; // Little-endian on every target.
+}
+
+/**
+ * The common object, walked once by position: `raw`, the list with its keys, which is only ours, becomes the answer in place. 0, with the list as it was, when the
+ * order or the set of keys is not the one of the slots: a class instance, a key that is not listed (accessor, private), array indices out of order.
+ * `hidden`: the address of the constant "__class".
+ */
+function __ntsc_list_run(address: usize, raw: usize, what: usize, hidden: usize): number {
+  if (mem.readUsize(address, 0) !== OBJECT_KIND) return 0;
+  const shape = mem.readUsize(address, 16);
+  const count = mem.readUsize(raw, 24);
+  if (shape === 0 || mem.readUsize(shape, 0) !== count) return shape === 0 && count === 0 ? 1 : 0;
+  if (count === 0) return 1;
+  if (!__ntsc_list_in_order(shape, count, mem.readUsize(hidden, 40))) return 0;
+  if (what === LIST_ENTRIES) return 1; // Each one is a list of its own, which is made by who called.
+  const presence = mem.readUsize(shape, 8 + count * 16);
+  const data = mem.readUsize(raw, 40);
+  let kept = 0;
+  for (let index = 0; index < count; index++) {
+    if (!__ntsc_list_has(address, presence, index)) continue;
+    const from = what === LIST_VALUES ? __ntsc_object_slot(address, shape, index) : data + index * 8;
+    mem.writeU32(data, kept * 8, mem.readU32(from, 0));
+    mem.writeU32(data, kept * 8 + 4, mem.readU32(from, 4));
+    kept += 1;
+  }
+  if (kept !== count) mem.writeUsize(raw, 24, kept);
+  return 1;
+}
+
+/** The pairs of an object that `__ntsc_list_run` accepted, over its keys. */
+function __ntsc_object_list_entries(value: unknown, raw: unknown[]): unknown[] {
+  const address = __ntsc_mem_value_address_native(value);
+  const shape = mem.readUsize(address, 16);
+  const count = raw.length;
+  if (count === 0) return raw;
   const presence = mem.readUsize(shape, 8 + count * 16);
   let kept = 0;
   for (let index = 0; index < count; index++) {
-    if (presence !== 0) {
-      // An optional field of a typed layout without its presence bit is absent.
-      const at = mem.readUsize(presence, index * 16);
-      const bit = mem.readUsize(presence, index * 16 + 8);
-      if (at >= 0 && (mem.readU8(address, at + (bit >> 3)) & (1 << (bit & 7))) === 0) continue; // Little-endian on every target.
-    }
-    if (what === LIST_ENTRIES) {
-      const entry: unknown[] = [raw[index], undefined];
-      mem.copy(__ntsc_object_list_data(entry) + 8, __ntsc_object_slot(address, shape, index), 8);
-      raw[kept] = entry;
-    } else if (what === LIST_VALUES) mem.copy(__ntsc_object_list_data(raw) + kept * 8, __ntsc_object_slot(address, shape, index), 8);
-    else if (kept !== index) raw[kept] = raw[index];
+    if (!__ntsc_list_has(address, presence, index)) continue;
+    const entry: unknown[] = [raw[index], undefined];
+    mem.copy(__ntsc_object_list_data(entry) + 8, __ntsc_object_slot(address, shape, index), 8);
+    raw[kept] = entry;
     kept += 1;
   }
   if (kept !== count) mem.writeUsize(__ntsc_mem_value_address_native(raw), 24, kept);
-  return true;
+  return raw;
 }
 
 /** The own keys, values or entries of an object by position, or undefined when they go by name. */
 function __ntsc_object_list(value: unknown, what: number): unknown[] | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const raw: unknown[] = __ntsc_json_object_keys_api(value);
-  return __ntsc_object_list_slots(value, raw, what) ? raw : undefined;
+  if (mem.wordBytes() !== 8) return undefined;
+  const done = __ntsc_list_run(__ntsc_mem_value_address_native(value), __ntsc_mem_value_address_native(raw), what, __ntsc_mem_value_address_native("__class"));
+  if (done === 0) return undefined;
+  return what === LIST_ENTRIES ? __ntsc_object_list_entries(value, raw) : raw;
 }
 
 function __ntsc_object_own_keys(value: unknown): string[] {
@@ -706,9 +749,16 @@ export function __ntsc_object_entries(value: unknown): [string, unknown][] {
 export function __ntsc_object_has_own(value: unknown, key: unknown): boolean {
   __ntsc_object_require(value);
   const name = "" + key;
+  if (name === "length" && (typeof value === "string" || Array.isArray(value))) return true;
   const keys = __ntsc_object_own_keys(value);
   for (let index = 0; index < keys.length; index++) if (keys[index] === name) return true;
   return false;
+}
+
+/** `Object.is(a, b)`: `===`, but NaN is itself and 0 is not -0. */
+export function __ntsc_object_is(left?: unknown, right?: unknown): boolean {
+  if (left === right) return left !== 0 || 1 / (left as number) === 1 / (right as number);
+  return left !== left && right !== right;
 }
 
 // ---- Copy by position. Two objects of compiled shapes always pair the same way: the pairing is worked out once per pair of shapes, by the key texts, and
@@ -730,18 +780,14 @@ let copyTable = 0;
 let copyPlaces = 0;
 let copyPairs = 0;
 
-function __ntsc_copy_same_text(left: number, right: number): boolean {
+function __ntsc_copy_same_text(left: usize, right: usize): boolean {
   let index = 0;
-  while (true) {
-    const byte = mem.readU8(left, index);
-    if (byte !== mem.readU8(right, index)) return false;
-    if (byte === 0) return true;
-    index += 1;
-  }
+  while (mem.readU8(left, index) !== 0 && mem.readU8(left, index) === mem.readU8(right, index)) index += 1;
+  return mem.readU8(left, index) === mem.readU8(right, index);
 }
 
 /** Whether `key` is one of the keys of a rest's constant text, each between two bytes of value 1. */
-function __ntsc_copy_stays_behind(taken: number, key: number): boolean {
+function __ntsc_copy_stays_behind(taken: usize, key: usize): boolean {
   const text = mem.readUsize(taken, 40); // The bytes of a constant string.
   let at = 0;
   while (mem.readU8(text, at) === 1) {
@@ -755,7 +801,7 @@ function __ntsc_copy_stays_behind(taken: number, key: number): boolean {
 }
 
 /** Writes at `step` the byte and the mask of the presence bit of key `index` (0, 0 without one). */
-function __ntsc_copy_presence(step: number, shape: number, index: number): void {
+function __ntsc_copy_presence(step: usize, shape: usize, index: usize): void {
   const table = mem.readUsize(shape, 8 + mem.readUsize(shape, 0) * 16);
   const at = table === 0 ? -1 : mem.readUsize(table, index * 16);
   const bit = at < 0 ? 0 : mem.readUsize(table, index * 16 + 8);
@@ -763,12 +809,13 @@ function __ntsc_copy_presence(step: number, shape: number, index: number): void 
   mem.writeUsize(step, 8, at < 0 ? 0 : 1 << (bit & 7));
 }
 
-function __ntsc_copy_plan(source: unknown, from: number, fromShape: number, to: number, toShape: number, behind: number): number {
+function __ntsc_copy_plan(source: unknown, from: number, fromShape: number, target: unknown, to: number, toShape: number, behind: number): number {
   const count = mem.readUsize(fromShape, 0);
   const targetCount = mem.readUsize(toShape, 0);
   const plan = copyMalloc(16 + count * STEP_BYTES) + 8;
   mem.writeUsize(plan, -8, toShape);
   mem.writeUsize(plan, 0, -1);
+  if (typeof source !== "object" || typeof target !== "object") return plan; // A function: its shape says so.
   const keys = __ntsc_json_object_keys_api(source);
   if (keys.length !== count || count > mem.readUsize(from, 24) || targetCount > mem.readUsize(to, 24)) return plan;
   let end = 0;
@@ -798,15 +845,76 @@ function __ntsc_copy_plan(source: unknown, from: number, fromShape: number, to: 
   return plan;
 }
 
+// From here to `__ntsc_copy_whole` is what runs at each copy. It is made only of numbers and raw memory, which the emitter keeps in registers (llvm/emitter/README.md,
+// "Numeric lane"): with one value of another kind in it, a copy costs four times as much. `NTSC_NUM_LANE_STATS=1` says whether they are still there.
+
 /** The entry of the pair, or the empty one it goes to. Descriptors are aligned to 8 bytes, and the number of places is a power of two. */
-function __ntsc_copy_pair(fromShape: number, toShape: number): number {
-  let place = ((fromShape * 31 + toShape) % (copyPlaces * 8)) >> 3;
-  while (true) {
-    const pair = copyTable + place * PAIR_BYTES;
-    const known = mem.readUsize(pair, 0);
-    if (known === 0 || (known === fromShape && mem.readUsize(pair, 8) === toShape)) return pair;
+function __ntsc_copy_pair(fromShape: usize, toShape: usize): number {
+  let place = ((fromShape >> 3) * 5 + (toShape >> 3)) & (copyPlaces - 1);
+  let pair = copyTable + place * PAIR_BYTES;
+  while (mem.readUsize(pair, 0) !== 0 && (mem.readUsize(pair, 0) !== fromShape || mem.readUsize(pair, 8) !== toShape)) {
     place = (place + 1) & (copyPlaces - 1);
+    pair = copyTable + place * PAIR_BYTES;
   }
+  return pair;
+}
+
+/** Words of a heap object, each one in two halves: a whole one read as a number would lose its high bits. */
+function __ntsc_copy_words(to: usize, from: usize, bytes: usize): number {
+  for (let at = 0; at < bytes; at += 8) {
+    mem.writeU32(to, at, mem.readU32(from, at));
+    mem.writeU32(to, at + 4, mem.readU32(from, at + 4));
+  }
+  return bytes;
+}
+
+/** The shape of the plain object at `address`, or 0: not an object, one without a shape, or one whose keys change. */
+function __ntsc_copy_shape(address: usize): number {
+  if ((address & 7) !== 0 || address === 0 || mem.readUsize(address, 0) !== OBJECT_KIND) return 0;
+  const shape = mem.readUsize(address, 16);
+  return shape === 0 || mem.readUsize(shape, -16) === OWN_DESCRIPTOR ? 0 : shape;
+}
+
+/** Copies by the plan of the pair: 1, copied; 0, it goes by name; -1, there is no plan yet. */
+function __ntsc_copy_run(to: usize, from: usize, behind: usize): number {
+  const fromShape = __ntsc_copy_shape(from);
+  const toShape = __ntsc_copy_shape(to);
+  if (fromShape === 0 || toShape === 0) return 0;
+  if (copyPlaces === 0) return -1;
+  const pair = __ntsc_copy_pair(fromShape, behind === 0 ? toShape : behind);
+  if (mem.readUsize(pair, 0) === 0) return -1;
+  const plan = mem.readUsize(pair, 16);
+  const bytes = mem.readUsize(plan, 0);
+  if (bytes < 0 || (behind !== 0 && mem.readUsize(plan, -8) !== toShape)) return 0;
+  const end = plan + 8 + bytes;
+  for (let step = plan + 8; step < end; step += STEP_BYTES) {
+    const fromByte = mem.readUsize(step, 24);
+    if (fromByte !== 0 && (mem.readU8(from, fromByte) & mem.readUsize(step, 32)) === 0) continue; // An optional field that is absent.
+    __ntsc_copy_words(to + mem.readUsize(step, 8), from + mem.readUsize(step, 0), mem.readUsize(step, 16));
+    const toByte = mem.readUsize(step, 40);
+    if (toByte !== 0) mem.writeU8(to, toByte, mem.readU8(to, toByte) | mem.readUsize(step, 48));
+  }
+  return 1;
+}
+
+/** The bytes of `{ ...source }`, a copy of the whole object; 0, it goes by name; -1, it is not known yet. */
+function __ntsc_copy_whole(from: usize): number {
+  const shape = __ntsc_copy_shape(from);
+  if (shape === 0) return 0;
+  if (copyPlaces === 0) return -1;
+  const pair = __ntsc_copy_pair(shape, WHOLE);
+  if (mem.readUsize(pair, 0) === 0) return -1;
+  return mem.readUsize(pair, 16) === 0 ? 0 : HEADER_BYTES + (mem.readUsize(from, 8) + mem.readUsize(from, 24)) * 8;
+}
+
+/** Writes what is known of a pair that `__ntsc_copy_pair` did not find. */
+function __ntsc_copy_learn(fromShape: usize, toShape: usize, known: usize): void {
+  if (copyPairs * 2 >= copyPlaces) __ntsc_copy_grow();
+  const pair = __ntsc_copy_pair(fromShape, toShape);
+  mem.writeUsize(pair, 16, known);
+  mem.writeUsize(pair, 0, fromShape);
+  mem.writeUsize(pair, 8, toShape);
+  copyPairs += 1;
 }
 
 function __ntsc_copy_grow(): void {
@@ -823,37 +931,50 @@ function __ntsc_copy_grow(): void {
 
 /** Copies the own properties of `source` into `target` by position; false when they have to go by name. `behind`: the address of the text with the keys to leave, or 0. */
 function __ntsc_object_copy_slots(target: unknown, source: unknown, behind: number): boolean {
-  if (mem.wordBytes() !== 8 || typeof source !== "object" || typeof target !== "object") return false;
+  if (mem.wordBytes() !== 8) return false;
   const from = __ntsc_mem_value_address_native(source);
   const to = __ntsc_mem_value_address_native(target);
-  if (mem.readUsize(from, 0) !== OBJECT_KIND || mem.readUsize(to, 0) !== OBJECT_KIND) return false;
+  const done = __ntsc_copy_run(to, from, behind);
+  if (done >= 0) return done === 1;
   const fromShape = mem.readUsize(from, 16);
   const toShape = mem.readUsize(to, 16);
-  if (fromShape === 0 || toShape === 0 || mem.readUsize(fromShape, -16) === OWN_DESCRIPTOR || mem.readUsize(toShape, -16) === OWN_DESCRIPTOR) return false;
-  if (copyPairs * 2 >= copyPlaces) __ntsc_copy_grow();
-  const goesTo = behind === 0 ? toShape : behind;
-  const pair = __ntsc_copy_pair(fromShape, goesTo);
-  if (mem.readUsize(pair, 0) === 0) {
-    mem.writeUsize(pair, 16, __ntsc_copy_plan(source, from, fromShape, to, toShape, behind));
-    mem.writeUsize(pair, 0, fromShape);
-    mem.writeUsize(pair, 8, goesTo);
-    copyPairs += 1;
-  }
-  const plan = mem.readUsize(pair, 16);
-  const bytes = mem.readUsize(plan, 0);
-  if (bytes < 0 || (behind !== 0 && mem.readUsize(plan, -8) !== toShape)) return false;
-  const end = plan + 8 + bytes;
-  for (let step = plan + 8; step < end; step += STEP_BYTES) {
-    const fromByte = mem.readUsize(step, 24);
-    if (fromByte !== 0 && (mem.readU8(from, fromByte) & mem.readUsize(step, 32)) === 0) continue; // An optional field that is absent.
-    mem.copy(to + mem.readUsize(step, 8), from + mem.readUsize(step, 0), mem.readUsize(step, 16));
-    const toByte = mem.readUsize(step, 40);
-    if (toByte !== 0) mem.writeU8(to, toByte, mem.readU8(to, toByte) | mem.readUsize(step, 48));
-  }
-  return true;
+  __ntsc_copy_learn(fromShape, behind === 0 ? toShape : behind, __ntsc_copy_plan(source, from, fromShape, target, to, toShape, behind));
+  return __ntsc_copy_run(to, from, behind) === 1;
 }
 
-/** `{ ...source }` into the object being made, which is the result: its own properties, later ones win, null and undefined give nothing. */
+// In the table of the pairs, the place of the target shape when what is asked is whether an object of the source shape is copied whole.
+const WHOLE = 1;
+
+/** Another object of the shape of `source` with the same in each slot. Undefined when `source` is not a plain object of a compiled shape. */
+function __ntsc_object_twin(source: unknown): unknown {
+  if (mem.wordBytes() !== 8) return undefined;
+  const from = __ntsc_mem_value_address_native(source);
+  let bytes = __ntsc_copy_whole(from);
+  if (bytes < 0) {
+    // What is not listed (a class, an accessor) is not copied, so such an object goes by name.
+    const shape = mem.readUsize(from, 16);
+    const keys = __ntsc_json_object_keys_api(source);
+    const count = mem.readUsize(shape, 0);
+    let whole = typeof source === "object" && keys.length === count && count <= mem.readUsize(from, 24);
+    for (let index = 0; index < keys.length; index++) if (keys[index] === "__class") whole = false;
+    __ntsc_copy_learn(shape, WHOLE, whole ? 1 : 0);
+    bytes = __ntsc_copy_whole(from);
+  }
+  if (bytes === 0) return undefined;
+  const twin = __ntsc_mem_heap_block_native(bytes);
+  __ntsc_copy_words(__ntsc_mem_value_address_native(twin), __ntsc_mem_value_address_native(source), bytes);
+  return twin;
+}
+
+/**
+ * `{ ...source` where the type of the literal is a type parameter, which gives it nothing to be laid out by: the object that goes on being made. By name each key would be
+ * added to an empty one, and what came out would be read by name for the rest of its life.
+ */
+export function __ntsc_object_spread_open(source: unknown): unknown {
+  return __ntsc_object_twin(source) ?? __ntsc_object_spread({}, source);
+}
+
+/** The own properties of `source` into `target`, which is the result: later ones win, null and undefined give nothing. */
 export function __ntsc_object_spread(target: unknown, source: unknown): unknown {
   if (source === null || source === undefined || __ntsc_object_copy_slots(target, source, 0)) return target;
   const keys = __ntsc_object_own_keys(source);

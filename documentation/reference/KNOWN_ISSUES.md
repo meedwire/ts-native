@@ -2188,7 +2188,7 @@ Fixture `language_function_bind` (+`_o2`).
 
 **Implementado (subconjunto).** O módulo não existia: `test-http-early-hints`, `-early-hints-invalid-argument` e `-information-processing` (`debuglog`) e `test-http-set-trailers` (`inspect`, `promisify`) paravam em "módulo native:util não instalado".
 
-A feature `features/util` tece `runtime/index.ts` quando algum fonte importa `native:util`:
+A feature `features/util` tece o arquivo de cada nome importado de `native:util` (até §645 era um arquivo só):
 - **`inspect(value, { depth, breakLength, compact })`** segue o layout do Node 22, com a lógica de `reduceToSingleString`, `isBelowBreakLength` e `groupArrayElements` portada: quebra a 80 colunas, array com mais de seis entradas em colunas (números à direita), profundidade 2 (`[Object]`, `[Array]`), `... n more items` acima de 100, `<ref *1>`/`[Circular *1]`, aspas de string pelo `strEscape` e chave entre aspas quando não casa `/^[a-zA-Z_][a-zA-Z_0-9]*$/`;
 - **`format`** trata `%s %d %i %f %j %o %O %c %%` (`%o` mostra `[length]` de array) e o resto dos argumentos, como o `formatWithOptions` sem cores;
 - **`debuglog(section)`** (e `debug`) imprime `SECTION pid: mensagem` no stderr quando `NODE_DEBUG` cita a seção, sem diferença de caixa e com `*`. A decisão é tomada na primeira chamada;
@@ -2197,7 +2197,7 @@ A feature `features/util` tece `runtime/index.ts` quando algum fonte importa `na
 Fora do contrato:
 - nome de classe e de função (§110): `Foo { a: 1 }` sai `{ a: 1 }`, e função sai `[Function (anonymous)]`;
 - `stack` de erro: sai `[Error: msg]`;
-- Map/Set/Buffer, getters, cores, `util.inspect.custom` e `debuglog(...).enabled`.
+- getters, cores, `util.inspect.custom` e `debuglog(...).enabled` (`Map`, `Set`, `Buffer` e os outros objetos da biblioteca entraram em §645).
 
 O runtime do `process` passou a exportar `__ntsc_process_env_value` e `__ntsc_process_pid` para outros runtimes. Um runtime de feature só importa por nome, e o objeto `process` não chega a outro runtime.
 
@@ -2452,8 +2452,7 @@ e `dest` = dir.
 
 Lacunas:
 
-- `fs.promises`, `watch`, `access`, links simbólicos, `chmod`/`chown`/`utimes`,
-  `mkdtemp`, `realpath` e `copyFile`;
+- `fs.promises`, `watch` e `chown`/`utimes` (as cópias, os links e o `opendir` entraram no §647);
 - as datas do `Stats` (só os números `*Ms`) e `bigint`;
 - Linux e Android.
 
@@ -4760,8 +4759,8 @@ linhas "datas do `Stats`" e "`chmod`" das listas de lacunas de §141 e do README
   só com `rss`, em bytes: macOS `proc_pidinfo(pid, PROC_PIDTASKINFO = 4)` (`struct proc_taskinfo` 96 bytes, `pti_resident_size`
   em 8, igual no arm64 e no x86_64), Linux o 2º campo de `/proc/self/statm` vezes `sysconf(_SC_PAGESIZE = 30)` (4096 no
   aparelho). Conferido contra `ps -o rss=` (macOS) e `VmRSS` (Linux): o mesmo valor.
-- Android: `getuid`/`getgid`/`memoryUsage` existem e lançam "não implementada nesta plataforma" (sem validação no alvo);
-  `hrtime` funciona (o mesmo `clock_gettime` que o `uptime` já usa). Plataformas sem arquivo (`platform.ts`, `fs-os.ts`):
+- Android: `memoryUsage`, `getuid`, `getgid` e `ppid` valem desde 2026-12-28 (o mesmo leitor de `/proc/self/statm` do Linux, com a página
+  perguntada por `getpagesize`, que lá é de 4 ou de 16 KB); `hrtime` já valia. `cpuUsage` e `resourceUsage` ainda lançam. Plataformas sem arquivo (`platform.ts`, `fs-os.ts`):
   tudo lança.
 - NÃO entrou: `process.hrtime.bigint()` (o ts-native não tem `bigint`: `BigIntLiteral` não é lowerado; e `hrtime` é método da classe,
   sem propriedade-função); `memoryUsage().heapUsed/heapTotal/external/arrayBuffers` e `memoryUsage.rss()`: o alocador só guarda
@@ -6146,6 +6145,7 @@ formas onde cada campo vai e depois copia por posição (`__ntsc_object_spread`)
 Mesmo Mac, com carga, `-O2`, melhor de 7, objeto de 5 campos: com tipo 2060 → 248 ns; com opcionais 1999 → 400 ns; instância de classe 1867 → 1014 ns; campo a
 campo, 19 ns. Limite: o objeto mais largo que o tipo continua por nome (uns 3,7 µs), porque ganha chaves que a forma do literal não tem. Fixture
 `object_spread_by_position` (+`_o2`).
+De novo em 29/12, com o Mac livre, os mesmos casos num programa refeito: com tipo 80 ns; com opcionais 112 ns; instância de classe 900 ns; campo a campo, 12 ns.
 
 ## 436) Literal espalhado direto apagava os outros campos · 2026-12-25 (CORRIGIDO)
 
@@ -7203,7 +7203,7 @@ relê o `Intent` a cada volta à frente.
 
 ## 579) `native-app/storage` grava na thread do programa · 2026-12-27 (ABERTO)
 
-`native:fs` não tem gravação fora da thread nem existe no Android e no Windows; o armazenamento usa libc e kernel32 e grava, sincroniza e renomeia na própria thread,
+`native:fs` não tem gravação fora da thread (no Android e no Windows ele existe desde §632); o armazenamento usa libc e kernel32 e grava, sincroniza e renomeia na própria thread,
 uma vez por volta. No macOS é `fsync`, sem `F_FULLFSYNC`: numa queda de energia a última gravação pode se perder (o arquivo anterior fica inteiro). Um processo
 morto à força entre `write` e a volta seguinte perde o que não foi escrito.
 
@@ -7283,6 +7283,28 @@ caía depois do login. Agora os dois sistemas respondem; no Windows a saída é 
 ## 591) `touch-action`: `pan-left`/`right`/`up`/`down` valem o eixo inteiro · 2026-12-27 (LIMITE)
 
 A direção dentro do eixo não é distinguida (`pan-down` deixa arrastar também para cima). `pinch-zoom` é lido e não faz nada: não há zoom.
+
+## 592) Clique perdido num painel que entrou com animação, se a tela mudou entre apertar e soltar · 2026-12-28 (CORRIGIDO)
+
+- **Causa.** O elemento refeito numa atualização guardava o começo da animação, mas ficava no estilo do primeiro instante dela até o próximo quadro, mesmo com a animação já
+  terminada. O desenho não mostrava, porque o quadro anda antes de pintar; o teste de toque usa a posição e errava o alvo. No app: num painel com `translateX(25px)` na
+  entrada, apertar o botão de fechar com um acento ainda sendo composto na busca grava o acento, refaz o painel e o soltar caía ao lado.
+- **Condição.** Só quando o soltar chega antes do próximo quadro: com 16 ms entre os dois o motor antigo já acertava. Reproduzido só sem janela.
+- **Correção.** `startMotion` anota quem continua uma animação e `Tree.layout` leva cada um ao instante do último quadro (`catchUp`, `box-tree/tree.ts`). Quem começa agora
+  não paga nada a mais. Teste: `click-while-remade.test.ts`.
+
+## 593) Um erro dentro de um timer fechava o app, sem aviso nem relatório · 2026-12-28 (CORRIGIDO)
+
+- **Causa.** O motor continha o que um handler e uma promise lançam, mas o timer roda antes, no tique do host, e ali nada o segurava: o programa saía com código 1. Como não é um
+  sinal, o sistema não grava relatório de falha, e de fora parece que a pessoa fechou o app. Com `process.on("uncaughtException")` era pior: o ouvinte rodava, e o laço de
+  E/S do programa ficava com a thread da tela para sempre.
+- **Correção.** `registerHostTickFunction` aceita um terceiro nome, o da função que recebe o erro do timer; os outros timers seguem, e o que se repete também. A UI registra a dela.
+  Um programa sem host continua saindo com código 1, como no Node. Teste: `host-loop.test.ts`, "a timer that fails".
+- **`onError(ouvir)`** (`ts-native-ui`) entrega ao app o que handler, timer e promise lançaram e ninguém tratou, com onde foi; antes só ia para o console, que num app instalado
+  ninguém lê. Fixture `ts_native_ui_on_error`.
+- **Ainda encerra:** o que o desenho do quadro lança, mas o `onError` ouve antes (`"frame"`), e o que o começo do programa lança, sem aviso. `error.stack` continua `undefined`.
+- **Windows:** ao desligar ou sair da conta, o sistema mata o programa sem o fim normal. A janela agora termina por si no `WM_ENDSESSION`, e o que o app pediu ao `atEnd` (`native-app/storage`) roda.
+- **`takeWork()` e `onStall(ms, ouvir)`** (`ts-native-ui`): quadros, quadros lentos (mais de 34 ms), paradas (mais de 250 ms) e a maior, contados pelo próprio programa em volta do que o sistema chama.
 
 ## 556) Trocar uma lista grande por outra comparava cada linha nova com cada linha antiga · 2026-12-27 (CORRIGIDO)
 
@@ -7392,7 +7414,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Correção.** `quad-pictures.ts` decide o que trazer e `far-pictures.ts` baixa; o leitor de ImageIO em TypeScript que era do iOS serve os dois sistemas e
   aceita o que foi baixado (`TS_NATIVE_UI_IMAGE_FLOW.md` §1). O leitor em Swift do macOS saiu. No Windows e no Android o leitor aceita os bytes, decodifica no tamanho
   pedido e respeita a orientação da foto (`quad-picture-file.windows.ts`, `quad-picture-file.android.ts`); a do app também, que antes era lida inteira.
-- **Falta.** Guardar em disco: cada abertura do app baixa de novo. Soltar a textura da imagem que saiu da tela. No macOS e no iOS a imagem do app ainda é
+- **Falta.** Guardar em disco: cada abertura do app baixa de novo. No macOS e no iOS a imagem do app ainda é
   decodificada inteira. Um `transform` que aumenta a caixa não conta no tamanho pedido.
 
 ## 557) Trabalho cortado em fatias rodava todo num quadro só, e a janela parava · 2026-12-27 (CORRIGIDO)
@@ -7431,7 +7453,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Sintoma.** Ler um campo de um objeto de 45 campos por `Object.entries` custava 13 µs, e o custo de listar crescia ao quadrado do número de campos. Num
   aplicativo com o catálogo inteiro lido assim, era a maior parte de uma parada de 100 ms ao abrir.
 - **Causa.** As chaves saíam numa passada, mas a presença e o valor de cada uma eram buscados pelo nome (`ntsc_get_property`), do começo do descritor.
-- **Correção.** `__ntsc_object_list_slots` (`features/globals/runtime/index.ts`) anda uma vez pelos slots, por posição, e troca a lista de chaves pela resposta no
+- **Correção.** `__ntsc_list_run` (`features/globals/runtime/index.ts`) anda uma vez pelos slots, por posição, e troca a lista de chaves pela resposta no
   próprio lugar. Instância de classe, acessor, membro privado e índice de lista fora de ordem continuam pelo nome, assim como tudo em 32 bits.
 - **Limite.** Escrever e ler uma chave num objeto muito largo ainda procura uma a uma (`object.fromEntries`, `object.spread-wide` em `library-growth.test.ts`).
 - Teste: `fixtures/checks/language/object_lists_by_position.ts` e os casos `object.*` de `library-growth.test.ts`.
@@ -7477,3 +7499,556 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
   de duas unidades (`🍔`) vale por um, e no Node por dois.
 - **Custo.** Um programa que usa RegExp cresce uns 35 KB (o de busca, 781 → 816 KB em `-O2`); o programa mínimo, 16 bytes.
 - Teste: `fixtures/checks/language/regexp_one_character.ts` (igual ao Node em O0, O2 e x86_64) e `fixtures/checks/native-gc/text_without_garbage.ts`.
+
+## 574) A textura de uma foto ficava na memória depois de ela sair da tela · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** As fotos da tela de entrada de um app continuavam na placa com o app já na página de pedidos; numa lista de fotos da internet, cada linha que passava somava a sua.
+- **Causa.** Só uma textura nova da mesma foto tirava a antiga.
+- **Correção.** `PictureReader.leave`, chamado quando nada se mexe: [TS_NATIVE_UI_IMAGE_FLOW.md](TS_NATIVE_UI_IMAGE_FLOW.md), "Fora da tela".
+- **Medido** (PC Windows com placa Intel, loja de 200 produtos). Na mesma execução, da primeira para a segunda volta à página inicial, depois dos 30 s: a memória do processo desce 13 a 14 MB
+  em três execuções, e sem a mudança sobe 1. A memória de vídeo desce de 41 para 27 MB. Num app mínimo, só a de vídeo desceu quando a textura saiu; a do processo não mexeu.
+- **Provado** em Metal, em Vulkan (Redmi) e no Windows (Direct3D 12): a foto sai, a textura volta para a placa, e ela é desenhada de novo quando reaparece, com a vizinha no lugar.
+- **Limites.** A devolução espera um quadro depois dos 30 s: num app em que nada muda na tela, a textura fica. Não há cópia em disco: uma foto da rede que saiu é baixada de novo. As texturas de um SVG girado ou escalado continuam guardadas, até 16 por desenho.
+- Testes: `packages/ts-native-ui-gpu/src/quad-pictures.test.ts` e `quad-away.native.test.ts`.
+
+## 575) macOS e iOS: sem imagem da janela para desenhar, o programa terminava · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `Error: WebGPU: the surface has no drawable available` e saída com código 1. A camada empresta três imagens; quando nenhuma volta em um segundo (tela dormindo, outro espaço, GPU
+  atrasada), `nextDrawable()` responde que não há.
+- **Causa.** `MetalSurface.getCurrentTexture()` lança, como manda a API, e `presentQuads` não tratava. No Android, o quadro perdido já era deixado de lado.
+- **Correção.** `MetalSurface.nextTexture()` responde `null`, `presentQuads` deixa o quadro, e `QuadWindow.frame` o pede de novo em 500 ms, com o que mudou nesse meio tempo. Vale também para o
+  Android, onde o quadro perdido só voltava com a próxima mudança.
+- **O que continua.** Cada tentativa pode segurar o programa por até um segundo, que é a espera do sistema.
+- Teste: `packages/ts-native-ui-gpu/src/quad-no-drawable.native.test.ts` (sem janela).
+
+## 594) Windows: fechar a janela não garantia o que o app deixou para o fim (2026-12-28)
+
+- O host encerrava com `ExitProcess`. A lista de `atexit` é da UCRT, e o contrato dela só a roda em `exit`: `atEnd` de `native-app/storage` (a gravação que
+  estava esperando, a marca de fim normal) dependia de um detalhe do sistema. Agora o fim é o `exit` da mesma biblioteca que guarda a lista, no fechar da janela,
+  no desligar do Windows (`WM_ENDSESSION`) e no erro sem dono.
+- Provado num Windows de verdade: fechar a janela deixa a marca limpa (duas vezes); morto pelo sistema ou com erro no quadro, a abertura seguinte conta exatamente uma queda.
+  O desligar do Windows não foi provado.
+
+## 630) Windows: a fila de impressão não se ligava, porque ela mora em `winspool.drv` · 2026-12-28 (CORRIGIDO)
+
+- `foreign.lib("winspool")` compilava e o programa pedia `winspool.dll`, que não existe; `"winspool.drv"` era recusado como nome. Agora `.drv` é aceito e
+  segue até a biblioteca de importação. Outras extensões (`.cpl`, `.ocx`) continuam recusadas: ninguém pediu.
+
+## 631) A tarefa recusava função do sistema que vem de uma constante com a biblioteca · 2026-12-28 (CORRIGIDO)
+
+- `const c = foreign.lib("c"); const pid = c.fn<…>("getpid")` usado numa tarefa dava `` `pid` is a variable of the program's thread ``; só
+  `foreign.lib("c").fn<…>(…)` direto passava. A biblioteca é só um nome, igual em toda thread. O que a função **respondeu** na abertura continua recusado.
+
+
+## 632) `native:fs` não existia no Android nem no Windows · 2026-12-28 (CORRIGIDO)
+
+- Compilava, e toda operação lançava. **Android:** `fs-os.android.ts` é o arquivo do Linux; só o nome da função do `errno` muda (`errno.<sistema>.ts`).
+  **Windows:** `fs-os.windows.ts` sobre o kernel32, com os números de erro, os modos e os `O_*` que o Node mostra lá.
+- **Como o POSIX, e não como o Win32 de fábrica:** arquivo aberto não impede de renomear, trocar por cima nem apagar (`FileRenameInfoEx` com semântica POSIX; onde o
+  disco não a tem, `MoveFileExW`); ler e escrever numa posição não move a do arquivo; caminho absoluto acima de 240 bytes vai na forma `\\?\`.
+- **Diferenças que ficam no Windows:** `chmod` só muda se o arquivo pode ser escrito; `uid`/`gid` são 0; `readFile` com callback lê na própria thread; caminho relativo
+  longo não ganha a forma `\\?\`; duas threads com o MESMO descritor não podem usar posição ao mesmo tempo. `native:path` continua POSIX.
+- Provado em execução num Windows 11 x86_64 e num Redmi arm64: `fixtures/checks/native-fs/fs_devices.ts`, com a saída igual à do Bun e à do macOS.
+
+## 633) Função da FFI com o nome de uma local do código gerado · 2026-12-28 (CORRIGIDO)
+
+- `const end = kernel.fn<…>("ExitProcess")` no topo de um módulo fazia todo `JSON.parse<T>` do programa lançar `parse trailing content`: a passada da FFI trocava
+  o nome `end` em toda a IR, sem olhar escopo, e o leitor tipado que o compilador escreve tem uma local `end`. Locais do programa não sofriam: já saem renomeadas.
+- Agora cada bloco tira da troca os nomes que ele declara (`features/ffi/transform.ts`, `transformBlock`). Teste em `features/ffi/collision.test.ts`.
+
+## 634) Android: o erro que derruba o app na abertura não aparecia, e `process.env` não via o que o lançador deixa · 2026-12-28 (CORRIGIDO)
+
+- O Android joga fora o que um app escreve em stderr: um erro sem dono na abertura encerrava o app com código 1 sem uma linha. O que vai para stderr agora vai também para o
+  registro do sistema (`adb logcat -s ts-native`); num programa de terminal nada muda.
+- `process.env` lia uma cópia do ambiente. Agora lê o do processo, que é por onde o lançador das atualizações diz à versão de onde ela veio.
+
+## 635) Android: `process.exit` num app terminava com `Fatal signal 6` · 2026-12-28 (CORRIGIDO)
+
+- O `exit` do sistema desmonta as bibliotecas dele enquanto as threads que desenham ainda as usam (`hwuiTask`); uma abortava, e a saída contava como queda do app. Com
+  `_exit` direto isso some, mas o que o programa deixou para o fim (`atEnd`, gravação pendente do `openStore`) não rodaria.
+- Agora o aborto que vier durante a saída só termina o processo, sem contar como queda. Provado num Redmi pela troca de versão do `updates.reload()`: a linha `Fatal signal 6` sumiu.
+- Não provado: que uma gravação pendente do `openStore` no instante do `reload()` chega ao disco. O `exit` roda o que foi deixado para o fim antes de desmontar as bibliotecas, mas
+  um aborto que venha antes disso corta o resto. O que não pode se perder se grava antes de chamar o `reload()`.
+
+## 636) Lista que rola: cada linha que entrava refazia as que já estavam lá · 2026-12-29 (CORRIGIDO)
+
+- O quadro em que entrava uma linha escrevia a lista inteira: lia os props de todos os componentes à vista para montar índices de semelhança, conferia as regras de posição de
+  cada linha e copiava os nós e os lugares de todas. Numa lista de produtos num Redmi, 7,6% dos quadros atrasavam, e o lixo adiantava a coleta de memória (44 ms).
+- Agora só as linhas que entram e saem são tocadas (`Tree.passRows`), e os índices de semelhança só são montados quando se procura algo que não é o mesmo objeto (`Tree.markPool`).
+  Medido compilado e sem janela (`tools/list-cost.tsx`, Mac M1): 2,5 ms para 0,25 ms e 462 KB para 56 KB por quadro.
+- No Redmi, com fotos e o mesmo gesto (§637 e §638 juntos): quadros atrasados de 7,6% para 0,7% e 1,0% (duas medidas), o p95 da pior volta de 40,6 para 16 ms, e o
+  pior quadro de 44 para 24 ms. O que resta é a primeira passada e uma coleta do heap inteiro, de uns 40 ms, a cada 9 s de rolagem sem parar.
+- Continua pelo caminho inteiro o que está em `TS_NATIVE_UI_SCROLL_FLOW.md` §5 (regras que leem os irmãos, linhas de zero ou dois elementos com regras de posição).
+- Uma linha que saiu não passa mais para a que entrou o que a pessoa fez nela (rolagem para o lado, estado de toque): são linhas diferentes.
+
+
+## 640) As APIs de JavaScript que faltavam em String, Number e Object · 2026-12-28 (ENTROU)
+
+- **Entraram, iguais ao Node nas fixtures.** `codePointAt`, `concat`, `isWellFormed`, `String.raw` antes de template, `Object.is`, `hasOwnProperty` (e `Object.prototype.hasOwnProperty.call`),
+  `Object.groupBy`, `Object.freeze`, `toLocaleString` de número, `structuredClone`, `Object.create(null)`, `getPrototypeOf`, `setPrototypeOf` e `defineProperty` nas formas de §643.
+- **Custo de tamanho.** Cada uma só entra no programa que a chama: os programas de `check:budget` têm a mesma soma de seções de antes. Uma função que ninguém chama sai do binário, mas os textos e as
+  variáveis do arquivo dela ficam; por isso cada API tem arquivo próprio (`features/globals/library.ts`, `features/string/resolve-pass.ts`). `Object.hasOwn(lista, "length")` respondia `false`; corrigir custa
+  124 bytes a quem usa `Object.hasOwn`.
+- **Custo de tempo.** Mais rápidas que no Node: `structuredClone`, `defineProperty` e, fora do ASCII, `isWellFormed`; com moeda, `toLocaleString`. As outras perdem pelo que já existia: `concat` é `+`, `codePointAt` é
+  `charCodeAt`, `Object.is` de textos é `===`, `groupBy` e `create(null)` criam propriedades.
+- **Diferenças do `groupBy` e do `String.raw`.** `Object.groupBy` não aceita `symbol` como chave. Sobre um `Set` do `native:set`, o tipo de cada item vem com `undefined`, que é do tipo do iterador.
+- Testes: `language_string_code_points`, `language_object_is_group_by` e as dos números seguintes; as recusas, em `strict/lib-members.test.ts`.
+
+## 641) `Object.freeze` congela de verdade, e só paga quem chama · 2026-12-28 (ENTROU)
+
+- **Como.** A marca é o bit 0 do tamanho que o coletor guarda antes do objeto. No programa que chama `Object.freeze`, cada escrita (`=`, `+=`, `++`, `delete`, padrão, `for (o.x of …)`, `Object.assign`,
+  métodos que mudam a lista) pergunta antes de escrever, e lança `TypeError` depois de calcular o valor, na ordem do JavaScript. Campo `#privado` continua mudando, como no JavaScript.
+- **Recusado, com mensagem.** Função ou classe; lista de bytes (no JavaScript já é `TypeError`); `Map`, `Set`, `Date` e `RegExp`, em que congelar não impede `set` nem `setTime`: use `ReadonlyMap`, `ReadonlySet`.
+- **Diferenças.** O texto do erro não é o do V8. Escrever por um tipo de interface num `set` de um objeto literal congelado lança, e no JavaScript chamaria o `set`. `Object.isFrozen`, `seal` e
+  `preventExtensions` continuam de fora.
+- **Limite.** A pergunta está nas escritas do programa. O que um módulo nativo escreve num objeto que recebeu não pergunta.
+- Teste: `language_object_freeze`.
+
+## 642) `structuredClone` e `toLocaleString`: o que não entra · 2026-12-28
+
+- `structuredClone` copia objetos, listas, `Map`, `Set`, `Date` e primitivos, com ciclos e referências repetidas. É recusado ao compilar para função, `symbol`, instância de classe, erro, `RegExp`, lista de
+  bytes (`.slice()`), objeto com `get`, tipo genérico e o segundo argumento. Escondido atrás de `unknown`, lança `TypeError`; no JavaScript, é `DataCloneError`, e uma instância viraria objeto comum.
+- A ordem das chaves da cópia é a de todo objeto do ts-native, original ou cópia: um campo opcional escrito depois aparece no lugar em que o tipo o declara, e uma chave inteira não passa para a frente.
+- `toLocaleString` pede o idioma escrito: sem ele o texto dependeria da máquina. Idiomas: `pt-BR`, `pt-PT`, `pt`, `en-US`, `en-GB`, `en`. Moedas: BRL, USD, EUR, GBP, JPY, ARS, CLP, MXN, CAD, AUD, CNY, CHF, PYG,
+  UYU, PEN, BOB, INR, KRW, NZD. COP ficou de fora porque Node e Bun discordam das casas. Opções: `style`, `currency`, `minimumFractionDigits`, `maximumFractionDigits`, `useGrouping`.
+- Testes: `language_structured_clone`, `language_number_locale`.
+
+## 643) Protótipo é para comparar: as formas aceitas de `create`, `getPrototypeOf`, `setPrototypeOf` e `defineProperty` · 2026-12-28
+
+- **Por quê.** Um objeto do ts-native tem a forma e a classe com que nasceu, e é isso que o tipo diz. O que as troca faria o tipo mentir.
+- **`Object.create`**: só `null`, um dicionário vazio. Vale nele a regra de todo objeto: chave que só se sabe em execução não se escreve com `[]` (use `Map`). `Object.create(outro)` é recusado: `class … extends` ou `{ ...outro }`.
+- **`Object.getPrototypeOf`**: comparado com `Object.prototype`, `null`, `C.prototype` ou o protótipo de outro valor; o laço de `isPlainObject` das bibliotecas funciona. O tipo é `object | null`, sem propriedades para ler.
+  `Object.getPrototypeOf(C.prototype)` é recusado: escreva a classe mãe.
+- **`Object.setPrototypeOf`**: `null` e `Object.prototype` num objeto comum, e a classe que o objeto já tem (`Object.setPrototypeOf(this, new.target.prototype)`). O resto é recusado.
+- **`Object.defineProperty`**: `{ value }` numa propriedade declarada e que se escreve, com os três atributos `true` quando ela pode ainda não existir. `get`, `set`, `writable: false`, `enumerable: false`, chave que só se sabe
+  em execução e propriedade que o tipo não tem são recusados, cada um com a alternativa.
+- **Diferença.** `typeof Object.getPrototypeOf(umaFunção)` é `"object"`, e no JavaScript é `"function"`.
+- Teste: `language_object_prototype`.
+
+## 644) `BigInt` continua fora, agora com mensagem própria · 2026-12-28 (ABERTO)
+
+- O literal `5n`, `BigInt` e as contas e comparações com um `bigint` que veio do código nativo são recusados ao compilar, com a alternativa: `number` até 2^53, texto ou partes para mais, centavos para dinheiro.
+- **Por que não entrou.** Um inteiro de 64 bits estouraria calado. O de tamanho livre existe como desenho, e pede mais que as contas: igualdade por valor onde o tipo não é conhecido (`===` em genérico, `includes`, chave de
+  `Map` e `Set`, `switch`), `0n` falso em toda condição, `typeof`, texto, e a troca com os `i64` de C e Java, que hoje são caixas opacas. Pela metade, daria respostas erradas sem aviso.
+- **Caminho.** Os dígitos num valor do heap comparado pelo conteúdo, como o texto já é, com um bit que o distingue; operadores escolhidos pelo tipo; conversão nas chamadas nativas.
+
+## 610) Função perdia, calada, o que se escrevia nela · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `Object.assign(fn, { get })`, `fn.get = ...` e uma interface com assinatura de chamada e campos compilavam; chamar a função funcionava, e ler a propriedade dava
+  `undefined` (`fn.get(...)` lançava "is not a function"). É a forma de um cliente (`client(url)` e `client.get(url)`) e de um estado que se chama.
+- **Causa.** Uma função nasce sem descritor de forma, e a escrita por nome desistia aí. O runtime que acrescenta chave (`features/objects/runtime/expando.ts`) só aceitava objeto e `Error`.
+- **Correção.** A função ganha o descritor próprio na primeira escrita. O cabeçalho de toda função diz 0 lugares (`FUNCTION_SLOTS`): os valores ficam todos fora dela, porque as suas palavras são o
+  código e o que ela fecha. O coletor lê essas palavras pelo tamanho da alocação, marca os valores e devolve o descritor quando a função morre. Escrever propriedade numa função tece o runtime.
+- **Custo de quem não usa.** Uma função tem o mesmo tamanho de antes, e o coletor, ao marcar uma, lê a sua forma e vê que não há (uma leitura e uma comparação). Medido contra o compilador anterior nos
+  programas de `benchmarks`: de 256 a 292 bytes de código (o arquivo cresce 0 ou 16 bytes), de −0,21% a +0,09% de instruções; com 500 mil funções vivas, +0,42%.
+- **O que continua como era.** `name` e `length` (§204). Uma função com propriedades não vai para outra thread: `A function cannot go to another thread`.
+- Teste: `fixtures/checks/language/function_properties.ts` (igual ao Bun em O0 e O2, com 30.000 funções e coletas no meio).
+
+## 611) `JSON.parse<T>` dentro de uma função genérica não conferia nada · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `function load<T>(text: string): T { return JSON.parse<T>(text); }` compilava, e um texto de outra forma entrava como `T`. Ler o que falta dava `undefined` ou `NaN`, e
+  `.length` ou `.map` de uma lista que falta terminava o processo (SIGSEGV), fora do alcance do `try`: em 42 casos de forma errada, 15 caíam assim. `JSON.parse<Item>` sempre lançou.
+- **Causa.** O `T` de uma função genérica não existe em execução, e sem a forma o parse tipado virava, calado, o parse sem tipo.
+- **Correção.** `T` aberto em `JSON.parse<T>` é erro de compilação. Quem lê JSON para o chamador recebe um `JsonReader<T>` (`native:json`) como último parâmetro, opcional, e o usa com
+  `jsonReader(read)(texto)`. Onde a chamada não o passa, o compilador põe o leitor do `T` daquela chamada (`features/json/reader.ts`, `resolve-pass.ts`); se o `T` da chamada também é
+  aberto, o erro manda passar o leitor adiante. `T` omitido (`unknown`) lê sem conferir, e `void` não lê.
+- **Campo que o tipo não cita.** `JsonReader<T>` passa por ele, desde que seja JSON, e ele não fica no valor: o texto vem de fora, e um campo novo num servidor não pode derrubar o programa que
+  não o usa. `JSON.parse<T>`, escrito com o seu `T`, continua a recusá-lo (§10.3).
+- **O que continua.** Uma função guardada sob um tipo que não fala do leitor (`const f: (text: string) => Item = load`) é chamada sem ele, e `jsonReader` lança `TypeError`. Em `new`, o leitor
+  é passado à mão (`jsonReader<Item>()`). Um literal (`"a" | "b"`) é lido como texto qualquer, e união de objetos não tem parse tipado. No ciclo de UI pelo Bun ninguém confere a forma.
+- Teste: `fixtures/checks/native-json/json_reader.ts` (O0 e O2) e `json_reader_negative.ts`.
+
+## 612) `obj["nome"]` de um `get` de classe lia o campo, e não chamava o `get` · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `headers["content-type"]`, com `get "content-type"()` na classe, dava `undefined`; escrever por ali não chamava o `set`. `obj.nome` sempre chamou, então só o nome que precisa de
+  aspas, ou quem escreve com colchetes, caía nisso, e calado.
+- **Causa.** A chamada do acessor era feita só para o acesso com ponto (`parser/lower.ts`, `propertyAccessor`). Com colchetes, o nome virava uma leitura de campo, que a classe não tem.
+- **Correção.** As mesmas funções atendem as duas formas, para ler, escrever, `+=`, `++` e `??=`, quando a chave é um texto só (literal ou constante). Se a chave pode ser mais de uma e uma delas é
+  um acessor, é erro de compilação.
+- Teste: `fixtures/checks/classes/accessor_by_key.ts` (O0 e O2) e `accessor_by_key_negative.ts`.
+
+## 613) `AbortController` trazia o `process` inteiro para o programa · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Um programa que só cancela um pedido (`AbortController`, `AbortSignal.timeout`) levava o objeto `process`, os seus fluxos e o laço de eventos, sem os usar.
+- **Causa.** O runtime de `EventTarget` importava `native:process` por duas funções: o aviso de um ouvinte inválido e o erro lançado por um ouvinte, que sai no tique seguinte.
+- **Correção.** As duas viraram ganchos fracos, como o aviso dos timers: `features/process/index.ts` os preenche quando o programa tem `process` (`PASSED_ON`). Sem ele, o erro de um ouvinte
+  sai num timer de 0 ms, e encerra o programa como qualquer exceção sem dono; o aviso do ouvinte `null`, que o modo Strong já recusa no tipo, não é escrito.
+- Teste: `fixtures/checks/native-events/listener_error_without_process.ts`.
+
+## 637) Foto que chegava parava a tela: copiada byte a byte e lida pixel a pixel · 2026-12-29 (CORRIGIDO)
+
+- Os bytes de um arquivo baixado iam para a memória do sistema um por um, na linha da tela, porque o programa não tinha como saber onde um typed array guarda os seus.
+  `mem.bytes(view)` (`native:mem`) dá esse endereço, e o bloco vai inteiro com `mem.copy`. Vale enquanto o objeto está vivo: quem chama o segura.
+- O alfa de cada pixel era lido no envio da textura, também na linha da tela. Quem lê agora é a thread que decodifica (`box-tree/solid.ts`).
+- As outras cópias byte a byte passaram pelo mesmo caminho: as chamadas ao Java e aos objetos da Apple com bytes, `mapAsync` dos três backends de GPU, arquivos do
+  `native-app`, do `native-win32` e do seletor de arquivos, e o cofre do Windows.
+- Chamar de um módulo `"use raw"` uma função de um módulo comum, ou o contrário, compilava e entregava a palavra crua a quem espera um `Value` (no Windows a decodificação
+  caía com `0xC0000005`). Agora é erro de compilação (`optimizer/raw-module-names-pass.ts`), como já era ler uma variável.
+- No ciclo do Bun (`test:ui`) `mem.bytes` não existe: a memória crua de lá é um bloco à parte. Nenhum caminho da cena o chama.
+## 638) Vulkan: cada foto e cada letra nova esperava a GPU · 2026-12-29 (CORRIGIDO)
+
+- `writeTexture` e o zero de uma textura nova mandavam, cada um, um trabalho à GPU e esperavam a sua volta, com um buffer criado e solto a cada vez. Numa Mali-G52 é mais de
+  1 ms por envio, e o primeiro ainda esperava o quadro anterior: a primeira passada de uma lista com foto parava.
+- Agora seguem num lote só, antes do próximo `submit` e no mesmo envio (`VulkanQueue.uploads`), como no Direct3D 12. 65 envios foram de cerca de 70 ms para 2 a 3 ms.
+- Um `writeTexture` maior que 4 MB derrubava o programa (`scratch arena exhausted`): os texels passavam pela memória de rascunho. Não passam mais.
+- O driver da Mali às vezes derruba o processo na saída, depois da última linha (`FORTIFY: pthread_mutex_lock called on a destroyed mutex`), com e sem esta mudança. Só
+  atinge os programas de teste de linha de comando, e o teste aceita essa saída quando tudo já foi dito.
+
+## 645) `native:util`: comparar, ler argumentos, colorir e mostrar a biblioteca · 2026-12-29 (ENTROU)
+
+- **Entraram, iguais ao Node 22 nas fixtures.** `isDeepStrictEqual`, `types` (12 perguntas, e o tipo se estreita), `parseArgs`, `styleText`, `stripVTControlCharacters`, `callbackify`, `deprecate`, e `TextEncoder`/`TextDecoder`
+  importados do módulo.
+- **`parseArgs` tem o tipo das opções.** `values.port` é `string | undefined`; com `default`, `string`; com `multiple`, lista. Com `strict: false` os valores saem num dicionário solto. `tokens` só existe no tipo quando se pede.
+- **Defeito corrigido.** `inspect` e `format` de `Map`, `Set`, data, expressão regular, lista de bytes, `Buffer`, `ArrayBuffer`, `DataView` e promessa mostravam os campos internos do ts-native. Agora saem como no Node.
+- **Tamanho.** Cada nome importado leva o seu arquivo e nada mais.
+- **Diferenças.** Instâncias aparecem sem o nome da classe. `values` de `parseArgs` tem protótipo comum, e no Node é nulo. O export padrão continua com cinco membros: importe as APIs pelo nome. `isDeepStrictEqual` não compara
+  `cause`, que o `Error` do ts-native ignora (§76). `styleText` não reconhece os terminais do tipo `con80x25`.
+- **De fora.** `toUSVString` (o texto do ts-native não tem `toWellFormed`), `inspect.custom`, cores no `inspect`, `formatWithOptions`, `types` de `Proxy`, gerador e primitivo embrulhado (não existem aqui), `inherits` e os `isArray`,
+  `isString`… que o Node já aposentou, `MIMEType`, `parseEnv` e `diff` (ninguém pediu).
+- Testes: `native_util_deep_equal`, `native_util_parse_args`, `native_util_text_tools`, `native_util_inspect_library`.
+
+## 646) `native:buffer`: base64 de texto, perguntas sobre bytes, `transcode`, `Blob` e `File` · 2026-12-29 (ENTROU)
+
+- **Entraram, iguais ao Node 22 nas fixtures.** `atob` e `btoa` (com o `DOMException` do Node nos erros), `isUtf8`, `isAscii`, `transcode` entre `utf8`, `utf16le`/`ucs2`, `latin1`/`binary` e `ascii`, e `Blob` e `File`, que são as mesmas
+  classes dos globais. `transcode` bate com o Node em 20 mil sequências ao acaso, inclusive nas inválidas.
+- **`DOMException` tem arquivo próprio** (`features/events/runtime/dom-exception.ts`): `atob` traz o erro sem trazer `EventTarget`. Quem usa o
+  `DOMException` global continua levando os dois.
+- **Tamanho.** Cada nome importado leva o seu arquivo e nada mais; `atob` e `btoa` já não vêm com o `Buffer`.
+- **De fora.** `atob` e `btoa` como globais (só o import existe), `resolveObjectURL` (não há `URL.createObjectURL`), `SlowBuffer` (o Node já aposentou), `INSPECT_MAX_BYTES` (é um número que se troca no módulo, e o `inspect` daqui não o lê)
+  e as leituras em `BigInt` (§644).
+- Testes: `native_buffer_text_tools`, `native_buffer_blob_import`.
+
+## 647) `native:fs`: copiar, ligar, abrir pasta e as formas com callback que faltavam · 2026-12-29 (ENTROU)
+
+- **Entraram, iguais ao Node 22 nas fixtures.** `access`, `exists`, `copyFile`, `cp`, `mkdtemp`, `opendir` com `Dir` (também no `for await`), `symlink`, `readlink`, `link`, `realpath`, `readv` e `writev`, cada uma nas formas
+  `Sync` e com callback, e as formas com callback de `read`, `write`, `fsync`, `ftruncate` e `truncate`.
+- **Tamanho.** Cada arquivo de `runtime/` entra só com o nome importado, `fs.constants` inclusive. `import * as fs` traz só os membros que o programa escreve.
+- **`realpath` é o `realpathSync.native` do Node:** pergunta ao sistema. O erro sai como `realpath` com o caminho pedido, e não como o `lstat` do pedaço que falta.
+- **`cp` segue uma regra só, a do `cp` com callback.** No Node o `cpSync` sem `filter` tem outra, em C++: pasta nova sem o modo da original, link reescrito para o caminho real, `dereference` que não vale dentro da pasta, e uma
+  pasta copiada para dentro de si por um link até o caminho não caber. Uma exceção: copiar de novo uma pasta com links por cima da cópia funciona, como no `cpSync`; o `cp` do Node recusa.
+- **Outras diferenças.** `copyFile` de uma pasta dá `EISDIR` em todo sistema (o Node dá `ENOTSUP` no macOS). `COPYFILE_FICLONE_FORCE` sempre dá `ENOSYS`: não há cópia que só divida os blocos. `Dir` lê os nomes ao abrir, então não
+  mostra o que nasceu depois. `readv` sem nenhum buffer dá 0 (o macOS diz `EINVAL`). As formas com callback rodam a chamada na hora e só o callback vem depois: um `cp` grande segura o laço.
+- **De fora.** `watch` e `watchFile` (cada sistema conta a mudança por um serviço próprio, e o nome do arquivo não vem em todos), `utimes` e `preserveTimestamps`, `chown`, `statfs`, `glob`, o tipo `junction`, e o módulo `fs/promises`.
+- **Sistemas.** Executado no macOS (arm64 e x86_64), num Redmi arm64 e num Windows 11 x86_64, contra o Node 22 (o do próprio PC, no Windows). No Android o link físico é negado pelo sistema (`EACCES`, também no `ln`), e o
+  resto da fixture é igual. No Windows os caminhos guardam a barra que o programa escreveu, onde o Node mostra `\`: nas mensagens, no que o `filter` do `cp` recebe e no que o
+  `opendir` lista. Ali o Node também recusa copiar de novo uma pasta com links por cima da cópia, a exceção acima. Linux e iOS só foram compilados e ligados.
+- Testes: `native_fs_copy_links`, `native_fs_opendir_vectors`.
+
+## 595) `export default` de um `import * as` não chegava a quem importava · 2026-12-28 (CORRIGIDO)
+
+- `import * as Lib from "./lib.ts"; export default Lib;` (e `export { Lib }`) compilava, e o `import` do default parava com "default import sem default export no
+  módulo de origem". O nome que a exportação dá era procurado na declaração apontada, e um módulo inteiro não tem nome: quem o guarda é o `ns` do `import`.
+- `runtimeNameFromSymbol` (`runtime/module-p1.ts`) agora para nesse `ns`. É a forma de um pacote cujo default junta os nomes e os tipos (`React.FC`, `React.useState`).
+- Teste: `module_namespace_default`.
+
+## 596) Mudar um componente custava a página inteira · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Numa página com 1.000 componentes, um que lê o sinal no corpo (todo `setState` do React) levava mais de 1 ms para mudar, e mudar todos crescia ao quadrado.
+- **Causa.** Cada mudança procurava quem mudou em todos os lugares, copiava a lista de lugares inteira e refazia as listas de quem rola, anima ou ouve `onLayout`, lendo
+  esse nome nas props de cada elemento da página.
+- **Correção.** Em `box-tree/tree.ts`: `inOrder` vai aos lugares avisados, `putFresh` troca no lugar quando a quantidade é a mesma, e `isListed` diz quando as listas mudam.
+- **Medido** (`benchmarks/ui-hooks`, macOS arm64, `-O2`, o mesmo programa com o `tree.ts` de antes e o de depois), em bilhões de instruções: hooks do React, 158 → 28 (20.000
+  mudanças de um, 200 de todos); com 4.000 e 40, `signal` lido no corpo, 29,6 → 5,0, e lido no JSX, 4,2 → 1,0. O binário cresceu 17 KB.
+- **O que continua.** Quando a quantidade de lugares muda, a lista é copiada. O layout do pai, que passava pelos irmãos, saiu no §599.
+- Teste: `tree.test.ts` ("one component among many costs that one").
+
+## 597) `f<T>` como valor passa nos tipos e para ao compilar · 2026-12-28 (ABERTO)
+
+- `const inteiro = lista<number>;` ou `jsxComponent(Linha<T>, …)` para com "Unsupported expression: ExpressionWithTypeArguments", com arquivo e linha. Deixe a inferência
+  achar o tipo (`jsxComponent(Linha, …)`) ou anote quem recebe.
+
+## 599) Trocar um componente refazia o layout do pai com todos os irmãos · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Numa lista de 1.000 linhas, um `setState` (ou um `signal` lido no corpo) que muda um texto custava de 150 a 190 µs no Bun, quase tudo em `flow` e `settleStyled`.
+- **Causa.** `replace` marcava o pai, mesmo quando a caixa nova tinha a altura da antiga; o pai passava por todas as linhas.
+- **Correção.** Uma caixa que entra no lugar de outra, as duas sozinhas no componente, no fluxo e com o mesmo estilo, herda o que o pai leu da antiga e segue por `layoutChange`
+  (`box-tree/tree.ts`). Se a altura, a linha de base, as margens, os mínimos ou a dependência da altura mudam, o pai é refeito como antes. Com filho que sai animado, também.
+- **Medido.** 12 a 15 µs no Bun e 8 µs compilado (12 a 20 com a máquina ocupada), com o mesmo programa (`benchmarks/ui-hooks/limits`).
+- Teste: `tree.test.ts` ("as tall as it was"), pela contagem de caixas arrumadas, e `ts-native-ui-react/src/cost.test.ts`.
+
+## 600) `setState` no corpo da primeira execução perdia o estado · 2026-12-28 (CORRIGIDO)
+
+- Um componente que chama `setState` no corpo logo na primeira vez criava outro estado a cada volta e parava com "Too many re-renders". Agora a volta usa o mesmo estado, como no
+  React 19.3: a linha "state in the first run" de `react_hooks/order.tsx` é igual nos dois.
+
+## 601) O objeto de um `import * as` só exportado ia para quem não o usa · 2026-12-28 (CORRIGIDO)
+
+- `import * as React from "./react.ts"; export default React;` montava o objeto na abertura do programa mesmo sem ninguém importar o default, e ele segura todas as funções do
+  módulo: nenhuma saía do binário.
+- `buildImportAliasPreludes` (`runtime/module-p1.ts`) não escreve mais o objeto quando nenhum arquivo usa o valor dele. `import React` só para `React.FC` também não o monta. No
+  programa com troca ao vivo ele continua, porque um arquivo pode passar a usá-lo depois.
+- Teste: `module-p1.test.ts` ("the object of an import * that a module only exports").
+
+## 602) `new Uint8Array(n)` fazia todo programa carregar um construtor por classe · 2026-12-28 (CORRIGIDO)
+
+- O construtor de uma classe que vem de um valor (`__class_construct_*`, §210) só fica no binário quando algum `new` pede. O tipo do TypeScript diz `declare var Uint8Array`, uma
+  variável, e o `new` dela contava como um desses. O motor da UI usa listas de bytes: todo app de UI levava 38 construtores, 48 KB. Um programa pequeno com um `new Uint8Array`, 18 KB.
+- `newTargetIsClassName` (`parser/lower.ts`) agora aceita as classes da biblioteca padrão. `const K = Uint8Array; new K(3)` continua sendo por valor.
+- Teste: `pipeline/class-construct.test.ts`.
+
+## 603) O alocador procurava um bloco livre entre blocos pequenos demais · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Num programa que cria muitos objetos pequenos, metade do tempo de criar um estava em `ntsc_free_list_take`.
+- **Causa.** Os blocos livres ficavam em dez listas por potência de dois. Um pedido de 96 bytes olhava até oito blocos de 64 a 127, espalhados pela memória, antes de subir de
+  lista, e a sobra de cada corte voltava para uma lista e saía de novo no pedido seguinte.
+- **Correção** (`runtime/gc/kernel.ts`). Até 1 KB há uma lista por tamanho, e o primeiro bloco dela serve sempre. Sem um do tamanho exato, o pedido é cortado de um bloco corrente,
+  que só é trocado quando não cabe mais. Um limite (`OFF_FREE_TOP`) diz a partir de que lista está tudo vazio, para não procurar de novo. As listas continuam sendo montadas só na
+  coleta, e o bloco corrente é esquecido junto com elas no fim da marcação.
+- **Medido.** Instruções, contra o alocador de antes: 12% a menos em `work/classes`, 9% em `json-regexp`, 6% em `maps`, 5% em `strings`, 3% em `ui` (que soma os §601 e §602);
+  `arrays` igual. Memória entre -2% e +1,5%. O binário cresce 288 bytes.
+- Teste: `fixtures/checks/native-gc/mixed-sizes.ts` e os do coletor (`features/gc`).
+
+## 615) `persist` (`native-store`): um campo gravado com o tipo errado entrava no estado sem conferência · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** O estado é `{ s: string }` e o armazenamento tem `{"state":{"s":5},"version":0}`: ler `s.length` termina o processo (saída 139), fora do alcance do `try`. Número onde há
+  texto, `null` ou lista dá `NaN` calado. Texto quebrado, versão antiga sem `migrate` e estado que não é objeto não derrubam nada.
+- **Causa.** O que foi gravado é `unknown`, e `{ ...current, ...kept }` com `kept: object` passa por `T`: o TypeScript aceita, e em execução o `T` da biblioteca não existe. É a mesma causa
+  do `JSON.parse<T>` com `T` aberto.
+- **Correção** (2026-12-29). `persist` recebe do compilador o leitor do tipo do estado (`read?: JsonReader<KeptForm<T>>`, `native-store/src/kept-form.ts`) e compara o que foi gravado antes de juntar.
+  O que não bate vira erro em `onRehydrateStorage` e uma linha no console, e o estado inicial fica.
+- **O que passa.** Campo que faltava, campo que o estado não tem mais, e o que um texto não prova: ação, `Map`, data e união de objetos. O que vai para `migrate` ou para um `merge` do app é
+  conferido por eles.
+- **O que muda para quem já usa.** `persist` dentro de uma função genérica, com o `T` do estado aberto, é recusado ao compilar: receba o leitor e passe-o adiante (§611). No Bun ninguém confere.
+- **Custo.** Só na abertura: o que foi gravado vira texto mais uma vez. Quem não importa `persist` não leva nada.
+- Teste: `fixtures/checks/native-store/persist_wrong_type.ts` (O0 e O2).
+
+## 616) `{ ...a, ...b }` dentro de função genérica montava o objeto chave a chave · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** Com `a` de um tipo aberto (`T`), a cópia custava 10 vezes a de um objeto com tipo, e o objeto que saía era lido umas 4 vezes mais devagar pelo resto da vida, também por quem
+  sabe o tipo. É o que toda biblioteca genérica faz para juntar estado ou opções: o `setState` do `native-store` levava 1,5 µs.
+- **Causa.** O tipo aberto não dá campos ao literal. Ele nascia com uma forma de zero chaves, a cópia por posição (§435) não achava lugar para nenhuma, e cada uma entrava por nome, num
+  descritor próprio daquele objeto.
+- **Correção.** Se o objeto em construção ainda está vazio e a origem é um objeto simples de forma compilada, o resultado é uma cópia inteira dela, com a mesma forma
+  (`__ntsc_object_twin`, `features/globals/runtime/index.ts`). Instância de classe, acessor, chave acrescentada, lista e texto continuam por nome. `Object.assign` devolve sempre o próprio alvo.
+  Quando a primeira origem do literal tem tipo aberto, o `{}` nem chega a existir (`__ntsc_object_spread_open`).
+- **O que era caro depois disso.** O plano da cópia era consultado em código geral, com um Value por conta. As funções que o seguem (`__ntsc_copy_*`) e as que listam as chaves
+  (`__ntsc_list_*`) só têm números e memória crua, e rodam na pista numérica. A pista é tudo ou nada por função: uma chamada fora dela devolve a função ao caminho geral sem aviso;
+  `NTSC_NUM_LANE_STATS=1` diz o motivo.
+- **Medido**, instruções por operação, `-O2`, Mac arm64, da primeira correção para esta: `setState({ n })` do `native-store` com 4 campos 4448 → 1682; `{ ...a, ...b }` genérico 3427 → 1419;
+  com tipo 3572 → 1403; troca do estado inteiro 1443 → 694; `shallow` de 4 campos 12449 → 6800. Em tempo, `setState({ n })` foi de 1449 para 448 e agora 162 ns.
+- **Custo.** 18 KB no programa que copia ou lista objeto pela forma, quase todos da versão geral que cada função da pista guarda para o endereço que ela não aceita (o Android marca o byte alto
+  dos seus). Nada no que não usa: em `check:budget` só `http-server` mudou, de
+  3468336 para 3485776 bytes, 0,503% contra um limite de 0,5%: passa do limite por esta mudança.
+- **O que falta.** 45% do `shallow` são as quatro listas de `Object.keys` e `Object.values`, oito reservas de memória que morrem na mesma função. Só somem com lista na pilha (análise de
+  escape), que o compilador não tem.
+- **O que continua.** O campo opcional que faltava e é posto pela segunda origem aparece na ordem do tipo, e não no fim, como já era com tipo conhecido.
+- Teste: `fixtures/checks/language/object_spread_generic.ts` (O0 e O2).
+
+## 617) `console.log(n, f(), n)`: a variável é lida depois das chamadas · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `let r = 0; function next() { r += 1; return 1 } console.log(r, next(), r)` imprime `1 1 1`; no Node, `0 1 1`. O mesmo com um acessor no lugar da chamada. Só no `console`: numa
+  lista e numa chamada qualquer a ordem é a do JavaScript.
+- **Causa.** A correção do §230 guarda cada argumento num slot antes de escrever, menos literal, variável e estrutura literal (`llvm/emitter/runtime-console.ts`). A variável, a lista e o objeto
+  literais mudam se um argumento seguinte roda código.
+- **Correção** (2026-12-29). Tudo o que não é literal e vem antes do último argumento que roda código é guardado antes de escrever. `console.log(a, b)`, só com variáveis, fica como era.
+- **Prova.** `runtime_console_argument_order` (O0 e O2), igual ao Bun.
+- Achado escrevendo a fixture do §616.
+
+## 618) `1 / a === 1 / b` trazia o formatador de decimais inteiro para o programa · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Uma comparação que separa 0 de -0 custava 32 KB de binário, num programa que só escreve inteiros.
+- **Causa.** `sourceMayProduceDoubles` (`features/globals/index.ts`) traz o formatador quando acha uma divisão, sem olhar para onde vai o resultado.
+- **Correção.** A divisão que é operando direto de uma comparação não conta: vira booleano ali mesmo. O que está dentro dela continua contando.
+- Teste: `packages/ts-native-compiler/src/features/globals/doubles.test.ts`.
+
+## 620) `native-query`: o tipo do que está no cache é palavra de quem escreveu a chave · 2026-12-28 (ABERTO, por desenho)
+
+- **O que é.** O cache guarda consultas de tipos diferentes numa tabela só, por texto da chave. Quem pede `["user", 7]` recebe a consulta que estiver lá, e o tipo genérico não existe
+  no binário: nada confere que o que uma tela gravou como `User` é o que a outra lê como `Order`.
+- **Por que não é como no JavaScript.** Lá o engano dá `undefined`. Provado em macOS arm64, com o tipo dito errado: um número lido como texto (`.length`, `.slice`), como lista ou
+  como `Map`, um texto lido como `Map` e uma lista de números lida como lista de textos encerram o programa (SIGSEGV); um número que falta no objeto sai como `2.69e308`.
+- **O que o pacote faz.** O engano só cabe num lugar. `trustedQuery` (`packages/native-query/src/query-cache.ts`) é a única função que afirma o tipo, e não é exportada.
+  `getQueryData` só dá tipo à chave que o carrega (`queryOptions`), e `unknown` a qualquer outra; `setQueryData` só aceita a chave que o carrega. Sobra um caso: duas
+  `queryOptions` com a mesma chave e tipos diferentes. O mesmo defeito existe na original, e a regra é a mesma: uma chave, uma `queryOptions`.
+- **O que fecharia.** Uma testemunha do tipo, preenchida pelo compilador no lugar da chamada (como o `JsonReader<T>` do §611): cada consulta guardaria a sua, e a segunda `queryOptions`
+  com outro tipo lançaria um erro com o nome da chave. É mudança de contrato do compilador; não foi feita.
+
+## 621) `native-query`: o que difere de `@tanstack/query-core` 5.103.1 · 2026-12-28 (POR DESENHO)
+
+- **Prova.** `fixtures/checks/npm/native-query.ts`, 24 cenas com relógio controlado; o esperado é o que a original imprime no Node 22: 824 linhas, com estados do observador, buscas,
+  repetições, limpezas e a ordem dos avisos. As diferenças abaixo não aparecem no roteiro ou são tiradas dele ali mesmo, com comentário.
+- **Um temporizador a menos.** A original marca a limpeza ao fim de toda busca, mesmo com alguém olhando, e deixa vivo o da mutação que `clear()` apaga. Aqui a limpeza só é marcada
+  quando ninguém olha e sai com a mutação. O relógio da limpeza também não segura um programa que já acabou.
+- **`observerOptionsUpdated`** é avisado a cada `setOptions` de quem está sendo ouvido; a original compara antes as opções uma a uma.
+- **Todo erro é um `Error`.** O que foi lançado e não era vem em `cause`.
+- **Compartilhamento estrutural** reaproveita os objetos antigos dentro da resposta nova, sem criar outra: a resposta que `queryFn` deu é a que fica no cache, com partes trocadas. Instância
+  de classe, `Date`, `Map` e `Set` são comparados por identidade.
+- **Opção `undefined`** vale como não dada: o padrão entra no lugar.
+- **O resultado** é um objeto com getters: `{ ...result }` e `...rest` são recusados pelo compilador (§622).
+- Fora: a lista está em `documentation/guide/query.md`.
+
+## 622) Cópia por `...` de um valor cujo tipo repete um getter da classe: compilava e quebrava ao rodar · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `TypeError: copy.__ntsc_get_status is not a function`, sem aviso ao compilar.
+- **Causa.** `{ ...value }` leva os campos, e um getter de classe não é um deles. O TypeScript tira o getter do tipo da cópia, mas não quando uma interseção diz o membro de novo
+  (`View & { readonly status: "ok" }`, o jeito de estreitar uma união). A cópia ficava com um membro no tipo que não existe no objeto.
+- **Correção.** O compilador recusa com o nome e o lugar (`parser/accessor-field-divergence.ts`), em `{ ...value }`, `const { a, ...rest } = value` e no parâmetro. Escrito de novo depois do
+  `...`, ou tirado pelo nome, passa. Só recusa: o binário de quem compila não muda.
+- Teste: `packages/ts-native-compiler/src/parser/accessor-field-divergence.test.ts` e a fixture `copy_getter_as_field_refused`.
+
+## 623) Três limites do compilador achados com o `native-query` · 2026-12-28 (ABERTO)
+
+- **Uma função de mais de 1 MB de código não monta em arm64**: `fixup value out of range` num `cbnz` para `.L_try_catch_*`, que alcança 1 MB. Aconteceu com 24 cenas escritas no topo do módulo.
+  Saída: pôr cada parte na sua função. A correção é o salto longo quando a função passa do tamanho.
+- **`tabela[i]!.length` com `i` fora de um `number[][]`** encerrava o programa (SIGSEGV), onde o JavaScript lança `TypeError`. Corrigido em 2026-12-29: antes de ler ou escrever o tamanho de uma
+  lista, e em `push`, `pop` e `splice`, o código testa se ela existe (`llvm/emitter/absent-list.ts`). Vale para os métodos, `for...of` e uma lista passada a uma função. O desvio fica fora do
+  caminho, um por função: +0,9% de instruções num programa que só mexe em listas, e +0,5% a 1% de tamanho.
+  **Continua:** ler ou escrever um elemento de uma lista que não existe (`tabela[9]![0]`) dá `undefined` ou não faz nada, e um campo de um objeto que não existe (`linhas[9]!.n`) dá `undefined`.
+  Teste: `runtime_absent_list_throws` (O0 e O2).
+- **`console.log(k, muda(), k)`** com um `let` capturado que `muda` altera imprimia o valor novo também no primeiro argumento: corrigido, §617.
+
+## 624) Cancelar um temporizador percorria todos os outros · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `clearTimeout` do mais antigo entre 20.000 vivos custava 20.000 passos: cancelar todos nessa ordem levava 8 s, e na ordem contrária 3 ms. Um cache com um temporizador
+  por consulta (`native-query` ao limpar) cancela assim; eram 40% do tempo de buscar 1.000 consultas.
+- **Causa.** As duas tabelas de temporizadores (`features/timers/runtime/index.ts` e `kernel.ts`) guardam cada um no lugar que os últimos bits do número dizem. Os números são seguidos, então
+  os lugares também: a tabela vira uma fila só, e quem tira um do começo anda até o fim dela para fechar o buraco.
+- **Correção.** O lugar é o número vezes 40503 (ímpar: numa tabela, números seguidos nunca dividem o lugar). Média de zero a 4 passos por cancelamento, em qualquer ordem. O binário cresce 64 bytes.
+- Fixture: `native_timers_cancel_in_order`.
+
+## 625) A classe levava para o binário uma lista do que ela tem, que só o compilador lê · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `native-query` somava 1.712 KB a um programa. Com isto, o §626 e a mesma limpeza na biblioteca, soma 1.558 KB.
+- **Causa.** O objeto da classe guardava `__instanceMembers` e `__staticMembers`: um objeto por membro, com nome, tipo e uma função que calcula o valor inicial do campo. Quem usa essas listas
+  é o compilador (`runtime/core-shapes.ts`, `pipeline/module-await.ts`); nenhum código do runtime as lê. O campo de instância é escrito pelo construtor, então a função dele nunca era chamada.
+- **Correção.** Os dois lugares continuam no objeto, vazios, e só o campo estático tem função, porque ela é um passo da criação da classe.
+
+## 626) Cada leitura de campo com tipo conhecido testava duas vezes se o valor era um objeto · 2026-12-28 (CORRIGIDO)
+
+- **Causa.** O teste da forma virava um booleano, e o booleano virava um salto: 15 instruções antes de cada leitura ou escrita.
+- **Correção.** `branchOnHeapShape` (`ts-native-asm`) salta direto, com 8. O caminho de quem não é daquela forma não muda.
+- **Medido com o §625**, o mesmo `check:budget` no compilador de antes e no de agora: `work/classes` 100.240 → 83.392 bytes e 1,1% menos instruções, `fs` 1.826 → 1.687 KB, `http-server`
+  3.468 → 3.195 KB, `fetch` 1.053 → 994 KB, `json-regexp` 628 → 605 KB; os outros mudaram menos de 0,2% de tamanho e de instruções. A memória
+  varia de uma execução para outra: em `work/maps`, oito de cada, a mediana é a mesma. A linha de base guardada é anterior a muita coisa e acusa 13 programas no
+  compilador de antes, 9 no de agora.
+
+## 627) Dois arquivos com JSX, um deles com `await` no topo, não compilavam · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `duas declarações de topo com o mesmo nome: __ntsc_jsx_runtime_jsx`. Com um arquivo só, compilava.
+- **Causa.** Cada arquivo com JSX declara o mesmo nome para a função do runtime, e um basta. O módulo com `await` no topo recebe as suas constantes só quando roda, então o nome dele
+  valia `undefined` até lá, e já não era igual ao dos outros.
+- **Correção.** `pipeline/module-await.ts`: esse nome é sempre de uma função que já existe, e fica fora do que espera. Um programa sem `await` no topo não muda.
+- **Prova.** `pipeline/module-await.test.ts` e a fixture `ts_native_ui_query_order`.
+
+## 628) Getter lido por um tipo que o declara como campo: `undefined`, calado, em oito de dez formas · 2026-12-28 (CORRIGIDO)
+
+- **Sintoma.** `const p: Plain = tracked; p.isSuccess` dava `undefined` quando a classe tem `get isSuccess()` e `Plain` diz `readonly isSuccess: boolean`. O mesmo em `{ item: tracked }`, numa
+  lista, em `list.map(one)` e em `run(value, { combine: one })`, onde `one` pede um `Plain`. No Bun, certo. Achado com `useQueries({ combine })`: contava 0 em vez de 2.
+- **Causa.** `parser/accessor-field-divergence.ts` já recusava o caso, mas pulava o nome à direita de `const x: T =` e de `item:`, e não olhava dentro de listas, de promessas nem do que uma
+  função recebe e devolve.
+- **Correção.** Olha nesses lugares, até quatro níveis. É um erro de compilação, com o lugar e o que escrever; o binário não muda. Quem só usa o tipo inferido não vê nada.
+- **Objeto que troca de tipo inteiro** (2026-12-29). `const b: { item: Plain } = holder`, com `holder: { item: Tracked }`, e o que um hook devolve em `{ orders: useQuery(...) }` entregue a uma
+  função: cada campo do objeto é comparado com o do tipo de destino, por até quatro níveis, e a mensagem diz o caminho (`item.isSuccess`). Mais fundo que isso continua calado.
+- **Prova.** `parser/accessor-field-divergence.test.ts`; nos 708 programas da matriz e nos 18 apps só o caso negativo é recusado.
+- **No app de pedidos.** A consulta de CEP lia `ok` e `status` da resposta do `fetch` por um tipo assim e nunca dava certo no app compilado; no Bun passava. Esta recusa foi quem mostrou.
+- **Getter da biblioteca** (2026-12-29). A checagem desistia quando nenhum arquivo do programa escrevia um getter, e os de `Response` são da biblioteca: `const ask: Ask = (url) => fetch(url)`, com um `Ask`
+  que promete `{ status: number }`, passava. Agora confere sempre.
+
+## 639) `toFixed` abria todos os dígitos exatos do número, e `String` de decimal guardava cada passo no heap · 2026-12-29 (CORRIGIDO)
+
+- `(24.9).toFixed(2)` custava 52 mil instruções: o valor exato, em inteiros grandes, para duas casas. Agora o produto por 10^casas decide, e só vai ao valor exato
+  quando está perto demais da metade para um double dizer de que lado ele fica, ou com mais de 15 casas (`__ntsc_nf_rounded`): 1.700 instruções.
+- `String(n)`, template e concatenação com decimal: de 5.200 para 1.800. A conta era a mesma, mas a função recebia um booleano e devolvia texto, e isso tira do
+  compilador a prova de que tudo ali é número: cada dígito virava uma caixa no heap. A conta mora agora em funções que só recebem e devolvem números.
+- Conferido com o Node em 600 mil números, de 0 a 20 casas, com as metades exatas e as que só parecem metade.
+- `Math.pow(10, -5)` dá `0.00001` aqui e `0.000009999999999999999` no Node: o valor certo é o nosso.
+
+## 648) Escrever a mensagem de um erro trazia todos os vetores tipados · 2026-12-29 (CORRIGIDO)
+
+- `native:errors` perguntava `received instanceof Uint8Array` para dizer "an instance of Buffer". Citar a classe tece a família inteira (`TypedArray`, `DataView`, `ArrayBuffer`): 265 KB
+  num programa que só cria um `AbortController` (658 para 393 KB, com os símbolos). Agora lê a marca do objeto (`__ntsc_kind`), como o JSON já faz com a data.
+- **Regra para runtime:** `instanceof` de uma classe global num módulo que muitos importam custa a classe a todos eles.
+- Aqui o `AbortController` ainda chega aos vetores pelo `native:process`; sem ele, só na branch das bibliotecas.
+
+## 649) Cada função do runtime que mexe com endereços ia duas vezes no binário · 2026-12-29 (CORRIGIDO)
+
+- A pista numérica compila uma função para registradores e deixa outra, geral, para o argumento que não for o esperado. No runtime esse argumento não existe: quem chama só passa endereço,
+  tamanho e contagem. A geral era de um terço a quatro quintos do código dessas funções: 35 KB num programa que copia objeto, 65 KB com JSON.
+- Agora o tipo do parâmetro diz isso (`usize`, `i32`, `f64` de `native:ffi`) e a geral não sai (`machineOnly`, em `llvm/emitter/numeric/plan.ts`). Um inteiro que chegue guardado como
+  fração (`-0`, por exemplo) passa por um trecho único no programa, que o converte e volta. Nenhuma instrução a mais no caminho normal.
+- **Fica com as duas:** Android e Linux em arm64, porque ali o endereço não cabe nos 47 bits que a entrada confere; e a função que lê uma variável publicada.
+- Medido no Mac, `-O2`: zustand 285 para 251 KB, com persistência 557 para 505 KB.
+
+## 604) A sobra de uma lista ou de um texto segurava objetos que ninguém usa · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Abrir e fechar a mesma página de 5.000 componentes: em 32 voltas, os objetos vivos foram de 45 mil a 125 mil, em degraus de uma página inteira. Apareceu depois
+  do §603, que devolve mais vezes um bloco do mesmo tamanho, mas o defeito é de antes: o alocador antigo falha no mesmo teste.
+- **Causa.** O coletor lê o bloco de uma lista ou de um texto até o fim, também a parte ainda não preenchida. O §373 já limpava essa parte no `push` e em `lista[i] = x`. Ficaram de
+  fora o que `splice` tira (nascia com lugar para 4), `splice` que insere, `length` maior, `Object.keys` (também 4) e o texto que cresce com `+=`: ali sobravam endereços do dono
+  anterior da memória, e um objeto novo no mesmo endereço ficava vivo.
+- **Correção.** `splice` que insere e `length` crescem por `ntsc_array_grow`, a função que já limpava. O que `splice` tira e `Object.keys` nascem do tamanho exato. O texto que
+  cresce limpa a sobra do bloco novo (`llvm/emitter/string-append.ts`).
+- **Custo.** Nenhum medido: tamanho igual, e instruções a menos de 0,2% de antes em todos os programas do `check:budget`.
+- **Limite.** O de sempre (§373): o que `pop`, `shift` e `length = 0` deixam no bloco. E em `-O0` um quadro da pilha guarda endereços próprios.
+- Teste: `fixtures/checks/native-gc/spare-room.ts` (`gc_spare_room_o2`); numa tela, `benchmarks/ui-hooks/limits` com `leaves`.
+
+## 650) No arm64, a passada que encurta o acesso ao quadro não tocava em função nenhuma · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** `NTSC_ASM_POST_STATS=1` num programa com a TanStack Query: 1.184 funções, 1.184 rejeitadas (`sp-writeback:stp`). Só tamanho e tempo: o resultado sempre foi certo.
+- **Causa.** Desde a alocação de registradores, a função abre com `stp x29, x30, [sp, #-96]!` (o par e os registradores salvos num bloco só). O leitor (`post/arm64-parse.ts`) só
+  conhecia `#-16`, e forma desconhecida deixa a função inteira como está. Um quadro maior que 4.095 bytes tinha ainda a constante escrita sem `lsl #0`.
+- **Correção.** O leitor aceita o bloco do par `x29`/`x30`, de qualquer tamanho; a leitura para o próprio `x16` também encurta. E o que sobrava em volta: `foldFarBranches` junta o par
+  que outro par deixou, `post/neighbours.ts` faz de duas gravações vizinhas um `stp` e não relê o que acabou de gravar, o cabeçalho de um objeto grava zero por `xzr`, e os
+  argumentos que faltam numa chamada levam `undefined` de um registrador só. A função de cada método de classe nasce em `_ntsc_method_object`, e um objeto novo grande preenche os
+  campos em laço.
+- **Medida.** O programa da Query (`benchmarks/native-query/size-with.ts`, `-O2`): 268.119 -> 255.468 instruções.
+- Testes: `post/frame-access.test.ts`, `post/neighbours.test.ts`, `branches.test.ts`, `llvm/emitter/method-environment.test.ts`.
+
+## 651) Dar uma chave nova a um objeto custava 547 ns · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** `{}` mais uma chave que o tipo não declara: 547 ns contra 1 no Node; `Object.groupBy` paga isso uma vez por grupo. Só tempo e tamanho: o resultado sempre foi certo.
+- **Causa.** Não era a descrição do objeto, como o levantamento supunha. O runtime das chaves (`features/objects/runtime/expando.ts`) corria inteiro fora da pista numérica, com cada
+  endereço embrulhado e desembrulhado como número: ela recusava `mem.wordBytes()`, `mem.copy`, `mem.fill` e o que uma função de C devolve, e a tabela de nomes era `number[]`.
+- **Correção.** A pista entende os quatro, e a tabela de nomes vive em memória crua (endereço da cópia, texto e hash por nome); a lista de textos continua sendo a raiz do coletor.
+- **Medida.** 1,5 milhão de `Object.groupBy` de 4 itens, `-O2`, Mac arm64: 27,97 -> 18,18 bilhões de instruções (-35%) e o programa de 194.760 para 160.392 bytes. `{}` e uma chave: 547 -> 312 ns.
+- **Falta.** O que sobra é a alocação do objeto com lugar para chaves e o agrupamento em si; o Node ainda é mais rápido.
+- Testes: `llvm/emitter/numeric/numeric-lane.test.ts` (os dois últimos) e as fixtures de objeto, espalhamento, `delete` e JSON da matriz.
+
+## 652) O compilador não terminava com `native:http2`, e um programa sem parâmetros de máquina não ligava · 2026-12-29 (CORRIGIDO)
+
+- Só na branch das bibliotecas; achados pela matriz (`native_http2_set_local_window_size`, `object_literal_written_order_o2`) antes de chegar à `integracao/0.0.3`.
+- **Laço sem fim.** `namespaceImportOf` (`runtime/module-p1.ts`) segue os apelidos um passo por vez, e o verificador responde com o próprio apelido quando não há passo seguinte. Agora
+  para no que já viu e cai na busca de sempre.
+- **`Undefined symbols: __ntsc_num__words`.** A entrada de uma função da pista sem parâmetro ainda levava o trecho para argumento recusado, que ali nunca corre, e o destino dele só sai
+  no binário quando alguma função tem parâmetro. O trecho não é mais escrito.
+
+## 653) Uma soma de vários textos fazia um texto por `+` · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** `a + "/" + b + "?" + a`: 2.400 instruções. Cada `+` alocava e copiava tudo o que veio antes, e um template fazia dois por valor, mesmo com o pedaço vazio.
+- **Correção.** `llvm/emitter/text-join.ts`: a soma cuja esquerda já é texto, e o template, avaliam e convertem os pedaços na ordem do JavaScript e chamam `ntsc_text_join` uma vez
+  (até seis pedaços por chamada; quatro no Windows). Ela mede tudo, aloca uma vez e copia uma vez. Com metade de par (`"\ud83d"`) os pedaços vão dois a dois pelo `ntsc_strcat`, que sabe
+  juntar as metades. Soma de dois continua no `ntsc_strcat`; no ARMv7 nada mudou.
+- **Medida.** Mac arm64, `-O2`, 3 milhões de voltas: 7,21 -> 3,38 bilhões de instruções (-53%), 1,46 -> 0,34 s de processador. O programa da Query ficou do mesmo tamanho (+48 bytes).
+- **Falta.** O Node anota os pedaços e só junta quando alguém lê; por isso ainda é mais rápido. O que sobra aqui é a alocação.
+- Testes: `llvm/emitter/text-join.test.ts` e `language_string_join_pieces` (O0 e O2), conferida também em x86-64, no Windows e no Android.
+
+## 654) `JSON.parse<T>` copiava a resposta inteira e fazia um texto de cada chave · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** 17,2 mil instruções para ler 45 bytes. É o caminho de `fetch`, axios, Query e zustand com tipo.
+- **Causas**, medidas uma a uma no mesmo programa (300 mil leituras, Mac arm64, `-O2`, bilhões de instruções):
+  - 5,17 -> 3,87: quase toda chamada para pular espaço não acha nenhum; agora sai na primeira comparação, e a posição é lida sem passar por outra função.
+  - 3,87 -> 3,50: cada chave virava um texto novo, comparado e jogado fora. Agora é comparada onde está (`__ntsc_json_pass_key_cursor_api`); só a que tem escape ainda vira texto.
+  - 3,50 -> 3,10: os três laços sobre os bytes usam o endereço do texto e correm na pista numérica.
+  - 3,10 -> 2,81: a resposta era guardada como modelo e devolvida em cópia já na primeira leitura, à espera do mesmo texto outra vez. Agora a primeira só anota o texto; o modelo nasce na segunda.
+- **No total:** -46% de instruções. Ler sempre o mesmo texto custa o mesmo que antes (365 milhões), e a última resposta não fica mais presa na memória.
+- **Defeito que saiu junto:** a chave vazia (`{ "": 1 }` com `interface { "": number }`) era recusada como campo desconhecido.
+- Teste: `native_json_typed_keys` (O0 e O2), conferido também em x86-64 e com coleta forçada.
+
+## 655) `{ ...dicionário, campo }` punha o campo antes das chaves do dicionário · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Com `record: Record<string, string>`, `{ ...record, last: "z" }` listava `last` primeiro (`Object.keys`, `for...in`, `JSON.stringify`). O mesmo em `{ first, ...record, last }`. Os
+  valores estavam certos; só a ordem diferia do JavaScript.
+- **Causa.** O literal nascia com a forma do tipo, que tem os campos declarados, e as chaves do dicionário entravam depois dela, como chaves extras (§115).
+- **Correção.** `optimizer/resolve-typed-layout-pass.ts`: um literal que escreve um campo depois de espalhar um dicionário nasce sem forma, e guarda as chaves na ordem em que foram escritas. O
+  dicionário no fim (`{ first, ...record }`) continua com forma: ali a ordem já é a certa.
+- **Fica como é.** `{ ...a, campo }` com `a` de tipo fechado lista na ordem do tipo (§89).
+- **Prova.** `language_object_spread_dictionary_order` (O0 e O2), igual ao Bun.
+
+## 656) Android: o identificador de um campo do Java passava como `usize` e fechava o programa · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Num Android 16 (ART 373041800), o primeiro emoji que o app pedia ao sistema encerrava o processo com SIGABRT, sem mensagem.
+- **Causa.** `GetStaticFieldID` devolveu `0x008000006f9ff9a0`. É um valor opaco, que só o Java lê, mas estava declarado `usize`, que é número: acima de 2^53 a volta do C encerra o programa
+  (§358). Em ART anterior o valor cabia, por isso a prova passava.
+- **Correção.** `ts-native-ui-android/src/{system-letters,native-layer}.ts` declaram identificador de método e de campo como `ptr`, que guarda os 64 bits. `android:` e os outros pacotes já faziam assim.
+- **Prova.** `java-ids.test.ts` recusa `usize` num identificador em qualquer pacote; `ts_native_ui_android_system_letters` roda no aparelho.
+- Junto: `android_call` esperava que `"ç".slice(0, 1)` cortasse a letra ao meio, o que deixou de acontecer com `length` em UTF-16; agora corta um emoji.

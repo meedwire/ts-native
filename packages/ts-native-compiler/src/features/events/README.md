@@ -3,7 +3,7 @@
 Responsabilidade:
 - orquestrar bindings, runtime e transforms da feature `native:events`;
 - expor um `EventEmitter` compatível com o subset necessário para `native:stream` e `native:net`;
-- os globais `EventTarget`, `Event`, `CustomEvent`, `DOMException`, `AbortSignal` e `AbortController` (KNOWN_ISSUES §201): `runtime/event-target.ts`, tecido só quando o programa nomeia um deles (`EVENT_TARGET_GLOBALS` em `index.ts`; o lowering troca o identificador livre pela classe do runtime). A feature preenche os ganchos fracos de outros runtimes que dependem dele: o `getEventListeners` de um `EventTarget` e o que o `native:stream` pergunta a um `AbortSignal` (`EVENT_TARGET_HOOKS`).
+- os globais `EventTarget`, `Event`, `CustomEvent`, `DOMException`, `AbortSignal` e `AbortController` (KNOWN_ISSUES §201): `runtime/event-target.ts` (o `DOMException` mora em `runtime/dom-exception.ts`, que outro runtime importa sem levar o resto), tecido só quando o programa nomeia um deles (`EVENT_TARGET_GLOBALS` em `index.ts`; o lowering troca o identificador livre pela classe do runtime). A feature preenche os ganchos fracos de outros runtimes que dependem dele: o `getEventListeners` de um `EventTarget` e o que o `native:stream` pergunta a um `AbortSignal` (`EVENT_TARGET_HOOKS`).
 
 Fronteira:
 - manter coordenação no módulo de feature;

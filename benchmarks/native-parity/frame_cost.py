@@ -1,5 +1,5 @@
 import subprocess,sys,time,os,re
-sys.argv=[sys.argv[0]]; os.environ["ANDROID_SERIAL"]="JJ5LJJXGDYA6Y94L"
+sys.argv=[sys.argv[0]]
 import shlex, importlib.util as u
 k=u.spec_from_file_location('parity_measure','benchmarks/native-parity/measure.py'); m=u.module_from_spec(k); k.loader.exec_module(m)
 def sh(c): return subprocess.run(["adb","-s",os.environ["ANDROID_SERIAL"],"shell",c],capture_output=True,text=True).stdout

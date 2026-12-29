@@ -16,6 +16,7 @@ import {
   __ntsc_process_posix_pid,
   __ntsc_process_posix_poll_wait,
   __ntsc_process_posix_read_strings,
+  __ntsc_process_posix_statm_rss,
   __ntsc_process_posix_write,
   __ntsc_process_posix_chdir,
 } from "./posix.ts";
@@ -105,25 +106,9 @@ export function __ntsc_process_os_hrtime(): number[] {
 
 const __NTSC_PROCESS_LINUX_SC_PAGESIZE = 30;
 
-/** The resident set size in bytes: the second field of /proc/self/statm (pages) times the page size. -1 when /proc is unreadable. */
+/** The resident set size in bytes. -1 when /proc is unreadable. */
 export function __ntsc_process_os_rss(): number {
-  const lines = __ntsc_process_posix_read_strings("/proc/self/statm");
-  if (lines.length === 0) return -1;
-  const text = lines[0]!;
-  let index = 0;
-  while (index < text.byteLength && text.byteAt(index) !== 32) index += 1;
-  index += 1;
-  let pages = 0;
-  let digits = 0;
-  while (index < text.byteLength) {
-    const digit = text.byteAt(index) - 48;
-    if (digit < 0 || digit > 9) break;
-    pages = pages * 10 + digit;
-    digits += 1;
-    index += 1;
-  }
-  const pageSize = __ntsc_process_linux_sysconf(__NTSC_PROCESS_LINUX_SC_PAGESIZE);
-  return digits > 0 && pageSize > 0 ? pages * pageSize : -1;
+  return __ntsc_process_posix_statm_rss(__ntsc_process_linux_sysconf(__NTSC_PROCESS_LINUX_SC_PAGESIZE));
 }
 
 /** The signals of Linux in the order of their numbers, which start at 1. */

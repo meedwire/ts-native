@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-ui",
-  "version": "0.0.3-beta",
+  "version": "0.0.4-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -24,6 +24,7 @@
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./app.tsconfig.json": "./app.tsconfig.json",
     "./nodes": "./src/nodes.ts",
+    "./work": "./src/work.ts",
     "./package.json": "./package.json"
   },
   "nativeCompiler": {

@@ -1,7 +1,8 @@
 /** `ts-native build` do molde `app`: do `.tsx` ao que o sistema abre. O trabalho de cada sistema esta em `hosts.ts`. */
 import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { buildAndroidApp, buildIosApp, buildMacApp, buildWindowsApp, type AppBuild } from "@meedwire/ts-native-ui-app/hosts";
+import { buildAndroidApp, buildIosApp, buildMacApp, buildWindowsApp, fileName, type AppBuild } from "@meedwire/ts-native-ui-app/hosts";
+import { makeAndroidLauncher, putLauncher, unpackVersion } from "./update-build.ts";
 import { hostDirFor, type BuildOptions, type BuildOutput, type Platform, type ProjectContext, type ProjectManifest } from "./project.ts";
 
 export function resolveAppEntry(ctx: ProjectContext): string {
@@ -32,8 +33,24 @@ export function buildApp(ctx: ProjectContext, platform: Platform, options: Build
   const app = appBuildOf(ctx, platform, options);
   const notes = [app.host ? `host do projeto: ${relative(ctx.root, app.host)}/` : `host do ts-native${platform === "windows" || platform === "ios" ? "" : ` ("ts-native eject --platform ${platform}" traz uma copia para o projeto)`}`];
   if (platform === "macos") return { platform, artifact: buildMacApp(app), kind: "app-bundle", notes };
-  if (platform === "android") return { platform, artifact: buildAndroidApp({ ...app, release: options.release }), kind: "apk", notes };
-  if (platform === "windows") return { platform, artifact: buildWindowsApp(app), kind: "app-folder", notes };
+  if (platform === "android") {
+    const launcher = ctx.manifest.updates === undefined ? undefined : makeAndroidLauncher({ id: app.id, number: app.version ?? "1.0.0", work: app.out });
+    const artifact = buildAndroidApp({ ...app, release: options.release, ...(launcher === undefined ? {} : { launcher: launcher.assembly }) });
+    if (launcher !== undefined) {
+      unpackVersion(artifact, resolve(app.out, fileName(app.name)), launcher.shipped);
+      notes.push(`atualizacao: versao ${launcher.shipped.version.release}; "ts-native update publish --platform=android" mostra o que iria para o servidor`);
+      if (ctx.manifest.updates?.url.startsWith("http:")) notes.push('atualizacao: o Android so aceita "https://"; com "http://" o app precisa de android:usesCleartextTraffic no AndroidManifest.xml dele');
+    }
+    return { platform, artifact, kind: "apk", notes };
+  }
+  if (platform === "windows") {
+    const artifact = buildWindowsApp(app);
+    if (ctx.manifest.updates) {
+      const { release } = putLauncher(artifact, { name: fileName(app.name), id: app.id, number: app.version ?? "1.0.0", about: resolve(app.out, "about.s"), work: app.out });
+      notes.push(`atualizacao: versao ${release}; \"ts-native update publish\" mostra o que iria para o servidor`);
+    }
+    return { platform, artifact, kind: "app-folder", notes };
+  }
   if (platform === "ios") {
     if (options.device) notes.push("sem assinatura: o iPhone so abre depois de assinado (documentation/guide/using.md)");
     return { platform, artifact: buildIosApp({ ...app, device: options.device }), kind: "app-bundle", notes };

@@ -47,7 +47,9 @@ test("the Android library has every function that the Activity declares", () => 
 // `dlsym` sees only what the library of the app is linked to: without this no picture of a file shows on Android, and nothing says why.
 test("the Android library is linked to what decodes the pictures", () => {
   const cmake = readFileSync(join(root, "packages/ts-native-ui-android/host/app/CMakeLists.txt"), "utf8");
-  expect(/target_link_libraries\(app ([^)]*)\)/.exec(cmake)![1]!.split(" ")).toContain("jnigraphics");
+  // The app is `app` by itself and `version` behind the launcher of the updates: the same line links both.
+  expect(cmake).toMatch(/set\(program version\)[\s\S]*set\(program app\)/);
+  expect(/target_link_libraries\(\$\{program\} ([^)]*)\)/.exec(cmake)![1]!.split(" ")).toContain("jnigraphics");
 });
 
 // Only `ts-native dev` makes an app that takes code while it runs: any other has no part of it, whatever is said around.

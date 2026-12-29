@@ -63,3 +63,26 @@ test("a passada FFI casa as declaracoes pelo nome que o rename deu", () => {
   const plain = resolveNativeFfiPass({ statements, bindings });
   expect(plain.filter((stmt) => stmt.kind === "decl").length).toBe(4);
 });
+
+test("uma local com o nome de uma funcao da FFI e dela no bloco inteiro, e so nele", () => {
+  const a = source("/m/a.ts", `const libc = foreign.lib("c");\nconst end = libc.fn<() => i32>("getpid");`);
+  const bindings = collectNativeFfiBindingsFromSources([a], checker);
+  const read = (): TopLevelStmt => ({ kind: "expr", ir: { kind: "Identifier", name: "end" } });
+  const local: TopLevelStmt = { kind: "decl", name: "end", initializer: { kind: "Literal", value: 1 } };
+  const run = (body: TopLevelStmt[], params: string[] = []): string[] => {
+    const names: string[] = [];
+    JSON.stringify(resolveNativeFfiPass({ statements: [{ kind: "function", name: "f", params, body }], bindings }), (_, value) => {
+      if (value?.kind === "Identifier") names.push(value.name);
+      return value;
+    });
+    return names;
+  };
+  const ffi = "__ntsc_ffi_end", yes: IRNode = { kind: "Literal", value: true };
+  expect(run([read()])).toEqual([ffi]);
+  expect(run([local, read()])).toEqual(["end"]);
+  expect(run([read()], ["end"])).toEqual(["end"]);
+  expect(run([{ kind: "if", condition: yes, then: [local, read()] }, read()])).toEqual(["end", ffi]);
+  expect(run([{ kind: "for", init: [local], condition: yes, body: [read()] }, read()])).toEqual(["end", ffi]);
+  expect(run([{ kind: "forOf", variable: "end", iterable: yes, body: [read()] }, read()])).toEqual(["end", ffi]);
+  expect(run([{ kind: "try", tryBody: [read()], catchClause: { variable: "end", body: [read()] }, finallyBlock: [read()] }])).toEqual([ffi, "end", ffi]);
+});

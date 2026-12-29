@@ -47,7 +47,10 @@ export const androidFeature: FeatureModule<null, null> = {
     platforms: ["android"],
     extension: ".kt",
     generate({ names, code, words, imported, artifactMode, path }: SystemModulesParams): SystemModuleFiles {
-      if (artifactMode !== "shared") throw new Error(`${names[0] === undefined ? code[0] : `android:${names[0]}`}: there is no Java in an executable; build the app, or a library with --artifact=shared`);
+      // An executable that only gives an Activity (a test of the renderer) has nobody to receive it: what asks for one is refused below.
+      const asks = names.find((name) => name !== "host") ?? code[0];
+      if (artifactMode !== "shared" && asks === undefined) return { files: new Map([[path("host"), "export function provideActivity(_host: number): void {}\n"]]) };
+      if (artifactMode !== "shared") throw new Error(`${names.includes(asks ?? "") ? `android:${asks}` : asks}: there is no Java in an executable; build the app, or a library with --artifact=shared`);
       const files = new Map<string, string>(), classesPath = path("all/classes"), packages = names.filter((name) => name !== "host" && name !== "app");
       if (names.includes("host")) files.set(path("host"), words === undefined ? "export function provideActivity(host: number): void;\n" : `export { provideActivity } from "${HOST}";\n`);
       if (packages.length === 0 && code.length === 0 && !names.includes("app")) return { files };

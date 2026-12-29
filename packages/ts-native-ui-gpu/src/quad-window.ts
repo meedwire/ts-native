@@ -21,6 +21,8 @@ const QUAD_ROOM = 1 << 16;
 const AROUND_WHITE = { r: 1, g: 1, b: 1, a: 1 };
 // ms between two looks at the pictures that are being decoded.
 const PICTURE_LOOK = 4;
+// ms until a frame that had no picture of the system to draw in is tried again. The system may hold the program for a second at each try.
+const MISSED_LOOK = 500;
 
 export class QuadWindow {
   app: () => UINode;
@@ -52,6 +54,8 @@ export class QuadWindow {
   backdrop = -1;
   // Since the last look at the garbage.
   ran = false;
+  // The instant of the last frame.
+  now = 0;
   pictures = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
 
   constructor(app: () => UINode, sheet: Stylesheet) {
@@ -98,18 +102,21 @@ export class QuadWindow {
     this.ran = true;
     if (this.width === 0) return -1;
     this.running = true;
+    this.now = now;
     let screen = this.screen;
     if (screen === undefined) {
       screen = new Screen(this.app(), this.sheet, this.width / this.scale, this.height / this.scale, this.scale, this.dark);
       this.screen = screen;
     }
     const looks = screen.frame(now);
-    if ((looks || this.stale) && this.open) this.draw(screen);
+    if (looks) this.stale = true;
+    if (this.stale && this.open) this.draw(screen);
     this.pictures.look(screen);
     this.running = false;
     // A component told something while the page moved it.
     if (this.natives !== undefined && hasChangedWatchers()) return 0;
-    const wait = Math.min(screen.wake, this.pictures.busy ? now + PICTURE_LOOK : Infinity) - now;
+    const missed = this.stale && this.open;
+    const wait = Math.min(screen.wake, this.pictures.busy ? now + PICTURE_LOOK : Infinity, missed ? now + MISSED_LOOK : Infinity) - now;
     return wait <= 0 ? 0 : wait < 1e9 ? Math.ceil(wait) : -1;
   }
   // Whether what is written over the color around the page is dark.
@@ -122,6 +129,7 @@ export class QuadWindow {
     if (collectWhenStill(rested, ran ? PAGE_RAN : entries)) return true;
     const renderer = this.renderer;
     if (!rested || renderer === undefined) return false;
+    this.pictures.leave(this.now, (image): void => renderer.dropImage(image));
     const more = renderer.warm();
     if (!more) keepPrograms();
     return more;
@@ -140,7 +148,7 @@ export class QuadWindow {
       }
       for (const up of pictureUploads.splice(0)) {
         if (up.drops !== 0) renderer.dropImage(up.drops);
-        renderer.setImage(up.image, up.width, up.height, up.address);
+        renderer.setImage(up.image, up.width, up.height, up.address, up.solid);
       }
       this.pictures.uploaded();
       const frame: QuadFrame = {

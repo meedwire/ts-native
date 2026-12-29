@@ -301,6 +301,7 @@ class Analysis {
         this.expression(s.base, state); this.expression(s.offset, state); this.expression(s.value, state);
         this.touch(s.base, s.offset, state);
         return;
+      case "range": for (const arg of s.args) this.expression(arg, state); return;
       case "run": this.pass(s.callee, s.args, state); return;
       case "if": {
         const [yes, no] = this.condition(s.condition, state.clone());
@@ -424,6 +425,7 @@ class SignedZeros {
         case "setModule": this.expression(s.value, true, fn); break;
         case "evaluate": this.expression(s.value, false, fn); break;
         case "store": this.expression(s.base, false, fn); this.expression(s.offset, false, fn); this.expression(s.value, s.cell.float, fn); break;
+        case "range": for (const arg of s.args) this.expression(arg, false, fn); break;
         case "run": this.args(s.callee, s.args, fn); break;
         case "if": this.expression(s.condition, false, fn); this.statements(s.then, fn); this.statements(s.otherwise, fn); break;
         case "loop":
@@ -523,6 +525,7 @@ function markIntegrals(functions: ReadonlyMap<string, NumericFunction>): void {
       },
       statement: (s) => {
         if (s.kind === "store") { mark(s.base); mark(s.offset); if (!s.cell.float) mark(s.value); }
+        else if (s.kind === "range") for (const arg of s.args) mark(arg);
         else if (s.kind === "run") args(s.callee, s.args);
       },
     });

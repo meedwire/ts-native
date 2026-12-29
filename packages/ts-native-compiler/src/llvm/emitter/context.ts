@@ -3,6 +3,7 @@
  *
  * See `./README.md` for maintenance contracts and parity rules.
  */
+import type { AbsentListExit } from "./absent-list.ts";
 import type { Machine } from "./numeric/machine.ts";
 import { numberProofEnabled } from "./f64-abi.ts";
 import type {
@@ -361,6 +362,7 @@ export interface EmitterContext {
   varStringFromPtrBySlot: Set<string>;
   varErrorStructBySlot: Set<string>;
   runtimeStrcatUsed: boolean;
+  runtimeTextJoinUsed: boolean;
   runtimeStrsliceUsed: boolean;
   runtimeNumberHelpersUsed: boolean;
   /** A native:crypto kernel was called: the backend appends its helpers. */
@@ -380,6 +382,7 @@ export interface EmitterContext {
   runtimeHiddenKeysUsed: boolean;
   /** Some call binds a class method at run time: the helper that makes its record is emitted. */
   runtimeMethodEnvironmentUsed: boolean;
+  runtimeMethodObjectUsed: boolean;
   runtimeArrayGrowUsed: boolean;
   runtimeStringAppendUsed: boolean;
   /** Class members whose environment parameter is the receiver (`receiver-members.ts`). */
@@ -440,6 +443,8 @@ export interface EmitterContext {
   f64Wrappers: ReadonlyMap<string, F64WrapperOp>;
   /** Id de slot FP (parametro/local cru da funcao em emissao) -> deslocamento a partir do registrador de frame. */
   f64SlotOffsets: Map<number, number>;
+  /** Where the function being emitted throws for a list that is not there (absent-list.ts); null outside a function. */
+  absentList: AbsentListExit | null;
   /** Emite a chamada direta a uma funcao FP e deixa o retorno em d0 (nao boxa). */
   emitF64Call: (node: Extract<IRNode, { kind: "Call" }>, symtab: Symtab) => void;
   /** Endereco de um acesso `native:mem` (base + deslocamento literal), para a lane de double ler `mem.readF64/F32` direto. */
@@ -727,6 +732,7 @@ export function createEmitterContext(params: {
     varStringFromPtrBySlot: new Set(),
     varErrorStructBySlot: new Set(),
     runtimeStrcatUsed: false,
+    runtimeTextJoinUsed: false,
     runtimeStrsliceUsed: false,
     runtimeNumberHelpersUsed: false,
     runtimeCryptoHelpersUsed: false,
@@ -736,6 +742,7 @@ export function createEmitterContext(params: {
     runtimePropertySiteUsed: false,
     runtimeHiddenKeysUsed: false,
     runtimeMethodEnvironmentUsed: false,
+    runtimeMethodObjectUsed: false,
     runtimeArrayGrowUsed: false,
     runtimeStringAppendUsed: false,
     receiverMembers: params.receiverMembers,
@@ -770,6 +777,7 @@ export function createEmitterContext(params: {
     f64Abi: new Map(),
     f64Wrappers: new Map(),
     f64SlotOffsets: new Map(),
+    absentList: null,
     emitF64Call: () => {
       throw new Error("emitF64Call is not initialized");
     },

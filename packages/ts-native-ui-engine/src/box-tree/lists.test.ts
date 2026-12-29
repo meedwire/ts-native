@@ -5,9 +5,9 @@ import { parse } from "@meedwire/ts-native-ui-css";
 import { computed, jsx, signal, type UINode } from "@meedwire/ts-native-ui";
 import { FlatList, ScrollView } from "@meedwire/ts-native-ui-react-native";
 import { loadSheet } from "./cascade";
-import { clearTree } from "./compose";
+import { clearTree, nodeKinds } from "./compose";
 import { StyleBook } from "./styles";
-import { N_H, N_UP, N_X, N_Y, NODE, PX } from "./tables";
+import { B_ELEMENT, F_NONE, N_BITS, N_H, N_SPAN, N_STYLE, N_UP, N_W, N_X, N_Y, NODE, PX, S_FLAGS, STYLE, styleTable } from "./tables";
 import { addressOf, placesLooked, Tree, type Place } from "./tree";
 
 const CSS = ".ntui-rn-view{display:flex;flex-direction:column;align-items:stretch;flex-shrink:0;position:relative;min-width:0;min-height:0;box-sizing:border-box}"
@@ -171,4 +171,79 @@ test("a list that does not scroll by itself follows what scrolls around it, and 
   for (let i = 0; i < 50; i++) expect(tree.update()).toBe(false);
   expect(placesLooked - looked).toBe(0);
   tree.unmount();
+});
+
+test("a row that comes does not look into those that are there already", () => {
+  // What is asked of the props of the rows in each step, with a view that holds few of them and with one that holds many.
+  const asks = (height: number, places: string): number => {
+    clearTree();
+    let asked = 0;
+    const Part = (p: { name: string }): UINode => jsx("b", { children: p.name } as never);
+    const Row = (p: { item: { i: number } }): UINode => jsx("div", { id: "r" + p.item.i, className: "row", onClick: () => {}, children: jsx(Part as never, { get name(): string { asked += 1; return "row"; } } as never) } as never);
+    const data = Array.from({ length: 700 }, (_, i) => ({ i }));
+    const tree = new Tree(new StyleBook(loadSheet(parse(CSS + `.row{height:40px}.view{height:${height}px}` + places), 400, height), { width: 400, height, rootFontSize: 16, time: 0 }), 400, height);
+    tree.mount(jsx(FlatList as never, { nativeID: "list", className: "view", data, keyExtractor: (item: { i: number }) => "k" + item.i, estimatedItemSize: 40,
+      renderItem: (row: { item: { i: number } }) => { const item = row.item; return jsx(Row as never, { get item(): { i: number } { asked += 1; return item; } } as never); } } as never));
+    const view = (): Place => tree.places.find((p) => p.element?.className.includes("view") === true)!;
+    for (let step = 0; step < 10; step++) { tree.scrollTo(view(), 0, view().y + 40 * PX); tree.settle(); }
+    asked = 0;
+    for (let step = 0; step < 20; step++) { tree.scrollTo(view(), 0, view().y + 40 * PX); tree.settle(); }
+    tree.unmount();
+    return asked / 20;
+  };
+  for (const places of ["", ".row:first-child b{color:red}"]) {
+    const few = asks(400, places), many = asks(2400, places);
+    expect(few).toBeLessThanOrEqual(12);
+    expect(many, `${few} with few rows in view, ${many} with many`).toBeLessThanOrEqual(few + 1);
+  }
+});
+
+test("rows put in and taken out leave the same page as all of them written again", () => {
+  // Every node and every place, as numbers. Where a hidden box would be is not said.
+  const all = (tree: Tree): string => {
+    const out: string[] = [];
+    for (let i = 0; i < mem.readI32(tree.root, N_SPAN); i++) {
+      const n = tree.root + i * NODE, number = (n - addressOf(0)) / NODE, hidden = (mem.readI32(styleTable, mem.readI32(n, N_STYLE) * STYLE + S_FLAGS) & F_NONE) !== 0;
+      out.push([(mem.readI32(n, N_BITS) & B_ELEMENT) === 0 ? -1 : mem.readI32(nodeKinds, number * 4), ...(hidden ? [N_STYLE, N_UP, N_SPAN] : [N_STYLE, N_UP, N_SPAN, N_X, N_Y, N_W, N_H]).map((at) => mem.readI32(n, at))].join(" "));
+    }
+    for (const p of tree.places) out.push([p.kind, p.node, p.count, p.outer === undefined ? -1 : tree.places.indexOf(p.outer), p.element?.id ?? "", p.gone, p.kept].join(" "));
+    return out.join("\n");
+  };
+  const rules: [string, boolean][] = [["", true], [".row:nth-child(3n+1){margin-left:5px}.row:first-child b{padding-left:4px}.row:last-child{height:70px}.row:empty{height:9px}", true],
+    [".mark + .row{padding-left:3px}", false], [".row:nth-of-type(even){margin-left:5px}", false]];
+  for (const [css, passes] of rules) for (const odd of [false, true]) for (const scrolls of [true, false]) {
+    clearTree();
+    const beat = signal(0), many = signal(500);
+    const Row = (p: { i: number }): UINode => {
+      const row = jsx("div", { id: "r" + p.i, className: (p.i % 7 === 3 ? "row mark t" : "row t") + p.i % 4, onClick: () => {}, children: p.i % 5 === 0 ? [jsx("b", { children: "row " + p.i } as never), beat as never, jsx("i", { style: { position: "absolute" }, children: "x" } as never)] : p.i % 11 === 0 ? undefined : "row " + p.i } as never);
+      return !odd || p.i % 13 !== 6 ? row : p.i % 2 === 0 ? null as unknown as UINode : [row, jsx("p", { children: "two" } as never)] as unknown as UINode;
+    };
+    const App = (): UINode => {
+      const list = jsx(FlatList as never, { nativeID: "list", className: scrolls ? "view" : "", scrollEnabled: scrolls, contentContainerClassName: "gap", data: Array.from({ length: many.get() }, (_, i) => ({ i })), keyExtractor: (item: { i: number }) => "k" + item.i, estimatedItemSize: 50, renderItem: (row: { item: { i: number } }) => jsx(Row as never, { i: row.item.i } as never) } as never);
+      const parts = [jsx("div", { className: "t1", onClick: () => {}, children: "before" } as never), list, jsx("div", { className: "t2", onClick: () => {}, children: "after" } as never)];
+      return scrolls ? jsx("div", { children: parts } as never) : jsx(ScrollView as never, { nativeID: "page", className: "view", children: parts } as never);
+    };
+    const tree = new Tree(new StyleBook(loadSheet(parse(CSS + css), 400, 700), { width: 400, height: 700, rootFontSize: 16, time: 0 }), 400, 700);
+    tree.mount(jsx(App as never, {} as never));
+    const view = (): Place => tree.places.find((p) => p.element?.className.includes("view") === true)!, pass = tree.passRows.bind(tree);
+    let passed = 0, whole = 0;
+    tree.passRows = (place, rows) => { const done = pass(place, rows); if (done) passed += 1; else whole += 1; return done; };
+    for (let step = 0; step < 160; step++) {
+      const turn = random(20);
+      if (turn === 0) beat.set(step);
+      if (turn === 1) many.set(480 + random(40));
+      tree.update();
+      tree.scrollTo(view(), 0, view().y + (turn === 2 ? random(9000) - 4000 : random(300) - (step % 60 < 40 ? 80 : 220)) * PX);
+      tree.settle();
+      // Those are gone through one by one. Written once more they count from another row, and do not know the one before the first.
+      if (!passes || (odd && css !== "")) continue;
+      const now = all(tree), list = tree.places.find((p) => p.rows !== undefined)!;
+      tree.replace(list, list.source);
+      tree.layoutTouched();
+      expect(now === all(tree), css + " " + odd + " " + scrolls + " step " + step).toBe(true);
+    }
+    if (passes && !(odd && css !== "")) expect(passed).toBeGreaterThan(whole * 4);
+    if (!passes) expect(passed).toBe(0);
+    tree.unmount();
+  }
 });

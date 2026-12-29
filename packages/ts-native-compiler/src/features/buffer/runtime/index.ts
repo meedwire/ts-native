@@ -8,7 +8,8 @@
  * sequences with U+FFFD like the WHATWG decoder.
  *
  * Top-level names carry the __ntsc_buffer_ prefix and are exported as Node's.
- * Not yet: BigInt reads/writes, Blob, File, transcode.
+ * `atob`, `isUtf8`, `transcode`, `Blob` and the like have their own files (PIECES of ../index.ts).
+ * Not yet: BigInt reads/writes.
  */
 import { mem } from "native:mem";
 import {
@@ -893,22 +894,6 @@ function __ntsc_buffer_search(buffer: Uint8Array, value: string | number | Uint8
   return -1;
 }
 
-function __ntsc_buffer_atob(text: string): string {
-  const bytes = __ntsc_buffer_encode(text, "base64");
-  const out: number[] = [];
-  let index = 0;
-  while (index < bytes.length) {
-    __ntsc_buffer_push_utf8(out, bytes[index]!);
-    index += 1;
-  }
-  return __ntsc_buffer_string_from_list(out);
-}
-
-function __ntsc_buffer_btoa(text: string): string {
-  const bytes = __ntsc_buffer_encode(text, "latin1");
-  return __ntsc_buffer_from_list(bytes).toString("base64");
-}
-
 // --- for the other runtimes (net, http) ------------------------------------------------
 
 /** A Buffer with a copy of the raw bytes of a byte string (a string used as a byte queue). */
@@ -1028,8 +1013,6 @@ const __ntsc_buffer_constants = {
 
 export {
   __ntsc_buffer_Buffer as Buffer,
-  __ntsc_buffer_atob as atob,
-  __ntsc_buffer_btoa as btoa,
   __ntsc_buffer_constants as constants,
   __ntsc_buffer_StringDecoder as StringDecoder,
   // Raw names for the other runtimes (native:net, native:http).

@@ -23,6 +23,24 @@ test("frame slots use final SP after save elimination", () => {
   expect(optimize(frame("sub sp, sp, #32", ...load, "add sp, sp, #32"))).toContain("ldr x9, [sp, #280]");
 });
 
+test("the frame record of a function with virtual registers holds the saved ones too", () => {
+  const record = ["stp x29, x30, [sp, #-96]!", "mov x29, sp", "stp x19, x20, [x29, #16]", "sub sp, sp, #512"];
+  const close = ["mov sp, x29", "ldp x19, x20, [x29, #16]", "ldp x29, x30, [sp], #96", "ret"];
+  expect(optimize([...record, ...load, ...close])).toEqual([...record, "ldr x9, [sp, #248]", ...close]);
+  // Only the record moves sp by more than one place of the stack.
+  const other = [...start, "stp x9, x10, [sp, #-96]!", ...load, ...end];
+  expect(optimize(other)).toEqual(other);
+});
+
+test("a load into the address register itself, and a large frame written without a shift", () => {
+  expect(optimize(frame("sub x16, x29, #264", "ldr x16, [x16]", "mov x0, x16"))).toEqual(frame("ldr x16, [sp, #248]", "mov x0, x16"));
+  const large = [...start, "movz x16, #8192", "sub sp, sp, x16"];
+  expect(optimize([...large, ...load, ...end])).toEqual([...large, "ldr x9, [sp, #7928]", ...end]);
+  // The constant lives on in x17: only x16 is written again.
+  const kept = frame("mov x17, #264", "sub x16, x29, x17", "ldr x16, [x16]", "add x0, x16, x17");
+  expect(optimize(kept)).toEqual(kept);
+});
+
 test("large frames and large offsets preserve the effective address", () => {
   const prologue = [...start, "movz x16, #8192, lsl #0", "sub sp, sp, x16"];
   const store = ["movz x16, #4104, lsl #0", "sub x16, x29, x16", "str x21, [x16]"];

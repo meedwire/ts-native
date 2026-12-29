@@ -7,6 +7,7 @@
     "runtime/index.ts",
     "runtime/dynamic.ts",
     "runtime/case.ts",
+    "runtime/code-points.ts",
     "runtime/normalize.ts",
     "runtime/normalize-compat.ts",
     "runtime/collate.ts"
@@ -33,7 +34,8 @@
     "fixtures/checks/native-string/native_string_case.ts",
     "fixtures/checks/native-string/native_string_normalize.ts",
     "fixtures/checks/native-string/native_string_locale_compare.ts",
-    "fixtures/checks/native-url/url_search_params_utf8.ts"
+    "fixtures/checks/native-url/url_search_params_utf8.ts",
+    "fixtures/checks/language/language_string_code_points.ts"
   ],
   "matrixIds": [
     "native_string_byte_allocation",
@@ -56,7 +58,9 @@
     "native_string_locale_compare",
     "native_string_locale_compare_o2",
     "native_url_search_params_utf8",
-    "native_url_search_params_utf8_o2"
+    "native_url_search_params_utf8_o2",
+    "language_string_code_points",
+    "language_string_code_points_o2"
   ],
   "tests": [
     "packages/ts-native-compiler/src/string-byte-abi.test.ts",

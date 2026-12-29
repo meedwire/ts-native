@@ -25,6 +25,8 @@ export const NATIVE_TS_STRING_INTRINSICS = {
   lastIndexOfNative: "__ntsc_string_last_index_of_native",
   lengthApi: "__ntsc_string_length_api",
   charCodeAtApi: "__ntsc_string_char_code_at_api",
+  codePointAtApi: "__ntsc_string_code_point_at_api",
+  isWellFormedApi: "__ntsc_string_is_well_formed_api",
   byteLengthApi: "__ntsc_string_byte_length_api",
   byteAtApi: "__ntsc_string_byte_at_api",
   byteSliceApi: "__ntsc_string_byte_slice_api",
@@ -284,6 +286,8 @@ export const NATIVE_TS_MEM_INTRINSICS = {
   // Address of a heap Value (object, string, array) as a tagged-int usize: the
   // object runtime reads and writes heap headers through mem.* with it.
   valueAddressNative: "__ntsc_mem_value_address_native",
+  // A block of the heap with that many bytes, header included, as a Value: whoever asks fills all of it before anything else is allocated.
+  heapBlockNative: "__ntsc_mem_heap_block_native",
 } as const;
 
 /** Native u32 operations are explicit and never change ordinary Number arithmetic. */

@@ -427,6 +427,8 @@ if (linkRequirements.length > 0) clangArgs.push(...linkRequirements);
 // No Linux cruzado o `-s` tira também os símbolos do musl; o ELF ligado no próprio Linux e o PE ficam como estavam.
 const keepSymbols = args.includes("--keep-symbols") || process.env.NTSC_KEEP_SYMBOLS === "1";
 if (format === "macho" && !keepSymbols) clangArgs.push("-Wl,-x");
+// Um executável do Mac não é procurado por nome por ninguém: sem exportar, o `-x` tira também as funções `.globl` (5% do arquivo). Com `--live` o código novo liga nelas.
+if (platform === "darwin" && artifactMode === "executable" && live === undefined && !keepSymbols) clangArgs.push("-Wl,-exported_symbol,_main");
 if (isIos && keepDead && artifactMode === "executable") clangArgs.push("-Wl,-export_dynamic");
 if (linuxCross && !keepSymbols) clangArgs.push("-s");
 

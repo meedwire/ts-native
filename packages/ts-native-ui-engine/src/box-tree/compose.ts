@@ -8,7 +8,7 @@ import {
 } from "@meedwire/ts-native-ui-css";
 import {
   NODE_ELEMENT, attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
-  runComponent, svgNodeOf, svgText, textOf, type OwnedRun, type OwnerScope, type SignalCell, type UIComponentNode, type UIElement, type UINode,
+  runComponent, svgNodeOf, svgText, textOf, type OwnedRun, type OwnerScope, type SignalCell, type UIComponentNode, type UIElement, type UINode, type UIPropChildren,
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
@@ -295,6 +295,13 @@ export class Composer {
   }
   top: StyleKind | undefined = undefined;
 
+  // What is in an element with this tag, or in a fragment (""), and how many elements an element has: `instances.ts` also needs what they were given.
+  all(nodes: UINode[], _given: UIPropChildren, _tag: string, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean {
+    let outside = false;
+    for (let i = 0; i < nodes.length; i++) if (this.child(nodes[i]!, parent, kind, above)) outside = true;
+    return outside;
+  }
+  elementsIn(e: UIElement): number { return countElements(e); }
   // The element before, for sheets with rules about places.
   last: SelectorNode | undefined = undefined;
   // Each returns whether something inside is out of the flow. `above` is the parent for selectors.
@@ -306,11 +313,7 @@ export class Composer {
       const early = takeEarlyRun(node);
       return this.child((early === undefined ? runComponent(node, newOwnerScope()) : early.run).value, parent, kind, above);
     }
-    if (isFragment(node)) {
-      let outside = false;
-      for (const child of node.children) if (this.child(child, parent, kind, above)) outside = true;
-      return outside;
-    }
+    if (isFragment(node)) return this.all(node.children, node.given, "", parent, kind, above);
     this.text("" + node, parent, kind.style);
     return false;
   }
@@ -330,7 +333,7 @@ export class Composer {
     return {
       tagName: e.tagName, id: idTextOf(e), className: this.className(e), defaultsName, attributes, stateBits, parent: above, previousSibling: before,
       siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1,
-      childCount: this.book.sheet.placed.length === 0 ? undefined : isListContent(e) ? e.rowKeys.length : countElements(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
+      childCount: this.book.sheet.placed.length === 0 ? undefined : isListContent(e) ? e.rowKeys.length : this.elementsIn(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
     };
   }
   // The same for an element of a block.
@@ -447,7 +450,7 @@ export class Composer {
       const sources = this.sources;
       if (tag === "picture") this.sources = this.sourcesIn(e, count);
       this.last = undefined;
-      for (let i = 0; i < count; i++) if (this.child(e.children[i]!, at, kind, node)) outside = true;
+      if (this.all(e.children, e.props.children, tag, at, kind, node)) outside = true;
       this.sources = sources;
     }
     if ((makes & M_AFTER) !== 0 && this.make(kind, M_AFTER, at, words)) outside = true;

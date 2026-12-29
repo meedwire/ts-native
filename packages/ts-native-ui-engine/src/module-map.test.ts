@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 const PACKAGES = resolve(import.meta.dir, "../.."), ROOT = resolve(PACKAGES, "..");
 const MAP = readFileSync(resolve(ROOT, "documentation/reference/TS_NATIVE_UI_MODULE_MAP.md"), "utf8");
 /** Folders of `packages/`: a package may be published under a scope. */
-const NAMES = ["", "-css", "-engine", "-gpu", "-app", "-react-native"].map((part) => `ts-native-ui${part}`);
+const NAMES = ["", "-css", "-engine", "-gpu", "-app", "-react", "-react-native"].map((part) => `ts-native-ui${part}`);
 // Reached by name and not by an import: package.json, the compiler, the system, the program that `ts-native-ui-app` writes.
 const DOORS = /(^|\/)(index|jsx-runtime|memory-fault\.windows|live\/client)\.tsx?$|^generated\//;
 

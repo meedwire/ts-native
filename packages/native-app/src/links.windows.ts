@@ -2,6 +2,7 @@
 // is already open does not get it: Windows starts another one.
 import "native:string";
 import { foreign } from "native:ffi";
+import process from "native:process";
 import type { i32, ptr, u32, usize } from "native:ffi";
 import { readWide, wideLength, withMemory, withWide } from "@meedwire/native-win32/text";
 import { mem } from "native:mem";
@@ -41,7 +42,8 @@ function watched(): LinkQueue {
   const made = linkQueue(), about = appInfo();
   // With no scheme there is nothing to register and no address comes, as on the other systems.
   if (about.scheme !== undefined) {
-    register(about.scheme, about.program);
+    // Who updates the app opens it, and the folder of the program changes with the version.
+    register(about.scheme, process.env.NATIVE_UPDATES_LAUNCHER ?? about.program);
     const given = argument();
     if (given !== undefined && given.startsWith(about.scheme + ":")) made.take(given);
   }

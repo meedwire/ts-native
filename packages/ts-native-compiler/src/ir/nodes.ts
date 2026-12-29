@@ -586,6 +586,8 @@ export interface IRFunctionDeclaration {
   returnType?: IRTypeHint;
   /** Checker facts are authoritative, including mixed unions represented as unknown. */
   returnTypeSource?: "checker";
+  /** What each parameter was declared to be, when all of them have a type of native:ffi: a whole machine word (`usize`, `i32`…) or a double (`f64`). */
+  machineParams?: readonly ("word" | "real")[];
   /** The body stops and goes on: a state machine makes it (`optimizer/lower-async-pass.ts`). */
   isAsync?: boolean;
   /** And its caller asks for each value: a `function*`, or an `async function*`. */

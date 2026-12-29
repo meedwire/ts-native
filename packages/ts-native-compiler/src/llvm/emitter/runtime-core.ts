@@ -4,6 +4,7 @@
  * See `./README.md` for maintenance contracts and parity rules.
  * Does not perform architecture branching; heap layout stays behind AssemblyBuilder.
  */
+import { emitListIsThere } from "./absent-list.ts";
 import { listedKeys } from "../../ir/accessor-pair.ts";
 import { isPrivateKey } from "../../ir/private-key.ts";
 import { writtenOrder } from "../../ir/object-literal.ts";
@@ -26,6 +27,7 @@ import {
 } from "../../runtime/core-shapes.ts";
 import {
   CLASS_METHOD_HOME_SLOT,
+  FUNCTION_SLOTS,
   FunctionHeapFlags,
   HeapKind,
   RUNTIME_CORE_SYMBOLS,
@@ -577,16 +579,27 @@ export function emitTypedLayoutShapeMatch(
   objectReg: string,
   keys: readonly string[],
   presence: ReadonlyArray<{ wordOffset: number; bit: number } | null>,
-  deferredNotRef?: string,
 ): string {
   const descriptor = ensureShapeDescriptorEmitted(ctx, createRuntimeShapeDescriptor(keys, presence));
   const flag = ctx.asm.temp();
-  const notRefLabel = deferredNotRef ?? `.L_typed_shape_not_ref_${ctx.ifLabelCounter++}`;
+  const notRefLabel = `.L_typed_shape_not_ref_${ctx.ifLabelCounter++}`;
   ctx.asm.isRefValue(flag, objectReg);
   ctx.asm.jumpIfZero(flag, notRefLabel);
   ctx.asm.cmpHeapShape(flag, objectReg, descriptor.label);
-  if (deferredNotRef === undefined) ctx.asm.emitLabel(notRefLabel);
+  ctx.asm.emitLabel(notRefLabel);
   return flag;
+}
+
+/** The same comparison as a branch: to `hit` for that layout, to `miss` for a value that is not a reference; another shape falls through. */
+export function emitTypedLayoutBranch(
+  ctx: EmitterContext,
+  objectReg: string,
+  keys: readonly string[],
+  presence: ReadonlyArray<{ wordOffset: number; bit: number } | null>,
+  hit: string,
+  miss: string,
+): void {
+  ctx.asm.branchOnHeapShape(objectReg, ensureShapeDescriptorEmitted(ctx, createRuntimeShapeDescriptor(keys, presence)).label, hit, miss);
 }
 
 /**
@@ -1223,6 +1236,25 @@ export function emitObjectAlloc(
   return out;
 }
 
+/** An object of these keys, still without their values: the caller fills every slot before anything else can allocate. */
+export function emitUnfilledObject(ctx: EmitterContext, keys: readonly string[]): string {
+  const descriptor = ensureShapeDescriptorEmitted(ctx, createRuntimeShapeDescriptor([...keys]));
+  const reg = ctx.asm.allocVarReg();
+  ctx.asm.allocHeap(reg, keys.length * 8);
+  ctx.asm.initHeapHeader(reg, HeapKind.Object, 0, descriptor.label, keys.length);
+  return reg;
+}
+
+/** An object of these keys with every one of them undefined. */
+export function emitUndefinedObject(ctx: EmitterContext, keys: readonly string[]): string {
+  const reg = emitUnfilledObject(ctx, keys);
+  const empty = ctx.asm.temp();
+  ctx.asm.emitUndefinedValue(empty);
+  for (let index = 0; index < keys.length; index++) ctx.asm.storeHeapSlot(reg, index, empty);
+  ctx.asm.releaseTemp(empty);
+  return reg;
+}
+
 export function emitObjectAllocFromRegs(
   ctx: EmitterContext,
   properties: Array<{ key: string; valueReg: string }>,
@@ -1261,7 +1293,7 @@ export function emitBoundClosureValue(
   ctx.asm.pop(stableClosure);
   const codeAddr = ctx.asm.temp();
   ctx.asm.loadHeapSlot(codeAddr, stableClosure, 0);
-  ctx.asm.initHeapHeader(reg, HeapKind.Function, 0, null, 2);
+  ctx.asm.initHeapHeader(reg, HeapKind.Function, 0, null, FUNCTION_SLOTS);
   ctx.asm.storeHeapSlot(reg, 0, codeAddr);
   ctx.asm.storeHeapSlot(reg, 1, stableEnvironment);
   ctx.asm.releaseTemp(codeAddr);
@@ -1421,6 +1453,7 @@ export function emitNativeArrayPush(
   // Load size and capacity (both raw untagged ints)
   const sizeReg = ctx.asm.temp();
   const capReg = ctx.asm.temp();
+  emitListIsThere(ctx, arr2, sizeReg);
   ctx.asm.loadHeapSize(sizeReg, arr2);
   ctx.asm.loadArrayCapacity(capReg, arr2);
   // hasRoom = (size < capacity)
@@ -1609,6 +1642,7 @@ export function emitNativeArrayPop(
   const L = (suffix: string) => `.L_arr_pop_${callId}_${suffix}`;
   const arrReg = ctx.emitExpr(args[0]!, symtab);
   const sizeReg = ctx.asm.temp();
+  emitListIsThere(ctx, arrReg, sizeReg);
   ctx.asm.loadHeapSize(sizeReg, arrReg);
   // hasElem = (size > 0). hasElem e alocado ANTES de zeroReg: o pool so devolve
   // o topo (LIFO) — com zeroReg alocado por ultimo, sua release e real e o temp
@@ -1698,7 +1732,7 @@ export function emitNativeArraySplice(ctx: EmitterContext, args: readonly IRNode
     ctx.asm.releaseTemp(value);
     return slot;
   });
-  // Keep the frame planner's nine extra scratch words synchronized with these ten slots.
+  // Keep the frame planner's eight extra scratch words synchronized with these nine slots.
   const length = allocFrameSlot(ctx);
   const start = allocFrameSlot(ctx);
   const removedCount = allocFrameSlot(ctx);
@@ -1708,7 +1742,6 @@ export function emitNativeArraySplice(ctx: EmitterContext, args: readonly IRNode
   const targetStart = allocFrameSlot(ctx);
   const copyCount = allocFrameSlot(ctx);
   const data = allocFrameSlot(ctx);
-  const capacity = allocFrameSlot(ctx);
   const receiver = operands[0]!;
   const insertCount = Math.max(0, args.length - 3);
   const callNumber = (symbol: string, valueSlot: string, boundSlot?: string, negativeBound: boolean = false): string => {
@@ -1817,7 +1850,10 @@ export function emitNativeArraySplice(ctx: EmitterContext, args: readonly IRNode
   };
   {
     const array = ctx.asm.allocVarReg();
+    const absent = ctx.asm.temp();
     loadSlot(ctx, array, receiver);
+    emitListIsThere(ctx, array, absent);
+    ctx.asm.releaseTemp(absent);
     ctx.asm.loadHeapSize(array, array);
     storeSlot(ctx, length, array);
     ctx.asm.releaseTemp(array);
@@ -1885,30 +1921,20 @@ export function emitNativeArraySplice(ctx: EmitterContext, args: readonly IRNode
     ctx.asm.initHeapHeader(array, HeapKind.Array, 0, null, 0);
     storeSlot(ctx, result, array);
     ctx.asm.releaseTemp(array);
+    // Exactly what it holds, as an array literal: a slot nobody filled would keep an old address of that memory.
     const bytes = ctx.asm.allocVarReg();
-    const minimum = ctx.asm.allocVarReg();
-    const small = ctx.asm.allocVarReg();
     loadSlot(ctx, bytes, removedCount);
-    ctx.asm.movImm(minimum, 4);
-    ctx.asm.cmp(small, bytes, minimum, "ge");
-    ctx.asm.jumpIfNonZero(small, L("result_capacity"));
-    ctx.asm.mov(bytes, minimum);
-    ctx.asm.emitLabel(L("result_capacity"));
-    storeSlot(ctx, capacity, bytes);
     ctx.asm.shlImm(bytes, bytes, 3);
     ctx.asm.allocRawDyn(ctx.asm.arg(0), bytes);
     storeSlot(ctx, data, ctx.asm.returnReg);
-    ctx.asm.releaseTemp(small);
-    ctx.asm.releaseTemp(minimum);
     ctx.asm.releaseTemp(bytes);
     const header = ctx.asm.allocVarReg();
     const field = ctx.asm.allocVarReg();
     loadSlot(ctx, header, result);
     loadSlot(ctx, field, data);
     ctx.asm.storeArrayDataPtr(header, field);
-    loadSlot(ctx, field, capacity);
-    ctx.asm.storeArrayCapacity(header, field);
     loadSlot(ctx, field, removedCount);
+    ctx.asm.storeArrayCapacity(header, field);
     ctx.asm.storeHeapSize(header, field);
     ctx.asm.releaseTemp(field);
     ctx.asm.releaseTemp(header);
@@ -1920,43 +1946,7 @@ export function emitNativeArraySplice(ctx: EmitterContext, args: readonly IRNode
     ctx.asm.releaseTemp(zero);
   }
   emitSpliceCopy(ctx, receiver, result, start, targetStart, removedCount, false, L("removed"));
-  // Grow the source buffer only when insertion exceeds its current capacity.
-  if (insertCount > 0) {
-    // Three var regs (see the clamp): `fits` holds the array when it is no flag.
-    const cap = ctx.asm.allocVarReg();
-    const size = ctx.asm.allocVarReg();
-    const fits = ctx.asm.allocVarReg();
-    loadSlot(ctx, fits, receiver);
-    ctx.asm.loadArrayCapacity(cap, fits);
-    loadSlot(ctx, size, newLength);
-    ctx.asm.cmp(fits, size, cap, "le");
-    ctx.asm.jumpIfNonZero(fits, L("capacity_done"));
-    ctx.asm.shlImm(cap, cap, 1);
-    ctx.asm.cmp(fits, size, cap, "le");
-    ctx.asm.jumpIfNonZero(fits, L("capacity_ready"));
-    ctx.asm.mov(cap, size);
-    ctx.asm.emitLabel(L("capacity_ready"));
-    storeSlot(ctx, capacity, cap);
-    ctx.asm.shlImm(size, cap, 3);
-    ctx.asm.allocRawDyn(ctx.asm.arg(0), size);
-    storeSlot(ctx, data, ctx.asm.returnReg);
-    // All persistent state is in frame slots before the ABI call.
-    loadSlot(ctx, ctx.asm.arg(0), data);
-    loadSlot(ctx, ctx.asm.arg(1), receiver);
-    ctx.asm.loadArrayDataPtr(ctx.asm.arg(1), ctx.asm.arg(1));
-    loadSlot(ctx, ctx.asm.arg(2), length);
-    ctx.asm.shlImm(ctx.asm.arg(2), ctx.asm.arg(2), 3);
-    ctx.asm.call("memcpy");
-    loadSlot(ctx, fits, receiver);
-    loadSlot(ctx, cap, capacity);
-    loadSlot(ctx, size, data);
-    ctx.asm.storeArrayDataPtr(fits, size);
-    ctx.asm.storeArrayCapacity(fits, cap);
-    ctx.asm.emitLabel(L("capacity_done"));
-    ctx.asm.releaseTemp(fits);
-    ctx.asm.releaseTemp(size);
-    ctx.asm.releaseTemp(cap);
-  }
+  if (insertCount > 0) emitGrowTo(ctx, receiver, newLength, L("capacity_done"));
   {
     const from = ctx.asm.allocVarReg();
     const to = ctx.asm.allocVarReg();
@@ -2159,6 +2149,37 @@ function emitMethodEnvironmentHelper(ctx: EmitterContext): void {
   asm.ret();
 }
 
+/**
+ * `ntsc_method_object(code, environment, flags)`: the function object of a class method, its home still undefined.
+ * A program makes each one once, when the class is evaluated, so its place there is a call and not the whole allocation.
+ */
+function emitMethodObjectHelper(ctx: EmitterContext): void {
+  const { asm } = ctx;
+  const code = 8, environment = 16, flags = 24;
+  asm.emitGlobalFunction(RUNTIME_CORE_SYMBOLS.methodObject);
+  asm.enterFrame(32);
+  asm.storeToReg(asm.frameReg, -code, asm.arg(0));
+  asm.storeToReg(asm.frameReg, -environment, asm.arg(1));
+  asm.storeToReg(asm.frameReg, -flags, asm.arg(2));
+  const made = asm.temp(), value = asm.temp();
+  asm.allocHeap(made, 24);
+  asm.initHeapHeader(made, HeapKind.Function, 0, null, FUNCTION_SLOTS);
+  asm.loadFromReg(value, asm.frameReg, -flags);
+  // The second word of the header (initHeapHeader).
+  asm.storeToReg(made, asm.wordSize, value);
+  asm.loadFromReg(value, asm.frameReg, -code);
+  asm.storeHeapSlot(made, 0, value);
+  asm.loadFromReg(value, asm.frameReg, -environment);
+  asm.storeHeapSlot(made, 1, value);
+  asm.emitUndefinedValue(value);
+  asm.storeHeapSlot(made, CLASS_METHOD_HOME_SLOT, value);
+  asm.mov(asm.returnReg, made);
+  asm.releaseTemp(value);
+  asm.releaseTemp(made);
+  asm.leaveFrame();
+  asm.ret();
+}
+
 export function emitFunctionAlloc(
   ctx: EmitterContext,
   functionName: string,
@@ -2166,20 +2187,23 @@ export function emitFunctionAlloc(
   flags: number = 0,
 ): string {
   const reg = ctx.asm.allocVarReg();
+  if ((flags & FunctionHeapFlags.ClassMethod) !== 0) {
+    ctx.runtimeMethodObjectUsed = true;
+    ctx.asm.mov(ctx.asm.arg(1), environmentReg);
+    ctx.asm.loadGlobalAddress(ctx.asm.arg(0), ctx.functionSymbol(functionName));
+    ctx.asm.movImm(ctx.asm.arg(2), flags);
+    ctx.asm.call(RUNTIME_CORE_SYMBOLS.methodObject);
+    ctx.asm.mov(reg, ctx.asm.returnReg);
+    return reg;
+  }
   const fnAddr = ctx.asm.temp();
-  // A class method carries its home's `super` in a third slot (CLASS_METHOD_HOME_SLOT).
-  const classMethod = (flags & FunctionHeapFlags.ClassMethod) !== 0;
   ctx.asm.push(environmentReg);
-  ctx.asm.allocHeap(reg, classMethod ? 24 : 16);
-  ctx.asm.initHeapHeader(reg, HeapKind.Function, flags, null, classMethod ? 3 : 2);
+  ctx.asm.allocHeap(reg, 16);
+  ctx.asm.initHeapHeader(reg, HeapKind.Function, flags, null, FUNCTION_SLOTS);
   ctx.asm.loadGlobalAddress(fnAddr, ctx.functionSymbol(functionName));
   ctx.asm.storeHeapSlot(reg, 0, fnAddr);
   ctx.asm.pop(environmentReg);
   ctx.asm.storeHeapSlot(reg, 1, environmentReg);
-  if (classMethod) {
-    ctx.asm.emitUndefinedValue(fnAddr);
-    ctx.asm.storeHeapSlot(reg, CLASS_METHOD_HOME_SLOT, fnAddr);
-  }
   ctx.asm.releaseTemp(fnAddr);
   return reg;
 }
@@ -2303,6 +2327,7 @@ export function emitPropertyRead(
     ctx.asm.releaseTemp(loaded);
   } else if (resolution?.mode === "array-length") {
     const rawLen = ctx.asm.temp();
+    emitListIsThere(ctx, objectReg, rawLen);
     ctx.asm.loadHeapSize(rawLen, objectReg);
     ctx.asm.boxIntValue(out, rawLen);
     ctx.asm.releaseTemp(rawLen);
@@ -2330,6 +2355,25 @@ export function emitPropertyRead(
   return out;
 }
 
+/** Room for the number of elements in the slot WANTED, in the list of the slot LIST: a new buffer only when what it has is short. */
+function emitGrowTo(ctx: EmitterContext, list: string, wanted: string, done: string): void {
+  const room = ctx.asm.allocVarReg();
+  const size = ctx.asm.allocVarReg();
+  loadSlot(ctx, room, list);
+  ctx.asm.loadArrayCapacity(room, room);
+  loadSlot(ctx, size, wanted);
+  ctx.asm.cmp(room, size, room, "le");
+  ctx.asm.jumpIfNonZero(room, done);
+  ctx.runtimeArrayGrowUsed = true;
+  // All persistent state is in frame slots before the ABI call.
+  loadSlot(ctx, ctx.asm.arg(0), list);
+  loadSlot(ctx, ctx.asm.arg(1), wanted);
+  ctx.asm.call(RUNTIME_CORE_SYMBOLS.arrayGrow);
+  ctx.asm.emitLabel(done);
+  ctx.asm.releaseTemp(size);
+  ctx.asm.releaseTemp(room);
+}
+
 /** Validate ArraySetLength before mutation; dense capacity slots never retain truncated Values. */
 function emitArrayLengthWrite(ctx: EmitterContext, arrayReg: string, valueReg: string, symtab: Symtab): void {
   const id = ctx.ifLabelCounter++;
@@ -2338,8 +2382,6 @@ function emitArrayLengthWrite(ctx: EmitterContext, arrayReg: string, valueReg: s
   const value = allocFrameSlot(ctx);
   const newLength = allocFrameSlot(ctx);
   const oldLength = allocFrameSlot(ctx);
-  const data = allocFrameSlot(ctx);
-  const capacity = allocFrameSlot(ctx);
   storeSlot(ctx, receiver, arrayReg);
   storeSlot(ctx, value, valueReg);
   ctx.runtimeNumberHelpersUsed = true;
@@ -2398,46 +2440,13 @@ function emitArrayLengthWrite(ctx: EmitterContext, arrayReg: string, valueReg: s
     const array = ctx.asm.allocVarReg();
     const old = ctx.asm.allocVarReg();
     loadSlot(ctx, array, receiver);
+    emitListIsThere(ctx, array, old);
     ctx.asm.loadHeapSize(old, array);
     storeSlot(ctx, oldLength, old);
     ctx.asm.releaseTemp(old);
     ctx.asm.releaseTemp(array);
   }
-  {
-    // Three var regs (see the clamp): `fits` holds the array when it is no flag.
-    const cap = ctx.asm.allocVarReg();
-    const size = ctx.asm.allocVarReg();
-    const fits = ctx.asm.allocVarReg();
-    loadSlot(ctx, fits, receiver);
-    ctx.asm.loadArrayCapacity(cap, fits);
-    loadSlot(ctx, size, newLength);
-    ctx.asm.cmp(fits, size, cap, "le");
-    ctx.asm.jumpIfNonZero(fits, L("capacity_done"));
-    ctx.asm.shlImm(cap, cap, 1);
-    ctx.asm.cmp(fits, size, cap, "le");
-    ctx.asm.jumpIfNonZero(fits, L("capacity_ready"));
-    ctx.asm.mov(cap, size);
-    ctx.asm.emitLabel(L("capacity_ready"));
-    storeSlot(ctx, capacity, cap);
-    ctx.asm.shlImm(size, cap, 3);
-    ctx.asm.allocRawDyn(ctx.asm.arg(0), size);
-    storeSlot(ctx, data, ctx.asm.returnReg);
-    loadSlot(ctx, ctx.asm.arg(0), data);
-    loadSlot(ctx, ctx.asm.arg(1), receiver);
-    ctx.asm.loadArrayDataPtr(ctx.asm.arg(1), ctx.asm.arg(1));
-    loadSlot(ctx, ctx.asm.arg(2), oldLength);
-    ctx.asm.shlImm(ctx.asm.arg(2), ctx.asm.arg(2), 3);
-    ctx.asm.call("memcpy");
-    loadSlot(ctx, fits, receiver);
-    loadSlot(ctx, cap, capacity);
-    loadSlot(ctx, size, data);
-    ctx.asm.storeArrayDataPtr(fits, size);
-    ctx.asm.storeArrayCapacity(fits, cap);
-    ctx.asm.emitLabel(L("capacity_done"));
-    ctx.asm.releaseTemp(fits);
-    ctx.asm.releaseTemp(size);
-    ctx.asm.releaseTemp(cap);
-  }
+  emitGrowTo(ctx, receiver, newLength, L("capacity_done"));
   // Fill exactly the interval between old and new lengths: growing exposes
   // undefined, shrinking clears references, and equal lengths require no work.
   {
@@ -2740,6 +2749,10 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   const isError = ctx.asm.temp();
   ctx.asm.cmp(isError, kindReg, objectKind, "strictEq");
   ctx.asm.jumpIfNonZero(isError, L("load_shape_error"));
+  // A function: what the program wrote on it.
+  ctx.asm.movImm(objectKind, HeapKind.Function);
+  ctx.asm.cmp(isError, kindReg, objectKind, "strictEq");
+  ctx.asm.jumpIfNonZero(isError, L("load_shape"));
   ctx.asm.releaseTemp(isError);
   ctx.asm.releaseTemp(objectKind);
   ctx.asm.releaseTemp(kindReg);
@@ -2777,38 +2790,23 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   ctx.asm.loadFromReg(countForSize, ctx.asm.frameReg, -16);
   ctx.asm.storeFieldSlot(arrayReg, 24, countForSize);
 
-  const capacityReg = ctx.asm.temp();
-  ctx.asm.movImm(capacityReg, 4);
-  const useCountAsCapacity = ctx.asm.temp();
-  ctx.asm.cmp(useCountAsCapacity, countForSize, capacityReg, "gt");
-  ctx.asm.jumpIfNonZero(useCountAsCapacity, L("capacity_from_count"));
-  ctx.asm.releaseTemp(useCountAsCapacity);
-  ctx.asm.jump(L("capacity_ready"));
-
-  ctx.asm.emitLabel(L("capacity_from_count"));
-  ctx.asm.mov(capacityReg, countForSize);
-
-  ctx.asm.emitLabel(L("capacity_ready"));
   const eightReg = ctx.asm.temp();
   const allocBytesReg = ctx.asm.temp();
   ctx.asm.movImm(eightReg, 8);
-  ctx.asm.mul(allocBytesReg, capacityReg, eightReg);
+  ctx.asm.mul(allocBytesReg, countForSize, eightReg);
   ctx.asm.push(arrayReg);
   ctx.asm.push(shapeReg);
-  ctx.asm.push(countForSize);
-  ctx.asm.push(capacityReg);
   ctx.asm.allocRawDyn(ctx.asm.returnReg, allocBytesReg);
   // A saved temporary may be the ABI return register (rax on x86_64).
   // Preserve the allocation independently before restoring those temporaries.
   ctx.asm.storeToReg(ctx.asm.frameReg, -24, ctx.asm.returnReg);
-  ctx.asm.pop(capacityReg);
-  ctx.asm.pop(countForSize);
   ctx.asm.pop(shapeReg);
   ctx.asm.pop(arrayReg);
-  ctx.asm.storeArrayCapacity(arrayReg, capacityReg);
   ctx.asm.loadFromReg(ctx.asm.returnReg, ctx.asm.frameReg, -24);
   ctx.asm.storeArrayDataPtr(arrayReg, ctx.asm.returnReg);
+  // Room for exactly the keys, as an array literal.
   ctx.asm.loadFromReg(countForSize, ctx.asm.frameReg, -16);
+  ctx.asm.storeArrayCapacity(arrayReg, countForSize);
   ctx.asm.releaseTemp(allocBytesReg);
 
   const zeroCount = ctx.asm.temp();
@@ -2819,7 +2817,6 @@ function emitJsonObjectKeysHelper(ctx: EmitterContext): void {
   ctx.asm.releaseTemp(hasEntries);
   ctx.asm.releaseTemp(zeroCount);
   ctx.asm.releaseTemp(eightReg);
-  ctx.asm.releaseTemp(capacityReg);
   ctx.asm.releaseTemp(countForSize);
   ctx.asm.mov(ctx.asm.returnReg, arrayReg);
   ctx.asm.jump(L("done"));
@@ -2890,6 +2887,8 @@ function emitNativeJsonTypedParseHelper(ctx: EmitterContext): void {
   const missDispatchLabel = `.L_rtcore_json_typed_miss_dispatch_${helperId}`;
   const doneLabel = `.L_rtcore_json_typed_done_${helperId}`;
   const unknownLabel = `.L_rtcore_json_typed_unknown_${helperId}`;
+  const parsedLabel = `.L_rtcore_json_typed_parsed_${helperId}`;
+  const againLabel = `.L_rtcore_json_typed_again_${helperId}`;
   const cloneDispatchPrefix = `.L_rtcore_json_typed_clone_${helperId}_`;
 
   ctx.asm.emitGlobalFunction(NATIVE_TS_JSON_INTRINSICS.parseTypedNative);
@@ -2964,17 +2963,30 @@ function emitNativeJsonTypedParseHelper(ctx: EmitterContext): void {
     ctx.asm.emitUndefinedValue(ctx.asm.arg(0));
     ctx.asm.mov(ctx.asm.arg(1), textReg);
     ctx.asm.call(jsonTypedColdParseSymbol(schemaId));
-    const parsedValue = ctx.asm.temp();
-    ctx.asm.mov(parsedValue, ctx.asm.returnReg);
-    ctx.asm.storeMem(cacheSchemaLabel, schemaReg);
-    ctx.asm.storeMem(cacheTextLabel, textReg);
-    ctx.asm.storeMem(cacheTemplateLabel, parsedValue);
-    ctx.asm.emitUndefinedValue(ctx.asm.arg(0));
-    ctx.asm.mov(ctx.asm.arg(1), parsedValue);
-    ctx.asm.releaseTemp(parsedValue);
-    ctx.asm.call(jsonTypedCloneSymbol(schemaId));
-    ctx.asm.jump(doneLabel);
+    ctx.asm.jump(parsedLabel);
   }
+
+  // A text is seldom read twice. The first time only the text is noted and the answer goes as it is; the second time what was read
+  // becomes the template, and from then on each one is a copy of it.
+  ctx.asm.emitLabel(parsedLabel);
+  const seenSchema = ctx.asm.temp();
+  const seenText = ctx.asm.temp();
+  ctx.asm.loadMem(seenSchema, cacheSchemaLabel);
+  ctx.asm.loadMem(seenText, cacheTextLabel);
+  ctx.asm.cmp(seenSchema, schemaReg, seenSchema, "strictEq");
+  ctx.asm.cmp(seenText, textReg, seenText, "strictEq");
+  ctx.asm.and(seenSchema, seenSchema, seenText);
+  ctx.asm.jumpIfNonZero(seenSchema, againLabel);
+  ctx.asm.storeMem(cacheSchemaLabel, schemaReg);
+  ctx.asm.storeMem(cacheTextLabel, textReg);
+  ctx.asm.movImm(seenText, 0);
+  ctx.asm.storeMem(cacheTemplateLabel, seenText);
+  ctx.asm.releaseTemp(seenText);
+  ctx.asm.releaseTemp(seenSchema);
+  ctx.asm.jump(doneLabel);
+  ctx.asm.emitLabel(againLabel);
+  ctx.asm.storeMem(cacheTemplateLabel, ctx.asm.returnReg);
+  ctx.asm.jump(hitLabel);
 
   for (const [schemaId] of schemaEntries) {
     ctx.asm.emitLabel(`${cloneDispatchPrefix}${schemaId}`);
@@ -3308,6 +3320,7 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
   if (!needsHeapCoreRuntime(ctx.runtimeCapabilities.dynamic)) return;
   if (ctx.runtimePropertyPresenceCallEmitted) emitHasPropertyHelper(ctx);
   if (ctx.runtimeMethodEnvironmentUsed) emitMethodEnvironmentHelper(ctx);
+  if (ctx.runtimeMethodObjectUsed) emitMethodObjectHelper(ctx);
 
   if (ctx.runtimePropertyFallbackCallEmitted) {
     // F3 v5: inline cache do get_property — default ON (opt-out NTSC_GETPROP_IC=0).
@@ -3847,7 +3860,8 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
     ctx.asm.movImm(setShapeZero, 0);
     const setShapeNull = ctx.asm.temp();
     ctx.asm.cmp(setShapeNull, setShapeReg, setShapeZero, "strictEq");
-    ctx.asm.jumpIfNonZero(setShapeNull, setNullLabel);
+    // A function has no shape until something is written on it.
+    ctx.asm.jumpIfNonZero(setShapeNull, setMissingLabel);
     ctx.asm.releaseTemp(setShapeNull);
     ctx.asm.releaseTemp(setShapeZero);
     const setCountReg = ctx.asm.temp();
@@ -3934,8 +3948,8 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
       ctx.asm.storeToReg(w0, 0, w1);
       ctx.asm.jump(setDoneLabel);
 
-      // A key the shape does not have: objects and errors get it in their own
-      // descriptor (the runtime returns its index), then the store above runs.
+      // A key the shape does not have: objects, errors and functions get it in their
+      // own descriptor (the runtime returns its index), then the store above runs.
       ctx.asm.emitLabel(setAddLabel);
       const setAddCallLabel = `.L_rtcore_set_property_add_call_${setHelperId}`;
       ctx.asm.loadFromReg(w0, ctx.asm.frameReg, -8);
@@ -3944,6 +3958,9 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
       ctx.asm.cmp(w3, w1, w2, "strictEq");
       ctx.asm.jumpIfNonZero(w3, setAddCallLabel);
       ctx.asm.movImm(w2, HeapKind.Error);
+      ctx.asm.cmp(w3, w1, w2, "strictEq");
+      ctx.asm.jumpIfNonZero(w3, setAddCallLabel);
+      ctx.asm.movImm(w2, HeapKind.Function);
       ctx.asm.cmp(w3, w1, w2, "strictEq");
       ctx.asm.jumpIfNonZero(w3, setAddCallLabel);
       ctx.asm.jump(setNullLabel);
@@ -4107,6 +4124,31 @@ export function emitRuntimeCoreHelpers(ctx: EmitterContext): void {
       ctx.asm.movImm(ctx.asm.arg(0), 2);
       ctx.asm.loadGlobalAddress(ctx.asm.arg(1), messageLabel);
       ctx.asm.movImm(ctx.asm.arg(2), text.length);
+      ctx.asm.call("write");
+      ctx.asm.movImm(ctx.asm.arg(0), 1);
+      ctx.asm.call("exit");
+    }
+    ctx.asm.emitUndefinedValue(ctx.asm.returnReg);
+    ctx.asm.leaveFrame();
+    ctx.asm.ret();
+
+    // The same for the size of a list that is not there (absent-list.ts).
+    ctx.asm.emitGlobalFunction(RUNTIME_CORE_SYMBOLS.trapAbsentList);
+    ctx.asm.enterFrame(16);
+    const absentText = "Cannot read properties of null or undefined (reading 'length')";
+    if (ctx.currentJmpBufBssAdded) {
+      const error = emitErrorObject(ctx, "TypeError", (reg) => {
+        const messageReg = emitStaticStringValue(ctx, absentText);
+        ctx.asm.storeHeapSlot(reg, 0, messageReg);
+        ctx.asm.releaseTemp(messageReg);
+      });
+      ctx.asm.storeMem("_ntsc_exception_value", error);
+      emitRaiseStoredException(ctx);
+    } else {
+      const said = `TypeError: ${absentText}\n`;
+      ctx.asm.movImm(ctx.asm.arg(0), 2);
+      ctx.asm.loadGlobalAddress(ctx.asm.arg(1), ctx.asm.addData(said));
+      ctx.asm.movImm(ctx.asm.arg(2), said.length);
       ctx.asm.call("write");
       ctx.asm.movImm(ctx.asm.arg(0), 1);
       ctx.asm.call("exit");

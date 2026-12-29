@@ -1,0 +1,38 @@
+{
+  "name": "@meedwire/ts-native-ui-query",
+  "version": "0.0.4-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/ts-native-ui-query"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "What an app imports from `@tanstack/react-query` (hooks and provider), over native-query and ts-native-ui-react.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-query": "workspace:*",
+    "@meedwire/ts-native-ui": "workspace:*",
+    "react": "workspace:@meedwire/ts-native-ui-react@*"
+  },
+  "devDependencies": {
+    "@meedwire/ts-native-compiler": "workspace:*"
+  },
+  "files": [
+    "src",
+    "LICENSE.md",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

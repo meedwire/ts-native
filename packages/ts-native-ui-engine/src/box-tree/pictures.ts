@@ -42,14 +42,17 @@ export interface Picture {
   across: number;
   down: number;
   asked: number;
+  // The last painting that showed a file, and when it was first found out of the page after that, -1 = not yet.
+  painted: number;
+  away: number;
 }
 // A file that was opened. It is WIDTH x HEIGHT, and its texels, ACROSS x DOWN of them, are known when it is decoded. ROOM: the bytes at ADDRESS.
 // JOB is where the thread says how it goes.
 export interface PictureFile { width: number; height: number; across: number; down: number; address: number; room: number; job: number }
 // A texture to make, in place of another one (0 = none).
-export interface PictureUpload { image: number; width: number; height: number; address: number; drops: number }
+export interface PictureUpload { image: number; width: number; height: number; address: number; drops: number; solid: boolean }
 
-const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [], far: false, seen: 0, across: 0, down: 0, asked: 0 };
+const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [], far: false, seen: 0, across: 0, down: 0, asked: 0, painted: 0, away: -1 };
 // What an element that is a component of the system shows: the page is open there.
 export const HOLE = 1;
 export const pictures: Picture[] = [NO_PICTURE, { ...NO_PICTURE, id: HOLE, state: 1 }];
@@ -73,7 +76,7 @@ function addPicture(key: string, source: string, svg: number, density: number): 
   pictures.push({
     id, source, svg, density, sized: svg < 0 || ntuiSvgDocSized(svg), state: svg >= 0 ? 1 : no.length > 0 ? -1 : 0, reason: no, inked: svg >= 0 && ntuiSvgDocUsesCurrentColor(svg),
     width: svg < 0 ? 0 : ntuiSvgDocNaturalWidth(svg), height: svg < 0 ? 0 : ntuiSvgDocNaturalHeight(svg), covers: [],
-    far: scheme === NTUI_IMAGE_SCHEME_HTTPS || scheme === NTUI_IMAGE_SCHEME_HTTP, seen: 0, across: 0, down: 0, asked: 0,
+    far: scheme === NTUI_IMAGE_SCHEME_HTTPS || scheme === NTUI_IMAGE_SCHEME_HTTP, seen: 0, across: 0, down: 0, asked: 0, painted: 0, away: -1,
   });
   pictureIds.set(key, id);
   if (pictures[id]!.state === 0) wantedPictures.push(pictures[id]!); else picturesSettled += 1;
@@ -133,7 +136,8 @@ export function pictureWanted(id: number): void {
   wantedPictures.push(picture);
 }
 // A file that was read: rgba8 texels, ACROSS x DOWN of them, that stay where they are until they are uploaded. The file is WIDTH x HEIGHT.
-export function pictureRead(id: number, width: number, height: number, address: number, across = width, down = height): void {
+// SOLID: nothing shows through any of them.
+export function pictureRead(id: number, width: number, height: number, address: number, across = width, down = height, solid = false): void {
   const picture = pictures[id];
   if (picture === undefined) return;
   pictureSized(id, width, height);
@@ -143,7 +147,7 @@ export function pictureRead(id: number, width: number, height: number, address: 
   imageCount += 1;
   const drops = picture.covers[0]?.image ?? 0;
   picture.covers = [{ width: across, height: down, ink: 0, address, room: across * down * 4, image: imageCount, count: 0, marks: 0, across: 0, down: 0, apart: false, source: 0, placed: -1, left: 0, top: 0 }];
-  pictureUploads.push({ image: imageCount, width: across, height: down, address, drops });
+  pictureUploads.push({ image: imageCount, width: across, height: down, address, drops, solid });
 }
 
 export function pictureLost(id: number, reason: string): void {
@@ -174,9 +178,37 @@ export function coverOf(picture: Picture, width: number, height: number): Pictur
   mem.copy(cover.marks, markTable, markCount * MARK);
   return cover;
 }
+const GONE = -1;
+// The texture of a file. One that gave it back, for being out of the page, is asked for again, once.
+function fileCover(picture: Picture): PictureCover | undefined {
+  const cover = picture.covers[0];
+  if (cover === undefined) {
+    if (picture.painted !== GONE) return undefined;
+    picture.seen = paintings;
+    picturesSeen += 1;
+    wantedPictures.push(picture);
+  }
+  picture.painted = paintings;
+  picture.away = -1;
+  return cover;
+}
+// Whether the last painting left it out.
+export function pictureAway(picture: Picture): boolean { return picture.painted !== paintings; }
+// Its texture was given back. The page keeps the place it has, and the app is told nothing.
+export function pictureGone(picture: Picture): void {
+  picture.covers = [];
+  picture.painted = GONE;
+  picture.asked = 0;
+}
+// It was asked for again and does not come: it is one that is lost, as any other.
+export function pictureNotBack(picture: Picture): void {
+  if (picture.state !== 1 || picture.covers.length > 0) return;
+  picture.state = 0;
+  picturesSettled -= 1;
+}
 // The picture as one texture: a file, or a svg that is turned or scaled, whose marks would come apart, or that is too much for marks.
 export function flatOf(picture: Picture, wide: number, tall: number, ink: number): PictureCover | undefined {
-  if (picture.svg < 0) return picture.covers[0];
+  if (picture.svg < 0) return fileCover(picture);
   const color = picture.inked ? ink : 0;
   let shrink = Math.max(wide, tall, MOST) / MOST;
   for (const cover of picture.covers) if (cover.image !== 0 && cover.across === wide && cover.down === tall && cover.ink === color) return cover;
@@ -199,7 +231,7 @@ export function flatOf(picture: Picture, wide: number, tall: number, ink: number
   forgetLayers(bytes);
   imageCount += 1;
   cover.image = imageCount;
-  pictureUploads.push({ image: imageCount, width, height, address: cover.address, drops });
+  pictureUploads.push({ image: imageCount, width, height, address: cover.address, drops, solid: false });
   return cover;
 }
 // A cover to write in, for marks or (1) a texture: another one, or the oldest that is large enough once there are many.

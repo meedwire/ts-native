@@ -27,9 +27,10 @@ const SUPPORTED_LIBRARY_NAMES = new Set([
  * `vulkan-1`...). Nao ha lista no compilador: qualquer nome sintaticamente
  * seguro e aceito aqui e resolvido pela ligacao do alvo (so `windows`, ver
  * `collectSystemLibraryImports` e a validacao em `features/ffi/index.ts`). Sufixo
- * `.dll` opcional; a chave e minuscula porque o Windows nao distingue caixa.
+ * `.dll` opcional; a que mora num `.drv` (`winspool.drv`, a fila de impressao) leva
+ * a extensao, na chave tambem; a chave e minuscula porque o Windows nao distingue caixa.
  */
-const SYSTEM_LIBRARY_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}(?:\.dll)?$/;
+const SYSTEM_LIBRARY_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}(?:\.(?:dll|drv))?$/i;
 
 export function normalizeSystemLibraryName(name: string): string | null {
   if (!SYSTEM_LIBRARY_NAME.test(name)) return null;

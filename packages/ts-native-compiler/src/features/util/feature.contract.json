@@ -4,8 +4,19 @@
   "registrySymbol": "nativeUtilFeature",
   "requiresFeatures": [],
   "runtimeEntries": [
-    "runtime/index.ts",
-    "runtime/encoding.ts"
+    "runtime/brand.ts",
+    "runtime/callbackify.ts",
+    "runtime/deep-equal.ts",
+    "runtime/default.ts",
+    "runtime/deprecate.ts",
+    "runtime/encoding.ts",
+    "runtime/extend.ts",
+    "runtime/inspect.ts",
+    "runtime/parse-args.ts",
+    "runtime/promisify.ts",
+    "runtime/strip-vt.ts",
+    "runtime/style-text.ts",
+    "runtime/types.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -17,7 +28,11 @@
   "fixtures": [
     "fixtures/checks/native-util/util_inspect_format.ts",
     "fixtures/checks/native-util/util_extend.ts",
-    "fixtures/checks/native-util/text_encoder_decoder_globals.ts"
+    "fixtures/checks/native-util/text_encoder_decoder_globals.ts",
+    "fixtures/checks/native-util/util_deep_equal.ts",
+    "fixtures/checks/native-util/util_parse_args.ts",
+    "fixtures/checks/native-util/util_text_tools.ts",
+    "fixtures/checks/native-util/util_inspect_library.ts"
   ],
   "matrixIds": [
     "native_util_inspect_format",
@@ -25,7 +40,15 @@
     "native_util_extend",
     "native_util_extend_o2",
     "native_util_text_encoder_decoder_globals",
-    "native_util_text_encoder_decoder_globals_o2"
+    "native_util_text_encoder_decoder_globals_o2",
+    "native_util_deep_equal",
+    "native_util_deep_equal_o2",
+    "native_util_parse_args",
+    "native_util_parse_args_o2",
+    "native_util_text_tools",
+    "native_util_text_tools_o2",
+    "native_util_inspect_library",
+    "native_util_inspect_library_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

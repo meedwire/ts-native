@@ -6,7 +6,8 @@ import {
 import { __ntsc_string_well_formed_utf8 } from "native:string";
 import { __ntsc_url_URL } from "native:url";
 import { mem } from "native:mem";
-import { __ntsc_events_DOMException, __ntsc_events_Event, __ntsc_events_EventTarget } from "../../events/runtime/event-target.ts";
+import { __ntsc_events_DOMException } from "../../events/runtime/dom-exception.ts";
+import { __ntsc_events_Event, __ntsc_events_EventTarget } from "../../events/runtime/event-target.ts";
 import { __ntsc_web_Blob, __ntsc_web_blob_make } from "./blob.ts";
 import { __ntsc_web_socket_headers } from "./socket-headers.ts";
 import { __ntsc_web_CloseEvent, __ntsc_web_MessageEvent } from "./message-event.ts";

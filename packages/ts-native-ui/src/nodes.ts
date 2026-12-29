@@ -18,9 +18,10 @@ export interface UIElement {
   id: string;
   className: string;
 }
-export interface UIFragment { nodeKind: number; children: UINode[]; key: unknown }
+// GIVEN: its children as the app wrote them, with what takes no place.
+export interface UIFragment { nodeKind: number; children: UINode[]; given: UIPropChildren; key: unknown }
 // `<Component ... />`: it runs when the page gets to it, and again by itself when a signal it read changes.
-export interface UIComponentNode { nodeKind: number; component: (props: object) => UINode | UINode[]; props: object; key: unknown }
+export interface UIComponentNode { nodeKind: number; component: UIComponent<object>; props: object; key: unknown }
 // What a list gives the page: the id of what scrolls it, the keys of its rows, a height for the ones nobody measured (px), and the
 // node of one, a component.
 export interface UIListContent extends UIElement {
@@ -30,7 +31,7 @@ export interface UIListContent extends UIElement {
   rowNode: (index: number) => UINode;
 }
 export type UINode = UIElement | UIFragment | UIComponentNode | string | number | Signal<unknown>;
-export type UIComponent<P> = (props: P) => UINode | UINode[];
+export type UIComponent<P> = (props: P) => UIPropChildren;
 
 export type UITextValue = string | number | boolean | null | undefined | Signal<unknown>;
 export type UIPropChildren = UINode | null | undefined | boolean | UIPropChildren[];
@@ -203,7 +204,7 @@ function addChildren(out: UINode[], value: UIPropChildren): void {
 export function oneNode(value: UIPropChildren): UINode {
   if (value === null || value === undefined || typeof value === "boolean") return "";
   if (!Array.isArray(value)) return value;
-  return { nodeKind: NODE_FRAGMENT, children: childrenOf(value), key: undefined };
+  return { nodeKind: NODE_FRAGMENT, children: childrenOf(value), given: value, key: undefined };
 }
 export function nodeFromSignal(source: Signal<unknown>): UINode {
   const now = source.get();

@@ -259,7 +259,7 @@ function buildPreparedRuntimeModule(params: {
   }
 
   const program = createRuntimeModulesProgram(entryPaths, params.runtime);
-  const prep = prepareModulesP1(program, entryPaths);
+  const prep = prepareModulesP1(program, entryPaths, true);
   const exportNames = new Map<string, string>();
   for (const entryPath of entryPaths) {
     const source = prep.orderedSources.find(

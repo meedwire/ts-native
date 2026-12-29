@@ -37,5 +37,6 @@ test("a letter in color is the same by Vulkan, on an Android device on adb", () 
   }
   const ran = Bun.spawnSync(["bun", "scripts/android/run-on-art.ts", join(TOOLS, "quad-emoji-art.ts"), `--serial=${phone}`], { cwd: ROOT, env }), said = ran.stdout.toString();
   expect(ran.exitCode, said + ran.stderr.toString()).toBe(0);
-  check(said.replace(/\s*RUN_ON_ART 0\s*$/, ""));
+  // The driver of some phones speaks too.
+  check(said.split("\n").filter((line) => /^(EMOJI|PROGRAMS) /.test(line)).join("\n"));
 }, 600000);

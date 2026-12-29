@@ -53,3 +53,13 @@ test("a program has only the tables it uses", () => {
   expect(tables("console.log(a.normalize(\"NFKD\"));")).toEqual(["UNICODE_CANONICAL", "UNICODE_COMPAT"]);
   expect(tables("console.log(a.localeCompare(b));")).toEqual(["UNICODE_CANONICAL", "COLLATION_WEIGHTS"]);
 }, 120_000);
+
+test("a method that is not called leaves nothing in the program", () => {
+  const plain = compile("console.log(a.slice(0, 1) + b);", false).assembly;
+  for (const name of ["codePointAt", "isWellFormed", "__ntsc_string_concat_list", "__ntsc_array_join"]) expect(plain).not.toContain(name);
+  expect(compile("console.log(a.codePointAt(0) ?? 0);", false).assembly).toContain("__ntsc_string_code_point_at_api");
+  expect(compile("console.log(a.isWellFormed());", false).assembly).toContain("__ntsc_string_is_well_formed_api");
+  const spread = compile("console.log(a.concat(...a.split(b)));", false);
+  expect(spread.messages).toEqual([]);
+  expect(spread.assembly).toContain("__ntsc_string_concat_list");
+}, 120_000);

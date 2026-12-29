@@ -21,6 +21,8 @@ export interface NumericProgram {
   readonly isPrivate: (name: string) => boolean;
   /** Its convention, when some of its numbers travel as doubles. */
   readonly abi: (name: string) => F64FunctionAbi | undefined;
+  /** An address of the system may be wider than an entry accepts: marked in its high byte (Android), or of 48 bits (Linux on arm64). Only a general version reads it. */
+  readonly wideAddresses: boolean;
 }
 
 export interface NumericPlan {
@@ -29,6 +31,8 @@ export interface NumericPlan {
   readonly published: readonly ModuleVariable[];
   /** In the lane, and no general version calls them: they need none of their own. */
   readonly internal: ReadonlySet<string>;
+  /** Called from general code, but only with what the entry accepts: no general version either. */
+  readonly machineOnly: ReadonlySet<string>;
   readonly reasons: ReadonlyMap<string, string>;
 }
 
@@ -117,6 +121,9 @@ class Modules {
   }
 }
 
+/** What a foreign function gives as a number, and only as that. */
+const NUMBERS_OF_C: ReadonlySet<string> = new Set(["integer", "f32", "f64"]);
+
 class Planner {
   private readonly byName: ReadonlyMap<string, IRFunctionDeclaration>;
   private readonly modules: Modules;
@@ -146,7 +153,7 @@ class Planner {
     const fn = this.byName.get(name);
     if (fn === undefined || !isCallable(fn)) return null;
     const abi = this.program.abi(name);
-    const type = abi?.returnsFp === true ? "number" : fn.returnTypeSource === "checker" && !this.foreign.inResult(name) ? resultOf(fn) : "value";
+    const type = abi?.returnsFp === true || (fn.ffi !== undefined && NUMBERS_OF_C.has(fn.ffi.returnType.kind)) ? "number" : fn.returnTypeSource === "checker" && !this.foreign.inResult(name) ? resultOf(fn) : "value";
     return { fn, type, callee: { name, params: fn.params.length, reals: abi?.fpParams ?? [], returnsReal: abi?.returnsFp === true } };
   };
 
@@ -179,10 +186,30 @@ class Planner {
     if (!names) { names = this.mentionsIn(fn.body); this.mentions.set(fn.name, names); }
     return names;
   }
+  /**
+   * Functions of the runtime that say, with the types of native:ffi, that no argument of theirs is something else than the entry accepts. One that reads a
+   * published variable is not one of them: called before that variable is ready, it runs its general version.
+   */
+  private machineOnly(built: ReadonlyMap<string, NumericFunction>): ReadonlySet<string> {
+    const out = new Set<string>();
+    if (this.program.wideAddresses) return out;
+    const reads = new Set<string>();
+    for (const fn of built.values()) visitStatements(fn.body, { expression: (e) => { if (e.kind === "module" && isPublished(e.module)) reads.add(fn.name); } });
+    for (let size = -1; size !== reads.size;) {
+      size = reads.size;
+      for (const fn of built.values()) if (!reads.has(fn.name) && [...calleesOf(fn.body)].some((name) => reads.has(name))) reads.add(fn.name);
+    }
+    for (const fn of built.values()) {
+      const declared = this.byName.get(fn.name)?.machineParams;
+      if (!fn.external || !fn.name.startsWith("__ntsc_") || declared === undefined || declared.length > this.registers.generalArguments || reads.has(fn.name) || this.program.abi(fn.name) !== undefined) continue;
+      if (fn.params.every((p, i) => p.type === "number" && (declared[i] === "word" || !p.integral))) out.add(fn.name);
+    }
+    return out;
+  }
   /** Functions no general version calls, directly or through another general version. */
-  private internal(built: ReadonlyMap<string, NumericFunction>): ReadonlySet<string> {
+  private internal(built: ReadonlyMap<string, NumericFunction>, machineOnly: ReadonlySet<string>): ReadonlySet<string> {
     const internal = new Set(built.keys()), keep = (name: string): void => {
-      if (!internal.delete(name)) return;
+      if (machineOnly.has(name) || !internal.delete(name)) return;
       for (const other of this.mentionedBy(this.byName.get(name)!)) keep(other);
     };
     for (const fn of built.values()) if (fn.external) keep(fn.name);
@@ -218,7 +245,8 @@ class Planner {
       for (const fn of used.values()) visitStatements(fn.body, {
         expression: (e) => { if (e.kind === "module" && isPublished(e.module)) published.set(e.module.name, e.module); },
       });
-      return { functions, published: [...published.values()], internal: this.internal(built), reasons: this.reasons };
+      const machineOnly = this.machineOnly(built);
+      return { functions, published: [...published.values()], internal: this.internal(built, machineOnly), machineOnly, reasons: this.reasons };
     }
   }
 }
@@ -236,6 +264,9 @@ export interface NumericNames {
 }
 export type EmittedFunction = { readonly symbol: string; readonly lines: readonly string[] };
 
+/** The function of `Machine.emitWords`, among those of the lane. */
+const WORDS = "_words";
+
 export function laneSymbol(name: string): string { return `__ntsc_num_${name}`; }
 export function publishSymbol(name: string): string { return `__ntsc_num_publish_${name}`; }
 
@@ -245,8 +276,12 @@ export function emitNumericLane(plan: NumericPlan, names: NumericNames, entrySym
   const ready = plan.published.length > 0 ? { label: names.ready, count: plan.published.length } : null;
   plan.functions.forEach(({ fn, code }, i) => {
     out.push({ symbol: laneSymbol(fn.name), lines: machine.emitFunction(`${i}`, allocate(code, floats, machine.registers), names.symbols) });
-    if (fn.external) out.push({ symbol: entrySymbol(fn.name), lines: machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), names.general(fn.name), names.abi(fn.name), ready, names.symbols) });
+    if (fn.external) out.push({ symbol: entrySymbol(fn.name), lines: plan.machineOnly.has(fn.name)
+      ? machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "words", label: names.symbols.function(WORDS) }, undefined, null, names.symbols)
+      : machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "general", label: names.general(fn.name) }, names.abi(fn.name), ready, names.symbols) });
   });
+  const most = Math.max(0, ...plan.functions.map(({ fn }) => (plan.machineOnly.has(fn.name) ? fn.params.length : 0)));
+  if (most > 0) out.push({ symbol: laneSymbol(WORDS), lines: machine.emitWords(most) });
   plan.published.forEach((variable, i) => {
     out.push({ symbol: publishSymbol(variable.name), lines: machine.emitPublish(variable, names.slot(variable.name), variable.mode === "raw" ? names.raw(variable.name) : null, names.ready, `p${i}`, names.symbols) });
   });

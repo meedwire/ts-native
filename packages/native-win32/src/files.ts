@@ -11,11 +11,13 @@ const sizeOf = kernel.fn<(file: ptr, high: ptr) => u32>("GetFileSize");
 const take = kernel.fn<(file: ptr, into: ptr, bytes: u32, got: ptr, later: ptr) => i32>("ReadFile");
 const give = kernel.fn<(file: ptr, from: ptr, bytes: u32, gone: ptr, later: ptr) => i32>("WriteFile");
 const closeHandle = kernel.fn<(handle: ptr) => i32>("CloseHandle");
+const toDisk = kernel.fn<(file: ptr) => i32>("FlushFileBuffers");
+const wait = kernel.fn<(ms: u32) => void>("Sleep");
 const move = kernel.fn<(from: ptr, to: ptr, flags: u32) => i32>("MoveFileExW");
 const makeFolder = kernel.fn<(path: ptr, security: ptr) => i32>("CreateDirectoryW");
 const variable = kernel.fn<(name: ptr, out: ptr, units: u32) => u32>("GetEnvironmentVariableW");
 
-const READ = 0x80000000, WRITE = 0x40000000, SHARE_READ = 1, CREATE_ALWAYS = 2, OPEN_EXISTING = 3, NORMAL = 0x80, REPLACE = 1, NONE = 0xffffffff, PATH_UNITS = 1024;
+const READ = 0x80000000, WRITE = 0x40000000, SHARE_READ = 1, CREATE_ALWAYS = 2, OPEN_EXISTING = 3, NORMAL = 0x80, REPLACE = 1, THROUGH = 8, NONE = 0xffffffff, PATH_UNITS = 1024;
 
 // INVALID_HANDLE_VALUE is -1, and a handle fits in 32 bits.
 function opened(path: string, access: number, how: number): number {
@@ -40,6 +42,22 @@ export function win32WriteFile(path: string, address: number, bytes: number): bo
   const whole = withMemory(8, (gone: number): boolean => give(file, address, bytes, gone, 0) !== 0 && mem.readU32(gone) === bytes);
   closeHandle(file);
   return whole && withWide(next, (from: number): boolean => withWide(path, (to: number): boolean => move(from, to, REPLACE) !== 0));
+}
+/** A text that must be there after the power goes: on the disk before it takes the place of the old one. An antivirus may hold a file that was just written: it lets go soon. */
+export function win32KeepFile(path: string, text: string): boolean {
+  const next = path + ".next", content = new TextEncoder().encode(text), bytes = content.length, file = opened(next, WRITE, CREATE_ALWAYS);
+  if (file === 0) return false;
+  const whole = withMemory(bytes + 8, (at: number): boolean => {
+    mem.copy(at + 8, mem.bytes(content), bytes);
+    return give(file, at + 8, bytes, at, 0) !== 0 && mem.readU32(at) === bytes && toDisk(file) !== 0;
+  });
+  closeHandle(file);
+  if (!whole) return false;
+  for (let left = 100; left > 0; left--) {
+    if (withWide(next, (from: number): boolean => withWide(path, (to: number): boolean => move(from, to, REPLACE | THROUGH) !== 0))) return true;
+    wait(20);
+  }
+  return false;
 }
 /** The text of a small file, "" when it is not there. */
 export function win32FileText(path: string): string {

@@ -8,6 +8,7 @@ import ts from "typescript";
 import type { IRNode, TopLevelStmt } from "../ir/nodes.ts";
 import { awaitsAt } from "../parser/using.ts";
 import { importedSources } from "../runtime/module-p1.ts";
+import { JSX_RUNTIME_PREFIX } from "./tsx.ts";
 
 /** A module that does not run in the flat list. */
 export interface WaitingModule {
@@ -107,11 +108,14 @@ function runsSteps(members: IRNode, before: MadeBefore): boolean {
   });
 }
 
+/** What the compiler calls a function of the JSX runtime: one name for every file, so no file may give it a value of its own. */
+const isJsxRuntime = (stmt: TopLevelStmt): boolean => stmt.kind === "decl" && stmt.name.startsWith(JSX_RUNTIME_PREFIX);
+
 /** The statements of a module that waits: what it declares stays in the flat list, for the functions of any module, and the rest is its body. */
 export function waitingModuleStatements(module: WaitingModule, statements: readonly TopLevelStmt[], before: MadeBefore): TopLevelStmt[] {
   const declared: TopLevelStmt[] = [], body: TopLevelStmt[] = [];
   for (const stmt of statements) {
-    if (stmt.kind === "function" || (stmt.kind === "decl" && (before.compiled.has(stmt.name) || isReadyBefore(stmt.initializer, before)))) {
+    if (stmt.kind === "function" || (stmt.kind === "decl" && (before.compiled.has(stmt.name) || isJsxRuntime(stmt) || isReadyBefore(stmt.initializer, before)))) {
       declared.push(stmt);
       if (stmt.kind === "decl" && isClassLiteral(stmt.initializer)) before.classes.add(stmt.name);
     } else if (stmt.kind === "decl") {

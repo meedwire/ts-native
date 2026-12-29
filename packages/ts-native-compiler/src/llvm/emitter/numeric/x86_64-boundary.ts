@@ -7,7 +7,7 @@
  */
 import type { F64FunctionAbi } from "../f64-abi.ts";
 import { isIntegerVariable, returnsInteger, TAG_SHIFT } from "./code.ts";
-import { KIND_NUMBER, kindOf, type Machine, type Readiness, type Symbols } from "./machine.ts";
+import { KIND_NUMBER, kindOf, NUMBER_PAYLOAD, type Elsewhere, type Machine, type Readiness, type Symbols } from "./machine.ts";
 import { WORD_BITS } from "./range.ts";
 import { VALUE, type ModuleVariable, type NumericFunction, type Variable } from "./tree.ts";
 import { checkKind, emitFunction, floatName, integerName, low8, toDouble, unboxHeap, X86_64_REGISTERS } from "./x86_64.ts";
@@ -21,10 +21,12 @@ function checkWord(scratch: string, shift: number, fail: string): string[] {
 }
 
 /** Changes rax, r11 and xmm15 only: r10 may hold the call info of the general version. */
-export function emitEntry(fn: NumericFunction, prefix: string, lane: string, general: string, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
+export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
   const out: string[] = [], fail = `.L_num_${prefix}_general`, { generalArguments } = X86_64_REGISTERS;
   let label = 0;
   const fresh = (): string => { label += 1; return `.L_num_${prefix}_e${label}`; };
+  const start = `.L_num_${prefix}_start`;
+  if (other.kind === "words") out.push(`${start}:`);
   if (ready) out.push(`cmpq $${ready.count}, ${ready.label}(%rip)`, `jne ${fail}`);
   const real = (i: number): number => abi?.fpParams.indexOf(i) ?? -1;
   /** The register of an argument that is a Value. */
@@ -85,7 +87,27 @@ export function emitEntry(fn: NumericFunction, prefix: string, lane: string, gen
     else out.push(`call ${symbols.numberFromDouble}`);
     out.push("popq %rbp", "ret");
   }
-  out.push(`${fail}:`, `jmp ${general}`);
+  // Nothing was checked, so nothing comes here.
+  if (fn.params.length === 0 && !ready) return out;
+  out.push(`${fail}:`);
+  if (other.kind === "words") out.push(`movl $${fn.params.length}, %eax`, `leaq ${start}(%rip), %r11`);
+  out.push(`jmp ${other.label}`);
+  return out;
+}
+
+/** rax has the number of arguments, r11 where to go back; the bit 8 of rax says that one changed. No general version is ahead: r10 and rdi are free. */
+export function emitWords(count: number): string[] {
+  const out: string[] = [];
+  for (let i = 1; i <= count; i++) {
+    const value = integerName(i), next = `.L_num_words_${i}`;
+    out.push(
+      ...checkKind(value, KIND_NUMBER, next), `movsd ${NUMBER_PAYLOAD}(${value}), %xmm15`, "cvttsd2siq %xmm15, %r10", ...toDouble("%r10", "%xmm14"),
+      "ucomisd %xmm14, %xmm15", `jne ${next}`, `jp ${next}`, "movq %r10, %rdi", ...checkWord("%rdi", 0, next),
+      `leaq 1(,%r10,${2 ** TAG_SHIFT}), ${value}`, "orl $256, %eax", `${next}:`,
+    );
+    if (i < count) out.push(`cmpb $${i}, %al`, "je .L_num_words_done");
+  }
+  out.push(".L_num_words_done:", "cmpl $256, %eax", "jb .L_num_words_end", "jmp *%r11", ".L_num_words_end:", "ud2");
   return out;
 }
 
@@ -98,4 +120,4 @@ export function emitPublish(variable: ModuleVariable, slot: string, raw: string 
   return out;
 }
 
-export const X86_64: Machine = { registers: X86_64_REGISTERS, emitFunction, emitEntry, emitPublish };
+export const X86_64: Machine = { registers: X86_64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish };

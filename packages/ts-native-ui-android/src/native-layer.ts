@@ -7,14 +7,14 @@ import { reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 
 const table = foreign.table("jni", { receiver: 0 });
 const classOf = table.fn<(env: JNIEnv, object: jobject) => ptr>("GetObjectClass");
-const methodOf = table.fn<(env: JNIEnv, kind: ptr, name: utf8, signature: utf8) => usize>("GetMethodID");
-const call = table.fn<(env: JNIEnv, object: jobject, method: usize, args: usize) => void>("CallVoidMethodA");
+const methodOf = table.fn<(env: JNIEnv, kind: ptr, name: utf8, signature: utf8) => ptr>("GetMethodID");
+const call = table.fn<(env: JNIEnv, object: jobject, method: ptr, args: usize) => void>("CallVoidMethodA");
 
 // CONTAINER is a reference that lives as long as the window.
 export function androidNatives(env: JNIEnv, container: jobject): NativeLayer {
   const kind = classOf(env, container), view = "(Landroid/view/View;)V", args = reserveRegion(40);
   const add = methodOf(env, kind, "add", view), hide = methodOf(env, kind, "hide", view), remove = methodOf(env, kind, "remove", view), place = methodOf(env, kind, "place", "(Landroid/view/View;IIII)V"), ask = methodOf(env, kind, "ask", "()V");
-  const tell = (method: usize, of: number): void => {
+  const tell = (method: ptr, of: number): void => {
     mem.writeUsize(args, 0, of);
     call(env, container, method, args);
   };

@@ -109,6 +109,8 @@ export interface CascadeSheet {
   placedFor: Map<string, SelectorPart[][]>;
   // The classes that they read of the elements around, "" for anything else.
   around: Map<string, boolean>;
+  // Whether some of them read what the ones before it are, and not only how many: `a + b`, `a ~ b`, `:nth-of-type()`, `:nth-child(2 of .a)`.
+  siblings: boolean;
   // The states of an element that change something for the ones after it.
   beside: number;
   // Whether some rule has a transition.
@@ -339,6 +341,14 @@ function readsPlace(part: SelectorPart): boolean {
   }
   return false;
 }
+function readsSiblings(part: SelectorPart): boolean {
+  if (part.combinator === "adjacent" || part.combinator === "general") return true;
+  for (const component of part.components) {
+    if (component.type === "pseudo-class" && component.pseudoState.endsWith("-child") && (component.group.length > 0 || component.value !== component.pseudoState)) return true;
+    for (const inner of component.group) for (const p of inner) if (readsSiblings(p)) return true;
+  }
+  return false;
+}
 // A rule that gives `content` to a box that an element makes: whether the box is the one after its children, whether it has words, and what the
 // element is by its tag, id, classes and attributes. The rest of the selector comes and goes, and the box is there without showing.
 export interface Maker { after: boolean; words: boolean; part: SelectorPart }
@@ -433,7 +443,7 @@ function nameOf(components: SelectorComponent[]): string {
   return tag;
 }
 export function loadSheet(source: Stylesheet, width: number, height: number, dark = false): CascadeSheet {
-  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height, dark };
+  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), siblings: false, beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height, dark };
   addRules(sheet, source, 0, 0);
   return sheet;
 }
@@ -466,6 +476,7 @@ function addRules(sheet: CascadeSheet, source: Stylesheet, first: number, lift: 
       for (let i = 0; i < selector.parts.length; i++) if (readsPlace(selector.parts[i]!)) {
         const parts = selector.parts.slice(0, i + 1), end = nameOf(selector.parts[i]!.components), known = sheet.placedOf.get(end);
         placed.push(parts);
+        if (readsSiblings(selector.parts[i]!)) sheet.siblings = true;
         if (known === undefined) sheet.placedOf.set(end, [parts]); else known.push(parts);
         sheet.placedFor.clear();
         for (let j = 0; j < i; j++) for (const c of selector.parts[j]!.components) if (c.type !== "universal") sheet.around.set(c.type === "class" ? c.value : "", true);

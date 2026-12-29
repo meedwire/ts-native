@@ -1,0 +1,18 @@
+.page { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: 100vw; height: 100vh; padding: 56px 20px 24px; font-family: sans-serif; font-size: 15px; }
+.dark { background-color: #0f172a; color: #e2e8f0; }
+.light { background-color: #f8fafc; color: #0f172a; }
+.line { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.heading { flex: 1; font-size: 26px; line-height: 32px; }
+.field { box-sizing: border-box; height: 44px; padding: 0 14px; border: 1px solid #64748b; border-radius: 12px; background-color: transparent; color: inherit; font-size: 15px; }
+.line .field { flex: 1; }
+.action { display: flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 12px; background-color: #38bdf8; color: #0f172a; }
+.action:active { background-color: #7dd3fc; }
+.list { flex: 1; min-height: 0; }
+.row { display: flex; flex-direction: row; gap: 12px; padding: 10px 0; border-bottom: 1px solid #64748b55; }
+.check { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid #64748b; border-radius: 8px; }
+.checked { background-color: #22c55e; }
+.words { flex: 1; }
+.title { line-height: 28px; }
+.over { text-decoration: line-through; color: #64748b; }
+.small { font-size: 13px; line-height: 20px; color: #64748b; }
+.wrong { font-size: 13px; line-height: 20px; color: #f43f5e; }

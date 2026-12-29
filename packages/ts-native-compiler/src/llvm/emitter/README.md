@@ -22,6 +22,7 @@ Contrato principal:
 - `runtime-console.ts`: `native:console`, `expect(...).toBe(...)` output e formatação de saída.
 - `runtime-values.ts`: helpers puros de formatação/serialização textual.
 - `value-tags.ts`: helpers canônicos para decisões `truthy/nullish` e coerência de controle de fluxo.
+- `text-join.ts`: os pedaços de `a + "/" + b + c` e de um template, e `ntsc_text_join`, que faz deles um texto só.
 - `runtime-helpers.ts`: helpers finais de runtime (ex.: `_ntsc_strcat`).
 
 ## Regras de dependência (para evitar acoplamento circular)
@@ -618,6 +619,12 @@ Contracts:
 - **Three symbols.** `__ntsc_num_<name>` is the raw body. The usual symbol of the function becomes the entry: it checks that each
   argument has the representation the analysis assumed, calls the body and boxes the result. Any other argument goes to the
   general version, `<symbol>__value`. A function that only the lane calls has the raw body alone.
+- **No general version for the machine functions of the runtime.** A function `__ntsc_*` whose parameters all have a type of `native:ffi`
+  (`usize`, `i32`…, or `f64` for a double; not `ptr`, which may be an object) is called only with numbers: `machineParams` in the IR, `machineOnly` in
+  `plan.ts`. When an entry gets an integer kept as a double in the heap, `__ntsc_num__words` (one for the program, `emitWords`) makes every such argument
+  a word and runs the entry again; anything else ends the program. The general version stays where an address may be wider than an entry accepts
+  (`hasWideAddresses`: Android marks the high byte, and Linux on arm64 uses 48 bits), and in a function that reads a published variable, alone or through one it calls.
+  Declare the types in every new function of the runtime that works on addresses and counts: it is a third to four fifths of its code.
 - **An integer is proved, not declared.** `number` is a double. A local is an integer register only when its range is integral,
   within ±2^53 and never −0. Parameters used as addresses, indices or bit operands are assumed to be integers within ±2^47 and
   checked at the entry; the general version covers the rest.
@@ -634,7 +641,10 @@ Contracts:
   (`outside` in `tree.ts`). A value it does not understand crosses as it is, an opaque `value`, and is only passed on, stored or returned.
   A throw from outside passes through, and what the lane holds is on the stack for the collector.
 - **The runtime too.** The functions `__ntsc_*` of the TypeScript runtime join the lane like any other. The emitter calls some of them by
-  name, from assembly that is not in the IR, so all of them keep the entry and the general version.
+  name, from assembly that is not in the IR, so all of them keep the entry, and those with a parameter that is not a machine number the general version.
+  `copyNative` and `fillNative` are ranges of memory (`memcpy`, `memset`), `wordBytesNative` is 8, and what a C function declared `integer`, `f32` or
+  `f64` returns is a number. In a runtime function declare the parameters `usize` (no general version) and the return `number` (the type the lane reads).
+  An `ntsc_*` name or an `@abi("value")` function is never a member: keep it a thin wrapper around a `__ntsc_*` body.
 - **Refused on purpose.** String literals, objects, closures, exceptions, `await`, and `%` whose operands are not proved integers.
 
 - **x86-64.** The lane uses the System V convention on every system, Windows included; a call of the C library goes through `Symbols.host`, which

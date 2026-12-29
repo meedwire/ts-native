@@ -73,14 +73,14 @@ export interface NativeTimeRuntimeCapabilities {
   nan: boolean;
 }
 
-/** Files of features/string/runtime that carry Unicode tables. */
-export type StringUnicodeRuntime = "case" | "normalize" | "normalize-compat" | "collate";
+/** Files of features/string/runtime that only the program that calls them carries. */
+export type StringUnicodeRuntime = "case" | "code-points" | "normalize" | "normalize-compat" | "collate";
 
 export interface NativeStringRuntimeCapabilities {
   enabled: boolean;
   /** A woven runtime source calls a string method on an any/unknown receiver: weave runtime/dynamic.ts. */
   dynamicMethods: boolean;
-  /** Runtimes of `toLowerCase`, `normalize` and `localeCompare` that a source of the program calls (features/string/unicode.ts), and the first by a woven runtime. */
+  /** Runtimes of `toLowerCase`, `normalize` and `localeCompare` that a source of the program calls (features/string/unicode.ts), and the first two by a woven runtime. */
   unicode: StringUnicodeRuntime[];
 }
 
@@ -103,6 +103,9 @@ export interface NativeArrayRuntimeCapabilities {
   iterators: boolean;
 }
 
+/** The file of each, in `features/globals/runtime`. */
+export type LibraryRuntime = "clone" | "frozen" | "group-by" | "number-locale" | "own-property" | "prototype" | "string-concat";
+
 export interface NativeGlobalsRuntimeCapabilities {
   /** A source calls Number(), parseInt, parseFloat, isNaN, isFinite, Number.*, Math.abs/round/trunc/sign/sqrt/log/exp/log2/log10/pow or uses `**`. */
   used: boolean;
@@ -120,6 +123,8 @@ export interface NativeGlobalsRuntimeCapabilities {
   mathHyperbolic: boolean;
   /** A source turns a value of object type into text (runtime/value-text.ts: valueOf/toString). */
   valueText: boolean;
+  /** The pieces of the standard library that a source uses, each with a runtime of its own (features/globals/library.ts). */
+  library: LibraryRuntime[];
 }
 
 export interface NativeObjectsRuntimeCapabilities {
@@ -145,10 +150,9 @@ export interface NativeUrlRuntimeCapabilities {
   node: boolean;
 }
 
+/** The files of features/util/runtime a program needs. */
 export interface NativeUtilRuntimeCapabilities {
-  used: boolean;
-  /** The program names the TextEncoder/TextDecoder globals (runtime/encoding.ts). */
-  encoding: boolean;
+  pieces: string[];
 }
 
 /** The browser's network globals: the files of features/web/runtime a program needs. */
@@ -176,6 +180,12 @@ export interface NativePathRuntimeCapabilities {
 
 export interface NativeFsRuntimeCapabilities {
   used: boolean;
+  /** ReadStream, WriteStream or what creates them is imported by name, or the namespace is. */
+  streams: boolean;
+  /** The default export (or the namespace) is imported: one object with every name. */
+  defaultObject: boolean;
+  /** The files of `features/fs/runtime` that the imported names live in, besides those above. */
+  pieces: string[];
 }
 
 export interface NativeChildProcessRuntimeCapabilities {
@@ -286,7 +296,8 @@ export interface NativeEventsRuntimeCapabilities {
 }
 
 export interface NativeBufferRuntimeCapabilities {
-  enabled: boolean;
+  /** The files of `features/buffer/runtime` to weave. */
+  pieces: string[];
 }
 
 export interface NativeStreamRuntimeCapabilities {
@@ -448,6 +459,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       numberMethods: false,
       mathAngles: false,
       mathHyperbolic: false,
+      library: [],
       valueText: false,
     },
     nativeProcess: {
@@ -480,15 +492,15 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       used: false,
     },
     nativeWeb: { pieces: [] },
-    nativeUtil: {
-      used: false,
-      encoding: false,
-    },
+    nativeUtil: { pieces: [] },
     nativePath: {
       used: false,
     },
     nativeFs: {
       used: false,
+      streams: false,
+      defaultObject: false,
+      pieces: [],
     },
     nativeChildProcess: {
       used: false,
@@ -552,7 +564,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       eventTarget: false,
     },
     nativeBuffer: {
-      enabled: false,
+      pieces: [],
     },
     nativeStream: {
       enabled: false,

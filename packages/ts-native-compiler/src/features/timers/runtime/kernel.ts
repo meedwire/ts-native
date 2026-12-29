@@ -142,11 +142,16 @@ function broadcast(cb: number): void {
 }
 
 // --- Timer table / record accessors ---
+// Where a record goes when its place is free. Ids are one after the other: by their last bits a thousand timers would be one run of the table, which
+// each cancel walks to its end. An odd factor puts them apart and gives those of a table a place each.
+function timerHome(id: number, mask: number): number {
+  return (id * 40503) & mask;
+}
 export function findLocked(cb: number, id: number): number {
   const cap = mem.readUsize(cb, OFF_TABLE_CAP);
   if (id === 0 || cap === 0) return 0;
   const table = mem.readUsize(cb, OFF_TABLE_PTR);
-  let at = id & (cap - 1);
+  let at = timerHome(id, cap - 1);
   for (;;) {
     const record = table + at * TIMER_SIZE;
     const held = mem.readUsize(record, 0);
@@ -157,7 +162,7 @@ export function findLocked(cb: number, id: number): number {
 }
 // The free place where ID goes.
 function timerPlace(table: number, cap: number, id: number): number {
-  let at = id & (cap - 1);
+  let at = timerHome(id, cap - 1);
   while (mem.readUsize(table, at * TIMER_SIZE) !== 0) at = (at + 1) & (cap - 1);
   return table + at * TIMER_SIZE;
 }
@@ -197,7 +202,7 @@ function removeLocked(cb: number, t: number): void {
     const record = table + at * TIMER_SIZE;
     const held = mem.readUsize(record, 0);
     if (held === 0) break;
-    if (((at - (held & mask)) & mask) >= ((at - hole) & mask)) {
+    if (((at - timerHome(held, mask)) & mask) >= ((at - hole) & mask)) {
       mem.copy(table + hole * TIMER_SIZE, record, TIMER_SIZE);
       hole = at;
     }

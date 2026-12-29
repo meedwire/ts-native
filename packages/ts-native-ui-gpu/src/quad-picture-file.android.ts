@@ -1,10 +1,11 @@
 // The pictures of Android, by AImageDecoder: how large one is at once, so that the page has its place, and its texels from a thread. It
 // turns a photo by its EXIF by itself. It came with API 30: without it pictures do not show.
-import { abi, foreign } from "native:ffi";
-import type { i32, ptr, usize, utf8 } from "native:ffi";
+import { foreign } from "native:ffi";
+import type { i32, isize, ptr, usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { forgetRegion, reserveRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import type { PictureFile } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
+import { J_ASSET, J_BYTES, J_COPIED, J_COPY, J_DECODE, J_DECODER, J_DELETE, J_SOFT, J_STATE, J_STRIDE, J_TEXELS, J_THREAD, PICTURE_JOB, ntuiPictureThread } from "./quad-picture-thread.android.ts";
 import { ntuiImageDecideDecode } from "@meedwire/ts-native-ui-engine/image-policy";
 
 const pictureAndroid = foreign.lib("android");
@@ -14,6 +15,11 @@ const assetClose = pictureAndroid.fn<(asset: ptr) => void>("AAsset_close");
 const pictureSymbol = foreign.lib("dl").fn<(library: ptr, symbol: utf8) => ptr>("dlsym");
 const pictureLibc = foreign.lib("c");
 const readerThreadCreate = pictureLibc.fn<(thread: ptr, attributes: ptr, start: ptr, argument: ptr) => i32>("pthread_create");
+const pictureGiven = pictureLibc.fn<(name: utf8) => string | null>("getenv");
+const pictureFileOpen = pictureLibc.fn<(path: utf8, how: i32) => i32>("open");
+const pictureFileSeek = pictureLibc.fn<(file: i32, at: isize, from: i32) => isize>("lseek");
+const pictureFileRead = pictureLibc.fn<(file: i32, into: ptr, bytes: usize) => isize>("read");
+const pictureFileClose = pictureLibc.fn<(file: i32) => i32>("close");
 const threadJoin = pictureLibc.fn<(thread: ptr, result: ptr) => i32>("pthread_join");
 const pictureOfAsset = foreign.indirect<(asset: ptr, out: ptr) => i32>();
 const pictureOfBytes = foreign.indirect<(bytes: ptr, length: usize, out: ptr) => i32>();
@@ -21,39 +27,43 @@ const pictureHeader = foreign.indirect<(decoder: ptr) => ptr>();
 const pictureAbout = foreign.indirect<(header: ptr) => i32>();
 const pictureSet = foreign.indirect<(decoder: ptr, value: i32) => i32>();
 const pictureTarget = foreign.indirect<(decoder: ptr, width: i32, height: i32) => i32>();
-const pictureDecode = foreign.indirect<(decoder: ptr, pixels: ptr, stride: usize, size: usize) => i32>();
 const pictureDelete = foreign.indirect<(decoder: ptr) => void>();
 
 // ANDROID_BITMAP_FLAGS_ALPHA_OPAQUE
 const OPAQUE = 1;
 let pictureAssets = 0, pictureOut = 0;
+/** Where the pictures of the program are when they are not in the app file: who opened the program says so. */
+let pictureFolder = "";
 
 export function hasPictureAssets(): boolean { return pictureAssets !== 0; }
-export function setPictureAssets(manager: number): void { pictureAssets = manager; }
+export function setPictureAssets(manager: number): void {
+  pictureAssets = manager;
+  pictureFolder = pictureGiven("TS_NATIVE_APP_FILES") ?? "";
+}
+
+/** A file whole in the memory, which the caller lets go; nothing when it is not there. */
+function fileCopy(path: string): { copy: number; copied: number } {
+  const file = pictureFileOpen(path, 0);
+  if (file < 0) return { copy: 0, copied: 0 };
+  const size = pictureFileSeek(file, 0, 2), copy = size > 0 ? reserveRegion(size) : 0;
+  pictureFileSeek(file, 0, 0);
+  let done = 0;
+  while (done < size) {
+    const count = pictureFileRead(file, copy + done, size - done);
+    if (count <= 0) break;
+    done += count;
+  }
+  pictureFileClose(file);
+  if (copy !== 0 && done < size) {
+    forgetRegion(copy, size);
+    return { copy: 0, copied: 0 };
+  }
+  return { copy, copied: copy === 0 ? 0 : size };
+}
 
 // Looked up among the libraries this one is linked to (`jnigraphics`, in the CMakeLists.txt of the host): one opened by hand is of the system,
 // and its names are not seen from an app.
 function decoderSymbol(name: string): number { return mem.addr(pictureSymbol(0, name)); }
-// What the thread of a picture is given: the function, its arguments, where it says it is done, whether the colors come multiplied by the
-// alpha, and what the decoder reads while it works: an asset, or a copy of what was downloaded.
-const PICTURE_JOB = 88, J_DECODE = 0, J_DECODER = 8, J_TEXELS = 16, J_STRIDE = 24, J_BYTES = 32, J_STATE = 40, J_SOFT = 44, J_THREAD = 48, J_DELETE = 56, J_ASSET = 64, J_COPY = 72, J_COPIED = 80;
-export function ntuiPictureThread(job: usize): usize {
-  const texels = mem.readUsize(job, J_TEXELS), bytes = mem.readUsize(job, J_BYTES);
-  const failed = pictureDecode(mem.readUsize(job, J_DECODE), mem.readUsize(job, J_DECODER), texels, mem.readUsize(job, J_STRIDE), bytes);
-  if (failed === 0 && mem.readI32(job, J_SOFT) !== 0) {
-    for (let at = 0; at < bytes; at += 4) {
-      const alpha = mem.readU8(texels, at + 3);
-      if (alpha === 0 || alpha === 255) continue;
-      for (let k = at; k < at + 3; k++) {
-        const color = Math.floor((mem.readU8(texels, k) * 255 + alpha / 2) / alpha);
-        mem.writeU8(texels, k, color > 255 ? 255 : color);
-      }
-    }
-  }
-  mem.writeI32(job, J_STATE, failed === 0 ? 1 : -1);
-  return 0;
-}
-abi.c(ntuiPictureThread);
 
 // What the decoder read from is let go.
 function forgetSource(asset: number, copy: number, copied: number): void {
@@ -65,12 +75,13 @@ function forgetSource(asset: number, copy: number, copied: number): void {
 export function openPicture(source: string, bytes: Uint8Array | undefined, most: (width: number, height: number) => number): PictureFile | undefined {
   if (bytes === undefined ? pictureAssets === 0 || source.indexOf("..") >= 0 : bytes.length === 0) return undefined;
   if (pictureOut === 0) pictureOut = reserveRegion(16);
-  const create = decoderSymbol(bytes === undefined ? "AImageDecoder_createFromAAsset" : "AImageDecoder_createFromBuffer");
+  const packed = bytes === undefined && pictureFolder === "", create = decoderSymbol(packed ? "AImageDecoder_createFromAAsset" : "AImageDecoder_createFromBuffer");
   if (create === 0) return undefined;
-  const asset = bytes === undefined ? mem.addr(assetOpen(pictureAssets, source, 0)) : 0, copied = bytes?.length ?? 0, copy = copied === 0 ? 0 : reserveRegion(copied);
+  const asset = packed ? mem.addr(assetOpen(pictureAssets, source, 0)) : 0;
+  const { copy, copied } = packed ? { copy: 0, copied: 0 } : bytes === undefined ? fileCopy(pictureFolder + "/" + source) : { copy: reserveRegion(bytes.length), copied: bytes.length };
   if (asset === 0 && copy === 0) return undefined;
-  if (bytes !== undefined) for (let i = 0; i < copied; i++) mem.writeU8(copy, i, bytes[i] ?? 0);
-  if ((bytes === undefined ? pictureOfAsset(create, asset, pictureOut) : pictureOfBytes(create, copy, copied, pictureOut)) !== 0) {
+  if (bytes !== undefined && copy !== 0) mem.copy(copy, mem.bytes(bytes), copied);
+  if ((packed ? pictureOfAsset(create, asset, pictureOut) : pictureOfBytes(create, copy, copied, pictureOut)) !== 0) {
     forgetSource(asset, copy, copied);
     return undefined;
   }
@@ -108,7 +119,7 @@ export function openPicture(source: string, bytes: Uint8Array | undefined, most:
   if (readerThreadCreate(job + J_THREAD, 0, foreign.addressOf(ntuiPictureThread), job) !== 0) mem.writeI32(job, J_STATE, -1);
   return { width, height, across, down, address, room, job };
 }
-// 0 while it is decoded, 1 when its texels are there, -1 when they will not be.
+// 0 while it is decoded, then what `solid.ts` says of it, or -1 when its texels will not be there.
 export function pictureState(file: PictureFile): number { return mem.readI32(file.job, J_STATE); }
 export function closePicture(file: PictureFile): void {
   if (mem.readUsize(file.job, J_THREAD) !== 0) threadJoin(mem.readUsize(file.job, J_THREAD), 0);

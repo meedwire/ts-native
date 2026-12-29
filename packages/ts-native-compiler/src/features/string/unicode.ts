@@ -98,7 +98,7 @@ export function unicodeStringCall(call: ts.CallExpression): UnicodeStringCall | 
   return { runtime: "normalize-compat", callee: "__ntsc_string_normalize", takes: 1 };
 }
 
-/** The runtimes that the sources of the program ask for; that of `toLowerCase` comes from `usesStringCase`. */
+/** The runtimes that the sources of the program ask for; those of `toLowerCase` and `codePointAt` come from `stringMemberRuntimes`. */
 export function unicodeStringRuntimes(program: ts.Program): StringUnicodeRuntime[] {
   const checker = program.getTypeChecker(), found = new Set<StringUnicodeRuntime>();
   const visit = (node: ts.Node): void => {

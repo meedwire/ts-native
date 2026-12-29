@@ -56,6 +56,10 @@ const __NTSC_EXPANDO_KNOWN_NAMES_BYTES = 65536;
 let __ntsc_expando_dead = 0;
 let __ntsc_expando_has_dead = false;
 
+function __ntsc_expando_forget_names(): void {
+  mem.fill(foreign.symbolAddress("_ntsc_getprop_ic"), 0, __NTSC_EXPANDO_KNOWN_NAMES_BYTES);
+}
+
 /** Gives back the memory of a few dead objects: a new descriptor pays for more than one, and never for all of them. */
 function __ntsc_expando_give_back(): void {
   const word = mem.wordBytes();
@@ -64,7 +68,7 @@ function __ntsc_expando_give_back(): void {
     if (__ntsc_expando_dead === 0) return;
     __ntsc_expando_has_dead = true;
     // From here on an address may come back as another object's.
-    mem.fill(foreign.symbolAddress("_ntsc_getprop_ic"), 0, __NTSC_EXPANDO_KNOWN_NAMES_BYTES);
+    __ntsc_expando_forget_names();
   }
   let budget = 4;
   while (__ntsc_expando_dead !== 0 && budget > 0) {
@@ -88,7 +92,7 @@ function __ntsc_expando_give_back(): void {
 }
 
 /** Room for a descriptor of `capacity` keys that takes the place of `replaced` (0: a static shape or none). */
-function __ntsc_expando_new_descriptor(capacity: number, replaced: number): number {
+function __ntsc_expando_new_descriptor(capacity: usize, replaced: usize): number {
   __ntsc_expando_give_back();
   const word = mem.wordBytes();
   const entriesBytes = capacity * 2 * word;
@@ -100,18 +104,18 @@ function __ntsc_expando_new_descriptor(capacity: number, replaced: number): numb
   return block + 4 * word;
 }
 
-function __ntsc_expando_is_own(shape: number): boolean {
+function __ntsc_expando_is_own(shape: usize): boolean {
   return shape !== 0 && mem.readUsize(shape - 2 * mem.wordBytes(), 0) === __NTSC_EXPANDO_MAGIC;
 }
 
-function __ntsc_expando_key_length(keyAddress: number): number {
+function __ntsc_expando_key_length(keyAddress: usize): number {
   let length = 0;
   while (mem.readU8(keyAddress, length) !== 0) length += 1;
   return length;
 }
 
 /** Capacity (entries, or external values) of a block holding `count` of them: a power of two, at least 4. */
-function __ntsc_expando_capacity(count: number): number {
+function __ntsc_expando_capacity(count: usize): number {
   let capacity = 4;
   while (capacity < count) capacity *= 2;
   return capacity;
@@ -119,94 +123,105 @@ function __ntsc_expando_capacity(count: number): number {
 
 // Keys are interned: the same key bytes always map to the same malloc copy and
 // the same string object, so adding a key already seen allocates nothing. The
-// strings live in a module-level array (a collector root); the table maps a
-// hash of the bytes to an index into the two parallel arrays.
+// strings live in a module-level array (a collector root). What the search reads
+// is malloc memory: a record per key, and a table from a hash of the bytes to
+// the record, whose size is a power of two.
+//
+//   record + 0      the NUL-terminated copy of the bytes
+//   record + word   the string object
+//   record + 2 word the hash
 let __ntsc_expando_key_texts: string[] = [];
-let __ntsc_expando_key_copies: number[] = [];
-let __ntsc_expando_key_slots: number[] = [];
-let __ntsc_expando_keys_ready = false;
+let __ntsc_expando_key_table = 0;
+let __ntsc_expando_key_mask = 0;
+let __ntsc_expando_key_count = 0;
 
-function __ntsc_expando_key_hash(keyAddress: number, length: number): number {
+function __ntsc_expando_key_hash(keyAddress: usize, length: usize): number {
   let hash = 5381;
   let index = 0;
   while (index < length) {
-    hash = (hash * 33 + mem.readU8(keyAddress, index)) % 1073741824;
+    hash = (hash * 33 + mem.readU8(keyAddress, index)) & 1073741823;
     index += 1;
   }
   return hash;
 }
 
-function __ntsc_expando_key_find(keyAddress: number, length: number, hash: number): number {
-  const mask = __ntsc_expando_key_slots.length - 1;
-  let slot = hash % (mask + 1);
-  while (true) {
-    const entry = __ntsc_expando_key_slots[slot]!;
-    if (entry === 0) return -1;
-    if (__ntsc_expando_key_equals(__ntsc_expando_key_copies[entry - 1]!, keyAddress, length)) return entry - 1;
-    slot = (slot + 1) % (mask + 1);
+/** The record of the key, or 0. */
+function __ntsc_expando_key_find(keyAddress: usize, length: usize, hash: usize): number {
+  if (__ntsc_expando_key_table === 0) return 0;
+  const word = mem.wordBytes();
+  let slot = hash & __ntsc_expando_key_mask;
+  let record = mem.readUsize(__ntsc_expando_key_table, slot * word);
+  while (record !== 0) {
+    if (mem.readUsize(record, 2 * word) === hash && __ntsc_expando_key_equals(mem.readUsize(record, 0), keyAddress, length)) return record;
+    slot = (slot + 1) & __ntsc_expando_key_mask;
+    record = mem.readUsize(__ntsc_expando_key_table, slot * word);
   }
+  return 0;
 }
 
-function __ntsc_expando_key_place(index: number, hash: number): void {
-  const size = __ntsc_expando_key_slots.length;
-  let slot = hash % size;
-  while (__ntsc_expando_key_slots[slot]! !== 0) slot = (slot + 1) % size;
-  __ntsc_expando_key_slots[slot] = index + 1;
+function __ntsc_expando_key_place(table: usize, mask: usize, record: usize): void {
+  const word = mem.wordBytes();
+  let slot = mem.readUsize(record, 2 * word) & mask;
+  while (mem.readUsize(table, slot * word) !== 0) slot = (slot + 1) & mask;
+  mem.writeUsize(table, slot * word, record);
 }
 
-/** The interned index of the NUL-terminated key at `keyAddress` (added when new). */
-function __ntsc_expando_intern(keyAddress: number, length: number): number {
-  if (!__ntsc_expando_keys_ready) {
-    __ntsc_expando_key_texts = [];
-    __ntsc_expando_key_copies = [];
-    __ntsc_expando_key_slots = [];
-    let fill = 0;
-    while (fill < 64) {
-      __ntsc_expando_key_slots.push(0);
-      fill += 1;
+/** A table at least twice the number of keys, with the ones there are and `record`. */
+function __ntsc_expando_key_store(record: usize): void {
+  const word = mem.wordBytes();
+  const old = __ntsc_expando_key_table;
+  const oldSize = old === 0 ? 0 : __ntsc_expando_key_mask + 1;
+  if ((__ntsc_expando_key_count + 1) * 2 > oldSize) {
+    const size = oldSize === 0 ? 64 : oldSize * 2;
+    const table = __ntsc_expando_malloc(size * word);
+    mem.fill(table, 0, size * word);
+    let slot = 0;
+    while (slot < oldSize) {
+      const kept = mem.readUsize(old, slot * word);
+      if (kept !== 0) __ntsc_expando_key_place(table, size - 1, kept);
+      slot += 1;
     }
-    __ntsc_expando_keys_ready = true;
+    __ntsc_expando_key_table = table;
+    __ntsc_expando_key_mask = size - 1;
+    if (old !== 0) __ntsc_expando_free(old);
   }
-  const hash = __ntsc_expando_key_hash(keyAddress, length);
-  const found = __ntsc_expando_key_find(keyAddress, length, hash);
-  if (found >= 0) return found;
-  // A private NUL-terminated copy, and a string object for Object.keys.
-  const keyCopy = __ntsc_expando_malloc(length + 1);
-  mem.copy(keyCopy, keyAddress, length + 1);
+  __ntsc_expando_key_place(__ntsc_expando_key_table, __ntsc_expando_key_mask, record);
+  __ntsc_expando_key_count += 1;
+}
+
+/** The record of a key not seen before: a private NUL-terminated copy, and a string object for Object.keys. */
+function __ntsc_expando_key_make(keyAddress: usize, length: usize, hash: usize): number {
+  const word = mem.wordBytes();
+  if (__ntsc_expando_key_table === 0) __ntsc_expando_key_texts = [];
   let keyText = "";
   let position = 0;
   while (position < length) {
     keyText = keyText + stringFromByte(mem.readU8(keyAddress, position));
     position += 1;
   }
-  const index = __ntsc_expando_key_texts.length;
   __ntsc_expando_key_texts.push(keyText);
-  __ntsc_expando_key_copies.push(keyCopy);
-  if ((index + 1) * 2 > __ntsc_expando_key_slots.length) {
-    const grown = __ntsc_expando_key_slots.length * 2;
-    __ntsc_expando_key_slots = [];
-    let fill = 0;
-    while (fill < grown) {
-      __ntsc_expando_key_slots.push(0);
-      fill += 1;
-    }
-    let again = 0;
-    while (again <= index) {
-      const copy = __ntsc_expando_key_copies[again]!;
-      __ntsc_expando_key_place(again, __ntsc_expando_key_hash(copy, __ntsc_expando_key_length(copy)));
-      again += 1;
-    }
-  } else {
-    __ntsc_expando_key_place(index, hash);
-  }
-  return index;
+  const record = __ntsc_expando_malloc(3 * word + length + 1);
+  const keyCopy = record + 3 * word;
+  mem.copy(keyCopy, keyAddress, length + 1);
+  mem.writeUsize(record, 0, keyCopy);
+  mem.writeUsize(record, word, __ntsc_mem_value_address_native(keyText));
+  mem.writeUsize(record, 2 * word, hash);
+  __ntsc_expando_key_store(record);
+  return record;
+}
+
+/** The record of the NUL-terminated key at `keyAddress` (made when new). */
+function __ntsc_expando_intern(keyAddress: usize, length: usize): number {
+  const hash = __ntsc_expando_key_hash(keyAddress, length);
+  const found = __ntsc_expando_key_find(keyAddress, length, hash);
+  return found !== 0 ? found : __ntsc_expando_key_make(keyAddress, length, hash);
 }
 
 /**
  * Makes room for external value number `external` (0-based) of the descriptor's
  * object and stores undefined there. The buffer grows geometrically.
  */
-function __ntsc_expando_grow_externals(descriptor: number, external: number): void {
+function __ntsc_expando_grow_externals(descriptor: usize, external: usize): void {
   const word = mem.wordBytes();
   let values = mem.readUsize(descriptor - word, 0);
   if (values === 0 || external >= __ntsc_expando_capacity(external)) {
@@ -227,17 +242,16 @@ function __ntsc_expando_grow_externals(descriptor: number, external: number): vo
  * place: its entries only grow, so a cached (shape, key) -> index stays right.
  * Otherwise a descriptor with twice the capacity is built.
  */
-@abi("value")
-function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number): number {
+function __ntsc_expando_add_key(objectAddress: usize, keyAddress: usize): number {
   const word = mem.wordBytes();
   const shape = mem.readUsize(objectAddress, 2 * word);
   const inline = mem.readUsize(objectAddress, 3 * word);
   const count = shape === 0 ? 0 : mem.readUsize(shape, 0);
   const oldPresence = shape === 0 ? 0 : mem.readUsize(shape, word + count * 2 * word);
 
-  const keyIndex = __ntsc_expando_intern(keyAddress, __ntsc_expando_key_length(keyAddress));
-  const keyCopy = __ntsc_expando_key_copies[keyIndex]!;
-  const keyObject = __ntsc_mem_value_address_native(__ntsc_expando_key_texts[keyIndex]!);
+  const key = __ntsc_expando_intern(keyAddress, __ntsc_expando_key_length(keyAddress));
+  const keyCopy = mem.readUsize(key, 0);
+  const keyObject = mem.readUsize(key, word);
 
   const own = __ntsc_expando_is_own(shape);
   if (own && oldPresence === 0 && count < __ntsc_expando_capacity(count)) {
@@ -279,8 +293,14 @@ function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number):
   return count;
 }
 
+// What the property helpers call, by name.
+@abi("value")
+function ntsc_object_add_key_runtime(objectAddress: number, keyAddress: number): number {
+  return __ntsc_expando_add_key(objectAddress, keyAddress);
+}
+
 /** The NUL-terminated key at `keyAddress` equals the `length` bytes at `bytes`. */
-function __ntsc_expando_key_equals(keyAddress: number, bytes: number, length: number): boolean {
+function __ntsc_expando_key_equals(keyAddress: usize, bytes: usize, length: usize): boolean {
   let index = 0;
   while (index < length) {
     if (mem.readU8(keyAddress, index) !== mem.readU8(bytes, index)) return false;
@@ -290,7 +310,7 @@ function __ntsc_expando_key_equals(keyAddress: number, bytes: number, length: nu
 }
 
 /** Where the value of key `index` lives: its inline slot or its external word. */
-function __ntsc_expando_value_address(objectAddress: number, shape: number, index: number): number {
+function __ntsc_expando_value_address(objectAddress: usize, shape: usize, index: usize): number {
   const word = mem.wordBytes();
   const inline = mem.readUsize(objectAddress, 3 * word);
   if (index < inline) return objectAddress + 32 + (mem.readUsize(objectAddress, word) + index) * 8;
@@ -305,7 +325,7 @@ function __ntsc_expando_value_address(objectAddress: number, shape: number, inde
  * slot with an undefined value (code compiled against that shape reads it by
  * position). Returns 1 when the key is gone, 0 when it only became undefined.
  */
-function __ntsc_object_delete_key(objectAddress: number, keyAddress: number, keyLength: number): number {
+function __ntsc_object_delete_key(objectAddress: usize, keyAddress: usize, keyLength: usize): number {
   const word = mem.wordBytes();
   const shape = mem.readUsize(objectAddress, 2 * word);
   if (shape === 0) return 1;
@@ -327,15 +347,9 @@ function __ntsc_object_delete_key(objectAddress: number, keyAddress: number, key
     if (wordOffset >= 0 && wordOffset < 1073741824) {
       // The bit's byte (little-endian on every target), so no 64-bit arithmetic.
       const bit = mem.readUsize(presence, found * 2 * word + word);
-      const byteOffset = wordOffset + Math.floor(bit / 8);
-      let mask = 1;
-      let shift = bit % 8;
-      while (shift > 0) {
-        mask = mask * 2;
-        shift -= 1;
-      }
+      const byteOffset = wordOffset + (bit >> 3);
       const flags = mem.readU8(objectAddress, byteOffset);
-      if (Math.floor(flags / mask) % 2 === 1) mem.writeU8(objectAddress, byteOffset, flags - mask);
+      mem.writeU8(objectAddress, byteOffset, flags & ~(1 << (bit & 7)));
       mem.writeUsize(__ntsc_expando_value_address(objectAddress, shape, found), 0, __NTSC_EXPANDO_UNDEFINED_WORD);
       return 1;
     }

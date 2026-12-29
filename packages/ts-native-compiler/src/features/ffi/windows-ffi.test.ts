@@ -67,6 +67,12 @@ test("windows target compiles DLL imports by name and reports them for the link 
   expect(result.assembly).toMatch(/call GetTickCount64/);
 });
 
+test("a system library that is not a .dll keeps its extension: the print spooler is winspool.drv", () => {
+  const result = windows("win_system_library_driver.ts");
+  expect(result.success, JSON.stringify(result.diagnostics)).toBe(true);
+  expect(result.importLibraries).toEqual({ "winspool.drv": ["ClosePrinter"] });
+});
+
 test("the full Windows probe reports one import library per DLL and calls COM slots indirectly", () => {
   const result = windows("win_ffi_probe.ts");
   expect(result.success, JSON.stringify(result.diagnostics)).toBe(true);

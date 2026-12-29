@@ -20,7 +20,12 @@ app ──► ts-native-ui ◄── ts-native-ui-engine ──► ts-native-ui-
 | --- | --- |
 | `index.ts` | Nomes públicos |
 | `signals.ts` | Sinais, calculados, efeitos, transação, e a fila de quem precisa ser refeito no próximo quadro |
+| `focus.ts` | `focusOn("#id")`: o app dá o foco a um elemento |
+| `scroll.ts` | `scrollTo("#id", { left, top, behavior })`: o app rola uma caixa |
+| `keys.ts` | `onKey()`: as teclas para o app, antes do que fazem sozinhas. A lista de quem ouve e a ordem |
+| `errors.ts` | `onError()`: o que o app lançou e ninguém tratou. O motor conta por `tellError` |
 | `visibility.ts` | `isAppVisible()`: se a pessoa vê o app agora. Um relógio que ninguém vê não precisa andar |
+| `work.ts` | `takeWork()` e `onStall()`: quanto tempo a thread da tela fica ocupada de cada vez. O programa marca o começo e o fim de cada quadro, clique e tecla |
 | `nodes.ts` | O que o JSX vira: elemento, fragmento, componente, sinal, lista. Leitura dos atributos |
 | `jsx.ts`, `jsx-runtime.ts` | As funções que o compilador chama para cada JSX |
 | `jsx-types.ts` | Atributos aceitos por elemento, para quem escreve o app |
@@ -40,6 +45,24 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | --- | --- |
 | `index.tsx` | `View`, `Text`, `Pressable`, `ScrollView`, `FlatList`, `Image`, `TextInput` |
 | `style.css` | O ponto de partida deles (`View` é coluna flex, como no React Native) |
+
+## `ts-native-ui-react`: para trazer um app que já existe em React
+
+Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente continua é o `box-tree/instances.ts` do motor. O desenho está em
+[REACT_LIBRARIES.md](REACT_LIBRARIES.md).
+
+| Arquivo | O que faz |
+| --- | --- |
+| `index.ts` | O que o app importa de `react`: cada nome e o `React` do default |
+| `react.ts` | Os mesmos nomes, para o default juntar |
+| `jsx-runtime.ts` | O JSX, para `jsxImportSource: "react"` |
+| `instance.ts` | O que cada componente guarda, por ordem de chamada, e a hora de cada efeito |
+| `hooks.ts` | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useMemo`, `useCallback`, `useRef` |
+| `context.ts` | `createContext`, `useContext` |
+| `store.ts` | `useSyncExternalStore`, `useId` |
+| `component.ts` | `memo`, `ErrorBoundary` |
+| `types.ts` | `ReactNode`, `FC`, `PropsWithChildren` e os outros tipos |
+| `same.ts` | A comparação do `Object.is` e a das dependências |
 
 ## `ts-native-ui-css`: texto CSS para valores
 
@@ -97,6 +120,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `box-tree/system-letters.ts` | A letra que nenhuma fonte do app tem: pergunta a medida e o desenho ao sistema uma vez, por quem se registrou | `text`, `ink`, `paint` |
 | `box-tree/soften.ts` | Desfoca um glifo ao levá-lo para a folha (`text-shadow`) | `sheet-texels` |
 | `box-tree/pictures.ts` | Imagens e SVG da página, por número: tamanho, leitura, o que está na GPU | `compose`, `paint`, `screen` |
+| `box-tree/solid.ts` | Diz, na thread que decodifica, se algo aparece através da imagem | `quad-picture-thread.android.ts`, `quad-picture-thread.windows.ts`, `picture-thread.ts` (macOS), `quad-pictures.ts` |
 | `box-tree/natives.ts` | Componentes do sistema: cria, atualiza, põe no lugar e tira, depois de cada pintura | `pictures`, `tree`, `quad-window` |
 | `box-tree/layout.ts` | Tamanho e posição de toda caixa: blocos, linhas, flex, grid | `tree`, `update` |
 | `box-tree/field-lines.ts` | Onde está o texto de um campo: parágrafos do `<textarea>`, linhas vistas, coluna e índice | `screen` |
@@ -105,6 +129,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `box-tree/grid-tracks.ts` | Contas de uma grade: que células cada item ocupa e a largura das trilhas | `layout` |
 | `box-tree/out-of-flow.ts` | Absolutos e fixos, depois do resto; posição final na página | `layout`, `update` |
 | `box-tree/tree.ts` | A tela viva: lugares, troca de conteúdo, estados, o que manter | `screen` |
+| `box-tree/instances.ts` | A tela que diz qual componente continua, para quem guarda algo com cada um. Só entra no app que importa `ts-native-ui-react` | `ts-native-ui-react` |
 | `box-tree/update.ts` | Refaz o layout só até onde a mudança chega | `tree` |
 | `box-tree/restyle.ts` | Dá a um elemento e ao seu conteúdo o estilo de outro estado | `tree`, `keyframes` |
 | `box-tree/transitions.ts` | `transition` | `tree` |
@@ -150,9 +175,9 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `quad-window.ts` | Tudo o que um host chama; um quadro do começo ao fim |
 | `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema |
 | `quad-picture-file.android.ts`, `quad-picture-file.windows.ts` | Imagem do app ou baixada: o tamanho na hora, os pontos por uma thread |
-| `quad-pictures.ts` | Traz as imagens da página: quais pedir e quando, quantas por vez, de que tamanho, e o que falhou de novo mais tarde |
+| `quad-pictures.ts` | Traz as imagens da página: quais pedir e quando, quantas por vez, de que tamanho, e o que falhou de novo mais tarde; devolve a textura das que saíram da tela |
 | `far-pictures.ts` | Baixa uma imagem da rede (`fetch`); só entra no app que mostra uma |
-| `quad-picture-thread.windows.ts` | Decodificação de imagem fora da thread da interface |
+| `quad-picture-thread.windows.ts`, `quad-picture-thread.android.ts` | Decodificação de imagem fora da thread da interface |
 | `quad-renderer.ts` | Envia as tabelas do quadro, faz os desenhos e cria cada programa quando é preciso |
 | `quad-frame.ts` | O que o quadro leva do motor para a GPU, e o tamanho de cada registro |
 | `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
@@ -160,7 +185,7 @@ A sintaxe do React Native sobre os elementos do `ts-native-ui`. É um pacote à 
 | `quad-gc.ts` | Quando coletar o lixo |
 | `arena.ts`, `arena.macos.ts`, `arena.ios.ts`, `arena.windows.ts` | Memória bruta para envio |
 
-`packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android).
+`packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android) e `away-scenes.tsx` tira e devolve uma foto (`quad-away*.ts`).
 
 ## `ts-native-ui-app`: do app ao programa e ao pacote de cada sistema
 

@@ -21,7 +21,7 @@ export function lentTextIn(at: ptr, length: isize): string {
 }
 export function lentBytesIn(at: ptr, length: isize): Uint8Array {
   const bytes = new Uint8Array(length);
-  for (let i = 0; i < length; i += 1) bytes[i] = mem.readU8(at, i);
+  if (length > 0) mem.copy(mem.bytes(bytes), at, length);
   return bytes;
 }
 export function lentNumbersIn(at: ptr, length: isize): number[] {
@@ -54,7 +54,7 @@ export function lentTextOut(answer: ptr, text: string): void {
 }
 export function lentBytesOut(answer: ptr, bytes: Uint8Array): void {
   const at = lentRoom(bytes.length + 1);
-  for (let i = 0; i < bytes.length; i += 1) mem.writeU8(at, i, bytes[i] ?? 0);
+  if (bytes.length > 0) mem.copy(at, mem.bytes(bytes), bytes.length);
   lentOut(answer, at, bytes.length);
 }
 export function lentNumbersOut(answer: ptr, list: readonly number[]): void {

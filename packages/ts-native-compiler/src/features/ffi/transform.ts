@@ -127,6 +127,25 @@ function transformNode(renameByName: ReadonlyMap<string, string>, node: IRNode):
   }
 }
 
+function declaredNames(statements: readonly TopLevelStmt[]): string[] {
+  return statements.flatMap((stmt) => (stmt.kind === "decl" || stmt.kind === "function" ? [stmt.name] : []));
+}
+
+/** What is left to rename where these names mean something else. */
+function withoutNames(renameByName: ReadonlyMap<string, string>, names: readonly string[]): ReadonlyMap<string, string> {
+  if (!names.some((name) => renameByName.has(name))) return renameByName;
+  return new Map([...renameByName].filter(([name]) => !names.includes(name)));
+}
+
+/**
+ * The statements of a block. A name that the block declares is its own, in all of it: the locals of the code that the compiler writes
+ * (the typed JSON reader has one called `end`) never went through the rename of the program.
+ */
+function transformBlock(renameByName: ReadonlyMap<string, string>, statements: TopLevelStmt[], more: readonly string[] = []): TopLevelStmt[] {
+  const inside = withoutNames(renameByName, [...declaredNames(statements), ...more]);
+  return statements.map((child) => transformStatement(inside, child));
+}
+
 function transformStatement(
   renameByName: ReadonlyMap<string, string>,
   stmt: TopLevelStmt,
@@ -135,7 +154,7 @@ function transformStatement(
     case "function":
       return {
         ...stmt,
-        body: stmt.body.map((child) => transformStatement(renameByName, child)),
+        body: transformBlock(renameByName, stmt.body, stmt.params),
       };
     case "decl":
       return { ...stmt, initializer: transformNode(renameByName, stmt.initializer) };
@@ -155,37 +174,40 @@ function transformStatement(
       return {
         ...stmt,
         condition: transformNode(renameByName, stmt.condition),
-        then: stmt.then.map((child) => transformStatement(renameByName, child)),
-        else: stmt.else?.map((child) => transformStatement(renameByName, child)),
+        then: transformBlock(renameByName, stmt.then),
+        else: stmt.else && transformBlock(renameByName, stmt.else),
       };
-    case "for":
+    case "for": {
+      const inside = withoutNames(renameByName, declaredNames(stmt.init));
       return {
         ...stmt,
-        init: stmt.init.map((child) => transformStatement(renameByName, child)),
-        condition: transformNode(renameByName, stmt.condition),
-        update: stmt.update ? transformNode(renameByName, stmt.update) : undefined,
-        body: stmt.body.map((child) => transformStatement(renameByName, child)),
+        init: transformBlock(inside, stmt.init),
+        condition: transformNode(inside, stmt.condition),
+        update: stmt.update ? transformNode(inside, stmt.update) : undefined,
+        body: transformBlock(inside, stmt.body),
       };
+    }
     case "forIn":
       return {
         ...stmt,
         object: transformNode(renameByName, stmt.object),
-        body: stmt.body.map((child) => transformStatement(renameByName, child)),
+        body: transformBlock(renameByName, stmt.body, [stmt.variable]),
       };
     case "forOf":
       return {
         ...stmt,
         iterable: transformNode(renameByName, stmt.iterable),
-        body: stmt.body.map((child) => transformStatement(renameByName, child)),
+        body: transformBlock(renameByName, stmt.body, [stmt.variable]),
       };
     case "while":
     case "doWhile":
       return {
         ...stmt,
         condition: transformNode(renameByName, stmt.condition),
-        body: stmt.body.map((child) => transformStatement(renameByName, child)),
+        body: transformBlock(renameByName, stmt.body),
       };
-    case "switch":
+    case "switch": {
+      const inside = withoutNames(renameByName, stmt.clauses.flatMap((clause) => declaredNames(clause.body)));
       return {
         ...stmt,
         discriminant: transformNode(renameByName, stmt.discriminant),
@@ -193,25 +215,26 @@ function transformStatement(
           clause.type === "case"
             ? {
                 ...clause,
-                value: transformNode(renameByName, clause.value),
-                body: clause.body.map((child) => transformStatement(renameByName, child)),
+                value: transformNode(inside, clause.value),
+                body: transformBlock(inside, clause.body),
               }
             : {
                 ...clause,
-                body: clause.body.map((child) => transformStatement(renameByName, child)),
+                body: transformBlock(inside, clause.body),
               }),
       };
+    }
     case "try":
       return {
         ...stmt,
-        tryBody: stmt.tryBody.map((child) => transformStatement(renameByName, child)),
+        tryBody: transformBlock(renameByName, stmt.tryBody),
         catchClause: stmt.catchClause
           ? {
               ...stmt.catchClause,
-              body: stmt.catchClause.body.map((child) => transformStatement(renameByName, child)),
+              body: transformBlock(renameByName, stmt.catchClause.body, stmt.catchClause.variable === undefined ? [] : [stmt.catchClause.variable]),
             }
           : undefined,
-        finallyBlock: stmt.finallyBlock?.map((child) => transformStatement(renameByName, child)),
+        finallyBlock: stmt.finallyBlock && transformBlock(renameByName, stmt.finallyBlock),
       };
     case "break":
     case "continue":

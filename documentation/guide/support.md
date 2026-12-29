@@ -26,7 +26,7 @@ O que "ainda não" quer dizer:
 | Ainda não | O que acontece |
 |---|---|
 | `var` visto de fora do bloco | `var a` é usada fora do bloco que a declara; declare com `let` antes do bloco |
-| `bigint` | o compilador recusa, ainda sem uma mensagem própria |
+| `bigint` | O literal bigint `12345678901234567890n` não é suportado no ts-native: não há inteiro de tamanho livre, e 64 bits estourariam calados; `number` é exato até 2^53 (Number.MAX_SAFE_INTEGER); para mais, guarde em `string` ou em partes, e dinheiro em centavos |
 | chave calculada em literal, com valor que muda | chave calculada em object literal só com uma constante no modo TS Native Strong; para chave que muda, use Map |
 | `delete` de chave aberta | delete em propriedade não declarada "a" é proibido |
 
@@ -92,38 +92,26 @@ O que "ainda não" quer dizer:
 
 ### String
 
-**Funciona:** `at`, `charAt`, `charCodeAt`, `endsWith`, `includes`, `indexOf`, `lastIndexOf`, length (texto ASCII), length (acento e emoji, em UTF-16), `localeCompare`, `match`, `matchAll`, `normalize`, `padEnd`, `padStart`, `repeat`, replace (texto e regex), `replaceAll`, `search`, `slice`, split (texto e regex), `startsWith`, `substring`, `toLocaleLowerCase`, `toLocaleUpperCase`, `toLowerCase`, `toUpperCase`, maiúscula e minúscula de letra acentuada, `trim`, `String.fromCharCode`, `String.fromCodePoint`.
-
-| Ainda não | O que acontece |
-|---|---|
-| `codePointAt` | native:string ainda não suporta string.codePointAt() no modo TS Native Strong |
-| `concat` | native:string ainda não suporta string.concat() no modo TS Native Strong |
-| `isWellFormed` | native:string ainda não suporta string.isWellFormed() no modo TS Native Strong |
-| `String.raw` | o compilador recusa, ainda sem uma mensagem própria |
+**Funciona:** `at`, `charAt`, `charCodeAt`, `codePointAt`, `concat`, `endsWith`, `includes`, `indexOf`, `isWellFormed`, `lastIndexOf`, length (texto ASCII), length (acento e emoji, em UTF-16), `localeCompare`, `match`, `matchAll`, `normalize`, `padEnd`, `padStart`, `repeat`, replace (texto e regex), `replaceAll`, `search`, `slice`, split (texto e regex), `startsWith`, `substring`, `toLocaleLowerCase`, `toLocaleUpperCase`, `toLowerCase`, `toUpperCase`, maiúscula e minúscula de letra acentuada, `trim`, `String.fromCharCode`, `String.fromCodePoint`, `String.raw`.
 
 ### Number, Math e BigInt
 
-**Funciona:** toFixed, toString(base), toExponential, toPrecision, Number(), parseInt, parseFloat, isNaN, isFinite, Number.isInteger, isSafeInteger, isNaN, isFinite, EPSILON, MAX_SAFE_INTEGER, Math: abs, ceil, floor, round, trunc, sign, min, max, sqrt, cbrt, hypot, pow, Math: sin, cos, tan, asin, acos, atan, atan2, exp, log, log2, log10, `Math.sinh`, `Math.cosh`, `Math.tanh`, `Math.asinh`, `Math.acosh`, `Math.atanh`, `Math.expm1`, `Math.log1p`, `Math.random`, `Math.imul`, `Math.clz32`, `Math.fround`.
+**Funciona:** toFixed, toString(base), toExponential, toPrecision, `toLocaleString`, toLocaleString: moeda, porcentagem, casas, Number(), parseInt, parseFloat, isNaN, isFinite, Number.isInteger, isSafeInteger, isNaN, isFinite, EPSILON, MAX_SAFE_INTEGER, Math: abs, ceil, floor, round, trunc, sign, min, max, sqrt, cbrt, hypot, pow, Math: sin, cos, tan, asin, acos, atan, atan2, exp, log, log2, log10, `Math.sinh`, `Math.cosh`, `Math.tanh`, `Math.asinh`, `Math.acosh`, `Math.atanh`, `Math.expm1`, `Math.log1p`, `Math.random`, `Math.imul`, `Math.clz32`, `Math.fround`.
 
 | Ainda não | O que acontece |
 |---|---|
-| `toLocaleString` | Number.toLocaleString ainda não é suportado no modo TS Native Strong |
-| `BigInt()` | o compilador recusa, ainda sem uma mensagem própria |
+| toLocaleString sem idioma | `toLocaleString` de um número precisa do idioma: `n.toLocaleString("pt-BR")`; sem ele o texto mudaria de uma máquina para outra |
+| `BigInt()` | `BigInt` não é suportado no ts-native: não há inteiro de tamanho livre, e 64 bits estourariam calados; `number` é exato até 2^53 (Number.MAX_SAFE_INTEGER); para mais, guarde em `string` ou em partes, e dinheiro em centavos |
 
 ### Object e JSON
 
-**Funciona:** Object.keys, values, entries, `Object.assign`, `Object.fromEntries`, `Object.hasOwn`, JSON.stringify (com `replacer` e espaços), JSON.parse com a forma conferida (`parse<T>`), JSON.parse com `reviver`.
+**Funciona:** Object.keys, values, entries, `Object.assign`, `Object.fromEntries`, `Object.freeze`, Object.freeze: escrever lança TypeError, `Object.hasOwn`, `Object.is`, `Object.create(null)`, Object.setPrototypeOf: `null` e a própria classe, `Object.getPrototypeOf`, Object.getPrototypeOf comparado, Object.defineProperty com `value`, `Object.groupBy`, `hasOwnProperty`, `structuredClone`, JSON.stringify (com `replacer` e espaços), JSON.parse com a forma conferida (`parse<T>`), JSON.parse com `reviver`.
 
 | Ainda não | O que acontece |
 |---|---|
-| `Object.freeze` | Object.freeze ainda não é suportado no modo TS Native Strong |
-| `Object.is` | Object.is ainda não é suportado no modo TS Native Strong |
-| `Object.create` | Object.create ainda não é suportado no modo TS Native Strong |
-| `Object.setPrototypeOf` | Object.setPrototypeOf é proibido no modo TS Native Strong |
-| `Object.getPrototypeOf` | Object.getPrototypeOf ainda não é suportado no modo TS Native Strong |
-| `Object.defineProperty` | Object.defineProperty ainda não é suportado no modo TS Native Strong |
-| `Object.groupBy`, `structuredClone` | não existe nos tipos |
-| `hasOwnProperty` | Object.hasOwnProperty ainda não é suportado no modo TS Native Strong; use Object.hasOwn(objeto, chave) |
+| Object.create(outro objeto) | Object.create só aceita `null`: um objeto que herda de outro em execução não é suportado no ts-native, porque o tipo não diz de onde vem cada propriedade; use `class … extends`, ou copie com { ...base } |
+| Object.setPrototypeOf: outra classe | Object.setPrototypeOf que muda a classe de um objeto já criado não é suportado no ts-native, porque o tipo dele deixaria de ser verdade; use `class … extends`, ou crie outro objeto. Valem `null` e `Object.prototype` num objeto comum, e a própria classe: `Object.setPrototypeOf(this, new.target.prototype)` |
+| Object.defineProperty com `get` ou `writable: false` | Object.defineProperty com `writable` diferente de `true` não é suportado no ts-native: toda propriedade se escreve, se lista e se apaga conforme o tipo; use `readonly` no tipo, `Object.freeze` ou um campo `#privado` |
 
 ### Map, Set e referências fracas
 
@@ -159,7 +147,8 @@ O que "ainda não" quer dizer:
 
 | Ainda não | O que acontece |
 |---|---|
-| BigInt64Array, BigUint64Array, `SharedArrayBuffer`, `Atomics` | o compilador recusa, ainda sem uma mensagem própria |
+| BigInt64Array, BigUint64Array | O literal bigint `1n` não é suportado no ts-native: não há inteiro de tamanho livre, e 64 bits estourariam calados; `number` é exato até 2^53 (Number.MAX_SAFE_INTEGER); para mais, guarde em `string` ou em partes, e dinheiro em centavos |
+| `SharedArrayBuffer`, `Atomics` | o compilador recusa, ainda sem uma mensagem própria |
 | atob, btoa, `crypto` global: getRandomValues, randomUUID (em `native:crypto` há `randomUUID`), `crypto.subtle`, `WebAssembly`, `localStorage` | não existe nos tipos |
 
 <!-- /map:library -->
@@ -173,14 +162,14 @@ Um módulo do Node se importa com `native:` no lugar de `node:`. Os nomes são o
 | Módulo | Nomes | Tem | Ainda não |
 |---|---|---|---|
 | `native:assert` | 19 de 22 | `AssertionError`, `deepEqual`, `deepStrictEqual`, `doesNotMatch`, `doesNotReject`, `doesNotThrow`, `equal`, `fail`, `ifError`, `match`, `notDeepEqual`, `notDeepStrictEqual`, `notEqual`, `notStrictEqual`, `ok`, `rejects`, `strict`, `strictEqual`, `throws` | `Assert`, `CallTracker`, `partialDeepStrictEqual` |
-| `native:buffer` | 1 de 14 | `Buffer` | `Blob`, `File`, `INSPECT_MAX_BYTES`, `SlowBuffer`, `atob`, `btoa`, `constants`, `isAscii`, `isUtf8`, `kMaxLength`, `kStringMaxLength`, `resolveObjectURL`, `transcode` |
+| `native:buffer` | 8 de 14 | `Blob`, `Buffer`, `File`, `atob`, `btoa`, `isAscii`, `isUtf8`, `transcode` | `INSPECT_MAX_BYTES`, `SlowBuffer`, `constants`, `kMaxLength`, `kStringMaxLength`, `resolveObjectURL` |
 | `native:child_process` | 8 de 8 | `ChildProcess`, `exec`, `execFile`, `execFileSync`, `execSync`, `fork`, `spawn`, `spawnSync` | nada |
 | `native:console` | 22 de 25 | `assert`, `clear`, `count`, `countReset`, `debug`, `dir`, `dirxml`, `error`, `group`, `groupCollapsed`, `groupEnd`, `info`, `log`, `profile`, `profileEnd`, `table`, `time`, `timeEnd`, `timeLog`, `timeStamp`, `trace`, `warn` | `Console`, `context`, `createTask` |
 | `native:crypto` | 23 de 67 | `Cipheriv`, `Hash`, `Hmac`, `KeyObject`, `Sign`, `Verify`, `X509Certificate`, `constants`, `createCipheriv`, `createDecipheriv`, `createHash`, `createHmac`, `createSign`, `createVerify`, `getCiphers`, `getFips`, `getHashes`, `publicEncrypt`, `randomBytes`, `randomInt`, `randomUUID`, `scryptSync`, `timingSafeEqual` | `Certificate`, `Cipher`, `Decipher`, `Decipheriv`, `DiffieHellman`, `DiffieHellmanGroup`, `ECDH`, `checkPrime`, `checkPrimeSync`, `createDiffieHellman`, `createDiffieHellmanGroup`, `createECDH`, `createPrivateKey`, `createPublicKey`, `createSecretKey`, `diffieHellman`, `generateKey`, `generateKeyPair`, `generateKeyPairSync`, `generateKeySync`, `generatePrime`, `generatePrimeSync`, `getCipherInfo`, `getCurves`, `getDiffieHellman`, `getRandomValues`, `hash`, `hkdf`, `hkdfSync`, `pbkdf2`, `pbkdf2Sync`, `privateDecrypt`, `privateEncrypt`, `publicDecrypt`, `randomFill`, `randomFillSync`, `scrypt`, `secureHeapUsed`, `setEngine`, `setFips` e mais 4 |
 | `native:dgram` | 2 de 2 | `Socket`, `createSocket` | nada |
 | `native:dns` | 29 de 50 | `ADDRCONFIG`, `ALL`, `BADFAMILY`, `BADFLAGS`, `BADHINTS`, `BADNAME`, `BADQUERY`, `BADRESP`, `BADSTR`, `CANCELLED`, `CONNREFUSED`, `DESTRUCTION`, `EOF`, `FILE`, `FORMERR`, `NODATA`, `NOMEM`, `NONAME`, `NOTFOUND`, `NOTIMP`, `NOTINITIALIZED`, `REFUSED`, `SERVFAIL`, `TIMEOUT`, `V4MAPPED`, `getDefaultResultOrder`, `lookup`, `promises`, `setDefaultResultOrder` | `ADDRGETNETWORKPARAMS`, `LOADIPHLPAPI`, `Resolver`, `getServers`, `lookupService`, `resolve`, `resolve4`, `resolve6`, `resolveAny`, `resolveCaa`, `resolveCname`, `resolveMx`, `resolveNaptr`, `resolveNs`, `resolvePtr`, `resolveSoa`, `resolveSrv`, `resolveTlsa`, `resolveTxt`, `reverse`, `setServers` |
 | `native:events` | 5 de 15 | `EventEmitter`, `getEventListeners`, `listenerCount`, `on`, `once` | `EventEmitterAsyncResource`, `addAbortListener`, `captureRejectionSymbol`, `captureRejections`, `defaultMaxListeners`, `errorMonitor`, `getMaxListeners`, `init`, `setMaxListeners`, `usingDomains` |
-| `native:fs` | 43 de 105 | `Dirent`, `ReadStream`, `Stats`, `WriteStream`, `appendFile`, `appendFileSync`, `chmod`, `chmodSync`, `close`, `closeSync`, `constants`, `createReadStream`, `createWriteStream`, `existsSync`, `fstat`, `fstatSync`, `fsyncSync`, `ftruncateSync`, `lstat`, `lstatSync`, `mkdir`, `mkdirSync`, `open`, `openSync`, `readFile`, `readFileSync`, `readSync`, `readdir`, `readdirSync`, `rename`, `renameSync`, `rm`, `rmSync`, `rmdir`, `rmdirSync`, `stat`, `statSync`, `truncateSync`, `unlink`, `unlinkSync`, `writeFile`, `writeFileSync`, `writeSync` | `Dir`, `F_OK`, `FileReadStream`, `FileWriteStream`, `R_OK`, `W_OK`, `X_OK`, `access`, `accessSync`, `chown`, `chownSync`, `copyFile`, `copyFileSync`, `cp`, `cpSync`, `exists`, `fchmod`, `fchmodSync`, `fchown`, `fchownSync`, `fdatasync`, `fdatasyncSync`, `fsync`, `ftruncate`, `futimes`, `futimesSync`, `glob`, `globSync`, `lchmod`, `lchmodSync`, `lchown`, `lchownSync`, `link`, `linkSync`, `lutimes`, `lutimesSync`, `mkdtemp`, `mkdtempSync`, `openAsBlob`, `opendir` e mais 22 |
+| `native:fs` | 72 de 105 | `Dir`, `Dirent`, `ReadStream`, `Stats`, `WriteStream`, `access`, `accessSync`, `appendFile`, `appendFileSync`, `chmod`, `chmodSync`, `close`, `closeSync`, `constants`, `copyFile`, `copyFileSync`, `cp`, `cpSync`, `createReadStream`, `createWriteStream`, `exists`, `existsSync`, `fstat`, `fstatSync`, `fsync`, `fsyncSync`, `ftruncate`, `ftruncateSync`, `link`, `linkSync`, `lstat`, `lstatSync`, `mkdir`, `mkdirSync`, `mkdtemp`, `mkdtempSync`, `open`, `openSync`, `opendir`, `opendirSync`, `read`, `readFile`, `readFileSync`, `readSync`, `readdir`, `readdirSync`, `readlink`, `readlinkSync`, `readv`, `readvSync`, `realpath`, `realpathSync`, `rename`, `renameSync`, `rm`, `rmSync`, `rmdir`, `rmdirSync`, `stat`, `statSync`, `symlink`, `symlinkSync`, `truncate`, `truncateSync`, `unlink`, `unlinkSync`, `write`, `writeFile`, `writeFileSync`, `writeSync`, `writev`, `writevSync` | `F_OK`, `FileReadStream`, `FileWriteStream`, `R_OK`, `W_OK`, `X_OK`, `chown`, `chownSync`, `fchmod`, `fchmodSync`, `fchown`, `fchownSync`, `fdatasync`, `fdatasyncSync`, `futimes`, `futimesSync`, `glob`, `globSync`, `lchmod`, `lchmodSync`, `lchown`, `lchownSync`, `lutimes`, `lutimesSync`, `openAsBlob`, `promises`, `statfs`, `statfsSync`, `unwatchFile`, `utimes`, `utimesSync`, `watch`, `watchFile` |
 | `native:http` | 16 de 19 | `Agent`, `ClientRequest`, `IncomingMessage`, `METHODS`, `OutgoingMessage`, `STATUS_CODES`, `Server`, `ServerResponse`, `createServer`, `get`, `globalAgent`, `maxHeaderSize`, `request`, `setMaxIdleHTTPParsers`, `validateHeaderName`, `validateHeaderValue` | `CloseEvent`, `MessageEvent`, `WebSocket` |
 | `native:http2` | 11 de 11 | `Http2ServerRequest`, `Http2ServerResponse`, `connect`, `constants`, `createSecureServer`, `createServer`, `getDefaultSettings`, `getPackedSettings`, `getUnpackedSettings`, `performServerHandshake`, `sensitiveHeaders` | nada |
 | `native:https` | 6 de 6 | `Agent`, `Server`, `createServer`, `get`, `globalAgent`, `request` | nada |
@@ -196,7 +185,7 @@ Um módulo do Node se importa com `native:` no lugar de `node:`. Os nomes são o
 | `native:timers/promises` | 3 de 4 | `scheduler`, `setImmediate`, `setTimeout` | `setInterval` |
 | `native:tls` | 18 de 19 | `CLIENT_RENEG_LIMIT`, `CLIENT_RENEG_WINDOW`, `DEFAULT_CIPHERS`, `DEFAULT_ECDH_CURVE`, `DEFAULT_MAX_VERSION`, `DEFAULT_MIN_VERSION`, `Server`, `TLSSocket`, `checkServerIdentity`, `connect`, `convertALPNProtocols`, `createSecureContext`, `createSecurePair`, `createServer`, `getCACertificates`, `getCiphers`, `rootCertificates`, `setDefaultCACertificates` | `SecureContext` |
 | `native:url` | 9 de 13 | `URL`, `URLSearchParams`, `Url`, `fileURLToPath`, `format`, `parse`, `pathToFileURL`, `resolve`, `urlToHttpOptions` | `domainToASCII`, `domainToUnicode`, `fileURLToPathBuffer`, `resolveObject` |
-| `native:util` | 5 de 46 | `debug`, `debuglog`, `format`, `inspect`, `promisify` | `MIMEParams`, `MIMEType`, `TextDecoder`, `TextEncoder`, `aborted`, `callbackify`, `deprecate`, `diff`, `formatWithOptions`, `getCallSite`, `getCallSites`, `getSystemErrorMap`, `getSystemErrorMessage`, `getSystemErrorName`, `inherits`, `isArray`, `isBoolean`, `isBuffer`, `isDate`, `isDeepStrictEqual`, `isError`, `isFunction`, `isNull`, `isNullOrUndefined`, `isNumber`, `isObject`, `isPrimitive`, `isRegExp`, `isString`, `isSymbol`, `isUndefined`, `log`, `parseArgs`, `parseEnv`, `setTraceSigInt`, `stripVTControlCharacters`, `styleText`, `toUSVString`, `transferableAbortController`, `transferableAbortSignal` e mais 1 |
+| `native:util` | 14 de 46 | `TextDecoder`, `TextEncoder`, `callbackify`, `debug`, `debuglog`, `deprecate`, `format`, `inspect`, `isDeepStrictEqual`, `parseArgs`, `promisify`, `stripVTControlCharacters`, `styleText`, `types` | `MIMEParams`, `MIMEType`, `aborted`, `diff`, `formatWithOptions`, `getCallSite`, `getCallSites`, `getSystemErrorMap`, `getSystemErrorMessage`, `getSystemErrorName`, `inherits`, `isArray`, `isBoolean`, `isBuffer`, `isDate`, `isError`, `isFunction`, `isNull`, `isNullOrUndefined`, `isNumber`, `isObject`, `isPrimitive`, `isRegExp`, `isString`, `isSymbol`, `isUndefined`, `log`, `parseEnv`, `setTraceSigInt`, `toUSVString`, `transferableAbortController`, `transferableAbortSignal` |
 | `native:threads` (no Node, `worker_threads`) | 0 de 20 | outra API: ver o guia | `BroadcastChannel`, `MessageChannel`, `MessagePort`, `SHARE_ENV`, `Worker`, `getEnvironmentData`, `isInternalThread`, `isMainThread`, `isMarkedAsUntransferable`, `markAsUncloneable`, `markAsUntransferable`, `moveMessagePortToContext`, `parentPort`, `postMessageToThread`, `receiveMessageOnPort`, `resourceLimits`, `setEnvironmentData`, `threadId`, `threadName`, `workerData` |
 
 **Módulos do Node que ainda não existem:** `async_hooks`, `cluster`, `diagnostics_channel`, `dns/promises`, `domain`, `fs/promises`, `inspector`, `inspector/promises`, `module`, `punycode`, `readline`, `readline/promises`, `repl`, `stream/consumers`, `stream/promises`, `stream/web`, `trace_events`, `tty`, `util/types`, `v8`, `vm`, `wasi`, `zlib`.
@@ -220,14 +209,20 @@ interface: prefira o IP ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §541).
 | Pacote | Dá | macOS | Windows | Android | iOS |
 |---|---|---|---|---|---|
 | `native-app` | `openLink`, `quitApp` | sim | sim | sim | sim |
-| `native-app/storage` | `dataFolder`, `openStore` | sim | sim | sim | sim |
+| `native-app/storage` | `atEnd`, `dataFolder`, `openStore` | sim | sim | sim | sim |
 | `native-app/activity` | `isActive`, `onActiveChange` | sim | sim | sim | sim |
 | `native-app/links` | `onLink` | sim | sim | sim | sim |
 | `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |
+| `native-axios` | `AxiosError`, `AxiosHeaders`, `CanceledError`, `HttpStatusCode`, `all`, `create`, `default`, `isAxiosError`, `isCancel`, `mergeConfig`, `toFormData` | sim | sim | sim | sim |
 | `native-clipboard` | `readClipboard`, `writeClipboard` | sim | sim | sim | sim |
 | `native-file-picker` | `FilePickerError`, `pickFile`, `pickFiles` | sim | sim | sim | sim |
 | `native-image` | `crop`, `decodeImage`, `encodeJpeg`, `encodePng`, `resize` | sim | sim | sim | sim |
+| `native-query` | `CancelledError`, `InfiniteQueryObserver`, `MutationCache`, `MutationObserver`, `QueriesObserver`, `QueryCache`, `QueryClient`, `QueryObserver`, `focusManager`, `hashKey`, `infiniteQueryOptions`, `isCancelledError`, `keepPreviousData`, `matchMutation`, `matchQuery`, `mutationOptions`, `notifyManager`, `onlineManager`, `partialMatchKey`, `queryOptions`, `replaceEqualDeep`, `skipToken`, `timeoutManager` | sim | sim | sim | sim |
 | `native-secrets` | `readSecret`, `removeSecret`, `writeSecret` | sim | sim | sim | sim |
+| `native-store` | `createStore` | sim | sim | sim | sim |
+| `native-store/middleware` | `combine`, `createJSONStorage`, `persist`, `redux`, `subscribeWithSelector` | sim | sim | sim | sim |
+| `native-store/same` | `same` | sim | sim | sim | sim |
+| `native-store/shallow` | `shallow` | sim | sim | sim | sim |
 
 <!-- /map:system -->
 

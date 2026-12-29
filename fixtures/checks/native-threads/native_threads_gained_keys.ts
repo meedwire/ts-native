@@ -17,6 +17,9 @@ function churn(seed: number): number {
   for (let j = 0; j < kept.length; j++) for (const name of names) if (kept[j]![name] !== name + (j * 120 + seed)) wrong += 1;
   return wrong;
 }
+// A function that gained keys does not go: its copy would be without them.
+function labeled(): number { return 1; }
+labeled.label = "one";
 async function main(): Promise<void> {
   let wrong = 0;
   for (let round = 0; round < 2; round++) {
@@ -26,5 +29,10 @@ async function main(): Promise<void> {
     for (const one of await Promise.all(tasks)) wrong += one;
   }
   console.log("wrong", wrong);
+  try {
+    console.log(labeled.label, await background(labeled));
+  } catch (error) {
+    console.log(labeled.label, error instanceof Error ? error.message : "");
+  }
 }
 await main();

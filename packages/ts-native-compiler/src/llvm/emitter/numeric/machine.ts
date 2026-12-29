@@ -41,16 +41,27 @@ export interface Symbols {
 
 export interface Readiness { readonly label: string; readonly count: number }
 
+/** Where an entry goes with an argument the analysis did not count on. */
+export type Elsewhere =
+  | { readonly kind: "general"; readonly label: string }
+  /** To the function of `emitWords`, which comes back to the entry: there is no general version. */
+  | { readonly kind: "words"; readonly label: string };
+
 export interface Machine {
   readonly registers: RegisterFile;
   /** The instructions of the function, without its label. */
   readonly emitFunction: (prefix: string, allocation: Allocation, symbols: Symbols) => string[];
   /**
    * The entry of `fn` for code outside the lane, with the general convention: Values in registers and then on the
-   * stack, or the doubles that `abi` puts in floating-point registers. Goes to `general` with everything as it came
+   * stack, or the doubles that `abi` puts in floating-point registers. Goes to `other` with everything as it came
    * when an argument is not what the analysis took it for.
    */
-  readonly emitEntry: (fn: NumericFunction, prefix: string, lane: string, general: string, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols) => string[];
+  readonly emitEntry: (fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols) => string[];
+  /**
+   * For entries with no general version and up to `count` arguments, all numbers in registers: an integer kept as a double in the heap becomes a tagged
+   * one, and the entry runs again. The program ends when no argument was such a number.
+   */
+  readonly emitWords: (count: number) => string[];
   /** Runs once, right after the declaration of the variable: only registers no value lives in change. */
   readonly emitPublish: (variable: ModuleVariable, slot: string, raw: string | null, ready: string, prefix: string, symbols: Symbols) => string[];
 }

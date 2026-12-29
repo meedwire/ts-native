@@ -23,6 +23,8 @@ export interface ListRows {
   // The rows that are written already: the others are not looked for.
   was: number;
   wasEnd: number;
+  // Whether each of those is one element: its place among them is then its number.
+  single: boolean;
   // What gives each of them: asked once, the list gives the same for the same row.
   given: (UIComponentNode | undefined)[];
 }
@@ -34,7 +36,7 @@ export function openRows(content: UIListContent, old: ListRows | undefined, scre
   const out: ListRows = {
     content, heights: listHeights(keys, guess, old?.heights), start: 0, end: Math.min(count, Math.ceil(screen / guess) + 1),
     before: old === undefined ? spacerStyle() : old.before, after: old === undefined ? spacerStyle() : old.after, gap: old === undefined ? 0 : old.gap, width: old === undefined ? 0 : old.width, top: old === undefined ? 0 : old.top,
-    was: 0, wasEnd: count, given: [],
+    was: 0, wasEnd: count, single: true, given: [],
   };
   if (old !== undefined && old.end > old.start) {
     // The same rows as before, wherever they are now.

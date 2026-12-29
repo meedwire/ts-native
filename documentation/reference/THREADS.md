@@ -47,6 +47,7 @@ indice.close();
 | erros (`Error` e os da linguagem) | `Promise`, `AbortSignal`, sinais da tela |
 
 Funções, classes e constantes **do módulo** não atravessam: elas existem em cada thread, e a tarefa as usa pelo nome.
+Valem também as funções do sistema (`foreign.lib(…)` e o que se tira dela).
 
 São erros de compilação, com o nome da variável, o motivo e o lugar:
 

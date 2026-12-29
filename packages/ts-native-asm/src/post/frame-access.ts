@@ -35,7 +35,7 @@ function frameDepths(lines: readonly string[], graph: FnGraph): Int32Array | und
           // The parser normalizes register adjustments. Accept only the
           // builder's single movz form, never overlapping movk fragments.
           const reg = /, (x1[67])$/.exec(line);
-          if (reg !== null && lines[item.line - 1]?.trim() !== `movz ${reg[1]}, #${effect.bytes}, lsl #0`) return undefined;
+          if (reg !== null && ![`movz ${reg[1]}, #${effect.bytes}`, `movz ${reg[1]}, #${effect.bytes}, lsl #0`].includes(lines[item.line - 1]?.trim() ?? "")) return undefined;
           depth += effect.kind === "alloc" ? effect.bytes : -effect.bytes;
         }
         if (depth > 0x7fffffff || depth % 16 !== 0) return undefined;
@@ -86,6 +86,8 @@ export function foldFrameAccesses(lines: string[], analysis: SaveElimAnalysis): 
       scratch |= gpBit(Number(address[2]));
     }
     const data = Number(access[2]?.slice(1));
+    // A load into x16 writes the address over: nobody reads the old one.
+    if (access[1] === "ldr" && data === 16) scratch &= ~gpBit(16);
     if (((live[i + 1] ?? -1) & scratch) !== 0 || (gpBit(data) & scratch) !== 0) continue;
     const displacement = depth - offset;
     if (offset <= 0 || displacement < 0 || displacement > 32760 || displacement % 8 !== 0) continue;

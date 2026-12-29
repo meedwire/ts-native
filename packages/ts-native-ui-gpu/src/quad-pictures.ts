@@ -1,14 +1,16 @@
 // Brings the pictures of a page: asks for each one, has it decoded and gives its texels to the page. Who opens a file is `quad-surface`, and
 // who downloads one is `far-pictures.ts`, which only goes in an app that shows pictures of the network.
 import { forgetRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
-import { pictureRead, pictureSized, pictures, picturesSeen, sideFor, wantedPictures, type Picture, type PictureFile } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
+import { pictureAway, pictureGone, pictureNotBack, pictureRead, pictureSized, pictureUploads, pictures, picturesSeen, sideFor, wantedPictures, type Picture, type PictureFile } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
+import { PICTURE_SOLID } from "@meedwire/ts-native-ui-engine/box-tree/solid";
 import type { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 
 export interface PictureDisk {
   // BYTES: what was downloaded; without them SOURCE is a file of the app. MOST: the largest side to decode it to, by its size. A file whose
   // size takes long to know comes with none, and the state says when it is there.
   open(source: string, bytes: Uint8Array | undefined, most: (width: number, height: number) => number): PictureFile | undefined;
-  // 0 while it is decoded, 1 when its texels are there, -1 when they will not be, and 2, once, when a file that came without a size has one.
+  // 0 while it is decoded, `PICTURE_READY` or `PICTURE_SOLID` when its texels are there, -1 when they will not be, and 2, once, when a file that
+  // came without a size has one.
   state(file: PictureFile): number;
   close(file: PictureFile): void;
 }
@@ -18,6 +20,9 @@ export interface PictureNet { get(source: string, got: GotPicture): void; later(
 
 // How many are downloaded at a time, and the ms until the first and the longest wait for a network that failed.
 const TOGETHER = 6, SOON = 2000, LATE = 60000;
+// The bytes of textures that stay for pictures that are out of the page. Those of the app are read again in no time, so only the small ones
+// stay, and the others go after AWAY ms. One of the network has to be downloaded again.
+const KEPT_OWN = 1 << 22, KEPT_FAR = 1 << 25, AWAY = 30000;
 
 export class PictureReader {
   disk: PictureDisk;
@@ -39,6 +44,7 @@ export class PictureReader {
   seen = 0;
   // One of the network has room to go.
   room = false;
+  keepFar = KEPT_FAR;
 
   constructor(disk: PictureDisk) { this.disk = disk; }
   // Something is being decoded: it has to be looked at.
@@ -119,7 +125,9 @@ export class PictureReader {
   }
   // One that is on the screen stays there when a larger one does not come.
   private fail(screen: Screen, id: number, reason: string): void {
-    if (pictures[id]?.state !== 0) return;
+    const picture = pictures[id];
+    if (picture !== undefined) pictureNotBack(picture);
+    if (picture?.state !== 0) return;
     screen.tree.pictureFailed(id, reason);
     screen.changed();
   }
@@ -129,7 +137,7 @@ export class PictureReader {
       if (state === 2) this.sized(screen, id, file);
       if (state === 0 || state === 2) { this.reading.push(read); continue; }
       if (state > 0) {
-        pictureRead(id, file.width, file.height, file.address, file.across, file.down);
+        pictureRead(id, file.width, file.height, file.address, file.across, file.down, state === PICTURE_SOLID);
         this.taken.push(file);
         const back = this.tried.indexOf(id);
         if (back >= 0) {
@@ -142,6 +150,29 @@ export class PictureReader {
         this.fail(screen, id, file.width > 0 ? "the file could not be decoded" : "the file could not be opened");
       }
       this.disk.close(file);
+    }
+  }
+  // Gives back the textures of what left the page, those that left it first before the others. It is called when nothing moves.
+  leave(now: number, drop: (image: number) => void): void {
+    if (pictureUploads.length > 0) return;
+    let own = 0, far = 0;
+    const out: Picture[] = [];
+    for (const picture of pictures) {
+      const cover = picture.covers[0];
+      if (picture.svg >= 0 || cover === undefined || cover.image === 0 || !pictureAway(picture)) continue;
+      if (picture.away < 0) picture.away = now;
+      if (!picture.far && now - picture.away < AWAY) continue;
+      if (picture.far) far += cover.room; else own += cover.room;
+      out.push(picture);
+    }
+    if (own <= KEPT_OWN && far <= this.keepFar) return;
+    out.sort((a, b) => a.painted - b.painted || a.id - b.id);
+    for (const picture of out) {
+      const cover = picture.covers[0];
+      if (cover === undefined || (picture.far ? far <= this.keepFar : own <= KEPT_OWN)) continue;
+      if (picture.far) far -= cover.room; else own -= cover.room;
+      drop(cover.image);
+      pictureGone(picture);
     }
   }
   // Their textures have them now.

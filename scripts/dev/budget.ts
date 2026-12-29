@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 // `bun run check:budget [-- --ui] [--write]`: what a change costs to a program that does not use it. Compiles `benchmarks/budget/programs`
 // (work) and `benchmarks/binary-size/programs` (what an import brings) in -O2 and compares with `benchmarks/budget/baseline.json`:
-//   size           bytes of the binary
+//   size           bytes of the sections of the binary: the file is rounded to pages of 16 KB, and 800 bytes more of code can show as +20% or as nothing
 //   instructions   retired by the process, not time: about the same number on a busy machine. Only of `work/`: starting a process is 10 million,
 //                  5% apart between two runs, and a program of `size/` does little else
 //   memory         the peak footprint, the smallest of the runs
 // `--ui` adds the scenes of `test:ui-native`, minutes to compile. `--write` keeps what was measured: only with the reason in the commit.
-import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { removeScratch, scratchFolder } from "../../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 
@@ -26,12 +26,17 @@ function programs(folder: string, kind: string): [string, string][] {
   return readdirSync(resolve(ROOT, folder)).filter((file) => file.endsWith(".ts")).sort()
     .map((file) => [`${kind}/${basename(file, ".ts").replace(/^\d+-/, "")}`, resolve(ROOT, folder, file)]);
 }
+function sizeOf(file: string): number {
+  const text = Bun.spawnSync(["size", "-m", file]).stdout.toString();
+  return [...text.matchAll(/^\tSection \S+ (\d+)(.*)$/gm)].filter((one) => !one[2]!.includes("zerofill")).reduce((sum, one) => sum + Number(one[1]), 0);
+}
 async function cost(name: string, source: string): Promise<Cost> {
   const file = resolve(out, name.replace("/", "-"));
   const child = Bun.spawn(["bun", "cli.ts", "compile", source, "-o", file, "-O2"], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   if (code !== 0) throw new Error(`${name} does not compile\n${stdout}${stderr}`);
-  const size = statSync(file).size;
+  const size = sizeOf(file);
+  if (size === 0) throw new Error(`${name}: no sections`);
   if (ONLY_SIZE.has(name)) return { size };
   let instructions = Infinity, memory = Infinity;
   for (let i = 0; i < RUNS; i++) {

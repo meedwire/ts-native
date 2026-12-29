@@ -1,10 +1,10 @@
 /**
  * native:util feature orchestrator.
  *
- * Weaves `runtime/index.ts` (inspect, format, debuglog, promisify) when a source
- * imports native:util. The default export is a plain object of the functions;
- * the named exports are the functions themselves. The TextEncoder/TextDecoder
- * globals (`runtime/encoding.ts`) are woven only when a source names one of them.
+ * Each name a source imports weaves its own file of `runtime/` (PIECES), so a
+ * program that only calls `format` does not carry `parseArgs`. The default export
+ * is a plain object of the names it always had. The TextEncoder/TextDecoder globals
+ * (`runtime/encoding.ts`) are woven when a source names one of them, too.
  */
 import ts from "typescript";
 import { resolve } from "path";
@@ -12,7 +12,8 @@ import type { NativeUtilRuntimeCapabilities } from "../../runtime/capability-typ
 import type { FeatureModule } from "../contracts.ts";
 
 interface UtilBindings {
-  imported: boolean;
+  /** The files of `runtime/` that the imports of the sources need. */
+  pieces: Set<string>;
   /** A source names TextEncoder or TextDecoder as a value. */
   usesEncoding: boolean;
 }
@@ -49,12 +50,42 @@ function sourceUsesEncoding(source: ts.SourceFile, checker: ts.TypeChecker): boo
   return found;
 }
 
-function sourceImportsUtil(source: ts.SourceFile): boolean {
-  return source.statements.some((stmt) =>
-    ts.isImportDeclaration(stmt) &&
-    ts.isStringLiteral(stmt.moduleSpecifier) &&
-    stmt.moduleSpecifier.text === "native:util" &&
-    !stmt.importClause?.isTypeOnly);
+/** The file of `runtime/` that has each name; `inspect.ts` has the rest. */
+const PIECES = new Map([
+  ["default", "default"],
+  ["promisify", "promisify"],
+  ["_extend", "extend"],
+  ["callbackify", "callbackify"],
+  ["deprecate", "deprecate"],
+  ["isDeepStrictEqual", "deep-equal"],
+  ["parseArgs", "parse-args"],
+  ["stripVTControlCharacters", "strip-vt"],
+  ["styleText", "style-text"],
+  ["types", "types"],
+  ["TextEncoder", "encoding"],
+  ["TextDecoder", "encoding"],
+]);
+
+/** `name` is one a source imports, or the raw name another runtime uses. */
+function pieceOf(name: string): string {
+  return PIECES.get(name.replace("__ntsc_util_", "")) ?? "inspect";
+}
+
+/** What the sources import of native:util. A namespace reaches all of it. */
+function piecesOfUtil(sources: readonly ts.SourceFile[]): Set<string> {
+  const pieces = new Set<string>();
+  for (const source of sources) {
+    for (const stmt of source.statements) {
+      if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier) || stmt.moduleSpecifier.text !== "native:util" ||
+        stmt.importClause?.isTypeOnly) continue;
+      if (stmt.importClause?.name) pieces.add("default");
+      const named = stmt.importClause?.namedBindings;
+      if (named === undefined) continue;
+      if (ts.isNamespaceImport(named)) for (const piece of ["inspect", ...PIECES.values()]) pieces.add(piece);
+      else for (const entry of named.elements) if (!entry.isTypeOnly) pieces.add(pieceOf(entry.propertyName?.text ?? entry.name.text));
+    }
+  }
+  return pieces;
 }
 
 export const nativeUtilFeature: FeatureModule<UtilBindings, NativeUtilRuntimeCapabilities> = {
@@ -63,25 +94,26 @@ export const nativeUtilFeature: FeatureModule<UtilBindings, NativeUtilRuntimeCap
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
     return {
-      imported: sources.some(sourceImportsUtil),
+      pieces: piecesOfUtil(sources),
       usesEncoding: sources.some((source) => sourceUsesEncoding(source, checker)),
     };
   },
   collectRuntimeCapabilities(params): void {
-    if (params.bindings.imported) params.manifest.nativeUtil.used = true;
-    if (params.bindings.usesEncoding) params.manifest.nativeUtil.encoding = true;
+    const wanted = params.manifest.nativeUtil.pieces;
+    for (const piece of params.bindings.pieces) if (!wanted.includes(piece)) wanted.push(piece);
+    if (params.bindings.usesEncoding && !wanted.includes("encoding")) wanted.push("encoding");
   },
   collectRuntimeCapabilitiesFromRuntimeImports(params): void {
-    if (params.importedNames.size > 0) params.manifest.nativeUtil.used = true;
+    const wanted = params.manifest.nativeUtil.pieces;
+    for (const name of params.importedNames) if (!wanted.includes(pieceOf(name))) wanted.push(pieceOf(name));
   },
   runtimeCapabilitiesFromManifest(params): NativeUtilRuntimeCapabilities {
     return params.manifest.nativeUtil;
   },
   runtimeModules(params) {
-    const modules: { entryPath: string }[] = [];
-    if (params.capabilities.used) modules.push({ entryPath: resolve(import.meta.dir, "runtime/index.ts") });
-    if (params.bindings.usesEncoding || params.capabilities.encoding) modules.push({ entryPath: resolve(import.meta.dir, "runtime/encoding.ts") });
-    return modules;
+    const pieces = new Set([...params.capabilities.pieces, ...params.bindings.pieces]);
+    if (params.bindings.usesEncoding) pieces.add("encoding");
+    return [...pieces].sort().map((piece) => ({ entryPath: resolve(import.meta.dir, `runtime/${piece}.ts`) }));
   },
   transformStatements(params) {
     return params.statements;

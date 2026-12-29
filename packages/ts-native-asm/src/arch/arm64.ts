@@ -319,6 +319,7 @@ export function createArm64Backend(target: AsmTarget): ArchBackend {
     floatReturnReg: "d0",
     frameReg: "x29",
     stackReg: "sp",
+    zeroReg: "xzr",
 
   argFallback(index: number) {
     return `x${index}`;

@@ -99,7 +99,7 @@ export class ScenePage {
     this.painted = 0;
     for (let i = 0; i < 8; i++) {
       const drawn = this.screen.frame(this.clock), read = this.readPictures();
-      if (!drawn && !read) return;
+      if (!drawn && !read && !this.screen.tree.waitsShown()) return;
     }
   }
   // What the test changed on its own.
