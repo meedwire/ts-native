@@ -12,7 +12,7 @@ import {
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
-import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind, resetKinds } from "./styles";
+import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, pageRecord, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind, resetKinds } from "./styles";
 import { BACKDROP, INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
 import { BAR, MARKER, TRIANGLE, barName, hasBar, isHead } from "./gauge";
 import { freeFragments } from "./fragments";
@@ -21,8 +21,8 @@ import { resetTransforms, transformsFull } from "./looks";
 import { resetShapes } from "./shapes";
 import { reserveRegion } from "./memory";
 import {
-  B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, F_ROOT, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS, STYLE,
-  B_TOP, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, styleTable, stylesFull,
+  B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS,
+  B_TOP, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, stylesFull,
 } from "./tables";
 import { freeText, measureText, newText } from "./text";
 
@@ -290,16 +290,15 @@ export class Composer {
     measureText(t, cased(text, style.letterCase), style.face, style.white);
   }
 
-  // The page: a block of the width of the viewport around the root of the app.
+  // The page: the <body>, a block of the width of the viewport around the root of the app. <html> gives it what is inherited and has no box.
   pageKind(): StyleKind {
     this.top ??= this.book.page;
     if (this.top === undefined) {
-      const base = firstStyle(), node: SelectorNode = { tagName: "div", id: "", className: "" }, plain = this.book.styleFor(base, node);
-      base.id = plain.id;
-      base.line = plain.line;
-      const s = styleTable + plain.id * STYLE;
-      mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) | F_ROOT);
-      this.top = this.book.page = newKind(node, plain, PAGE, 0);
+      const html: SelectorNode = { tagName: "html", id: "", className: "", defaultsName: "div" }, around = this.book.styleFor(firstStyle(), html);
+      this.book.view = { ...this.book.view, rootFontSize: around.fontSize };
+      const body: SelectorNode = { tagName: "body", id: "", className: "", defaultsName: "div", parent: html, childCount: 1, empty: false }, own = this.book.styleFor(around, body);
+      this.book.canvas = pageRecord(around.id, own.id);
+      this.top = this.book.page = newKind(body, own, PAGE, 0);
     }
     return this.top;
   }
@@ -307,7 +306,7 @@ export class Composer {
     const top = this.pageKind(), at = this.newNode(top.style.id, 0, B_ELEMENT);
     this.last = undefined;
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, top.at);
-    this.finish(at, write === undefined ? this.child(root, at, top, undefined) : write(at, top));
+    this.finish(at, write === undefined ? this.child(root, at, top, top.node) : write(at, top));
     return at;
   }
   top: StyleKind | undefined = undefined;

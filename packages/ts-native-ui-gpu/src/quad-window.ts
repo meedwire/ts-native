@@ -1,6 +1,7 @@
 // A page in a window of the system, drawn by the GPU. This is all a host calls: it says how large the window is, what the person does and
 // what time it is, and asks for a frame when one is due. What depends on the system is in `quad-surface`.
 import "native:string";
+import type { GPUColor } from "@meedwire/native-webgpu";
 import { hasChangedWatchers, onChangedWatchers, type UINode } from "@meedwire/ts-native-ui";
 import { usesNativeViews } from "@meedwire/ts-native-ui/native";
 import type { Stylesheet } from "@meedwire/ts-native-ui-css";
@@ -14,7 +15,8 @@ import { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import { collectWhenStill, PAGE_RAN } from "./quad-gc.ts";
 import { PictureReader } from "./quad-pictures.ts";
 import { QuadRenderer } from "./quad-renderer.ts";
-import type { QuadFrame } from "./quad-frame.ts";
+import type { StrippedPage } from "./bar-strips.ts";
+import type { QuadFrame, QuadStrips } from "./quad-frame.ts";
 import { openQuadSurface, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, type QuadSurface } from "./quad-surface";
 
 const QUAD_ROOM = 1 << 16;
@@ -31,6 +33,8 @@ let othersLayers: QuadRenderer["otherLayers"] = undefined;
 const quadReader = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
 // Where a page is painted, on its way to the GPU.
 const quadTable = reserveRegion(QUAD_ROOM * QUAD);
+
+function isLight(color: GPUColor): boolean { return color.r * 0.299 + color.g * 0.587 + color.b * 0.114 > 0.5; }
 
 export class QuadWindow {
   app: () => UINode;
@@ -58,6 +62,11 @@ export class QuadWindow {
   // What the surface has where the page does not draw, and the same as the screen says it.
   around = AROUND_WHITE;
   backdrop = -1;
+  // Of an app with a bar (`bar-strips.ts`): leaves two quads at an address, after those of the page, and says where they go.
+  strips: ((page: StrippedPage, screen: Screen, quads: number) => QuadStrips | undefined) | undefined = undefined;
+  // What the system writes over, above the page and below it.
+  above = AROUND_WHITE;
+  below = AROUND_WHITE;
   // Since the last look at the garbage.
   ran = false;
   // The instant of the last frame.
@@ -128,8 +137,9 @@ export class QuadWindow {
     const wait = Math.min(screen.wake, this.pictures.busy ? now + PICTURE_LOOK : Infinity, missed ? now + MISSED_LOOK : Infinity) - now;
     return wait <= 0 ? 0 : wait < 1e9 ? Math.ceil(wait) : -1;
   }
-  // Whether what is written over the color around the page is dark.
-  get light(): boolean { return this.around.r * 0.299 + this.around.g * 0.587 + this.around.b * 0.114 > 0.5; }
+  // Whether what is written above the page is dark, and below it.
+  get light(): boolean { return isLight(this.above); }
+  get lightBelow(): boolean { return isLight(this.below); }
   // What is left for when there is no next frame, RESTED when there was none for a while. Returns whether there is more to do: it is called
   // again, and what the person does goes first. ENTRIES: 1 when the host calls the program for it, 0 when the loop is in the program.
   rest(rested: boolean, entries: 0 | 1): boolean {
@@ -149,6 +159,9 @@ export class QuadWindow {
       this.backdrop = backdrop;
       this.around = { r: (backdrop & 255) / 255, g: ((backdrop >> 8) & 255) / 255, b: ((backdrop >> 16) & 255) / 255, a: 1 };
     }
+    this.above = this.around;
+    this.below = this.around;
+    const strips = count + 2 > QUAD_ROOM ? undefined : this.strips?.(this, screen, quadTable + count * QUAD);
     surface.presentQuads((device, target, encoder): void => {
       let renderer = quadRenderer;
       if (renderer === undefined) {
@@ -163,7 +176,7 @@ export class QuadWindow {
       this.pictures.uploaded();
       const frame: QuadFrame = {
         width: this.width, height: this.height, left: this.left, top: this.top, quads: quadTable, count, spaces: spaceTable, spaceCount, matrices: matrixTable, matrixCount, gradients: gradientTable, gradientCount, gradientTurn,
-        groups: groupTable, groupCount, layerCount, cuts: cutTable, cutCount, copies: copyTable, copyCount, sheetWidth: SHEET_WIDTH, sheetHeight, colorHeight, patches: patchTable, patchCount, sheetTurn,
+        groups: groupTable, groupCount, layerCount, cuts: cutTable, cutCount, copies: copyTable, copyCount, sheetWidth: SHEET_WIDTH, sheetHeight, colorHeight, patches: patchTable, patchCount, sheetTurn, strips,
       };
       renderer.encode(frame, target, this.around, encoder);
       clearCopies();

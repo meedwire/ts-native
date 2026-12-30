@@ -32,7 +32,8 @@ const LIVE_FUNCTIONS: ReadonlyMap<string, string> = new Map([["poolNext", "image
 
 /** What the emitter copies for the threads, with the names that the lowering and the renames gave. */
 /** `late`: the module variables without a value where the thread starts (`pipeline/module-await.ts`). */
-export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, string>, late: Iterable<string>, live = false): ThreadProgram {
+/** `cut`: the functions that left the program because nobody names them (`pipeline/unreached-declarations.ts`): the plan read the source, and nobody sends them. */
+export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, string>, late: Iterable<string>, live = false, cut?: ReadonlySet<string>): ThreadProgram {
   const nameOf = (name: ts.Identifier): string => {
     const source = name.getSourceFile();
     return renames.get(`${source.fileName}:${name.getStart(source)}`) ?? name.text;
@@ -47,6 +48,7 @@ export function threadProgram(plan: ThreadPlan, renames: ReadonlyMap<string, str
   }
   const tasks = new Map(plan.names);
   for (const task of plan.sent) if (ts.isFunctionDeclaration(task) && task.name !== undefined) tasks.set(nameOf(task.name), task);
+  for (const name of cut ?? []) tasks.delete(name);
   return {
     tasks: [...tasks.keys()],
     sentFrom: new Map([...tasks].map(([name, task]) => [name, { file: task.getSourceFile().fileName, keeps: plan.workers.has(task) }])),

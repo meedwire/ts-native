@@ -5,7 +5,7 @@ O app diante do sistema, em macOS, Windows, Android e iOS, só em TypeScript. Ca
 | importar de | o que dá |
 | --- | --- |
 | `native-app` | `openLink(endereço)`, `quitApp()` (no iOS lança: um app não se encerra) |
-| `native-app/storage` | `dataFolder(id?)`, `openStore(nome, id?)`, `createKv({ id, appId? })`, `existsKv(id, appId?)`, `deleteKv(id, appId?)` |
+| `native-app/storage` | `dataFolder(id?)`, `openStore(nome, id?)`, `deleteStore(nome, id?)`, `createKv({ id, appId? })`, `existsKv(id, appId?)`, `deleteKv(id, appId?)` |
 | `native-app/activity` | `isActive()`, `onActiveChange(fn)` |
 | `native-app/links` | `onLink(fn)`: os endereços `meuapp://...` do app |
 
@@ -30,6 +30,7 @@ onLink((address: string): void => { /* "meuapp://pedido/7" */ });
   (`openStore("x", "com.empresa.programa")`), e sem nenhum a chamada lança.
 - Cada mudança acrescenta só a chave que mudou, na própria chamada: um processo morto não a perde. `flush()` faz o `fsync`, contra queda de energia (no macOS e no iOS não é garantia: ver `native-kv`),
   e é chamado sozinho quando o app deixa a frente e quando o processo termina por `exit`.
+- `remove` tira a chave, e os bytes ficam no arquivo até ele ser refeito: `store.trim()` o refaz na hora e apaga também o `.json` das versões antes da 0.0.6 (sair da conta, por exemplo). `deleteStore` apaga tudo.
 - `openStore` guarda textos. `createKv` guarda também número, booleano, bytes e objeto conferido, com a API do `react-native-mmkv` sem os hooks: o contrato está
   no `README.md` de `native-kv`.
 - O que não se entende no fim de um arquivo vai para `<arquivo>.bad`, e o que veio antes fica.

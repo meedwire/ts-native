@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-ui",
-  "version": "0.0.6-beta",
+  "version": "0.0.7-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -25,6 +25,10 @@
     "./app.tsconfig.json": "./app.tsconfig.json",
     "./nodes": "./src/nodes.ts",
     "./work": "./src/work.ts",
+    "./app-bar": "./src/app-bar.ts",
+    "./app-window": "./src/app-window.ts",
+    "./system-bars": "./src/system-bars.ts",
+    "./hidden-bars": "./src/hidden-bars.ts",
     "./windows": "./src/windows.ts",
     "./windows-in-page": "./src/windows-in-page.ts",
     "./route-windows": "./src/route-windows.ts",

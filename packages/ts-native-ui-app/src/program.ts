@@ -4,8 +4,8 @@ import { dirname, isAbsolute, relative, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
-import { hasDrawer, hasTabs, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
-import { CARDS_CSS, DRAWER_CSS, ROUTE_MOTION, TABS_CSS } from "./route-css.ts";
+import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { routeCss } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, fontDeclarations, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
 import type { VirtualModule, VirtualModuleContext } from "./index.ts";
@@ -68,7 +68,7 @@ function __ntui_ready(): void {
   ready = true;
 __NTUI_SETUP__}
 // The compiler runs the timers that are due at the start of this one.
-function __ntui_timers_ran(_revision: number): void {}
+function __ntui_timers_ran(_count: number): void {}
 export function ntui_tick(): number {
   __ntui_jobs();
   return 0;
@@ -187,7 +187,7 @@ export class __NtuiHost {
   @jni.method() static nativeText(what: number): void { __ntui_text(what); }
   @jni.method() static nativeCommand(what: number): void { __ntui_command(what); }
   @jni.method() static nativeTyping(): JInt { return (shown.screen?.typing === true ? 1 : 0) as JInt; }
-  @jni.method() static nativeLight(): JInt { return (shown.light ? 1 : 0) as JInt; }
+  @jni.method() static nativeLight(): JInt { return ((shown.light ? 1 : 0) + (shown.lightBelow ? 2 : 0)) as JInt; }
   @jni.method() static nativeCover(height: number): void { shown.screen?.cover(height / 1000); }
   @jni.method() static nativeBack(): JInt { return __ntui_back() as JInt; }
 }
@@ -305,8 +305,8 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   registerHostJobsFunction("__ntui_jobs", "__ntui_rejected");
 
   const { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
-  const sources = sourcesOf(appDirOf(entry)), modals = opensRoutesInModals(sources), cards = opensRoutesInCards(sources), drawer = hasDrawer(sources);
-  const css = (modals || cards || drawer ? ROUTE_MOTION : "") + (cards ? CARDS_CSS : "") + (hasTabs(sources) ? TABS_CSS : "") + (drawer ? DRAWER_CSS : "") + written;
+  const sources = sourcesOf(appDirOf(entry)), modals = opensRoutesInModals(sources), cards = opensRoutesInCards(sources), drawer = hasDrawer(sources), bar = hasBar(sources);
+  const css = routeCss(sources) + written;
   const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
   let setup = baked.registerCalls + icons.registerCalls;
   for (const font of baked.registerCalls === "" ? [] : fonts) setup += `  __ntui_app_face(${JSON.stringify(font.family)}, ${font.weight}, ${JSON.stringify(font.style)}, ${JSON.stringify(font.assetPath)});\n`;
@@ -324,7 +324,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
   const imports = [
     'import "native:string";',
-    'import { __ntui_set_native_env, __ntui_set_native_host, __ntui_set_visible, back, canGoBack, getContentRevision, hasChangedWatchers, workEnds, workStarts, type UINode } from "@meedwire/ts-native-ui";',
+    'import { __ntui_set_native_env, __ntui_set_native_host, __ntui_set_visible, back, canGoBack, hasChangedWatchers, workEnds, workStarts, type UINode } from "@meedwire/ts-native-ui";',
     'import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";',
     `import { QuadWindow } from ${gpu("quad-window.ts")};`,
     `import { readSheet } from ${engine("box-tree/ready-sheet.ts")};`,
@@ -362,6 +362,16 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     imports.push('import { PageAndWindows, openWindowsInPage } from "@meedwire/ts-native-ui/windows-in-page";');
     first = "  openWindowsInPage();\n";
     page = `jsx(PageAndWindows, { page: ${page} })`;
+  }
+  // Where the system has windows, the bar of the app is the one of its window.
+  if (bar && (macos || windows)) {
+    imports.push(`import { startBar } from ${of(macos ? "@meedwire/ts-native-ui-macos" : "@meedwire/ts-native-ui-windows", "title-bar.ts")};`);
+    first += "  startBar(shown);\n";
+  }
+  // On a phone the system writes over the ends of the window, and the bars go on behind it.
+  if (bar && !macos && !windows) {
+    imports.push(`import { barStrips } from ${gpu("bar-strips.ts")};`);
+    first += "  shown.strips = barStrips;\n";
   }
   if (cards) {
     imports.push('import { openRoutesInCards } from "@meedwire/ts-native-ui/route-cards";');

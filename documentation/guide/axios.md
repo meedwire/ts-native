@@ -7,7 +7,7 @@
 No `package.json` do app, com o nome de sempre, para nenhum `import` mudar (o pacote ainda não está no npm; até lá, só dentro deste repositório, como `native-axios`):
 
 ```json
-{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.6-beta" } }
+{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.7-beta" } }
 ```
 
 ```ts

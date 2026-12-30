@@ -211,7 +211,7 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 | Pacote | Dá | macOS | Windows | Android | iOS |
 |---|---|---|---|---|---|
 | `native-app` | `openLink`, `quitApp` | sim | sim | sim | sim |
-| `native-app/storage` | `atEnd`, `createKv`, `dataFolder`, `deleteKv`, `existsKv`, `openStore` | sim | sim | sim | sim |
+| `native-app/storage` | `atEnd`, `createKv`, `dataFolder`, `deleteKv`, `deleteStore`, `existsKv`, `openStore` | sim | sim | sim | sim |
 | `native-app/activity` | `isActive`, `onActiveChange` | sim | sim | sim | sim |
 | `native-app/links` | `onLink` | sim | sim | sim | sim |
 | `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |

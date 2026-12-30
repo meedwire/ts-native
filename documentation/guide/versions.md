@@ -1,12 +1,23 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.6-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.7-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.6-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.7-beta init meu-app --template app
 ```
+
+## 0.0.7-beta · 2026-12-30
+
+- **`html`, `body` e `:root`:** as regras chegam à página: fonte, cor, variáveis, `rem` pelo `font-size` do `html`, `padding`, `display` e `min-height`. O fundo do `body` (ou do `html`) cobre
+  a janela toda, mesmo quando a página é menor. Antes essas regras eram ignoradas; `:root` valia só para o primeiro elemento do app.
+- **`Tabs` e `Drawer` instalados do npm:** a barra e a gaveta saíam sem estilo, porque o compilador só reconhecia o pacote pelo nome sem o escopo.
+- **`<AppBar>`, a barra do app no lugar da barra da janela:** no Windows e no Mac a faixa de cima é sua, pintada pelo CSS, e o vazio dela arrasta a janela; `<WindowControls />` desenha minimizar,
+  maximizar e fechar no Windows, e no Mac os três botões do sistema ficam dentro dela. No Android e no iPhone a cor segue até atrás do relógio, e com `side="bottom"` até atrás da linha de
+  gestos. `systemBars` esconde e devolve as barras do celular, e `appWindow` minimiza, maximiza e fecha por código. Só paga quem usa. Ver [Como usar](using.md).
+- **`native-app/storage`:** `deleteStore` apaga um arquivo de valores e `trim()` refaz o arquivo na hora, para o que foi tirado não deixar resto no disco.
+- **Corrigido:** um programa que importava um módulo com tarefas de thread que ele não usava não compilava.
 
 ## 0.0.6-beta · 2026-12-29
 

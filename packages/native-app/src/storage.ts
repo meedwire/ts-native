@@ -17,7 +17,7 @@ export { atEnd } from "./files.ts";
 /** The private folder of the app, made if it is not there. `id` is for a program that is not an app (on Android the folder is of the app itself). */
 export function dataFolder(id?: string): string { return privateFolder(id); }
 
-interface Opened { stores: Map<string, Store>; boxes: string[] }
+interface Opened { stores: Map<string, Store>; files: Map<string, Kv>; boxes: string[] }
 let opened: Opened | undefined;
 
 function failed(error: unknown): void { console.error(error instanceof Error ? error.message : "native-app: could not write a store"); }
@@ -34,26 +34,51 @@ function all(): Opened {
   atEnd(flushAll);
   // A system may end an app that is behind without saying anything.
   onActiveChange((active: boolean): void => { if (!active) flushAll(); });
-  opened = { stores: new Map<string, Store>(), boxes: [] };
+  opened = { stores: new Map<string, Store>(), files: new Map<string, Kv>(), boxes: [] };
   return opened;
 }
 
 /** The store `name` of the app, read whole when it is opened. The same name is the same store. Its file is `<name>.kv`. */
 export function openStore(name: string, id?: string): Store {
   const folder = privateFolder(id), path = folder + "/" + checkName(name, "the name of a store") + ".kv";
-  const { stores } = all();
+  const { stores, files } = all();
   const known = stores.get(path);
   if (known !== undefined) return known;
-  const disk = diskAt(path);
+  // Versions before 0.0.6 kept the whole store in `<name>.json`.
+  const disk = diskAt(path), old = fileAt(folder, name + ".json");
   try {
-    // Versions before 0.0.6 kept the whole store in `<name>.json`.
-    const store = storeOver(kvOver(migrating(disk, fileAt(folder, name + ".json"))), failed);
+    const kv = kvOver(migrating(disk, old)), store = storeOver(kv, failed, old);
     stores.set(path, store);
+    files.set(path, kv);
     return store;
   } catch (error) {
     disk.close();
     throw error;
   }
+}
+
+// The file `name`, that nothing here has open, and what was left beside it.
+function eraseFile(folder: string, name: string): boolean {
+  const file = fileAt(folder, name), there = file.exists();
+  // One that another process holds throws here, and nothing goes.
+  if (there) diskAt(folder + "/" + name).close();
+  file.remove();
+  fileAt(folder, name + ".bad").remove();
+  fileAt(folder, name + ".new").remove();
+  return there;
+}
+
+/** Closes the store `name` if it is open, and deletes its file, also the one of the versions before 0.0.6, and what was left beside it. Says if there was one. */
+export function deleteStore(name: string, id?: string): boolean {
+  const folder = privateFolder(id), file = checkName(name, "the name of a store") + ".kv", path = folder + "/" + file, old = fileAt(folder, name + ".json");
+  if (opened !== undefined) {
+    opened.files.get(path)?.close();
+    opened.files.delete(path);
+    opened.stores.delete(path);
+  }
+  const before = old.exists(), there = eraseFile(folder, file);
+  old.remove();
+  return there || before;
 }
 
 export interface KvConfiguration {
@@ -89,14 +114,7 @@ export function existsKv(id: string, appId?: string): boolean {
 
 /** Closes the `Kv` of `id` if it is open, and deletes its file and what was left beside it. Says if there was one. */
 export function deleteKv(id: string, appId?: string): boolean {
-  const folder = privateFolder(appId), name = boxName(id), path = folder + "/" + name, file = fileAt(folder, name);
-  if (!file.exists()) return false;
-  // One that another process holds throws here, and nothing goes.
-  const open = openedAt(path);
-  if (open === undefined) diskAt(path).close();
-  else open.close();
-  file.remove();
-  fileAt(folder, name + ".bad").remove();
-  fileAt(folder, name + ".new").remove();
-  return true;
+  const folder = privateFolder(appId), name = boxName(id);
+  openedAt(folder + "/" + name)?.close();
+  return eraseFile(folder, name);
 }

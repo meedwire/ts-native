@@ -321,7 +321,8 @@ export class ScenePage {
   pixels(area?: number[]): Uint8Array {
     const width = Math.round(this.screen.width * this.screen.scale), height = Math.round(this.screen.height * this.screen.scale), all = [0, 0, width, height];
     this.paint();
-    return rasterize(sceneQuads, this.count, width, height, sceneSheet, this.behind, area === undefined ? all : area.map((v, i) => Math.max(0, Math.min(i < 2 ? Math.floor(v) : Math.ceil(v), all[2 + i % 2]!))));
+    const given = this.screen.canvas, behind = given === -1 ? this.behind : [given & 255, (given >> 8) & 255, (given >> 16) & 255];
+    return rasterize(sceneQuads, this.count, width, height, sceneSheet, behind, area === undefined ? all : area.map((v, i) => Math.max(0, Math.min(i < 2 ? Math.floor(v) : Math.ceil(v), all[2 + i % 2]!))));
   }
   // What is different from the same page made now, "" = nothing.
   differs(): string {

@@ -34,6 +34,8 @@ export { Drawer, closeDrawer, openDrawer, toggleDrawer } from "./drawer.ts";
 export type { DrawerProps, DrawerScreenProps } from "./drawer.ts";
 export type { TabsProps, TabsScreenProps } from "./tabs.ts";
 export type { Panes } from "./route-panes.ts";
+export { AppBar, WindowControls } from "./app-bar.ts";
+export type { AppBarProps, WindowControlsProps } from "./app-bar.ts";
 export { openWindow } from "./windows.ts";
 export type { AppWindow, WindowOptions } from "./windows.ts";
 export { getNativeEnv, getNativeHost, onNativeReady } from "./native-host.ts";

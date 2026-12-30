@@ -107,10 +107,14 @@ Quem não importa paga zero: com ou sem o pacote ao lado, o binário do programa
 - No `fire-ts`, contra os emuladores do Google e o SDK oficial 12.19.0, em 2026-12-29: o roteiro do Realtime Database dá as mesmas 137 linhas, também compilado a partir deste pacote no
   macOS, num Android e num Linux; o do login e do Firestore, as mesmas 61, no Bun e compilado no macOS a partir da origem deste código.
 
+- Num app do ts-native-ui com os pacotes do npm, em 2026-12-29: login, gravar e ler com acento, lote, consulta, três transações ao mesmo tempo, recusa por regra e escuta ao vivo, no macOS, no
+  Windows e num emulador com Android 16.
+
 ### O que não foi testado
 
 - **O servidor real do Google**, em nenhum dos três serviços: nem o TLS dele, nem limites de uso, nem um banco grande.
-- **iOS e Windows:** a fixture gera código para os dois, mas nada foi rodado neles.
-- **Dentro de um app do Android:** as 137 linhas do Realtime Database e a fixture rodaram num Redmi com Android 16, na máquina Java do sistema, mas sem app, tela nem troca de rede.
-- **Firestore no Android e no Linux:** compilado, o roteiro dele só rodou no macOS. No Linux (arm64, musl) rodaram as 137 linhas do Realtime Database e a fixture.
+- **iOS:** a fixture gera código para ele, mas nada foi rodado lá.
+- **Realtime Database dentro de um app do Android ou do Windows:** as 137 linhas e a fixture rodaram num Redmi com Android 16, na máquina Java do sistema, sem app; no Windows, nada dele rodou.
+- **Troca de rede num celular**, em qualquer dos dois.
+- **Firestore no Linux:** só rodou o Realtime Database (arm64, musl).
 - Compilado, as quedas de conexão: elas foram provadas no Bun.

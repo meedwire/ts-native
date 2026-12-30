@@ -359,9 +359,13 @@ export class Screen {
     setMouseBar(this.bar === undefined || this.bar.gone ? 0 : this.bar.node, this.barAcross);
     return paintPage(this.root, this.width * PX, this.height * PX, this.scale, out, room);
   }
-  // The color, as in S_FILL and with nothing behind it, that is all around the contents: of the outermost box that covers the page and has one.
+  // The color that CSS gives to the window through <html> or <body>, as in S_FILL and with nothing behind it. -1 = none.
+  get canvas(): number { const given = this.tree.book.canvas; return given >>> 24 !== 0 ? overWhite(given) : -1; }
+  // The color that is all around the contents: that one or, without it, that of the outermost box that covers the page and has one.
   // The window has it where the page does not reach, as behind the bars of the system.
   get backdrop(): number {
+    const given = this.canvas;
+    if (given !== -1) return given;
     // A box covers the page when it reaches its last pixel. A screen of 376.6 px has no box of just that size.
     const near = PX / 2 / this.scale, wide = this.width * PX - near, tall = this.height * PX - near, end = this.root + mem.readI32(this.root, N_SPAN) * NODE;
     for (let n = this.root + NODE; n < end; n += NODE) {

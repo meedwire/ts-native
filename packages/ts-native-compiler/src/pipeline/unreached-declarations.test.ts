@@ -46,3 +46,11 @@ test("named as a namespace, in a block, and through another module, it stays", (
 test("what a library shows by its name stays", () => {
   expect(textsOf(`import "./library.ts";\nexport function Java_Run_told(): string { return "text of Java"; }\nexport function told(): string { return "text of told"; }\n`)).toEqual(["Java", ...RUNS]);
 }, 120_000);
+test("a task that goes with who sent it is not asked for by the threads", () => {
+  const work = `import { background, parallel } from "native:threads";\nconst work = (turns: number): number => turns * 2;\n`;
+  // The lowering reads the call twice here, and one of the two functions of the task has no use.
+  expect(textsOf(`${work}console.log((await parallel([1, 2], (turns) => work(turns))).join(" "));\n`)).toEqual([]);
+  // Nobody calls who sends it, with another task that stays, and without any.
+  expect(textsOf(`${work}function task(): number { return 1; }\nexport function idle(): Promise<number> { return background(task); }\nconsole.log(await background(() => work(1)));\n`)).toEqual([]);
+  expect(textsOf(`${work}export function idle(): Promise<number> { return background(() => work(1)); }\nconsole.log("none");\n`)).toEqual([]);
+}, 120_000);

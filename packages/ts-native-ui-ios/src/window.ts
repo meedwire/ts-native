@@ -1,5 +1,6 @@
 // The window of an app on iOS. It passes on what the person and the system do, and asks for a frame when one is due: everything else is in
 // `QuadWindow`. `ts-native-ui-macos/host/main.swift` is the same for macOS. The app and this are one program, all of it on the main thread.
+import { navigationHidden, statusHidden } from "@meedwire/ts-native-ui/hidden-bars";
 import "native:string";
 import { abi, foreign } from "native:ffi";
 import type { i32, isize, ptr, usize, utf8 } from "native:ffi";
@@ -61,7 +62,7 @@ let collects = false;
 let timersTaken = 0, timersDue = false;
 // The touches that are on the screen: the place of one in the list is its number.
 const fingers: number[] = [];
-let light = true;
+let light = true, noStatus = false, noNavigation = false;
 
 function now(): number { return (CACurrentMediaTime() - start) * 1000; }
 
@@ -121,6 +122,12 @@ function draw(time: number): void {
   link.paused = wait !== 0;
   frameAt = wait > 0 ? now() + wait : Infinity;
   if (wait !== 0) wakeBy(Math.min(frameAt, stillAt));
+  if (statusHidden !== noStatus || navigationHidden !== noNavigation) {
+    noStatus = statusHidden;
+    noNavigation = navigationHidden;
+    controller.setNeedsStatusBarAppearanceUpdate();
+    controller.setNeedsUpdateOfHomeIndicatorAutoHidden();
+  }
   if (page.light !== light) {
     light = page.light;
     controller.setNeedsStatusBarAppearanceUpdate();
@@ -189,6 +196,8 @@ const view = UIView.implement({
 });
 const controller = UIViewController.implement({
   preferredStatusBarStyle: () => light ? UIStatusBarStyleDarkContent : UIStatusBarStyleLightContent,
+  prefersStatusBarHidden: () => noStatus,
+  prefersHomeIndicatorAutoHidden: () => noNavigation,
 });
 
 function see(on: boolean): void {

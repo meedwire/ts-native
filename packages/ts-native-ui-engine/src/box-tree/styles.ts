@@ -1061,6 +1061,21 @@ export function withStates(node: SelectorNode | undefined, now: SelectorNode | u
   return node === undefined || now === undefined ? undefined : { ...now, childCount: node.childCount, empty: node.empty };
 }
 
+// Makes OWN the record of the page, inside of that of <html>, and returns the color that goes to the window: that of <html>, or else its own, that it then
+// does not have. The page neither leaves its place nor cuts what is in it: the window does.
+export function pageRecord(html: number, own: number): number {
+  const above = styleTable + html * STYLE, s = styleTable + own * STYLE;
+  mem.writeI32(s, S_FLAGS, (mem.readI32(s, S_FLAGS) & ~(F_ABSOLUTE | F_FIXED | F_RELATIVE | F_STICKY | F_CLIPS | F_INLINE)) | F_ROOT);
+  // A part of a height that <html> does not have.
+  if (mem.readI32(above, S_H) === AUTO_WORD) for (const at of [S_H, S_MIN_H, S_MAX_H]) if ((mem.readI32(s, at) & 1) !== 0) mem.writeI32(s, at, AUTO_WORD);
+  const outer = mem.readI32(above, S_FILL);
+  if (outer >>> 24 !== 0) return outer;
+  const fill = mem.readI32(s, S_FILL);
+  mem.writeI32(s, S_FILL, 0);
+  mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) & ~L_FILL);
+  return fill;
+}
+
 export class StyleBook {
   sheet: CascadeSheet;
   view: StyleViewport;
@@ -1073,6 +1088,8 @@ export class StyleBook {
   hidden = 0;
   // That of the page itself.
   page: StyleKind | undefined = undefined;
+  // The color of the window behind it, as in S_FILL. Clear without one.
+  canvas = 0;
   // What a style took with `inherit`, by its number, for a child that takes it too.
   taken = new Map<number, (ParsedValue | undefined)[]>();
   constructor(sheet: CascadeSheet, view: StyleViewport) {
@@ -1095,7 +1112,7 @@ export class StyleBook {
       const n = kind.node;
       if (n.className === className && n.tagName === tagName && n.stateBits === stateBits && n.id === id && n.defaultsName === defaultsName) return kind;
     }
-    const node: SelectorNode = { tagName, id, className, defaultsName, stateBits, parent: parent.place === PAGE ? undefined : parent.node };
+    const node: SelectorNode = { tagName, id, className, defaultsName, stateBits, parent: parent.node };
     const made = newKind(node, this.styleFor(parent.style, node), 0, statesOf(this.sheet, node));
     parent.inside.push(made);
     return made;

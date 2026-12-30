@@ -36,10 +36,10 @@ function fakes(old?: Uint8Array) {
   const before: StoreFile = {
     read: () => file.old,
     exists: () => file.old !== undefined,
-    remove: () => { throw new Error("the old file is not deleted"); },
+    remove: () => { file.old = undefined; },
     setAside: () => { file.aside++; file.old = undefined; },
   };
-  const open = () => storeOver(kvOver(migrating(disk, before)), (error) => void failures.push(error));
+  const open = () => storeOver(kvOver(migrating(disk, before)), (error) => void failures.push(error), before);
   return { file, failures, open };
 }
 
@@ -80,6 +80,14 @@ describe("a store", () => {
     file.failing = false;
     store.write("b", "2");
     expect([open().keys(), open().read("a")]).toEqual([["a", "b"], "1"]);
+  });
+
+  test("trim leaves no byte of what was removed, nor the old file", () => {
+    const { file, open } = fakes(encode("[[\"session\",\"Dona Maria\"],[\"kept\",\"2\"]]")), store = open(), text = () => new TextDecoder().decode(file.bytes);
+    store.remove("session");
+    expect([text().includes("Dona Maria"), file.old !== undefined]).toEqual([true, true]);
+    store.trim();
+    expect([text().includes("Dona Maria"), file.old, open().keys()]).toEqual([false, undefined, ["kept"]]);
   });
 
   test("refuses a key that no try would write", () => {

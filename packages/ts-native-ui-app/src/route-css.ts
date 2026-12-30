@@ -1,4 +1,6 @@
 // The looks of what the app has of routes, only for one that has it. It goes before what the app writes, that can change it.
+import { hasBar, hasDrawer, hasTabs, opensRoutesInCards, opensRoutesInModals } from "./app-sources.ts";
+
 // How the screens of `presentation: "modal"` come and go, by the name of their `animation`.
 const from = (name: string, one: string, other: string): string =>
   `@keyframes ntui-${name}{from{${one}}to{${other}}}@keyframes ntui-${name}-out{from{${other}}to{${one}}}` +
@@ -19,3 +21,13 @@ export const TABS_CSS = ".ntui-tab-bar{border-top:1px solid #8883;font-size:11px
   ".ntui-tab-badge{position:absolute;top:0;left:50%;margin-left:6px;min-width:16px;padding:0 4px;border-radius:8px;background:#ff3b30;color:#fff;font-size:10px;line-height:16px;text-align:center;box-sizing:border-box}\n";
 export const DRAWER_CSS = ".ntui-drawer-over::backdrop{background:#0006}.ntui-drawer-list{width:280px;max-width:80vw;background:#fff;box-sizing:border-box;padding:12px 8px;gap:2px}" +
   ".ntui-drawer-item{gap:12px;padding:12px;border-radius:8px;font-size:15px;cursor:pointer}.ntui-drawer-on{background:#007aff1a}\n";
+/** The bar of the app (`ts-native-ui/app-bar`). What the app says of it wins: this goes before its own CSS. */
+export const BAR_CSS = ".ntui-app-bar{display:flex;align-items:center;flex-shrink:0;min-height:36px;user-select:none}.ntui-bar-room{align-self:stretch}.ntui-bottom-bar{display:flex;flex-shrink:0}" +
+  ".ntui-window-controls{display:flex;align-self:stretch;margin-left:auto}.ntui-window-control{display:flex;align-items:center;justify-content:center;width:46px;min-height:32px;padding:0;margin:0;border:0;border-radius:0;background:transparent;color:inherit}" +
+  ".ntui-window-control:hover{background:#80808040}.ntui-window-close:hover{background:#c42b1c;color:#fff}\n";
+
+/** What goes before the CSS of an app, from what its SOURCES use. */
+export function routeCss(sources: string[]): string {
+  const cards = opensRoutesInCards(sources), drawer = hasDrawer(sources);
+  return (opensRoutesInModals(sources) || cards || drawer ? ROUTE_MOTION : "") + (cards ? CARDS_CSS : "") + (hasTabs(sources) ? TABS_CSS : "") + (drawer ? DRAWER_CSS : "") + (hasBar(sources) ? BAR_CSS : "");
+}

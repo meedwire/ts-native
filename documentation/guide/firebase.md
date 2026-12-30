@@ -45,6 +45,10 @@ await auth.authStateReady();
 `connectAuthEmulator(auth, "http://127.0.0.1:9099")`, `connectFirestoreEmulator(firestore, "127.0.0.1", 8080)` e `connectDatabaseEmulator(database, "127.0.0.1", 9000)`, antes do primeiro uso.
 Um projeto com nome `demo-…` nunca fala com a nuvem.
 
+**Num app do Android**, os emuladores falam `http://`, que o sistema recusa: o login falha com `auth/network-request-failed`. Para testar com eles, `bunx ts-native eject --platform android`
+e `android:usesCleartextTraffic="true"` no `<application>` do `AndroidManifest.xml`. Tire antes de publicar: o servidor real é `https://`. Com um aparelho no cabo,
+`adb reverse tcp:9099 tcp:9099` faz `127.0.0.1` chegar ao seu computador.
+
 ## Suportado, diferente, fora
 
 **Suportado:** entrar com e-mail e senha ou com token do servidor; no Firestore, ler, escutar, consultar, gravar, lote e transação; no Realtime Database, o mesmo, mais `onDisconnect` e
@@ -64,5 +68,5 @@ Um projeto com nome `demo-…` nunca fala com a nuvem.
 **Fora:** entrar com Google, Apple, telefone ou anônimo; Storage, Functions, Messaging, Analytics; cache em disco; no Firestore, `startAfter` e contagens; no Realtime Database,
 prioridades.
 
-**Não testado:** o servidor real do Google, iOS, Windows, e um app inteiro no Android (o Realtime Database rodou num
-aparelho, sem app em volta). O que foi provado, e como, está no `README.md` do pacote.
+**Não testado:** o servidor real do Google, iOS, e o Realtime Database dentro de um app no Android e no Windows (neles o login e o Firestore rodaram, contra os emuladores). O que foi
+provado, e como, está no `README.md` do pacote.

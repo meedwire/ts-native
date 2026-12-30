@@ -55,7 +55,9 @@ async function main(): Promise<void> {
     image += 12 + wide * tall * 4;
   }
   const target = device.createTexture({ size: { width: width + LEFT + 2, height: height + TOP + 3 }, format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  renderer.render(frame, target.createView(), { r: 1, g: 1, b: 1, a: 1 });
+  // The color of the window, white without one.
+  const window = at(13);
+  renderer.render(frame, target.createView(), { r: (window & 255) / 255, g: ((window >> 8) & 255) / 255, b: ((window >> 16) & 255) / 255, a: 1 });
   // A row of the copy is a multiple of 256 bytes.
   const row = (width * 4 + 255) & ~255, back = device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), encoder = device.createCommandEncoder();
   encoder.copyTextureToBuffer({ texture: target, origin: { x: LEFT, y: TOP } }, { buffer: back, bytesPerRow: row }, { width, height });

@@ -20,6 +20,10 @@ app ──► ts-native-ui ◄── ts-native-ui-engine ──► ts-native-ui-
 | --- | --- |
 | `index.ts` | Nomes públicos |
 | `signals.ts` | Sinais, calculados, efeitos, transação, e a fila de quem precisa ser refeito no próximo quadro |
+| `app-bar.ts` | `AppBar` e `WindowControls`, e o que a janela diz à barra: o lugar livre de cada lado e se está maximizada |
+| `app-window.ts` | `appWindow`: minimiza, maximiza e fecha a janela por código |
+| `system-bars.ts`, `system-bars.android.ts`, `system-bars.ios.ts` | `systemBars`: esconde e mostra as barras do celular |
+| `hidden-bars.ts` | Quais delas o app escondeu, para a janela do iOS, que é perguntada pelo sistema |
 | `focus.ts` | `focusOn("#id")`: o app dá o foco a um elemento |
 | `scroll.ts` | `scrollTo("#id", { left, top, behavior })`: o app rola uma caixa |
 | `keys.ts` | `onKey()`: as teclas para o app, antes do que fazem sozinhas. A lista de quem ouve e a ordem |
@@ -195,6 +199,8 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `quad-picture-thread.windows.ts`, `quad-picture-thread.android.ts` | Decodificação de imagem fora da thread da interface |
 | `quad-renderer.ts` | Envia as tabelas do quadro, faz os desenhos e cria cada programa quando é preciso |
 | `quad-frame.ts` | O que o quadro leva do motor para a GPU, e o tamanho de cada registro |
+| `bar-part.ts` | De um app com `AppBar`: o que um ponto da janela é da barra (arrasta, um botão, ou é da página) |
+| `bar-strips.ts` | De um app com `AppBar`: a cor da faixa atrás do relógio e da linha de gestos |
 | `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
 | `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts`, `generated/quad-dxbc.ts`, `generated/filter-dxbc.ts` | Os programas da GPU, os dos filtros num módulo à parte; deles prontos, o SPIR-V (`scripts/generate/gen-quad-spirv.ts`) e o DXBC do Windows (`scripts/generate/gen-quad-dxbc.ts`, que compila num PC) |
 | `quad-gc.ts` | Quando coletar o lixo |

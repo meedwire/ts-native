@@ -1,0 +1,9 @@
+/* What `html`, `body` and `:root` give to the page and to the window behind it. */
+:root { --ink: #f0e0c0; font-size: 75%; }
+body { margin: 0; padding: 1rem 2rem 0; display: flex; flex-direction: column; gap: 0.5rem; min-height: 60vh; background: #203040; color: var(--ink); font-size: 1.25rem; line-height: 1.6; }
+body > .card { padding: 1em; border: 1px solid currentColor; border-radius: 0.5rem; }
+html .note { font-size: 1rem; }
+.foot { margin-top: auto; background: rgba(255, 255, 255, 0.2); }
+.tall { height: 120vh; border-left: 4px solid var(--ink); }
+@media (min-width: 500px) { body { background: #402030; padding: 3rem; } }
+@media (min-width: 700px) { html { background: #e0e8f0; } }

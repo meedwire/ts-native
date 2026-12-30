@@ -5407,7 +5407,9 @@ O motor em tabelas (`packages/ts-native-ui-engine/src/box-tree/`) é o único. A
   `max-content` quebra o texto no Chrome, que perde 1/64 px na soma, e não aqui.
 - `::placeholder` (e `::-webkit-input-placeholder`) só aceita `color` (2026-12-24): vira `-hint-color` no próprio campo, sem herdar. Peso, tamanho e `opacity` da dica são os do
   campo.
-- Regras para `html`, `body` e `:root` não chegam à página: a raiz é um `div` (`pageKind` em `compose.ts`).
+- `html` e `body` são uma caixa só (`pageKind` em `compose.ts`): chegam a fonte, a cor, as variáveis, o `rem`, `padding`, borda, `display`, `gap`, altura e fundo.
+  Ficam sem efeito a margem, a largura, `position` e `overflow` do `body`, a caixa do `html`, `::before`, animação e estado (`body:hover`) dos dois. A margem do
+  `body` sem regra é 0, e não os 8 px do Chrome. Um degradê do `body` cobre a página, e não a janela.
 - Mudar `display` por estado (`:hover`…) não refaz a estrutura. Valor herdado de elemento animado não chega aos filhos.
 - `transform` não conta na extensão da rolagem; recorte arredondado não entra na busca do toque; a raiz não obedece a `scroll-snap`.
 
@@ -8185,4 +8187,44 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **O que uma biblioteca mostra fica:** `Java_*` e os prefixos de `--export-prefix`. `export` num arquivo não torna a função pública.
 - **Na dúvida, fica.** Qualquer texto igual ao nome conta como uso, menos nome de membro, de propriedade e de variável da própria função. Se um passo de depois citasse o que saiu, a compilação
   pararia com `Unresolved identifier`. Com o programa trocado em execução (`live`) o corte não roda.
+- **O que sai não é mais conferido na emissão:** uma recusa que nasce ali, como chamar de ts-native um método `@jni.method`, não aparece se a função que chama não tem uso.
 - **Prova.** `pipeline/unreached-declarations.test.ts`.
+
+## 674) `Tabs` e `Drawer` sem estilo num app instalado do npm · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Na 0.0.6-beta, `import { Tabs } from "@meedwire/ts-native-ui"` abre a barra sem cor, altura nem distribuição; o mesmo com `Drawer`. No repositório, onde o pacote se chama
+  `ts-native-ui`, está certo, e por isso nenhum teste viu.
+- **Causa.** `app-sources.ts` põe as regras de estilo dos dois só para quem os importa do kit, e procurava o nome sem escopo. A cópia pública troca os nomes dos `import`, não os de uma expressão.
+- **Correção.** O escopo é aceito. Prova: `app-sources.test.ts`.
+
+## 675) O temporizador pedia uma função da UI a qualquer host · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Um programa com host próprio e temporizador parava com `Unresolved identifier: getContentRevision`, a não ser que declarasse uma função com esse nome.
+- **Causa.** `features/timers` escrevia a chamada para passar a revisão ao aviso registrado em `registerHostTickFunction`. O único host que a recebia não a usava.
+- **Correção.** O aviso recebe quantos temporizadores rodaram. Prova: `process/host-loop.test.ts`, sem a função falsa que ele declarava.
+
+## 676) Recusas com mensagem que não diz o que fazer · 2026-12-29 (ABERTO)
+
+- `new Map<string, Promise<unknown>>()` é recusado com `não permite V = any/unknown`: a regra olha dentro do tipo, e a mensagem fala como se o valor fosse `unknown`. Diga o tipo de dentro.
+- `Object(valor)` dá `Unresolved identifier: Object`, sem dizer que a função não existe aqui.
+
+## 677) `--keep-dead` não guardava mais o que ninguém usa · 2026-12-30 (CORRIGIDO)
+
+- **Causa.** O corte de declarações sem uso (§673) roda antes do que a opção desligava, o corte por alcance no assembly.
+- **Correção.** A opção desliga os dois. Prova: `shared-symbols.test.ts`.
+
+## 700) `[threads] function … is not in the program` com uma tarefa que ninguém usa · 2026-12-30 (CORRIGIDO)
+
+- **Sintoma.** Na 0.0.6-beta, um programa com `background`, `parallel` ou `worker` pode não compilar. Bastava uma função que manda uma tarefa e que ninguém chama, ou
+  `(await parallel(lista, (x) => conta(x))).join(" ")`, em que o lowering lê a chamada duas vezes e uma das duas funções da tarefa fica sem uso.
+- **Causa.** O corte de declarações sem uso (§673) tira a função, e a lista de tarefas, feita da leitura do código, ainda pedia o assembly dela.
+- **Correção.** `threadProgram` recebe os nomes cortados e não os conta como tarefa. Na 0.0.6, `--keep-dead` não contorna (§677).
+- **Aberto.** O lowering ainda lê a chamada duas vezes e gera a função repetida. Sem opção nenhuma ela sai do binário; com `--keep-dead` fica, com a cópia da thread.
+- **Prova.** `pipeline/unreached-declarations.test.ts` e, na matriz, `native_threads_api`, `native_fs_devices` e `native_threads_top_level_await` (`-O0` e `-O2`).
+
+## 701) Código sem uso fica no binário por ter um nome comum · 2026-12-30 (ABERTO)
+
+- **Sintoma.** Um app que não usa `AppBar` crescia 18 KB (Windows, `-O2`). A função sem uso `controlOf` ficava porque `Screen` tem um método com esse nome (7 KB); um objeto com
+  `minimize`, `close` e outros, criado quando o módulo abre, ficava sempre (5 KB).
+- **Causa.** O corte de declarações sem uso (§673) compara nomes, não símbolos, e não tira um `const` cujo valor é um objeto com funções.
+- **Por ora.** Os nomes da barra são próprios e `appWindow` é um módulo à parte (`ts-native-ui/app-window`): sobrou 1 KB. A correção é do compilador.

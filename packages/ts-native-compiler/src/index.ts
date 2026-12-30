@@ -120,6 +120,8 @@ export interface CompileOptions {
   module?: string;
   /** Set by a session that changes the program while it runs (`live/session.ts`). */
   live?: LiveCompile;
+  /** What nothing uses stays in the program (`--keep-dead`). */
+  keepDead?: boolean;
   /** What the program that is changed while it runs is told, to find who changes it. Only who makes its virtual modules reads it. */
   liveChannel?: string;
 }
@@ -865,7 +867,9 @@ export function compileToAssembly(
       topLevelRenames: renamePlan.renames,
     });
     // After the features, which write calls of their own.
-    const transformedStatements = options.live === undefined ? stripUnreachedDeclarations(written, topLevelNamesOf(programStatements)) : written;
+    const transformedStatements = options.live === undefined && options.keepDead !== true ? stripUnreachedDeclarations(written, topLevelNamesOf(programStatements)) : written;
+    const stays = transformedStatements === written ? undefined : topLevelNamesOf(transformedStatements);
+    const cut = stays === undefined ? undefined : new Set([...topLevelNamesOf(written)].filter((name) => !stays.has(name)));
 
     const resolvedTypedLayoutStmts = resolveTypedLayoutPass({
       statements: transformedStatements,
@@ -912,7 +916,7 @@ export function compileToAssembly(
       iosDeploymentTarget: options.iosDeploymentTarget,
       format: options.format,
       selfHostGc: runtimeCapabilityManifest.nativeGc.selfHosted,
-      threads: threadPlan === undefined ? undefined : threadProgram(threadPlan, renamePlan.renames, lateNames(ctx.waitingModules), options.live !== undefined),
+      threads: threadPlan === undefined ? undefined : threadProgram(threadPlan, renamePlan.renames, lateNames(ctx.waitingModules), options.live !== undefined, cut),
     };
     const live = options.live?.compiled({
       program, host: systemProgram.host, rootNames, compilerOptions, orderedSources: modulePrep.orderedSources, featureStates, ctx,

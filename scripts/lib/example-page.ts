@@ -12,7 +12,9 @@ import { attributeOn, childrenOf, isElement, isFragment, isListContent, textOf, 
 import { inlineStyleCss } from "../../packages/ts-native-ui/src/inline-style.ts";
 import { sceneFrame, ScenePage, type SceneBox } from "../../packages/ts-native-ui-test/src/scene-page.ts";
 import { fontDeclarations, readEntry, readStylesheets, rootRedirect } from "../../packages/ts-native-ui-app/src/entry.ts";
+import { sourcesOf } from "../../packages/ts-native-ui-app/src/app-sources.ts";
 import { bakeAppFont, defaultFallbackFontPath } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
+import { routeCss } from "../../packages/ts-native-ui-app/src/route-css.ts";
 import { gradientCount, gradientTable, GRADIENT } from "../../packages/ts-native-ui-engine/src/box-tree/looks.ts";
 import { reserveRegion } from "../../packages/ts-native-ui-engine/src/box-tree/memory.ts";
 import {
@@ -109,8 +111,8 @@ export class ExamplePage extends ScenePage {
   elementsNow: Place[] = [];
 
   static async open(entry: string, width: number, height: number, route: string | undefined, density = 1): Promise<ExamplePage> {
-    const about = readEntry(entry, readFileSync(entry, "utf8")), { css, dirs } = readStylesheets(entry, about.cssSpecifiers, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }, ROOT);
-    const folder = dirname(entry), all = [...dirs, folder];
+    const about = readEntry(entry, readFileSync(entry, "utf8")), { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }, ROOT);
+    const folder = dirname(entry), css = routeCss(sourcesOf(folder)) + written, all = [...dirs, folder];
     loadFonts(css, all);
     for (const file of new Bun.Glob("**/*.svg").scanSync(folder)) ntuiSvgAssetRegister(file, readFileSync(resolve(folder, file), "utf8"));
     let app: UINode;
@@ -282,7 +284,7 @@ html, body { margin: 0; padding: 0; } body { font-family: Roboto; font-size: 16p
       [id, one.width, one.height].forEach((v, i) => said.writeInt32LE(v, i * 4));
       return [said, table(one.address, one.width * one.height * 4)];
     });
-    [drawn.width, drawn.height, this.count, spaceCount, matrixCount, gradientCount, groupCount, layerCount, cutCount, sheet.width, sheet.height, images.length / 2, patchCount, 0].forEach((v, i) => head.writeInt32LE(v, i * 4));
+    [drawn.width, drawn.height, this.count, spaceCount, matrixCount, gradientCount, groupCount, layerCount, cutCount, sheet.width, sheet.height, images.length / 2, patchCount, this.screen.canvas].forEach((v, i) => head.writeInt32LE(v, i * 4));
     writeFileSync(`${file}.in`, Buffer.concat([
       head, table(quads, this.count * QUAD), table(spaceTable, spaceCount * SPACE), table(matrixTable, matrixCount * MATRIX), table(gradientTable, gradientCount * GRADIENT), table(groupTable, groupCount * GROUP),
       table(cutTable, cutCount * CUT), table(patchTable, patchCount * PATCH), sheet.data, ...images,

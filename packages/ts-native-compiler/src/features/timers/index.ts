@@ -40,7 +40,7 @@ let hostTickInvalidateFunctionName = "";
 /**
  * Declara que `tickFunction` e o tique do laco de quadros do host: os timers sao
  * drenados no inicio dele e, quando algo drena, `invalidateFunction` e chamada
- * com a revisao de conteudo corrente.
+ * com quantos foram.
  */
 export function registerHostTickFunction(tickFunction: string, invalidateFunction: string, failedFunction = ""): void {
   hostTickFunctionName = tickFunction;
@@ -122,7 +122,6 @@ function int(value: number): IRNode {
 
 function timerDrainUiStatements(): TopLevelStmt[] {
   const drainedName = "__ntsc_timers_tick_drained";
-  const revisionName = "__ntsc_timers_tick_revision";
   return [
     {
       kind: "decl",
@@ -143,15 +142,6 @@ function timerDrainUiStatements(): TopLevelStmt[] {
       },
       then: [
         {
-          kind: "decl",
-          name: revisionName,
-          initializer: {
-            kind: "Call",
-            callee: { kind: "Identifier", name: "getContentRevision" },
-            args: [],
-          },
-        },
-        {
           kind: "expr",
           ir: {
             kind: "Call",
@@ -159,7 +149,7 @@ function timerDrainUiStatements(): TopLevelStmt[] {
               kind: "Identifier",
               name: hostTickInvalidateFunctionName,
             },
-            args: [id(revisionName)],
+            args: [id(drainedName)],
           },
         },
       ],

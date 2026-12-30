@@ -75,6 +75,33 @@ bun run dev        # abre e troca o código a cada arquivo salvo
 - O CSS é CSS: flex, grid, `position: sticky`, transições, filtros, `@media`. Onde o resultado difere do Chrome, é defeito nosso.
 - `title`, `id`, `version`, `icon`, `scheme` (o endereço próprio, `meuapp://`) e as permissões do Android ficam no `ts-native.json`: [TS_NATIVE_CLI.md](../reference/TS_NATIVE_CLI.md).
 
+## A barra do app
+
+`<AppBar>` é a faixa de cima da janela, pintada pelo CSS do app. O sistema só ocupa o pedaço dele, e o conteúdo fica com o resto:
+
+```tsx
+import { AppBar, WindowControls } from "@meedwire/ts-native-ui";
+import { systemBars } from "@meedwire/ts-native-ui/system-bars";
+
+<AppBar className="topo">
+  <b>Pedidos</b>
+  <input placeholder="Buscar" />
+  <WindowControls />
+</AppBar>
+```
+
+| | O que o sistema tem na faixa | O que o app faz |
+|---|---|---|
+| Windows | nada | `<WindowControls />` desenha minimizar, maximizar e fechar; o vazio da faixa arrasta a janela |
+| macOS | os três botões | o conteúdo começa depois deles; o vazio arrasta |
+| Android e iPhone | relógio e sinais | a cor da faixa segue até atrás deles, e eles ficam claros ou escuros conforme a cor |
+
+- `<AppBar side="bottom">` é a das abas no celular: a cor segue até atrás da linha de gestos.
+- `systemBars.hide()` e `show()` tiram e devolvem as barras do celular; aceitam `"status"` ou `"navigation"`. Nos computadores não fazem nada.
+- `appWindow`, de `ts-native-ui/app-window`, minimiza, maximiza e fecha a janela por código. No celular não faz nada.
+- No Windows, deixe a faixa sem `padding` à direita: com a janela cheia, o canto da tela é o fechar.
+- Dê à faixa uma `background-color`: um degradê sozinho não continua atrás do relógio. Quem não usa `<AppBar>` continua com a barra do sistema.
+
 ## Falar com o sistema
 
 As classes da Apple e do Android são importadas no TypeScript, já com os tipos:

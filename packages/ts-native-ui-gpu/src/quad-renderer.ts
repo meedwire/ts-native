@@ -361,13 +361,21 @@ export class QuadRenderer {
     return pass;
   }
 
+  // A quad of the whole page fills any part of the target it is stretched over.
+  private strip(pass: GPURenderPassEncoder, frame: QuadFrame, sheet: QuadPicture, width: number, top: number, height: number, quad: number): void {
+    pass.setViewport(0, top, width, height, 0, 1);
+    pass.setScissorRect(0, top, width, height);
+    this.record(pass, frame, sheet, quad, quad + 1);
+  }
+
   // The commands first and the data after: the GPU may still be reading the last frame, and only writing has to wait for it.
   encode(frame: QuadFrame, target: GPUTextureView, clear: GPUColor, encoder: GPUCommandEncoder): void {
     this.draws = 0;
     this.passes = 0;
     this.uploadedBytes = 0;
-    if (frame.count > this.room) {
-      while (this.room < frame.count) this.room *= 2;
+    const strips = frame.strips, total = frame.count + (strips === undefined ? 0 : 2);
+    if (total > this.room) {
+      while (this.room < total) this.room *= 2;
       this.quads.destroy();
       this.quads = this.device.createBuffer({ size: this.room * QUAD_INSTANCE_BYTES, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     }
@@ -392,6 +400,12 @@ export class QuadRenderer {
       pass.end();
     }
     const pass = this.begin(encoder, target, clear, frame, false);
+    if (strips !== undefined) {
+      if (strips.above > 0) this.strip(pass, frame, sheet, strips.width, 0, strips.above, frame.count);
+      if (strips.below > 0) this.strip(pass, frame, sheet, strips.width, strips.height - strips.below, strips.below, frame.count + 1);
+      pass.setViewport(frame.left, frame.top, frame.width, frame.height, 0, 1);
+      pass.setScissorRect(frame.left, frame.top, frame.width, frame.height);
+    }
     this.record(pass, frame, sheet, 0, frame.count);
     pass.end();
     mem.writeF32(this.staging, 0, frame.width);
@@ -407,7 +421,7 @@ export class QuadRenderer {
     mem.writeF32(this.staging, 20, frame.top);
     this.write(this.globals, this.staging, GLOBAL_BYTES);
     if (frame.patchCount > 0) this.filters?.send(frame);
-    this.write(this.quads, frame.quads, frame.count * QUAD_INSTANCE_BYTES);
+    this.write(this.quads, frame.quads, total * QUAD_INSTANCE_BYTES);
     this.write(this.spaces, frame.spaces, frame.spaceCount * SPACE_BYTES);
     if (frame.matrixCount > 1) this.write(this.matrices, frame.matrices, frame.matrixCount * MATRIX_BYTES);
     if (frame.gradientTurn !== this.gradientTurn) {

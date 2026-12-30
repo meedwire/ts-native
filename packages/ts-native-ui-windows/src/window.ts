@@ -96,6 +96,10 @@ export interface PaneKeeper {
 }
 let keeper: PaneKeeper | undefined = undefined;
 export function keepPanes(own: PaneKeeper): void { keeper = own; }
+/** What the bar of an app (`title-bar.ts`) does with the messages of the first window, before anything else: as `ntuiTakeMessage`. */
+export type PaneBar = (pane: Pane, message: number, wide: number, long: number, at: number) => number;
+let paneBar: PaneBar | undefined = undefined;
+export function keepBar(own: PaneBar): void { paneBar = own; }
 /** All the windows. The first one is the app: it closes with it. */
 export const panes: Pane[] = [];
 
@@ -385,6 +389,10 @@ function ntuiTakeMessage(window: usize, message: u32, wide: u32, long: u32, at: 
   let taken = true;
   try {
     const before = keeper?.enter(pane);
+    if (paneBar !== undefined && pane === panes[0]) {
+      const answer = paneBar(pane, message, wide, long, mem.addr(at));
+      if (answer !== 0) return answer;
+    }
     if (message === CHILD_COVERED) return pane.coversChild(long) ? 2 : 1;
     if (message === WM_DPICHANGED) pane.movePane(mem.addr(at));
     else if (!tellControl(message, wide, long, mem.addr(at))) taken = pane.takeMessage(message, wide, long);

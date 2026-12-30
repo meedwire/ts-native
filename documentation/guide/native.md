@@ -33,7 +33,7 @@ box.getObject<{ id: number; itens: string[] }>("pedido/42");
 box.addOnValueChangedListener((chave) => console.log("mudou", chave));
 ```
 
-`createKv` tem a API do `react-native-mmkv`, sem os hooks, sem cifra e com arquivo próprio; `existsKv(id)` e `deleteKv(id)` completam. O que muda
+`createKv` tem a API do `react-native-mmkv`, sem os hooks, sem cifra e com arquivo próprio; `existsKv(id)`, `deleteKv(id)` e `deleteStore(nome)` completam. Quem tira algo pessoal chama `trim()` em seguida: sem ele os bytes ficam no arquivo até ele ser refeito. O que muda
 está no `README.md` de `native-kv`.
 
 A gravação é feita na própria chamada. `flush` pede ao sistema que a ponha no disco, contra uma queda de energia (no macOS e no iOS o SSD ainda pode segurá-la no

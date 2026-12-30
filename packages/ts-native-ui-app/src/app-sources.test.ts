@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { routeCss } from "./route-css.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ntui-sources-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -39,4 +40,14 @@ test("only the Tabs and the Drawer of the kit bring their looks", () => {
   for (const own of ['import { Tabs } from "@meedwire/ts-native-ui";', 'import {\n  Link,\n  Tabs,\n} from "@meedwire/ts-native-ui";']) expect(hasTabs([own])).toBe(true);
   for (const other of ['import { Tabs } from "../tabs";', 'import { Link } from "@meedwire/ts-native-ui";\nimport { Tabs } from "./tabs";', 'import { TabsProps } from "@meedwire/ts-native-ui";']) expect([other, hasTabs([other])]).toEqual([other, false]);
   expect([hasDrawer(['import { Drawer } from "@meedwire/ts-native-ui";']), hasDrawer(["<Drawer />"])]).toEqual([true, false]);
+  // The kit as npm has it, inside a scope.
+  expect([hasTabs(['import { Tabs } from "@any-scope/ts-native-ui";']), hasDrawer(["import { Drawer } from '@any-scope/ts-native-ui';"])]).toEqual([true, true]);
+  expect([hasTabs(['import { Tabs } from "my-ts-native-ui";']), hasTabs(['import { Tabs } from "../any/ts-native-ui";'])]).toEqual([false, false]);
+});
+
+test("o CSS do framework entra só com o que o app usa", () => {
+  const bar = routeCss(['import { AppBar, WindowControls } from "@meedwire/ts-native-ui";']);
+  expect(routeCss(['import { Text } from "@meedwire/ts-native-ui";'])).toBe("");
+  expect(bar).toContain(".ntui-app-bar{");
+  expect(bar).not.toContain("@keyframes");
 });

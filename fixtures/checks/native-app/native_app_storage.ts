@@ -5,7 +5,7 @@ import { console } from "native:console";
 import { JSON } from "native:json";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "native:fs";
 import { process } from "native:process";
-import { createKv, dataFolder, deleteKv, existsKv, openStore } from "@meedwire/native-app/storage";
+import { createKv, dataFolder, deleteKv, deleteStore, existsKv, openStore } from "@meedwire/native-app/storage";
 
 const ID = "dev.nativets.prova.storage";
 
@@ -100,6 +100,18 @@ if (step === "read") {
   check(fresh !== doomed && fresh.length === 0, "a new one under the same id");
   fresh.close();
   check(deleteKv("doomed", ID) && !existsSync(doomedFile), "delete a closed one");
+  // A store: also the file of an older version, and what was removed leaves no byte once it is trimmed.
+  const shop = folder + "/shop.kv", before = folder + "/shop.json";
+  check(!deleteStore("shop", ID), "a store that was never there");
+  writeFileSync(before, "[[\"secret\",\"Dona Maria\"],[\"kept\",\"1\"]]");
+  const store = openStore("shop", ID);
+  store.remove("secret");
+  store.trim();
+  check(!existsSync(before) && !readFileSync(shop, "utf8").includes("Dona Maria") && store.read("kept") === "1", "what trim leaves");
+  writeFileSync(before, "[]");
+  check(deleteStore("shop", ID) && !existsSync(shop) && !existsSync(before), "delete an open store");
+  check(openStore("shop", ID) !== store && openStore("shop", ID).keys().length === 0, "a new store under the same name");
+  check(deleteStore("shop", ID), "delete it again");
   console.log("deleted");
 
   openStore("held", ID);

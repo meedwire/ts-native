@@ -21,6 +21,8 @@ export interface Store {
   keys(): string[];
   /** Writes now what the disk had refused, and waits until all is in the disk. */
   flush(): void;
+  /** Writes the file with what counts only, and deletes the one that a version before 0.0.6 left: of what was removed, no byte stays. */
+  trim(): void;
 }
 
 function entryOf(item: unknown): [string, string] | undefined {
@@ -74,7 +76,7 @@ export function migrating(disk: Disk, old: StoreFile): Disk {
 }
 
 /** A write does not throw because of the disk: `failed` hears of it, and what did not go is tried again at the next change or `flush`. */
-export function storeOver(kv: Kv, failed: (error: unknown) => void): Store {
+export function storeOver(kv: Kv, failed: (error: unknown) => void, old?: StoreFile): Store {
   // What the disk refused: the text, or `null` for a key that was removed. It is what the store says until it goes.
   const waiting = new Map<string, string | null>();
   const give = (key: string, value: string | null): void => {
@@ -122,6 +124,11 @@ export function storeOver(kv: Kv, failed: (error: unknown) => void): Store {
     flush: (): void => {
       drain();
       kv.flush();
+    },
+    trim: (): void => {
+      drain();
+      kv.trim();
+      old?.remove();
     },
   };
 }

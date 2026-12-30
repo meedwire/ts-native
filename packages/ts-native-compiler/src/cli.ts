@@ -212,7 +212,10 @@ function readLinkOnlyInputs(asmFile: string): LinkInputs {
     importLibraries: manifest.importLibraries,
   };
 }
+// `--keep-dead` / `NTSC_KEEP_DEAD=1`: nada sai por falta de uso, nem do programa nem do binário (build identico ao anterior).
+const keepsDead = args.includes("--keep-dead") || process.env.NTSC_KEEP_DEAD === "1";
 const compileOptions: CompileOptions = {
+  keepDead: keepsDead,
   entry,
   output,
   arch,
@@ -344,8 +347,7 @@ const nativeRuntimeSources = result.nativeRuntimeSources ?? [];
 // Biblioteca (`--artifact=shared`): o host procura por nome (`dlsym`) so o que NAO e funcao interna do programa.
 // Funcao interna e a mangled `__ntsc_fn_*` (a de topo que nao e `abi.c`/JNI/exportada); toda outra `.globl`
 // (`ntui_*`, `ntsc_*`, `Java_*`, `abi.c`, `main`, dados) e raiz, e o que nenhuma raiz nem dado alcanca sai do binario.
-// `--keep-dead` / `NTSC_KEEP_DEAD=1` desliga (build identico ao anterior).
-const keepDead = live !== undefined || args.includes("--keep-dead") || process.env.NTSC_KEEP_DEAD === "1";
+const keepDead = live !== undefined || keepsDead;
 function sharedRootSymbols(assembly: string): string[] {
   const roots: string[] = [];
   const globl = /^[ \t]*\.globl[ \t]+(\S+)/gm;

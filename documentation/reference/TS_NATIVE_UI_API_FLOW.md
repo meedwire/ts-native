@@ -104,7 +104,8 @@ elemento comum não tem lugar.
 `Tree.mount` → `Composer.page`:
 
 1. **Compor** (`compose.ts`). Percorre o JSX uma vez. Cada elemento escreve um nó; um componente roda quando a página chega nele (sempre
-   preguiçoso), e `watchSignals` anota nos sinais que ele leu o número do lugar dele.
+   preguiçoso), e `watchSignals` anota nos sinais que ele leu o número do lugar dele. O nó da página é o `<body>` (`pageKind`): o `<html>` só passa a ele o que se
+   herda e o `rem`, e a cor de fundo de um dos dois vira a da janela (`StyleBook.canvas`), em vez de ser pintada na caixa.
 2. **Estilizar** (`styles.ts`, `cascade.ts`). `StyleBook` procura o *tipo* do elemento (`StyleKind`: tag, id que a folha usa, classe, estado,
    dentro do tipo do pai). Se já existe, o nó recebe o número do estilo e pronto; seletor só é comparado uma vez por tipo, não por elemento.
    Regra de posição (`:first-child`, `:nth-child`, `:nth-of-type`, `+`, `~`, `:empty`) tira a página do caminho simples (`composer.plain`): aí cada elemento
@@ -272,6 +273,30 @@ host recebe evento ou vsync da janela ─► enterWindow ─► takeSeat ─► 
   e não acrescenta nenhum. Quando a tabela recomeça (`resetLooks`), os livros guardados deixam de valer.
 - **Fechar** devolve o pedaço da tabela, a página e o que a GPU tinha para ela. Fechar a primeira janela encerra o app.
 - **Android e iOS:** `openWindow` é um modal que cobre a tela (`windows-in-page.ts`); a rota abre como página comum.
+
+### A barra do app
+
+`<AppBar>` (`ts-native-ui/app-bar`) põe a faixa de cima da janela na página: o fundo é o CSS dela, e o que o sistema tem ali (os três botões do macOS) fica com o lugar
+livre. `<WindowControls />` desenha minimizar, maximizar e fechar só onde o sistema não desenha (Windows). `appWindow` (`ts-native-ui/app-window`) faz o mesmo por código. Sem `<AppBar>` na tela, a
+janela volta a ter a barra do sistema. O código só entra no app cujo texto tem `AppBar` (`app-sources.ts`, `startBar` em `program.ts`).
+
+```text
+AppBar monta ─► BarHost.shown(true) ─► title-bar.ts do sistema muda a moldura depois do quadro ─► setBarRoom(esquerda, direita) ─► a faixa se ajusta
+ponto da janela ─► barPartAt (ts-native-ui-gpu/bar-part) ─► arrasta | minimizar | maximizar | fechar | é da página
+```
+
+- **O que arrasta** é o que na faixa não ouve toque: vazio, texto, imagem. Botão, campo, link e o que tem `onClick` são da página. Com um modal aberto a janela ainda se move e fecha.
+- **Windows** (`ts-native-ui-windows/src/title-bar.ts`): `WM_NCCALCSIZE` dá a faixa à página e `WM_NCHITTEST` diz ao sistema o que é cada ponto; bordas, sombra, encaixe e dois
+  cliques continuam do sistema.
+- **macOS** (`ts-native-ui-macos/src/title-bar.ts`): `fullSizeContentView` com a barra transparente; `performDrag` move e dois cliques aumentam. Em tela cheia o espaço dos botões some.
+- **Android e iOS:** a página continua entre as barras do sistema, e a cor da faixa segue até o fim da janela: a de cima atrás do relógio, a `side="bottom"` atrás da linha
+  de gestos. `barStrips` (`ts-native-ui-gpu/bar-strips`) acha a barra que encosta no fim da página de lado a lado e dá ao renderer (`QuadFrame.strips`) um retângulo para cada
+  ponta; posição, toque, teclado e modal não mudam. O que o sistema escreve em cima fica claro ou escuro por ponta (`QuadWindow.light`, `lightBelow`). Vale a `background-color`:
+  um degradê não continua, e a cor escrita junto dele é a que aparece. O `::backdrop` de um modal que cobre a página cobre as pontas também; ao lado dela, com o aparelho deitado, não. `appWindow` não faz nada.
+- **`systemBars`** (`ts-native-ui/system-bars`): `hide("status" | "navigation" | "all")` e `show(...)`. No Android é o `WindowInsetsController` (antes da API 30, as marcas da
+  janela, sem prova em aparelho; a navegação de três botões também não foi vista), só TypeScript, e a página cresce para o lugar livre; no iOS o controlador da janela responde ao sistema, e a linha de gestos é um pedido, não uma ordem. Nos
+  computadores não faz nada.
+- Só a primeira janela tem a barra do app; as de `openWindow` têm a do sistema.
 
 ## 10. O que o host faz
 

@@ -20,7 +20,6 @@ const HOST = `
 import { abi, type i32 } from "native:ffi";
 import { console } from "native:console";
 let left = 1;
-function getContentRevision(): number { return 0; }
 function ran(_revision: number): void {}
 function host_tick(): number { return 0; }
 function host_turn(): void { host_tick(); }

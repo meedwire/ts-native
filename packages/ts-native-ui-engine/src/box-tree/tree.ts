@@ -256,7 +256,7 @@ export class Tree {
   }
   write(app: UINode): number {
     working = this;
-    const root = this.composer.page(app, (parent: number, kind: StyleKind): boolean => this.fill(this.addPlace(P_PAGE, nodeEnd(), app, kind, undefined), app, parent));
+    const root = this.composer.page(app, (parent: number, kind: StyleKind): boolean => this.fill(this.addPlace(P_PAGE, nodeEnd(), app, kind, kind.node), app, parent));
     this.places = this.fresh;
     this.fresh = [];
     this.written();

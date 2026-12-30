@@ -101,7 +101,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
     private var width = 0
     private var height = 0
     private var bars = Insets.NONE
-    private var light = 1
+    private var light = 3
     private var trace: FrameTrace? = null
     private val later = Runnable { ask() }
     private var rested = false
@@ -149,7 +149,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        writeBars(1)
+        writeBars(3)
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
             bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             size()
@@ -259,8 +259,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
     private fun writeBars(over: Int) {
         light = over
         WindowCompat.getInsetsController(window, view).run {
-            isAppearanceLightStatusBars = over != 0
-            isAppearanceLightNavigationBars = over != 0
+            isAppearanceLightStatusBars = over and 1 != 0
+            isAppearanceLightNavigationBars = over and 2 != 0
         }
     }
     private fun showKeyboard(on: Boolean) {

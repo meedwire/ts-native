@@ -343,6 +343,8 @@ const KNOWN_MODULE_STATE: Record<string, string> = {
   "packages/ts-native-compiler/src/pipeline/cache-root.ts#mine": "seguro: as pastas de trabalho deste processo, para tirar no fim",
   "packages/ts-native-compiler/src/pipeline/cache-root.ts#removesAtExit": "seguro: só diz que o fim do processo já tem quem limpe",
   "packages/ts-native-compiler/src/pipeline/cache-root.ts#sweepAtExit": "seguro: idem",
+  "packages/ts-native-ui-app/src/app-sources.ts#TABS": "seguro: expressão sem `g`, que não guarda posição",
+  "packages/ts-native-ui-app/src/app-sources.ts#DRAWER": "seguro: expressão sem `g`, que não guarda posição",
   "packages/ts-native-ui-app/src/packages.ts#folders": "seguro: onde está instalado cada pacote da família",
   "packages/ts-native-compiler/src/pipeline/tsx.ts#automaticRuntimes": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",
   "packages/ts-native-compiler/src/pipeline/tsx.ts#componentCalls": "seguro: WeakMap por arquivo do TypeScript, novo a cada compilação",

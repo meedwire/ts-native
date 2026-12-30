@@ -2280,10 +2280,10 @@ test("Java_* raw JNI export não pode ser chamado de ts-native", () => {
       static nativeMessage(): string {
         return "Olá mundo";
       }
-    }
-
-    export function main(): string {
-      return MainActivityBindings.nativeMessage();
+      @jni.method()
+      static again(): string {
+        return MainActivityBindings.nativeMessage();
+      }
     }
   `);
   try {
@@ -2366,23 +2366,6 @@ test("tsx: arquivo .tsx sem imports de runtime JSX falha cedo", () => {
     expect(compileResult.output).toContain("[strict]");
     expect(compileResult.output).toContain("jsx");
     expect(compileResult.output).toContain("Fragment");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("tsx: spread attr falha cedo no subset TSX atual", () => {
-  const entry = resolve(
-    ROOT,
-    checkFixture("ts_native_ui_negative_spread_attr.tsx"),
-  );
-  const dir = mkdtempSync(join(tmpdir(), "ntsc-tsx-spread-attr-"));
-  try {
-    const output = join(dir, "out");
-    const compileResult = compileWithCli(entry, output);
-    expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("[strict]");
-    expect(compileResult.output).toContain("spread");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

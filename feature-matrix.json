@@ -3495,6 +3495,19 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_scene_page_rules",
+      "feature": "@meedwire/ts-native-ui/web: `html`, `body` e `:root` dao a fonte, as variaveis, o `rem` e a caixa da pagina, e a cor de fundo da janela.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_page_rules.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "SCENE_PAGE_RULES_DONE"
+        ]
+      }
+    },
+    {
       "id": "ts_native_ui_scene_ua_defaults_cascade",
       "feature": "@meedwire/ts-native-ui/web: padroes do UA (section/button/h1) sao a camada de menor prioridade da cascata e regra de autor vence (display, font-size).",
       "status": "supported",
@@ -3549,7 +3562,7 @@
       "feature": "@meedwire/ts-native-ui-engine/example: rota Overflow & Scroll expõe cena visual rica: lista longa, rolagem aninhada, recorte, snap e estado reativo por toque.",
       "status": "partial",
       "mode": "compile",
-      "fixture": "examples/ts-native-ui-example/app/overflow-scroll.tsx",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_overflow_scroll_page.tsx",
       "assertions": {
         "exitCode": 0,
         "asmIncludes": [
@@ -4741,6 +4754,26 @@
         "exitCode": 0,
         "stdoutIncludes": [
           "TS_NATIVE_UI_MODAL_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_app_bar",
+      "feature": "@meedwire/ts-native-ui/barra do app: AppBar no lugar da barra da janela no Windows e no macOS, com WindowControls onde o sistema nao desenha os botoes, appWindow minimize/toggleMaximize/close/maximized e o espaco do sistema livre; no celular a cor da barra segue atras do relogio e da linha de gestos, e systemBars esconde e mostra as barras do sistema",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_app_bar.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "told on minimize off full true",
+          "TS_NATIVE_UI_APP_BAR_DONE"
         ],
         "stdoutExcludes": [
           "divergente",
@@ -29030,7 +29063,7 @@
     },
     {
       "id": "native_app_storage",
-      "feature": "native-app no macOS e no Linux: pasta de dados do app e armazenamento sobre o native-kv que sobrevive ao processo sem `flush` (reaberto, morto com `SIGKILL`, encerrado), `createKv`, `existsKv` e `deleteKv` (de um aberto e de um fechado, com o `.bad` e o `.new`), segundo processo recusado, arquivo cortado em vários pontos, e o arquivo `.json` das versões anteriores trazido (o cortado, guardado ao lado)",
+      "feature": "native-app no macOS e no Linux: pasta de dados do app e armazenamento sobre o native-kv que sobrevive ao processo sem `flush` (reaberto, morto com `SIGKILL`, encerrado), `createKv`, `existsKv` e `deleteKv` (de um aberto e de um fechado, com o `.bad` e o `.new`), `deleteStore` e `trim` sem deixar resto, segundo processo recusado, arquivo cortado em vários pontos, e o arquivo `.json` das versões anteriores trazido (o cortado, guardado ao lado)",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/native-app/native_app_storage.ts",

@@ -409,7 +409,7 @@ resposta foi um REGISTRO, nao um nome escrito no compilador:
 | o que o compilador precisava saber | ponto de extensao |
 | --- | --- |
 | quais simbolos ficam visiveis num `.so`/`.dylib` | `registerExportedSymbolPrefix(prefix)` em `packages/ts-native-asm/src/exported-symbols.ts` |
-| qual funcao e o tique do laco de quadros do host (onde drenar timers) | `registerHostTickFunction(tick, invalidate, failed?)`, em que `failed(error)` recebe o que um timer lança e os outros seguem; em `packages/ts-native-compiler/src/features/timers/index.ts` |
+| qual funcao e o tique do laco de quadros do host (onde drenar timers) | `registerHostTickFunction(tick, invalidate, failed?)`, em que `invalidate(count)` recebe quantos timers rodaram e `failed(error)` recebe o que um timer lança e os outros seguem; em `packages/ts-native-compiler/src/features/timers/index.ts` |
 | qual funcao o host chama no fim de cada evento (onde roda o que ficou depois de um `await`) | `registerHostJobsFunction(jobs, rejected?)` em `packages/ts-native-compiler/src/features/async/index.ts`; `rejected(error, place)` recebe a promise que ninguém tratou |
 | quais aliases de tipo viajam como ponteiro na fronteira FFI | `registerFfiPointerTypeAlias(name)` em `packages/ts-native-compiler/src/features/ffi/index.ts` |
 
