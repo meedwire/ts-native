@@ -15,16 +15,15 @@ const attributes = kernel.fn<(path: ptr) => u32>("GetFileAttributesW");
 const openFile = kernel.fn<(path: ptr, access: u32, share: u32, security: ptr, how: u32, flags: u32, like: ptr) => ptr>("CreateFileW");
 const sizeOf = kernel.fn<(file: ptr, high: ptr) => u32>("GetFileSize");
 const take = kernel.fn<(file: ptr, into: ptr, bytes: u32, got: ptr, later: ptr) => i32>("ReadFile");
-const give = kernel.fn<(file: ptr, from: ptr, bytes: u32, gone: ptr, later: ptr) => i32>("WriteFile");
-const sync = kernel.fn<(file: ptr) => i32>("FlushFileBuffers");
 const close = kernel.fn<(handle: ptr) => i32>("CloseHandle");
 const move = kernel.fn<(from: ptr, to: ptr, flags: u32) => i32>("MoveFileExW");
 const lastError = kernel.fn<() => u32>("GetLastError");
+const erase = kernel.fn<(path: ptr) => i32>("DeleteFileW");
 const onExit = runtime.fn<(run: ptr) => i32>("atexit");
 const moduleName = kernel.fn<(module: ptr, out: ptr, units: u32) => u32>("GetModuleFileNameW");
 
 const APPDATA = 0x1a, PATH_BYTES = 520, PATH_UNITS = 1024, NONE = 0xffffffff, NOT_THERE = 2, NO_PATH = 3;
-const READ = 0x80000000, WRITE = 0x40000000, SHARE_READ = 1, CREATE_ALWAYS = 2, OPEN_EXISTING = 3, NORMAL = 0x80, REPLACE = 1, THROUGH = 8;
+const READ = 0x80000000, SHARE_READ = 1, OPEN_EXISTING = 3, NORMAL = 0x80, THROUGH = 8;
 
 function failed(what: string): Error { return new Error("native-app: could not " + what + " (" + lastError() + ")"); }
 // INVALID_HANDLE_VALUE is -1, and a handle fits in 32 bits.
@@ -81,20 +80,6 @@ export function readWhole(path: string): Uint8Array | undefined {
   } finally { close(file); }
 }
 
-function writeWhole(path: string, bytes: Uint8Array): void {
-  const beside = path + ".new";
-  const written = withWide(beside, (at: number): boolean => {
-    const file = mem.addr(openFile(at, WRITE, 0, 0, CREATE_ALWAYS, NORMAL, 0));
-    if (!isOpen(file)) return false;
-    try {
-      return withMemory(bytes.length + 8, (data: number): boolean => {
-        mem.copy(data + 8, mem.bytes(bytes), bytes.length);
-        return give(file, data + 8, bytes.length, data, 0) !== 0 && mem.readU32(data) === bytes.length && sync(file) !== 0;
-      });
-    } finally { close(file); }
-  });
-  if (!written || !renamed(beside, path, REPLACE | THROUGH)) throw failed("write " + path);
-}
 function renamed(from: string, to: string, flags: number): boolean {
   return withWide(from, (source: number): boolean => withWide(to, (target: number): boolean => move(source, target, flags) !== 0));
 }
@@ -103,7 +88,12 @@ export function fileAt(folder: string, name: string): StoreFile {
   const path = folder + "\\" + name;
   return {
     read: (): Uint8Array | undefined => readWhole(path),
-    write: (bytes: Uint8Array): void => writeWhole(path, bytes),
+    exists: (): boolean => withWide(path, (at: number): boolean => attributes(at) !== NONE),
+    remove: (): void => {
+      withWide(path, (at: number): void => {
+        if (attributes(at) !== NONE && erase(at) === 0) throw failed("delete " + path);
+      });
+    },
     setAside: (): void => { if (!renamed(path, path + ".bad-" + Date.now(), THROUGH)) throw failed("set aside " + path); },
   };
 }

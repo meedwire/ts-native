@@ -344,7 +344,7 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
   A chave de um nome privado (`__ntsc_#x@<classe>`) tem `keyObject` 0: o acesso por texto a acha, e `__ntsc_json_object_keys_api` a pula (esse
   pulo só é emitido em programa que tem algum nome privado).
   O par de `get b`/`set b` de um object literal são duas chaves vizinhas: `__ntsc_get_b`, com `keyObject` = "b", e `__ntsc_set_b`, com `keyObject` 0.
-- `ntsc_object_accessor_pair(object, key) -> endereço do par | 0`, `ntsc_object_accessor_name(object, key)` (palavras cruas,
+- `ntsc_object_accessor_pair(object, key) -> endereço do par | 0`, `ntsc_object_accessor_slots(object, key)` (a mesma, com ABI C, para o `delete`), `ntsc_object_accessor_name(object, key)` (palavras cruas,
   `features/objects/runtime/accessor-pair.ts`), `ntsc_object_accessor_get(object, getter)`, `ntsc_object_accessor_set(object, setter, value)` e
   `ntsc_object_accessor_no_setter(key)` (TS, ABI de Value, `runtime/accessors.ts`): `ntsc_get_property`,
   `ntsc_set_property` e `ntsc_has_property` as chamam depois de nenhum lugar ter o nome, só em programa que escreve `get`/`set` em object literal.

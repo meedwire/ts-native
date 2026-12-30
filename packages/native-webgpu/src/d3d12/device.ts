@@ -2558,6 +2558,7 @@ export class D3D12Surface {
   alphaMode: GPUCanvasAlphaMode = "opaque";
   // Of a surface that is not opaque: the device of DirectComposition, and the visual of the window.
   composition = 0;
+  target = 0;
   visual = 0;
   /** Runs when the picture is drawn and about to be shown, for what has to reach the screen with it. The picture then waits for no other. */
   beforePresent: (() => void) | undefined = undefined;
@@ -2640,10 +2641,10 @@ export class D3D12Surface {
       d3Hr(d3CompositionCreateDevice(0, d3TempGuid(IID_IDCOMPOSITION_DEVICE), out), "DCompositionCreateDevice");
       this.composition = d3ReadHandle(out);
       d3Hr(d3CompositionTargetForWindow(this.composition, this.window, 1, out), "IDCompositionDevice::CreateTargetForHwnd");
-      const target = d3ReadHandle(out);
+      this.target = d3ReadHandle(out);
       d3Hr(d3CompositionCreateVisual(this.composition, out), "IDCompositionDevice::CreateVisual");
       this.visual = d3ReadHandle(out);
-      d3Hr(d3CompositionSetRoot(target, this.visual), "IDCompositionTarget::SetRoot");
+      d3Hr(d3CompositionSetRoot(this.target, this.visual), "IDCompositionTarget::SetRoot");
     }
     d3Hr(d3CompositionSetContent(this.visual, this.swapChain), "IDCompositionVisual::SetContent");
     d3Hr(d3CompositionCommit(this.composition), "IDCompositionDevice::Commit");
@@ -2674,6 +2675,23 @@ export class D3D12Surface {
   destroySwapChain(): void {
     if (this.swapChain !== 0) d3ComRelease(this.swapChain);
     this.swapChain = 0;
+  }
+
+  /** Its window is gone. What the GPU still draws in it ends first. */
+  destroy(): void {
+    if (this.configured) {
+      this.device.queue.completePending();
+      this.device.queue.waitFor(this.device.queue.signal());
+    }
+    this.configured = false;
+    this.releaseBuffers();
+    this.destroySwapChain();
+    for (const held of [this.visual, this.target, this.composition, this.output]) if (held !== 0) d3ComRelease(held);
+    this.visual = 0;
+    this.target = 0;
+    this.composition = 0;
+    this.output = 0;
+    this.monitor = 0;
   }
 
   getCurrentTexture(): D3D12Texture {

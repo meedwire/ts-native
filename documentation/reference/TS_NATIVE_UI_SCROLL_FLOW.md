@@ -121,6 +121,8 @@ e contém a página, ou está nela, no lugar dela no histórico, e volta ao iní
 como um menu do layout, fica onde está.
 - `push` e `replace` para outro caminho: começa no início. O mesmo caminho com outra consulta (`?aba=2`) por `replace` não mexe na rolagem.
 - `back`: volta para onde a pessoa deixou. Se o conteúdo ainda não chegou, vai até onde dá e completa quando ele chegar, a não ser que a pessoa role antes.
+- Um modal e cada tela de `Tabs` ou `Drawer` têm um lugar próprio (`PagePlace`): a rolagem de dentro segue o histórico deles, e a página de trás não se mexe.
+- Numa `Stack` com `animation`, a página que sai mantém a rolagem enquanto vai embora; só a que chega vai para o lugar dela.
 - Quem rola é reconhecido pelo `id`, ou pela tag e classe e a ordem entre os iguais. O que rola dentro das linhas de uma lista não é guardado.
 
 ## 6. O que deixa a rolagem lenta

@@ -56,6 +56,7 @@
     "@meedwire/native-axios": "workspace:*",
     "@meedwire/native-clipboard": "workspace:*",
     "@meedwire/native-file-picker": "workspace:*",
+    "@meedwire/native-firebase": "workspace:*",
     "@meedwire/native-image": "workspace:*",
     "@meedwire/native-query": "workspace:*",
     "@meedwire/native-secrets": "workspace:*",

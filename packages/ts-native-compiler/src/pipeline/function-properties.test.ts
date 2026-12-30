@@ -23,6 +23,16 @@ function holdsPart(rest: string): boolean {
 test("a property of a function that nobody names is not written", () => {
   expect(holdsPart(`import { console } from "native:console";\nimport "./stack.ts";\nconsole.log("x");\n`)).toBe(false);
 }, 120_000);
+test("nor one whose value is a constant that holds the function", () => {
+  const typed = `import { console } from "native:console";
+function part(): string { return "part"; }
+function stack(): string { return "stack"; }
+const typedPart: () => string = part;
+stack.Part = typedPart;
+`;
+  expect(holdsPart(typed + `console.log("x");\n`)).toBe(false);
+  expect(holdsPart(typed + `console.log(stack.Part());\n`)).toBe(true);
+}, 120_000);
 test("it stays when the function is named, by itself or as a value", () => {
   expect(holdsPart(`import { console } from "native:console";\nimport { Stack } from "./stack.ts";\nconsole.log(Stack.Part());\n`)).toBe(true);
   expect(holdsPart(`import { console } from "native:console";\nimport * as all from "./stack.ts";\nconsole.log(all.Stack());\n`)).toBe(true);

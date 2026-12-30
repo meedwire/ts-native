@@ -1,6 +1,7 @@
 /**
- * `Stack.Screen = StackScreen` at the top of a module, of two functions of the program: when nothing else names `Stack` nobody can read the
- * property, and the statement alone would hold both functions, and all they call, in the binary (KNOWN_ISSUES §658).
+ * `Stack.Screen = StackScreen` at the top of a module, `Stack` a function of the program: when nothing else names it nobody can read the
+ * property, and the statement alone would hold both sides, and all they call, in the binary (KNOWN_ISSUES §658). The value is a name, of a function or
+ * of a constant: reading it does nothing else.
  */
 import type { TopLevelStmt } from "../ir/nodes.ts";
 
@@ -9,7 +10,7 @@ function ownerOf(stmt: TopLevelStmt, functions: ReadonlySet<string>): string | u
   if (stmt.kind !== "expr" || stmt.ir.kind !== "Assignment" || stmt.ir.op !== "assign") return undefined;
   const { target, value } = stmt.ir;
   if (target.kind !== "MemberAccess" || target.computed || target.object.kind !== "Identifier" || value.kind !== "Identifier") return undefined;
-  return functions.has(target.object.name) && functions.has(value.name) ? target.object.name : undefined;
+  return functions.has(target.object.name) ? target.object.name : undefined;
 }
 /** Takes out of `left` every name that is written anywhere in `value`: any text counts, so what a node calls its field does not matter. */
 function named(value: unknown, left: Set<string>): void {

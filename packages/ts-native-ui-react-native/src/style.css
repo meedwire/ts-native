@@ -17,3 +17,27 @@
 .ntui-rn-scroll-y { overflow-x: hidden; overflow-y: auto; }
 /* A multiline TextInput without numberOfLines is as high as what it has. */
 .ntui-rn-grows { field-sizing: content; }
+.ntui-rn-modal {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: transparent;
+}
+.ntui-rn-modal::backdrop { display: none; }
+.ntui-rn-modal-white { background-color: #ffffff; }
+.ntui-rn-modal-slide { animation: ntui-rn-slide 300ms ease-out; }
+.ntui-rn-modal-slide-out { animation: ntui-rn-slide-out 300ms ease-in both; }
+.ntui-rn-modal-fade { animation: ntui-rn-fade 300ms ease-out; }
+.ntui-rn-modal-fade-out { animation: ntui-rn-fade-out 300ms ease-in both; }
+@keyframes ntui-rn-slide { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes ntui-rn-slide-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes ntui-rn-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ntui-rn-fade-out { from { opacity: 1; } to { opacity: 0; } }

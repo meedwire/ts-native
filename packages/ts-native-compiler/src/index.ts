@@ -15,6 +15,8 @@ import { findAccessorFieldDivergences } from "./parser/accessor-field-divergence
 import { lowerExpression, lowerStatement } from "./parser/lower.ts";
 import type { TopLevelStmt } from "./ir/nodes.ts";
 import { stripUnusedClassConstructs } from "./pipeline/class-construct.ts";
+import { stripUnreachedDeclarations, topLevelNamesOf } from "./pipeline/unreached-declarations.ts";
+import { unreachedOf } from "./pipeline/unreached-members.ts";
 import { stripUnreadFunctionProperties } from "./pipeline/function-properties.ts";
 import { emitProgram, type EmitOptions } from "./llvm/emit.ts";
 import type { LiveCompile } from "./live/session.ts";
@@ -666,6 +668,8 @@ export function compileToAssembly(
     ctx.threads = threadPlan;
     ctx.waitingModules = waitingModules(program, modulePrep.orderedSources);
     ctx.ownIterators = modulePrep.orderedSources.some(writesIterator);
+    // A module that arrives while the program runs may be the first one to read a member.
+    if (options.live === undefined) ctx.unreached = unreachedOf(program, modulePrep.orderedSources, systemProgram.declaring);
     ctx.ownership = planNativeObjects(program, modulePrep.orderedSources, true);
 
     prepareFeatureRuntimeModules({
@@ -852,7 +856,7 @@ export function compileToAssembly(
       nativeObjectNamesToSkip.add(nativeConsoleName);
     }
 
-    const transformedStatements = transformStatementsByFeatures({
+    const written = transformStatementsByFeatures({
       featureStates,
       statements: stmts,
       checker: program.getTypeChecker(),
@@ -860,6 +864,8 @@ export function compileToAssembly(
       artifactMode: options.artifactMode ?? "executable",
       topLevelRenames: renamePlan.renames,
     });
+    // After the features, which write calls of their own.
+    const transformedStatements = options.live === undefined ? stripUnreachedDeclarations(written, topLevelNamesOf(programStatements)) : written;
 
     const resolvedTypedLayoutStmts = resolveTypedLayoutPass({
       statements: transformedStatements,

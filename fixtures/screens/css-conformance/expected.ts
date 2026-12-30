@@ -3,7 +3,7 @@
 // with cases.generated.ts by caseIndex. Regenerate:
 //   bun run scripts/generate/css-conformance-oracle.ts --write   (needs Chrome / CHROME_BIN)
 
-export const expectedBoxCount = 1468;
+export const expectedBoxCount = 1472;
 export const expectedBoxCase: number[] = [
   0,
   1,
@@ -1473,6 +1473,10 @@ export const expectedBoxCase: number[] = [
   501,
   501,
   501,
+  502,
+  502,
+  502,
+  502,
 ];
 export const expectedBoxIds: string[] = [
   "a",
@@ -2943,6 +2947,10 @@ export const expectedBoxIds: string[] = [
   "a",
   "b",
   "w",
+  "p",
+  "a",
+  "b",
+  "c",
 ];
 export const expectedBoxX: number[] = [
   0,
@@ -4412,6 +4420,10 @@ export const expectedBoxX: number[] = [
   0,
   0,
   0,
+  0,
+  0,
+  80,
+  80,
   0,
 ];
 export const expectedBoxY: number[] = [
@@ -5883,6 +5895,10 @@ export const expectedBoxY: number[] = [
   0,
   20,
   20,
+  0,
+  90,
+  90,
+  0,
 ];
 export const expectedBoxW: number[] = [
   100,
@@ -7353,6 +7369,10 @@ export const expectedBoxW: number[] = [
   55.938,
   200,
   200,
+  200,
+  40,
+  40,
+  40,
 ];
 export const expectedBoxH: number[] = [
   60,
@@ -8820,6 +8840,10 @@ export const expectedBoxH: number[] = [
   20,
   40,
   60,
+  20,
+  20,
+  20,
+  200,
   20,
   20,
   20,

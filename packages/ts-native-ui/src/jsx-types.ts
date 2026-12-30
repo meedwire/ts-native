@@ -1,6 +1,6 @@
 import type { InlineStyle } from "./inline-style.ts";
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UIToggleHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UICloseHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { UINode } from "./nodes.ts";
 import type { ReactiveScalar, Signal } from "./signals.ts";
@@ -29,6 +29,7 @@ export type UIJsxKey = string | number | null | undefined;
 
 /** Props que todo elemento intrinseco aceita. */
 export interface UIBaseAttributes {
+  autoFocus?: boolean;
   // `JSX.IntrinsicAttributes` so vale para componentes: sem isto `<div key={...}>` numa lista nao tipa.
   key?: UIJsxKey;
   style?: InlineStyle;
@@ -98,7 +99,6 @@ export interface UIInputAttributes extends UIBaseAttributes, UIKeyboardAttribute
   onChange?: UIEventHandler;
   /** Enter neste campo. Para o formulario inteiro, `onSubmit` no `<form>`. */
   onSubmit?: UIEventHandler;
-  autoFocus?: boolean;
 }
 
 /**
@@ -115,7 +115,6 @@ export interface UITextAreaAttributes extends UIBaseAttributes, UIKeyboardAttrib
   disabled?: boolean;
   onInput?: UIEventHandler;
   onChange?: UIEventHandler;
-  autoFocus?: boolean;
 }
 
 /**
@@ -135,7 +134,6 @@ export interface UICheckableAttributes extends UIBaseAttributes {
   disabled?: boolean;
   onInput?: UICheckedEventHandler;
   onChange?: UICheckedEventHandler;
-  autoFocus?: boolean;
 }
 
 /** `<label>`: encaminha o clique ao controle de `htmlFor` (um id) ou ao primeiro controle aninhado. */
@@ -298,9 +296,24 @@ export interface UIDetailsAttributes extends UIBaseAttributes {
 }
 
 /** `<dialog>`: so aparece com `open`, fora do fluxo e no meio da largura, como `<dialog open>` no HTML. */
-export interface UIDialogAttributes extends UIBaseAttributes {
+export interface UIPlainDialogAttributes extends UIBaseAttributes {
   open?: boolean;
+  modal?: false;
 }
+/**
+ * `<dialog open modal>`: o que o `showModal()` do navegador faz. Fica no meio da janela, sobre tudo e com o `::backdrop` atras; enquanto esta
+ * aberto, a pagina nao recebe toque, mouse, rolagem nem foco. Quem fecha e o app: `onClose` so pede.
+ */
+export interface UIModalDialogAttributes extends UIBaseAttributes {
+  open?: boolean;
+  modal: boolean;
+  onClose?: UICloseHandler;
+  /** Abriu ou fechou. Escrever a pagina de novo com ele aberto nao conta. */
+  onToggle?: UIToggleHandler;
+  /** O que pede para fechar: `"closerequest"` (o padrao) e o Esc e o voltar do sistema; `"any"`, tambem o clique fora; `"none"`, nada. */
+  closedBy?: "any" | "closerequest" | "none";
+}
+export type UIDialogAttributes = UIPlainDialogAttributes | UIModalDialogAttributes;
 
 export interface UIIntrinsicElements {
   div: UIBaseAttributes;

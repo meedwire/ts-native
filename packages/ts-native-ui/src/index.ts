@@ -1,9 +1,9 @@
 // The public face of ts-native-ui: signals (signals.ts), what JSX makes (nodes.ts, jsx.ts), events (events.ts), addresses
-// (router.ts), what the platform gives native modules (native-host.ts), the errors nothing caught (errors.ts), how long the page is busy (work.ts) and if the app is in view (visibility.ts). The end of each list is only for the engine.
+// (router.ts), what the platform gives native modules (native-host.ts), the errors nothing caught (errors.ts), more windows (windows.ts), how long the page is busy (work.ts) and if the app is in view (visibility.ts). The end of each list is only for the engine.
 export { inlineStyleCss } from "./inline-style.ts";
 export type { InlineStyle } from "./inline-style.ts";
 export type {
-  UIAnimationEvent, UIAnimationEventHandler, UICheckedEvent, UICheckedEventHandler, UICheckedTarget, UIEventHandler, UIImageEvent, UIImageEventHandler, UIToggleEvent, UIToggleHandler,
+  UIAnimationEvent, UIAnimationEventHandler, UICheckedEvent, UICheckedEventHandler, UICheckedTarget, UIEventHandler, UIImageEvent, UIImageEventHandler, UICloseEvent, UICloseHandler, UIToggleEvent, UIToggleHandler,
   UILayoutEvent, UILayoutEventHandler, UIPointerEvent, UIPointerInputEvent, UIPointerInputHandler, UIScrollEvent, UIScrollEventHandler, UITransitionEvent, UITransitionEventHandler,
 } from "./events.ts";
 export { computed, effect, getContentRevision, reactive, runReactiveTransaction, signal } from "./signals.ts";
@@ -23,11 +23,19 @@ export {
 export type { UIComponentNode, UIListContent, UIPropChildren, UISvgNode } from "./nodes.ts";
 export { Fragment, jsx, jsxComponent, jsxs } from "./jsx.ts";
 export {
-  Link, Slot, Stack, back, canGoBack, dismissAll, dismissTo, getRouterState, isInternalHref, preload, push, replace, resolveLinkPathname, router, useLocalSearchParams, useParams,
+  Link, Slot, Stack, back, canGoBack, dismissAll, dismissTo, getRouterState, isInternalHref, openPath, preload, push, replace, resolveLinkPathname, router, useLocalSearchParams, useParams,
   usePathname, useRouter, useSegments,
 } from "./router.ts";
-export type { Href, LinkProps, Pathname, Router, RouterParams, RouterState, SlotProps, StackProps, StackProtectedProps, StackScreenOptions, StackScreenProps, UseRouterState } from "./router.ts";
-export { __ntui_set_root_redirect, registerNavigationCallback, registerRouteHost, setRouteParam } from "./router.ts";
+export type { AppRoutes, Href, LinkHref } from "./app-routes.ts";
+export type { CardsOf, DrawerScreenOptions, HeaderButtonProps, LinkProps, Pathname, Route, RouteLine, Router, RouterParams, RouterState, SlotProps, StackProps, StackAnimation, StackProtectedProps, StackScreenOptions, StackScreenProps, TabIconProps, TabsScreenOptions, UseRouterState } from "./router.ts";
+export { __ntui_set_root_redirect, registerNavigationCallback, cardsIn, mainRoute, registerRouteHost, screenAt, setRouteParam } from "./router.ts";
+export { Tabs } from "./tabs.ts";
+export { Drawer, closeDrawer, openDrawer, toggleDrawer } from "./drawer.ts";
+export type { DrawerProps, DrawerScreenProps } from "./drawer.ts";
+export type { TabsProps, TabsScreenProps } from "./tabs.ts";
+export type { Panes } from "./route-panes.ts";
+export { openWindow } from "./windows.ts";
+export type { AppWindow, WindowOptions } from "./windows.ts";
 export { getNativeEnv, getNativeHost, onNativeReady } from "./native-host.ts";
 export type { NativeEnv, NativeHost } from "./native-host.ts";
 export { __ntui_set_native_env, __ntui_set_native_host } from "./native-host.ts";

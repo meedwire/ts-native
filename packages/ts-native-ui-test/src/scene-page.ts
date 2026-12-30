@@ -4,7 +4,7 @@ import "native:string";
 import { mem } from "native:mem";
 import { __ntsc_json_plain_get_property_api as scenePlainGetProperty } from "native:ts";
 import { matchesSelector, parseSelector, parseValue, type Stylesheet } from "@meedwire/ts-native-ui-css";
-import { hasChangedWatchers, isInternalHref, push, type UINode } from "@meedwire/ts-native-ui";
+import { hasChangedWatchers, isInternalHref, openPath, type UINode } from "@meedwire/ts-native-ui";
 import { firstDifferenceNow } from "@meedwire/ts-native-ui-engine/box-tree/as-new";
 import { clearTree, disabledOf, nodesWritten } from "@meedwire/ts-native-ui-engine/box-tree/compose";
 import { copyCount } from "@meedwire/ts-native-ui-engine/box-tree/ink";
@@ -82,7 +82,7 @@ export class ScenePage {
     this.assets = assets;
     ntuiInputModelReset();
     placeEveryElement(true);
-    setLinks((address: string): void => { if (isInternalHref(address)) push(address); else this.opened.push(address); });
+    setLinks((address: string): void => { if (isInternalHref(address)) openPath(address); else this.opened.push(address); });
     this.screen = new Screen(app, sheet, width, height, scale, dark);
     this.frames();
   }

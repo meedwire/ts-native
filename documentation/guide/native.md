@@ -13,6 +13,34 @@ rodar, JSON no meio nem registro de módulo. Um nome errado, um tipo errado ou u
 
 Copiar texto, guardar um segredo, abrir um link e escolher um arquivo já estão prontos em `native-clipboard`, `native-secrets`, `native-app` e `native-file-picker`.
 
+## Guardar dados
+
+`native-app/storage` guarda na pasta privada do app, no macOS, iOS, Android, Windows e Linux. Mudar uma chave grava só ela. No Linux a pasta é
+`$XDG_DATA_HOME/<id>` (ou `~/.local/share/<id>`), e o id é passado na chamada: `openStore("preferencias", "com.empresa.app")`.
+
+```ts
+import { createKv, openStore } from "@meedwire/native-app/storage";
+
+const prefs = openStore("preferencias");   // só textos
+prefs.write("tema", "escuro");
+prefs.read("tema");                         // string | undefined
+
+const box = createKv({ id: "loja" });       // texto, número, booleano, bytes e objeto conferido
+box.set("volume", 3);
+box.getNumber("volume");                    // number | undefined
+box.setObject("pedido/42", { id: 42, itens: ["pão"] });
+box.getObject<{ id: number; itens: string[] }>("pedido/42");
+box.addOnValueChangedListener((chave) => console.log("mudou", chave));
+```
+
+`createKv` tem a API do `react-native-mmkv`, sem os hooks, sem cifra e com arquivo próprio; `existsKv(id)` e `deleteKv(id)` completam. O que muda
+está no `README.md` de `native-kv`.
+
+A gravação é feita na própria chamada. `flush` pede ao sistema que a ponha no disco, contra uma queda de energia (no macOS e no iOS o SSD ainda pode segurá-la no
+cache, então ali não é garantia), e é chamado sozinho ao sair e ao perder o primeiro plano.
+Para uma coleção grande, use uma chave por documento (`pedido/<id>`): um valor é sempre gravado inteiro. Um programa que não é app abre um arquivo com
+`openKvAt(caminho)`, de `native-kv` (também no Linux); o contrato está no `README.md` do pacote. Segredos vão em `native-secrets`.
+
 ## Um arquivo por sistema
 
 O nome antes do sufixo é o mesmo. Quem usa importa sem o sufixo, e o compilador pega o do alvo:

@@ -213,6 +213,10 @@ numa textura os quads do grupo, ou os que estão atrás da caixa, passa pelos pa
 passe nem programa a mais. Qualquer valor diferente de `none` faz da caixa um contexto de empilhamento e o bloco que contém o que é `fixed` e
 `absolute`. Fora: `url()`. Por que assim, custos e limites: `UI_FILTERS_DECISION.md`.
 
+**`<dialog modal>`** (`modals.ts`). O nó e o que fica atrás dele (`::backdrop`, o primeiro filho) levam `B_TOP`: `placeOutside` os mede pela janela, qualquer que seja o elemento em
+volta, `walk` os pula, e `paintFrame` os pinta depois da página, na ordem de `Tree.tops`, com o recorte e a opacidade da janela. Sem modal aberto a lista é vazia e não há nada a
+mais por quadro.
+
 O que há de fixo por quadro: 64 regiões de filtro, 65.536 quads, 256 recortes, 128 matrizes, 256 grupos, 4.096 imagens.
 
 ## 9. Entrada
@@ -226,7 +230,48 @@ por cima é o que recebe o toque.
   pintar não é engolido.
 - `onPointerDown`/`Move`/`Up`/`Cancel` recebem todos os dedos e o mouse, borbulhando, e `touch-action` decide o que rola
   ([TS_NATIVE_UI_INPUT_FLOW.md](TS_NATIVE_UI_INPUT_FLOW.md) §7).
+- Com um modal aberto, `at` percorre só ele, e um ponto fora dele é do próprio `<dialog>` (como o `::backdrop` no Chrome). O dedo que estava na página é cancelado quando ele abre. O
+  voltar do sistema passa por `Screen.closeModal` antes de `back()`.
 - `click` procura `onClick`/`onPress` do elemento para cima, e resolve `<label>`, caixa de marcar e campo.
+
+### 9.1 Mais de uma janela
+
+A tela com `presentation: "modal"` ou `"transparentModal"` (`route-modals.ts`) abre num `<dialog open modal>` por cima da página, com um `Route` só dela (endereço, parâmetros, histórico e
+opções). `push`, `back` e os outros agem no modal de cima; `usePathname`, `useParams` e os demais leem o `Route` do componente que os chama, então a página de trás continua com o endereço
+dela. Esc e o voltar do Android voltam dentro do modal e, na primeira tela dele, o fecham. `replace` para uma tela comum fecha o modal e a abre na página; `dismissAll` fecha todos. A
+animação vem de `route-css.ts`, antes do CSS do app, e o conjunto só entra no app cujo texto pede (`opensRoutesInModals`). O roteador não conhece janela nem modal: só o gancho
+`registerRouteOpener`.
+
+`Tabs` e `Drawer` (`route-panes.ts`) dão a cada tela do layout um `Pane`: um `Route` com o endereço dela e uma linha própria dos layouts de dentro. O histórico é um só, o do `Route`
+que tem o layout (`holder`). Trocar pela barra ou pela lista põe a primeira tela atrás da escolhida, então voltar passa por ela; `push` para outra tela é um passo comum. A tela que não
+aparece continua na árvore com `display: none`: não recompõe, não entra no layout e não custa por quadro. Quando uma página de fora do layout abre por cima dele, o layout inteiro fica na
+árvore do mesmo jeito (`Line.held`), enquanto houver no histórico para onde voltar. A tela só entra na árvore na primeira vez que aparece.
+
+`animation` em `screenOptions` ou numa `Stack.Screen` (`route-cards.ts`, `cardsIn`) faz de cada página da `Stack` um cartão fora do fluxo, com o cabeçalho dentro. A página que saiu não
+fica na árvore: é o `leaveClassName` do cartão que a mantém na tela até a animação acabar, então ela não tem sinais, toque nem rolagem. No `push` ela fica parada embaixo da que chega; no
+`back` ela sai por cima da que volta. As abas em volta ficam com `display: none` só depois que a página de cima as cobriu. Sem `animation`, a árvore é a de sempre.
+
+Os endereços são texto para o motor e tipo para o compilador: `push`, `replace` e `<Link>` recebem `Href` (`app-routes.ts`), que é `string` até o app ter `routes.d.ts`. Aí
+`route-types.ts` declara em `AppRoutes`, no próprio programa gerado, os endereços das páginas daquela compilação, e atualiza o arquivo para o editor. Nada disso vai para o binário.
+Quem recebe um endereço de fora usa `openPath`.
+
+`openWindow(conteúdo, { title, width, height, onClose })` e a tela com `presentation: "window"` abrem outra janela do sistema (macOS e Windows). É o mesmo programa: um sinal que muda
+numa janela aparece em todas. O código das janelas só entra no app cujo texto as usa (`app-sources.ts`).
+
+```text
+openWindow ─► WindowHost.open ─► fila ─► settleWindows (depois do que está rodando) ─► openSeat ─► janela do sistema, já com o primeiro quadro
+host recebe evento ou vsync da janela ─► enterWindow ─► takeSeat ─► Screen/QuadWindow dela ─► enterWindow(de antes)
+```
+
+- **Uma trabalha por vez.** As tabelas, as letras e as imagens são de todas. Cada janela tem um pedaço da tabela de nós (`seats.ts`: 2^17 nós, contados do fim), a sua `Screen`, a sua
+  rolagem e o seu campo com foco. Quem traz algo do sistema entra na janela e sai dela; entre duas chamadas, a que trabalha é a primeira.
+- **Sinal que muda numa janela** acorda as outras por `onChangedWatchers`: o host pede um quadro a quem está atrasado (`isLate`). Janela sem mudança não desenha.
+- **Endereço.** A janela de uma rota tem histórico próprio (`Route`, em `router.ts`): `usePathname`, `back` e `useRouter` são dela, e `back` na primeira página fecha. Um endereço que já
+  tem janela vem para a frente.
+- **Estilos.** Os registros de estilo não voltam um a um. Uma janela do mesmo tamanho e tema de outra das últimas 8 usa o livro de estilos dela (`bookOf`): abre sem calcular a cascata
+  e não acrescenta nenhum. Quando a tabela recomeça (`resetLooks`), os livros guardados deixam de valer.
+- **Fechar** devolve o pedaço da tabela, a página e o que a GPU tinha para ela. Fechar a primeira janela encerra o app.
+- **Android e iOS:** `openWindow` é um modal que cobre a tela (`windows-in-page.ts`); a rota abre como página comum.
 
 ## 10. O que o host faz
 

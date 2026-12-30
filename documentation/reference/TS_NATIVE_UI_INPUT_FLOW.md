@@ -60,13 +60,15 @@ parágrafo novo ou removido desloca os nós seguintes. Quebra pela largura, plac
 
 ## 3. Foco
 
-- Recebem foco: `<input>`, `<textarea>`, `<a href>`, o `<summary>` de um `<details>` e qualquer elemento com `tabIndex`; `<button>` só com `tabIndex`. O que está desligado ou fora da tela, não.
+- Recebem foco: `<input>`, `<textarea>`, `<a href>`, o `<summary>` de um `<details>` e qualquer elemento com `tabIndex`; `<button>` só com `tabIndex` ou `autoFocus`. O que está desligado ou fora da tela, não.
 - Tab segue `tabIndex` e depois a ordem da página (`-1` fica fora); `autoFocus` vale ao abrir. O clique dá o foco ao campo ou ao elemento com `tabIndex` mais próximo, sem
   `:focus-visible` (que o campo de texto tem sempre). Enter e espaço apertam só o que é controle: num `<div tabIndex={0}>` não fazem nada, como no navegador.
 - Ao soltar, `blur` e `focus` são avisados antes do clique, como no navegador, e o clique já encontra a tela com o que eles escreveram: um campo que guarda o valor no `onBlur` e um "Salvar" pedem um toque só. Se o aviso tirou da tela o elemento tocado, não há clique.
-- Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques escolhem a palavra.
+- Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques no mesmo lugar (até 4 px) escolhem a palavra.
 - `focusOn("#id")` dá o foco de fora, como `focus()` no navegador; vale para um elemento que só agora entra na página. Quem não está nela ou não
   recebe foco não muda nada. Não rola até o elemento.
+- Modal (`<dialog open modal>`): ao abrir, quem tinha o foco o perde (`blur`), e o recebe de volta quando ele fecha; Tab e `focusOn` ficam dentro dele. Só `autoFocus` recebe o foco ao abrir.
+  Esc: primeiro `onKey`, depois o modal (`onClose`), depois o campo.
 - `<label>` com `htmlFor` ou em volta do campo repassa o clique.
 
 ## 4. Edição

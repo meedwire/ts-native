@@ -1,0 +1,17 @@
+native-firebase
+Copyright (c) 2026 Meedwire
+
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+This package is not a Google product, nor is it endorsed by Google. Firebase is a trademark of Google LLC.
+
+It has no file of the official SDK. What was written again from it, or from what it does:
+
+- src/leve/arvore.ts, src/leve/canal.ts and src/leve/database.ts: the protocol, the order of the children, the hash and the
+  texts of the errors are those of packages/database/src/core and packages/database/src/realtime of firebase-js-sdk
+  (https://github.com/firebase/firebase-js-sdk, tag firebase@12.19.0, commit 9045b759b70e9d19b8cf007d69d988893d845a1e),
+  Copyright Google LLC, Apache License 2.0.
+- src/leve/app.ts, src/leve/auth.ts and src/leve/firestore.ts: the public names, the signatures and the codes of the errors are
+  those of the same SDK.
+- src/nucleo/webchannel.ts: from the behaviour of goog.labs.net.webChannel (Closure Library, Copyright The Closure Library
+  Authors, Apache License 2.0) and from the observed traffic.

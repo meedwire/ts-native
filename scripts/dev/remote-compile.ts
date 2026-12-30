@@ -26,7 +26,7 @@
  * Variaveis NTSC_* (menos NTSC_REMOTE_* e NTSC_CPU_LOCK_*) e BUN_JSC_* vao para o compilador remoto.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync, appendFileSync, renameSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -360,17 +360,29 @@ function cleanupSync(w: Worker): void {
 }
 
 async function ensureSetup(w: Worker): Promise<void> {
-  if (existsSync(join(STATE, `setup-${w.id}`)) && !options.resync) return;
+  // Todo pacote de `packages/` se acha pelo nome a partir da raiz do worker, e também pelos apelidos daqui (`react`). A marca guarda quais: mudou, refaz.
+  const links = readdirSync(join(ROOT, "packages"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => ({ name: d.name, folder: d.name }));
+  const modules = join(ROOT, "node_modules"), scopes = readdirSync(modules).filter((name) => name.startsWith("@"));
+  for (const scope of ["", ...scopes]) {
+    for (const d of readdirSync(join(modules, scope), { withFileTypes: true })) {
+      const folder = d.isSymbolicLink() ? /^(?:\.\.\/)+packages\/([^/]+)$/.exec(readlinkSync(join(modules, scope, d.name)))?.[1] : undefined;
+      if (folder !== undefined && folder !== d.name) links.push({ name: join(scope, d.name), folder });
+    }
+  }
+  // O mesmo TypeScript daqui: outra versão daria outro `.s`.
+  const { version } = JSON.parse(readFileSync(join(ROOT, "packages/ts-native-compiler/node_modules/typescript/package.json"), "utf8")) as { version: string };
+  const mark = join(STATE, `setup-${w.id}`), wanted = [version, ...links.map((one) => `${one.name} ${one.folder}`)].join("\n");
+  if (existsSync(mark) && readFileSync(mark, "utf8") === wanted && !options.resync) return;
   if (w.os === "win") {
     const r = await ssh(hostFor(w), winCmd(`if exist ${w.root}\\node_modules ( (if not exist ${w.outRoot} mkdir ${w.outRoot}) & echo OK )`));
     if (!r.stdout.includes("OK")) throw new Error("worker Windows sem node_modules (rode bun install la)");
   } else {
     // Semeia node_modules (a copia do repositorio ja instalado no worker) e recria os links dos pacotes do workspace.
-    const links = readdirSync(join(ROOT, "node_modules"), { withFileTypes: true }).filter((d) => d.isSymbolicLink()).map((d) => d.name).filter((n) => /^ts-native-ui|^native-/.test(n));
     const script = [
       `set -e; mkdir -p ${shq(w.root!)}/packages ${shq(w.outRoot!)}`,
       `if [ ! -d ${shq(w.root!)}/node_modules ]; then cp -a ${shq(w.seed!)}/node_modules ${shq(w.root!)}/node_modules; for d in ${shq(w.seed!)}/packages/*/node_modules; do p=$(basename $(dirname $d)); mkdir -p ${shq(w.root!)}/packages/$p; cp -a $d ${shq(w.root!)}/packages/$p/node_modules; done; fi`,
-      ...links.map((n) => `[ -e ${shq(w.root!)}/node_modules/${n} ] || ln -s ../packages/${n} ${shq(w.root!)}/node_modules/${n}`),
+      ...links.map(({ name, folder }) => `mkdir -p "$(dirname ${shq(`${w.root!}/node_modules/${name}`)})"; [ -e ${shq(`${w.root!}/node_modules/${name}`)} ] || ln -sfn ${name.includes("/") ? "../" : ""}../packages/${folder} ${shq(`${w.root!}/node_modules/${name}`)}`),
+      `cd ${shq(w.root!)}/node_modules; [ -d .bun/typescript@${version}/node_modules/typescript ]; ln -sfn .bun/typescript@${version}/node_modules/typescript typescript`,
       "echo OK",
     ].join("\n");
     const file = join(stage, "setup.sh");
@@ -379,7 +391,7 @@ async function ensureSetup(w: Worker): Promise<void> {
     if (!r.stdout.includes("OK")) throw new Error(`setup do worker ${w.id} falhou`);
   }
   mkdirSync(STATE, { recursive: true });
-  writeFileSync(join(STATE, `setup-${w.id}`), "ok");
+  writeFileSync(mark, wanted);
 }
 
 // ---------------------------------------------------------------- execucao em um worker

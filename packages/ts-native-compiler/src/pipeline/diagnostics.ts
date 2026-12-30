@@ -305,11 +305,13 @@ function moduleTags(sources: readonly ts.SourceFile[]): (fileName: string) => st
 
 /**
  * Nomes citados como string em symbolAddress/addressOf: vínculo fora do checker. Um identificador, o checker sabe de quem é:
- * `ofIdentifier` diz qual nome ele prende, se prender algum.
+ * `ofIdentifier` diz qual nome ele prende, se prender algum. Um método do programa que só tem o mesmo nome (`routes.addressOf(name)`) não é o do FFI:
+ * `isOwn` diz que é dele.
  */
 function collectStringReferencedNames(
   sources: readonly ts.SourceFile[],
   ofIdentifier: (node: ts.Identifier) => string | undefined = (node) => node.text,
+  isOwn: (method: ts.Identifier) => boolean = () => false,
 ): Set<string> {
   const names = new Set<string>();
   for (const sourceFile of sources) {
@@ -317,8 +319,8 @@ function collectStringReferencedNames(
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         const callee = node.expression;
-        const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
-        if (method === "symbolAddress" || method === "addressOf") {
+        const method = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.name) ? callee.name : undefined;
+        if (method !== undefined && (method.text === "symbolAddress" || method.text === "addressOf") && !isOwn(method)) {
           for (const argument of node.arguments) {
             if (ts.isStringLiteral(argument)) names.add(argument.text);
             const held = ts.isIdentifier(argument) ? ofIdentifier(argument) : undefined;
@@ -427,7 +429,10 @@ export function planTopLevelSymbolRenames(params: {
   const refused: TopLevelRenamePlan["refused"] = [];
   if (params.collisions.length === 0) return { renames, renamedDeclarations, refused };
 
-  const stringReferenced = collectStringReferencedNames(params.sources);
+  const stringReferenced = collectStringReferencedNames(params.sources, undefined, (method) => {
+    const declarations = checker.getSymbolAtLocation(method)?.declarations ?? [];
+    return declarations.length > 0 && declarations.every((one) => !one.getSourceFile().isDeclarationFile);
+  });
   const byFile = new Map(params.sources.map((sourceFile) => [sourceFile.fileName, sourceFile]));
   const moduleTag = moduleTags(params.sources);
   /** símbolo declarado -> nome novo */

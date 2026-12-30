@@ -117,6 +117,8 @@ export class QuadRenderer {
   layers: (QuadPicture | null)[] = [];
   layerWidth = 0;
   layerHeight = 0;
+  // With more than one window (`quad-windows.ts`): keeps the layers of now and brings those of another size.
+  otherLayers: ((renderer: QuadRenderer, width: number, height: number) => void) | undefined = undefined;
   images: QuadPicture[] = [];
   staging: ptr;
   // Runs to draw, found from the end to the start: first quad, count, the picture.
@@ -277,8 +279,11 @@ export class QuadRenderer {
   }
   private layer(index: number, width: number, height: number): QuadPicture {
     if (width !== this.layerWidth || height !== this.layerHeight) {
-      for (const old of this.layers) old?.texture.destroy();
-      this.layers = [];
+      if (this.otherLayers !== undefined) this.otherLayers(this, width, height);
+      else {
+        for (const old of this.layers) old?.texture.destroy();
+        this.layers = [];
+      }
       this.layerWidth = width;
       this.layerHeight = height;
     }

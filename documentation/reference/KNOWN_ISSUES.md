@@ -6575,8 +6575,8 @@ GPU já fazia: nenhum sombreador novo, e nada a mais em quem não usa.
 
 ## 490) Elementos de HTML: limites · 2026-12-26
 
-- **`<dialog>`** aparece com `open`, como no HTML: fora do fluxo, no meio da largura. `showModal()` (camada por cima de tudo, `::backdrop`, `Esc`, foco preso) não existe. Saída: um
-  `div` com `position: fixed; inset: 0` em volta faz o fundo e segura o toque.
+- **`<dialog>`** aparece com `open`, como no HTML: fora do fluxo, no meio da largura. O que o `showModal()` faz é o
+  atributo `modal` (§659).
 - **`hidden`** é uma regra da folha do navegador: um `display` do app a vence, como no Chrome.
 - **`<a href>`** vai para o endereço no clique e no Enter com o foco, depois do `onClick` do app: um caminho é uma página do app (`push`), o resto abre pelo sistema com
   `openLink` (`native-app`), que só aceita `http`, `https`, `mailto`, `tel` e `sms`. Quem abre links só entra no programa quando um arquivo da pasta do app escreve `<a`; um `<a>` que
@@ -6602,7 +6602,7 @@ O tipo os recusa: aceitar e não fazer nada enganaria quem escreve.
 - **`inputmode` e `enterkeyhint`**: o teclado do Android abre sempre o de texto (`TYPE_CLASS_TEXT` em `MainActivity.kt`). O host teria de receber o tipo do campo; só se prova num celular.
 - **`min`, `max`, `step`, `pattern`, `required` em `<input>`**: servem à validação e às setas do navegador, que não existem. Saída: conferir em `onInput`, que pode recusar o valor.
 - **`<select>` é uma caixa com texto, e não um campo**: por isso não tem `disabled` nem `multiple`; pede uma lista do sistema. O `<textarea>` virou campo (§566).
-- **`<button>` não entra no Tab sem `tabIndex`**, e o clique não lhe dá o foco: era assim, e mudar daria a linha do foco a todos os botões dos apps que já existem.
+- **`<button>` não entra no Tab sem `tabIndex` ou `autoFocus`**, e o clique não lhe dá o foco: era assim, e mudar daria a linha do foco a todos os botões dos apps que já existem.
 
 ## 492) Texto borrado nos tamanhos grandes · 2026-12-26 (CORRIGIDO)
 
@@ -7201,11 +7201,18 @@ O link que abre o app é lido de `activity.getIntent()`. Com o app aberto, o sis
 (visto no emulador). Saída, uma linha de Kotlin no host: `override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent) }`; o módulo já
 relê o `Intent` a cada volta à frente.
 
-## 579) `native-app/storage` grava na thread do programa · 2026-12-27 (ABERTO)
+## 579) `native-app/storage` grava na thread do programa · 2026-12-29 (ABERTO, muito menor)
 
-`native:fs` não tem gravação fora da thread (no Android e no Windows ele existe desde §632); o armazenamento usa libc e kernel32 e grava, sincroniza e renomeia na própria thread,
-uma vez por volta. No macOS é `fsync`, sem `F_FULLFSYNC`: numa queda de energia a última gravação pode se perder (o arquivo anterior fica inteiro). Um processo
-morto à força entre `write` e a volta seguinte perde o que não foi escrito.
+Desde a 0.0.5, `openStore` e `createKv` acrescentam só o que mudou (`packages/native-kv`): a gravação continua na thread do programa, mas custa o tamanho do valor
+mudado, não o do arquivo. O que continua:
+
+- **Sem `fsync` a cada mudança.** Um processo morto não perde nada; uma queda de energia pode perder o que veio depois do último `flush` (chamado ao sair e ao
+  perder o primeiro plano). Antes cada volta com mudança era sincronizada.
+- **Um valor grande numa chave ainda é gravado inteiro**, e a compactação (quando o que não vale passa do que vale e de 64 KB) reescreve o arquivo na mesma chamada.
+- **Um arquivo é de um processo só.** Uma segunda cópia do programa recebe um erro em `openStore`; antes as duas abriam e uma gravava por cima da outra.
+- **Voltar de versão.** O `<nome>.json` antigo fica no lugar e a versão anterior só lê ele: o que foi gravado na 0.0.5 não aparece nela, e, ao avançar de novo,
+  o `<nome>.kv` já existe e o que a versão anterior gravou no meio tempo não é trazido.
+- **Chave de `openStore`** agora tem de 1 a 65.535 bytes: a vazia lança `RangeError` (e uma vazia guardada no formato antigo não é trazida).
 
 ## 580) `native-app` no Windows não foi executado · 2026-12-27 (ABERTO)
 
@@ -7217,7 +7224,7 @@ o registro em `HKCU\Software\Classes` só é feito quando o app roda uma vez.
 Como o resto de `android:`, o `Context` chega com a Activity: chamar no topo de um módulo lança. Use em componentes e eventos.
 
 
-## 582) Windows: programa com `get`/`set` em literal de objeto não liga · 2026-12-27 (ABERTO; achado pelo `native-app`)
+## 582) Windows: programa com `get`/`set` em literal de objeto não ligava · 2026-12-29 (CORRIGIDO)
 
 `lld-link: undefined symbol: ntsc_object_accessor_pair`. No assembly a função de `features/objects/runtime/accessor-pair.ts` sai como `_ntsc_object_accessor_pair`
 e a chamada por `foreign.lib("c")` de `accessors.ts` pede o nome sem o `_`. Repro (app de UI, `buildWindowsApp`):
@@ -7227,7 +7234,9 @@ const o = { get size(): number { return 1; } };
 export default function App() { return <a>{String(o.size)}</a>; }
 ```
 
-macOS e Android ligam. `native-app` não usa acessor por isso.
+A causa era o `delete`, que com um getter no programa procura o par: `accessors.ts` chamava pelo nome C uma função do ABI de Value. No macOS o `_` do
+nome é o do sistema e a ligação dava certo. Agora ele chama `ntsc_object_accessor_slots`, a mesma busca com ABI C. O teste
+`runtime/windows/runtime-link.test.ts` liga um programa com getter e `delete` para Windows a partir do Mac.
 
 ## 570) Elemento de `Float64Array`/`Float32Array` ainda chama `__ntsc_typed_element_address` · 2026-12-27 (ABERTO)
 
@@ -8068,4 +8077,112 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Causa.** O topo do módulo é raiz: a atribuição citava as duas funções, e o código morto não as tirava.
 - **Correção.** `pipeline/function-properties.ts` tira a atribuição quando nada mais no programa cita a função dona. Na troca com o programa aberto ela fica: o módulo que chega depois pode ler.
 - **Cuidado.** A atribuição que fica entrega o valor dela: com `Menu.Item = itemOf` lido, `itemOf.Label = …` fica também.
-- **Prova.** `function-properties.test.ts`; exemplo `threads`: 29 KB → 6,9 KB (o que resta é a checagem de tela fechada em `push` e `replace`).
+- **O valor pode ser uma constante** (`const TabsScreenOf: (props: P) => UINode = ScreenOf`): até 29/12 só valia entre duas funções, e `Stack`, `Tabs` e `Drawer` tinham voltado a todo app (uns 40 KB comprimidos).
+- **Prova.** `function-properties.test.ts`; `ts-native-ui/src/unused-routes.native.test.ts` (um app sem elas não as cita); exemplo `threads`: 29 KB → 6,9 KB (o que resta é a checagem de tela fechada em `push` e `replace`).
+
+## 659) `<dialog open modal>` e o `<Modal>` do React Native: limites · 2026-12-29
+
+- **O que há.** O que o `showModal()` faz no Chrome: camada por cima de tudo, medida pela janela, `::backdrop`, e a página de trás sem toque, mouse, rolagem, tecla nem foco.
+- **Quem fecha é o app.** `onClose` só pede: o `open` continua sendo o que o app diz. No navegador o Esc fecha e o evento avisa depois. Sem `onClose`, Esc e o voltar do Android não fazem
+  nada, e não vão para a página de trás.
+- **Foco ao abrir.** Só `autoFocus` dentro dele recebe o foco. O navegador dá ao primeiro que aceita; no celular isso abriria o teclado sozinho.
+- **Dois abertos:** responde o último que abriu, e escrever a página de novo não muda a vez. Montada do zero com os dois abertos, a ordem é a da página.
+- **`onToggle`** conta que abriu e que fechou; ao fechar, vem no começo da saída, não no fim da animação. O `onDismiss` do `<Modal>` é ele.
+- **Fora:** `show()`/`showModal()`/`close()` como funções, `returnValue`, `method="dialog"`, `popover`; no `<Modal>`, `presentationStyle`, `statusBarTranslucent`, `supportedOrientations` e o gesto de arrastar.
+- **Defeito achado no caminho, corrigido:** `height: fit-content` com `top` e `bottom` ia de um lado ao outro; só `auto` vai (`position-absolute-inset-fit-content`, medido no Chrome).
+- **Custo.** Todo app de UI leva 49 KB a mais no binário (6.546.456 → 6.596.024 bytes no macOS, 0,8%), use ou não: o compilador não sabe de antemão se um `<dialog>` vai receber `modal`.
+  Tempo e memória de quem não usa não mudaram (medianas de 7 rodadas intercaladas, página de 500 linhas, M1: quadro 216 → 219 us, parado 1,4 us, pico 19,9 MB).
+  Com ele, só o motor, sem a GPU: abrir 0,5 ms e quadro da animação 0,22 ms no M1; no Redmi (Android 16), 1,9 ms e 0,61 ms (pior de cada 100: 6,3 e 1,1 ms).
+- **Prova.** `modals.test.ts` e a fixture `ts_native_ui_modal`, no Bun e compilada.
+
+## 660) Método com o nome de uma função de módulo tira dela o caminho rápido · 2026-12-29
+
+- **O que há.** `Modals.reaches(place)` e a função `reaches(n: number)` de `update.ts` não têm relação. Com os dois no programa, a função passou a sair só na versão que recebe valor genérico
+  (`__ntsc_fn_reaches` de 8.984 para 72 bytes, mais `reaches__value` com 8.984). O resultado é certo; o custo é tempo. Com o método chamado `admits`, voltou ao que era.
+- **Causa não investigada.** Hipótese: a chamada de método conta como uso da função como valor, só pelo nome. Aberto no compilador; a troca do nome é desvio.
+
+## 661) Outra janela (`openWindow`, `presentation: "window"`): limites · 2026-12-29
+
+- **No máximo 6** além da primeira, com 131.072 nós cada. A sétima não abre: sai no log e `onClose` é chamado.
+- **Fora desta versão:** componente do sistema (`nativeView`) dentro de outra janela; lembrar onde ela estava.
+- **`push` depois de um `await` ou num timer** vai para a primeira janela. Para ficar na janela da tela, use o que `useRouter()` devolve.
+- **Entrada com componente:** o app cuja entrada exporta um componente é de uma página só, e nele `push` não faz nada, com ou sem `presentation`. As rotas pedem uma entrada que só importa (`ui.tsx`).
+- **Ponte `apple:`, corrigido no caminho:** `NSNotFound` (2^63 - 1) parava o programa quando o app o devolvia ao sistema; agora é a constante dele.
+
+## 662) Telas em modal (`presentation: "modal"`): limites · 2026-12-29
+
+- **Dentro de outra janela** (`openWindow` ou `presentation: "window"`) a tela abre como página daquela janela, não como modal.
+- **Só `push` (e `navigate`) abre um modal.** O endereço inicial e um `replace` a partir da página mostram a tela como página comum.
+- **Sem gesto de arrastar para fechar**, e sem as alturas parciais do iOS (`sheetAllowedDetents`).
+
+## 663) `Tabs` e `Drawer`: limites · 2026-12-29
+
+- **O `Drawer` não abre arrastando da borda**: abre pelo botão do cabeçalho ou por `openDrawer()`.
+- **Um layout por linha guarda telas.** `Tabs` direto dentro de `Tabs`, na mesma pasta de layouts, funciona porque cada aba tem a sua linha; dois layouts irmãos com `Tabs`, na raiz, não
+  guardam os dois ao mesmo tempo: ao passar de um para o outro, o primeiro é refeito ao voltar.
+- **Página por cima que troca também o layout em volta das abas** refaz as abas na volta, com a rolagem no início.
+- **A tela aberta em aba fica na memória** até o layout sair do histórico. `unmountOnBlur` do Expo não existe.
+
+## 664) `animation` numa `Stack`: limites · 2026-12-29
+
+- **Sem gesto de voltar arrastando da borda**: a animação começa depois do toque ou do voltar do sistema.
+- **O padrão é sem animação**, ao contrário do Expo: `default` é `slide_from_right` nos três sistemas.
+- **A página é um cartão com rolagem própria** (`.ntui-stack-page`): numa `Stack` com `animation` a janela não rola, e quem lê a rolagem da janela lê zero.
+
+## 665) Método do programa chamado `addressOf` ou `symbolAddress` era tomado pelo do `native:ffi` · 2026-12-29 (RESOLVIDO)
+
+- **Sintoma.** `duas declarações de topo com o mesmo nome: name` ao compilar, num programa com `name` no topo de dois arquivos. Bastava um método chamado `addressOf` recebendo uma variável
+  `name` em qualquer arquivo; o roteador da UI passou a ter um, e um app com páginas podia parar aí.
+- **Causa.** O nome entregue ao `foreign.addressOf` não pode ser trocado, e a busca (`collectStringReferencedNames`, `pipeline/diagnostics.ts`) olhava só o nome do método.
+- **Correção.** O verificador diz de quem é o método: declarado no programa, não é o do FFI. O verdadeiro segue protegido.
+- **Prova.** `module_scope_method_named_address_of` (O0 e O2) e `abi-annotation.test.ts`.
+
+## 670) Apple: uma palavra em qualquer arquivo do programa compilava o membro daquele nome · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** Um comentário `// removeItem` num programa com `NSMenu` trazia `NSMenuItem` para o binário. No app `battery`, só o `removeItem` que o
+  `native-kv` declara para uma loja trazia 84 funções de `NSMenuItem`, `NSView`, `NSImage` e `NSShadow`.
+- **Causa.** `pipeline/system-modules.ts` junta as palavras do texto de todos os arquivos, e `features/apple/generate.ts` escreve cada membro com um desses
+  nomes. Método de classe que ninguém chama não sai como código morto.
+- **Correção.** O gerador não mudou: o verificador continua vendo tudo, e nenhum erro de tipo muda. Depois da checagem, `pipeline/unreached-members.ts` diz o
+  que o programa não alcança nos arquivos que só declaram (`SystemModuleFiles.declaring`), e isso não é baixado. Um membro conta como lido quando o nome dele é
+  lido de um valor que pode ser do sistema: é uma classe gerada, nada se sabe do tipo, ou alguma classe gerada tem todos os nomes que o tipo exige.
+- **Na dúvida, fica.** `import * as X from "apple:..."` e leitura por nome dinâmico de um valor sem tipo desligam a retirada inteira; na troca com o programa
+  aberto (`live`) ela não roda.
+- **`android:` também, desde 2026-12-29.** O Java não chama estas classes pelo nome: chama funções que o programa entregou, e os nomes do Java são textos dentro dos métodos que ficam. Uma
+  classe que o módulo exporta com outro nome (`java_util_Iterator as Iterator`) fica quando o nome de fora é usado. `android:app` cria um objeto e conta como código do programa. Medido no
+  `battery` (arm64, `-O2`): 10.623 → 9.549 KB (gzip 2.816 → 2.539).
+- **Classe do programa sobre uma do sistema, `A & B` e `Object.assign`.** O valor tem nomes que nenhuma classe gerada tem. O que o programa acrescenta conta como
+  do sistema na comparação; sem isso o membro sumia e a leitura falhava ao rodar.
+- **Tamanho**, macOS arm64, `-O2`, arquivo ligado: `threads` 9.844 → 9.729 KB; `battery` 9.495 → 9.364 KB; `battery` com `createKv` 10.276 → 9.910 KB. O passo
+  leva de 80 a 146 ms na compilação do `threads`.
+- **Prova.** `unreached-members.test.ts` (o primeiro caso falha sem o passo) e as fixtures `apple` em `-O0` e `-O2`.
+
+## 671) Função com `abi.c` que chama uma `@abi("value", "raw-param", "raw-return")` derruba o programa em `-O2` · 2026-12-29 (ABERTO)
+
+- **Sintoma.** `rc=139` no `delete` de `fixtures/checks/language/object_accessors.ts`, macOS arm64 `-O2`, com `ntsc_object_accessor_slots(object: ptr, key: ptr): ptr`
+  chamando direto `ntsc_object_accessor_pair` em `features/objects/runtime/accessor-pair.ts`. A causa não foi investigada.
+- **Hoje.** As duas chamam uma função comum do mesmo arquivo, sem `@abi`, e a fixture passa em `-O0` e `-O2`. Não chame uma da outra no runtime.
+
+## 672) Conta com constante importada, `+=` em campo e `.length` de `Uint8Array` saem maiores do que precisam · 2026-12-29 (ABERTO)
+
+- **Sintoma.** A função que carrega o arquivo no `native-kv` ocupa 14,6 KB em macOS arm64 `-O2`, e escrevê-la de outro jeito não a encolheu (14.576 → 14.600 B).
+  O resultado é certo; só o tamanho incomoda.
+- **O que se achou.**
+  1. `let at = EIGHT`, com `EIGHT` importado de outro arquivo, não é visto como número: `exactLiterals` (`optimizer/facts.ts`) só aceita o símbolo da variável,
+     e o do import é um apelido. Resolver o apelido tirou 540 B da função.
+  2. `e.size += s` cria temporárias sem tipo (`llvm/emitter/expr.ts`). Dar o tipo não mudou o tamanho dela.
+  3. `while (at < f.length)`, com `f: Uint8Array`, lê `length` pelo nome. O efeito não foi medido.
+- **Falta.** A causa da maior parte. As mudanças acima foram só sondagem, sem suíte rodada, e não estão no código.
+
+## 673) Classe, função ou constante que ninguém usa ia para o binário · 2026-12-29 (CORRIGIDO)
+
+- **Sintoma.** O `examples/threads`, sem nenhuma rota, trazia os métodos de `Panes`, das abas, e tudo o que eles chamam. No Windows e no Android vinham também as funções soltas, porque lá
+  o corte por alcance no assembly não roda (`--no-link`).
+- **Causa.** Importar um nome de um pacote traz todos os módulos da entrada dele. Uma classe se monta quando o programa abre, e montar escreve o endereço de cada método: para o corte por
+  alcance, todos estavam em uso.
+- **Correção.** `pipeline/unreached-declarations.ts`, depois que os recursos escreveram as chamadas deles: declaração de topo do programa que nenhum código que fica cita sai antes de gerar
+  assembly. Vale para função, para constante que só guarda um valor e para classe que nada roda ao ser feita. Campo `static`, bloco `static` e constante que chama algo ficam, porque rodam.
+- **O que uma biblioteca mostra fica:** `Java_*` e os prefixos de `--export-prefix`. `export` num arquivo não torna a função pública.
+- **Na dúvida, fica.** Qualquer texto igual ao nome conta como uso, menos nome de membro, de propriedade e de variável da própria função. Se um passo de depois citasse o que saiu, a compilação
+  pararia com `Unresolved identifier`. Com o programa trocado em execução (`live`) o corte não roda.
+- **Prova.** `pipeline/unreached-declarations.test.ts`.

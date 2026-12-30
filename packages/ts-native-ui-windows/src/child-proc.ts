@@ -11,7 +11,7 @@ const childOwn = childUser.fn<(window: usize, what: i32) => usize>("GetWindowLon
 const childParent = childUser.fn<(window: usize) => usize>("GetParent");
 const childNext = childUser.fn<(before: usize, window: usize, message: u32, wide: usize, long: usize) => usize>("CallWindowProcW");
 const childSend = childUser.fn<(window: usize, message: u32, wide: usize, long: usize) => usize>("SendMessageW");
-const childTake = foreign.indirect<(message: u32, wide: u32, long: u32, at: ptr) => i32>();
+const childTake = foreign.indirect<(window: usize, message: u32, wide: u32, long: u32, at: ptr) => i32>();
 
 /** Of the app, not of the system: whether the page has something at a point of the screen. Answered as in `WINDOW_TAKER`. */
 export const CHILD_COVERED = 0x8001;
@@ -22,7 +22,7 @@ export function ntuiChildProc(window: usize, message: u32, wide: usize, long: us
   if (message === HIT) {
     const taker = childOwn(parent, WINDOW_TAKER);
     // HTTRANSPARENT: the window below it is asked.
-    if (taker !== 0 && childTake(taker, CHILD_COVERED, 0, long, 0) === 2) return 0xffffffff;
+    if (taker !== 0 && childTake(taker, parent, CHILD_COVERED, 0, long, 0) === 2) return 0xffffffff;
   }
   // The page scrolls, also with the mouse on a component.
   if (message === WHEEL) return childSend(parent, message, wide, long);

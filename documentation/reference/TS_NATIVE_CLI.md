@@ -18,6 +18,10 @@ ts-native eject --platform macos|android
 `ts-native types` escreve `native-modules.d.ts` na raiz do projeto: os tipos de `apple:`, `android:` e `c:` que ele importa, para o editor. Rode de novo ao importar
 outra classe; o compilador não usa o arquivo. Fora da CLI: `bun cli.ts types <pasta> -o <arquivo.d.ts>`.
 
+Num app com páginas em `app/`, escreve também `routes.d.ts`, ao lado de `app/`: os endereços das páginas. Com ele no projeto, `push("/ordres")`, `replace` e `<Link href>`
+com um endereço que não existe não compilam, e o editor completa os que existem. Cada `build`, `run` e `dev` o põe em dia com os arquivos; apagar o arquivo volta a aceitar
+qualquer texto. O endereço que só se conhece rodando (um link recebido, uma notificação) vai por `openPath(texto)`.
+
 `ntsc compile` continua sendo a camada baixa (entry → assembly → binário). O
 `ts-native` só orquestra: manifesto, plataformas, host, device.
 

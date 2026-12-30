@@ -22,6 +22,16 @@ export function sourcesOf(appDir: string): string[] {
 }
 // `<a href>` in the pages of the app.
 export const writesLinks = (sources: readonly string[]): boolean => sources.some((text) => /<a[\s>/]/.test(text));
+// More windows than the one it starts with: `openWindow`, or a screen with `presentation: "window"`.
+export const opensWindows = (sources: readonly string[]): boolean => sources.some((text) => /\bopenWindow\b/.test(text));
+export const opensRoutesInWindows = (sources: readonly string[]): boolean => sources.some((text) => /\bpresentation\s*[:=]\s*\{?\s*["'`]window\b/.test(text));
+export const opensRoutesInModals = (sources: readonly string[]): boolean => sources.some((text) => /\bpresentation\s*[:=]\s*\{?\s*["'`](?:modal|transparentModal)\b/.test(text));
+// `Tabs` and `Drawer` of the kit, not one of the app with the same name.
+const fromKit = (name: string): RegExp => new RegExp(`\\bimport\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*["']ts-native-ui["']`), TABS = fromKit("Tabs"), DRAWER = fromKit("Drawer");
+export const hasTabs = (sources: readonly string[]): boolean => sources.some((text) => TABS.test(text));
+export const hasDrawer = (sources: readonly string[]): boolean => sources.some((text) => DRAWER.test(text));
+// `animation` of a screen; in the CSS of an app it is not a string of these.
+export const opensRoutesInCards = (sources: readonly string[]): boolean => sources.some((text) => /\banimation\s*[:=]\s*\{?\s*["'`](?:default|fade|slide_from_\w+)["'`]/.test(text));
 // A picture of the network, or one whose address is only known when the app runs. An address written whole is of a file of the app.
 const PICTURE = /<(?:img|source|\w*Image\w*)\b|\buri\s*:/, UNKNOWN = /["'`(]https?:|\b(?:src|source|srcSet)=\{(?!\s*(?:"[^"]*"|'[^']*'|`[^`$]*`|require\([^)]*\))\s*\})/;
 export const showsFarPictures = (css: string, sources: readonly string[]): boolean =>

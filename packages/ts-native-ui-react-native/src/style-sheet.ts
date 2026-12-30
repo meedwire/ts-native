@@ -22,9 +22,9 @@ function flatten(style: StyleProp): InlineStyle {
   }
   return whole;
 }
-function compose(first: StyleProp, second: StyleProp): StyleProp { return !first ? second : !second ? first : [first, second]; }
+function composeStyles(first: StyleProp, second: StyleProp): StyleProp { return !first ? second : !second ? first : [first, second]; }
 // The style that an element gets: what is one already goes as it is.
 export function styleOfProp(style: StyleProp): InlineStyle | undefined { return style === undefined || style === null || style === false ? undefined : isList(style) ? flatten(style) : style; }
 
 const absoluteFill: InlineStyle = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
-export const StyleSheet = { create, flatten, compose, absoluteFill, absoluteFillObject: absoluteFill, hairlineWidth: 1 };
+export const StyleSheet = { create, flatten, compose: composeStyles, absoluteFill, absoluteFillObject: absoluteFill, hairlineWidth: 1 };

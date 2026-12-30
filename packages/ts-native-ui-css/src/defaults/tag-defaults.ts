@@ -5,7 +5,7 @@ import "native:string";
 // elemento, e os de `font-size`, da do pai.
 // Nomes que nao sao tags: `native` e o <NativeView>, largo como o container e, sem altura dita, com a de um iframe; `input-*` e o <input> de cada
 // `type`, com a caixa que o Chrome pinta (13x13), ou `-plain` quando o CSS pede `appearance: none`, que so guarda a margem; `dialog-open` e o
-// <dialog open>, `-bar` e `-plain` sao a barra de <progress> e <meter> (`gauge.ts`), e `a-link` e o <a> com `href`, que e `a-active` enquanto alguem o aperta. Um nome depois de `hidden ` e o de um elemento com esse atributo.
+// <dialog open>, `dialog-modal` o que tambem tem `modal`, `-bar` e `-plain` sao a barra de <progress> e <meter> (`gauge.ts`), e `a-link` e o <a> com `href`, que e `a-active` enquanto alguem o aperta. Um nome depois de `hidden ` e o de um elemento com esse atributo.
 export const TAG_STYLES: string[] = [
   " div section main article header footer nav aside form fieldset figcaption li dt details summary ", "display:block",
   " span picture label a a-link a-active ", "display:inline",
@@ -36,6 +36,8 @@ export const TAG_STYLES: string[] = [
   " native ", "display:block",
   " dialog ", "display:none",
   " dialog-open ", "display:block;position:absolute;left:0;right:0;width:fit-content;height:fit-content;margin:auto;border:3px solid;padding:1em;background-color:#ffffff;color:#000000",
+  " dialog-modal ", "display:block;position:fixed;top:0;right:0;bottom:0;left:0;width:fit-content;height:fit-content;max-width:calc(100% - 6px - 2em);max-height:calc(100% - 6px - 2em);margin:auto;border:3px solid;padding:1em;overflow:auto;background-color:#ffffff;color:#000000",
+  " ::backdrop ", "display:block;position:fixed;top:0;right:0;bottom:0;left:0;background-color:rgba(0,0,0,0.1)",
   " h1 ", "display:block;font-size:2em;margin:0.67em 0",
   " h2 ", "display:block;font-size:1.5em;margin:0.83em 0",
   " h3 ", "display:block;font-size:1.17em;margin:1em 0",

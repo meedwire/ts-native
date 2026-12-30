@@ -111,6 +111,8 @@ export interface CascadeSheet {
   around: Map<string, boolean>;
   // Whether some of them read what the ones before it are, and not only how many: `a + b`, `a ~ b`, `:nth-of-type()`, `:nth-child(2 of .a)`.
   siblings: boolean;
+  // Whether some of them read how many elements their parent has: `:last-child`. Only then they are counted before they are written.
+  counts: boolean;
   // The states of an element that change something for the ones after it.
   beside: number;
   // Whether some rule has a transition.
@@ -349,10 +351,19 @@ function readsSiblings(part: SelectorPart): boolean {
   }
   return false;
 }
+function readsCount(part: SelectorPart): boolean {
+  for (const component of part.components) {
+    if (component.type === "pseudo-class" && (component.pseudoState === "last-child" || component.pseudoState === "only-child" || component.pseudoState === "nth-last-child")) return true;
+    for (const inner of component.group) for (const p of inner) if (readsCount(p)) return true;
+  }
+  return false;
+}
 // A rule that gives `content` to a box that an element makes: whether the box is the one after its children, whether it has words, and what the
 // element is by its tag, id, classes and attributes. The rest of the selector comes and goes, and the box is there without showing.
 export interface Maker { after: boolean; words: boolean; part: SelectorPart }
 export const M_BEFORE = 1, M_AFTER = 2, M_WORDS = 4;
+// What is behind a modal <dialog>. It is there without `content`.
+export const BACKDROP = "::backdrop";
 export const isMadeName = (tagName: string): boolean => tagName.charCodeAt(0) === 58;
 function noteMaker(sheet: CascadeSheet, name: string, parts: SelectorPart[], rule: CascadeRule): void {
   let words = false, makes = false;
@@ -443,7 +454,7 @@ function nameOf(components: SelectorComponent[]): string {
   return tag;
 }
 export function loadSheet(source: Stylesheet, width: number, height: number, dark = false): CascadeSheet {
-  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), siblings: false, beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height, dark };
+  const sheet: CascadeSheet = { source, buckets: new Map<string, CascadeSelector[]>(), ids: new Map<string, boolean>(), placed: [], placedOf: new Map<string, SelectorPart[][]>(), placedFor: new Map<string, SelectorPart[][]>(), around: new Map<string, boolean>(), siblings: false, counts: false, beside: 0, turns: false, states: new Map<string, number>(), inline: new Map<string, string>(), makes: [], width, height, dark };
   addRules(sheet, source, 0, 0);
   return sheet;
 }
@@ -470,13 +481,14 @@ function addRules(sheet: CascadeSheet, source: Stylesheet, first: number, lift: 
       const name = bucketOf(selector), bucket = buckets.get(name);
       if (bucket === undefined) buckets.set(name, [{ selector, rule: loaded }]); else bucket.push({ selector, rule: loaded });
       collectIds(ids, selector.parts);
-      if (isMadeName(name)) noteMaker(sheet, name, selector.parts, loaded);
+      if (isMadeName(name) && name !== BACKDROP) noteMaker(sheet, name, selector.parts, loaded);
       collectStates(states, selector.parts);
       sheet.beside |= statesBeside(selector.parts);
       for (let i = 0; i < selector.parts.length; i++) if (readsPlace(selector.parts[i]!)) {
         const parts = selector.parts.slice(0, i + 1), end = nameOf(selector.parts[i]!.components), known = sheet.placedOf.get(end);
         placed.push(parts);
         if (readsSiblings(selector.parts[i]!)) sheet.siblings = true;
+        if (readsCount(selector.parts[i]!)) sheet.counts = true;
         if (known === undefined) sheet.placedOf.set(end, [parts]); else known.push(parts);
         sheet.placedFor.clear();
         for (let j = 0; j < i; j++) for (const c of selector.parts[j]!.components) if (c.type !== "universal") sheet.around.set(c.type === "class" ? c.value : "", true);

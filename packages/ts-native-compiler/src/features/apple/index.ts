@@ -27,7 +27,7 @@ export const appleFeature: FeatureModule<null, null> = {
       const classesPath = path("all/classes"), blocksPath = path("all/blocks"), swift = code.length === 0 ? undefined : readSwift({ sdk: appleSdk(platform), files: code, arch, iosDeploymentTarget });
       const system = indexOf(platform, [...new Set([...names, ...swift?.frameworks ?? []])]);
       const { modules, classes, blocks } = generateApple({ index: swift === undefined ? system : joinIndexes([system, swift.index]), frameworks: names, words, imported, classesPath, blocksPath, arch, code: { files: code, link: swift?.link ?? [] } });
-      return { files: new Map([...[...modules].map(([name, source]): [string, string] => [path(name), source]), [classesPath, classes], ...blocks === undefined ? [] : [[blocksPath, blocks]] satisfies [string, string][]]) };
+      return { declaring: [classesPath, ...[...modules.keys()].map((name) => path(name))], files: new Map([...[...modules].map(([name, source]): [string, string] => [path(name), source]), [classesPath, classes], ...blocks === undefined ? [] : [[blocksPath, blocks]] satisfies [string, string][]]) };
     },
   },
   collectBindings: () => null,

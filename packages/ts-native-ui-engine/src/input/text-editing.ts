@@ -84,6 +84,28 @@ let __ntui_input_left = 0;
 let __ntui_input_marked = "";
 let __ntui_input_marked_at = 0;
 
+// O que uma pessoa esta escrevendo, para outra pagina ter o seu enquanto esta espera (`box-tree/seats.ts`).
+export interface NtuiTyping { key: string; caret: number; anchor: number; composition: string; chunks: string[]; letter: number; left: number; marked: string; markedAt: number; on: boolean; touched: boolean }
+export const NTUI_NOT_TYPING: NtuiTyping = { key: "", caret: 0, anchor: 0, composition: "", chunks: [], letter: 0, left: 0, marked: "", markedAt: 0, on: true, touched: false };
+export function ntuiInputSwap(next: NtuiTyping): NtuiTyping {
+  const was: NtuiTyping = {
+    key: __ntui_input_focus_key, caret: __ntui_input_caret, anchor: __ntui_input_anchor, composition: __ntui_input_composition, chunks: __ntui_input_chunks,
+    letter: __ntui_input_letter, left: __ntui_input_left, marked: __ntui_input_marked, markedAt: __ntui_input_marked_at, on: __ntui_input_caret_on, touched: __ntui_input_blink_interacted,
+  };
+  __ntui_input_focus_key = next.key;
+  __ntui_input_caret = next.caret;
+  __ntui_input_anchor = next.anchor;
+  __ntui_input_composition = next.composition;
+  __ntui_input_chunks = next.chunks.slice();
+  __ntui_input_letter = next.letter;
+  __ntui_input_left = next.left;
+  __ntui_input_marked = next.marked;
+  __ntui_input_marked_at = next.markedAt;
+  __ntui_input_caret_on = next.on;
+  __ntui_input_blink_interacted = next.touched;
+  return was;
+}
+
 function __ntui_input_bump_key(key: string): void {
   const slot = __ntui_input_slot(key);
   if (slot < 0) return;

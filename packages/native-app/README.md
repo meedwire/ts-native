@@ -5,7 +5,7 @@ O app diante do sistema, em macOS, Windows, Android e iOS, só em TypeScript. Ca
 | importar de | o que dá |
 | --- | --- |
 | `native-app` | `openLink(endereço)`, `quitApp()` (no iOS lança: um app não se encerra) |
-| `native-app/storage` | `dataFolder(id?)`, `openStore(nome, id?)` |
+| `native-app/storage` | `dataFolder(id?)`, `openStore(nome, id?)`, `createKv({ id, appId? })`, `existsKv(id, appId?)`, `deleteKv(id, appId?)` |
 | `native-app/activity` | `isActive()`, `onActiveChange(fn)` |
 | `native-app/links` | `onLink(fn)`: os endereços `meuapp://...` do app |
 
@@ -16,7 +16,7 @@ import { onLink } from "@meedwire/native-app/links";
 
 const settings = openStore("settings");              // lê o arquivo inteiro aqui
 const theme = settings.read("theme") ?? "light";     // da memória
-settings.write("theme", "dark");                     // grava depois desta volta
+settings.write("theme", "dark");                     // já no arquivo quando a chamada volta
 onActiveChange((active: boolean): void => { /* parar ou retomar o que é periódico */ });
 onLink((address: string): void => { /* "meuapp://pedido/7" */ });
 ```
@@ -25,12 +25,15 @@ onLink((address: string): void => { /* "meuapp://pedido/7" */ });
 
 **Não é lugar de segredo**: o arquivo é texto puro na pasta do app. Senha, token e chave vão em `native-secrets`.
 
-- A pasta: `~/Library/Application Support/<id>` (macOS), `%APPDATA%\<id>` (Windows), `filesDir` do app (Android), `Library/Application Support` do app (iOS). O id é o do app (`ts-native.json`); um programa de
-  terminal passa o seu (`openStore("x", "com.empresa.programa")`), e sem nenhum a chamada lança.
-- `write` e `remove` mudam a memória na hora; o arquivo é escrito uma vez depois da volta, ao lado, sincronizado e renomeado por cima. `flush()` escreve já.
-- Também é escrito quando o app deixa a frente e quando o processo termina por `exit`. Um processo morto à força entre a gravação e a volta seguinte perde essa gravação.
-- Um arquivo que não se lê inteiro é renomeado para `<nome>.bad-<ms>` e o armazenamento começa vazio.
-- A escrita é na thread do programa: guarde o que é pequeno (preferências, estado da tela), não um banco de dados.
+- A pasta: `~/Library/Application Support/<id>` (macOS), `%APPDATA%\<id>` (Windows), `filesDir` do app (Android), `Library/Application Support` do app (iOS),
+  `$XDG_DATA_HOME/<id>` ou `~/.local/share/<id>` (Linux, só o armazenamento). O id é o do app (`ts-native.json`); um programa de terminal passa o seu
+  (`openStore("x", "com.empresa.programa")`), e sem nenhum a chamada lança.
+- Cada mudança acrescenta só a chave que mudou, na própria chamada: um processo morto não a perde. `flush()` faz o `fsync`, contra queda de energia (no macOS e no iOS não é garantia: ver `native-kv`),
+  e é chamado sozinho quando o app deixa a frente e quando o processo termina por `exit`.
+- `openStore` guarda textos. `createKv` guarda também número, booleano, bytes e objeto conferido, com a API do `react-native-mmkv` sem os hooks: o contrato está
+  no `README.md` de `native-kv`.
+- O que não se entende no fim de um arquivo vai para `<arquivo>.bad`, e o que veio antes fica.
+- A escrita é na thread do programa, e um valor é gravado inteiro: para uma coleção, use uma chave por documento.
 - No Android, abra de um componente ou evento, não no topo de um módulo.
 
 ## Primeiro plano

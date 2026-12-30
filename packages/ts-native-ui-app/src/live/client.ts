@@ -7,7 +7,7 @@ import { foreign } from "native:ffi";
 import type { usize, utf8 } from "native:ffi";
 import { mem } from "native:mem";
 import { setInterval } from "native:timers";
-import { getRouterState, push, replace, signal, type UINode } from "@meedwire/ts-native-ui";
+import { getRouterState, openPath, signal, type UINode } from "@meedwire/ts-native-ui";
 import { Fragment, jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { channelOf, closeWire, leaveApp, loadCode, openWire, readWire, writeWire } from "./wire";
 
@@ -56,7 +56,7 @@ function take(own: LiveApp): void {
     own.sheet(parts[0] ?? "", parts[1] ?? "", (parts[2] ?? "").split("\u0001"), numbers);
   } else if (what === "say") say(liveText(body, ""), argument === "error");
   else if (what === "route") tell("route " + getRouterState().stack.join("\u0001"));
-  else if (what === "go") liveText(body, "").split("\u0001").forEach((path, at) => { if (at === 0) replace(path); else push(path); });
+  else if (what === "go") liveText(body, "").split("\u0001").forEach((path, at) => { openPath(path, at === 0); });
   else if (what === "leave") leaveApp();
   tell("done " + what + " " + argument);
 }

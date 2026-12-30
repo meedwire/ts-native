@@ -36,7 +36,7 @@ const USAGE = `uso:
   ts-native build [--platform a,b] [-O0|-O1|-O2] [--release] [--device]   (--device: iOS para um iPhone, sem assinatura; sem ele, o simulador)
   ts-native run   [--platform macos|windows|android|ios] [--screenshot[=WxH]] [--no-launch] [--release]
   ts-native dev   [--platform macos|android|ios]   (abre o app e leva a ele cada arquivo salvo, sem perder o estado)
-  ts-native types   (os modulos do sistema que o projeto importa, para o editor)
+  ts-native types   (os modulos do sistema que o projeto importa e os enderecos das paginas, para o editor)
   ts-native eject --platform macos|android
   ts-native update <o que>   (publica versoes do app pela rede, acompanha, pausa e cancela; "ts-native update" explica)
   ts-native cache [clean]   (o que o compilador guarda nesta maquina; TS_NATIVE_CACHE muda a pasta, TS_NATIVE_CACHE_MAX_MB o teto)
@@ -52,7 +52,9 @@ function optLevel(argv: string[]): BuildOptions["optLevel"] {
 
 async function writeTypes(root: string): Promise<number> {
   const { typesOfSystem } = await import("@meedwire/ts-native-compiler/types"), types = typesOfSystem([root]);
-  if (types === undefined) { console.log("[ts-native] nenhum modulo do sistema e importado aqui"); return 0; }
+  const { writeRouteTypes } = await import("@meedwire/ts-native-ui-app/route-types"), routes = writeRouteTypes(root);
+  if (routes !== undefined) console.log("[ts-native] routes.d.ts escrito: push, replace e <Link> so aceitam os enderecos das paginas");
+  if (types === undefined) { if (routes === undefined) console.log("[ts-native] nenhum modulo do sistema e importado aqui"); return 0; }
   writeFileSync(join(root, "native-modules.d.ts"), types);
   console.log(`[ts-native] native-modules.d.ts escrito (${Math.round(types.length / 1024)} KB)`);
   return 0;

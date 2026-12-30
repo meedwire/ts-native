@@ -4,16 +4,19 @@ import { dirname, isAbsolute, relative, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
-import { showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { hasDrawer, hasTabs, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { CARDS_CSS, DRAWER_CSS, ROUTE_MOTION, TABS_CSS } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, fontDeclarations, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
 import type { VirtualModule, VirtualModuleContext } from "./index.ts";
 import { fileOf } from "./packages.ts";
+import { routeTypesOf } from "./route-types.ts";
 import { createSvgAssetParts } from "./svg-asset-module.ts";
 
 // By number: the faces of `text/faces.ts`.
 
-interface PageParts { imports: string[]; setup: string; root: string }
+// TYPES: what the app says of its addresses, for the compiler to check.
+interface PageParts { imports: string[]; setup: string; root: string; types: string }
 
 // What a page is called in each layout around it: the folder of the next layout, or its own file, from the folder of the layout.
 export function screenNames(layouts: readonly string[], page: string): string[] {
@@ -40,11 +43,11 @@ function routedPages(entry: string, from: string): PageParts | undefined {
   }
   const rows = all.filter((route) => route !== home || redirect === undefined).map((route) =>
     `  { path: ${JSON.stringify(route.routeKind === "not-found" ? "" : route.routePath)}, layouts: [${route.layoutChain.map(nameOf).join(", ")}], names: ${JSON.stringify(screenNames(route.layoutChain, route.sourcePath))}, page: ${nameOf(route.sourcePath)} },`);
-  return { imports, setup: `  setRoutes([\n${rows.join("\n")}\n  ], ${JSON.stringify(redirect ?? "")});\n`, root: "jsx(RoutedPage, {})" };
+  return { imports, setup: `  setRoutes([\n${rows.join("\n")}\n  ], ${JSON.stringify(redirect ?? "")});\n`, root: "jsx(RoutedPage, {})", types: routeTypesOf(appDir!, all) };
 }
 
 function onePage(entry: string, from: string): PageParts {
-  return { imports: [`import __ntui_app from ${JSON.stringify(relativeModuleSpecifier(from, entry))};`], setup: "", root: "jsx(__ntui_app, {})" };
+  return { imports: [`import __ntui_app from ${JSON.stringify(relativeModuleSpecifier(from, entry))};`], setup: "", root: "jsx(__ntui_app, {})", types: "" };
 }
 
 // The class whose methods the program is: the Activity of the host.
@@ -126,7 +129,9 @@ function __ntui_command(what: number): void {
   else shown.screen?.undo(what === 3);
   __ntui_jobs();
 }
+// A modal closes before the page behind it goes anywhere.
 function __ntui_back(): number {
+  if (shown.screen?.closeModal() === true) { __ntui_jobs(); return 1; }
   if (!canGoBack()) return 0;
   back();
   __ntui_jobs();
@@ -267,7 +272,7 @@ abi.c(ntui_host_copied);
 
 // The window of Windows is in the same program (`ts-native-ui-windows/src/window.ts`): the last thing it does is to open it.
 const WINDOWS = `
-runWindow(shown, (ms: number, us: number): number => __ntui_frame(ms, us), __ntui_jobs);
+runWindow(shown, (ms: number, us: number): number => __ntui_frame(ms, us), __ntui_jobs, (): void => { ntui_tick(); });
 `;
 
 // The window of iOS is in the same program too (`ts-native-ui-ios/src/window.ts`), and never comes back either.
@@ -299,8 +304,10 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   registerHostTickFunction("ntui_tick", "__ntui_timers_ran", "__ntui_timer_failed");
   registerHostJobsFunction("__ntui_jobs", "__ntui_rejected");
 
-  const { css, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
-  const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), sources = sourcesOf(appDirOf(entry)), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
+  const { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
+  const sources = sourcesOf(appDirOf(entry)), modals = opensRoutesInModals(sources), cards = opensRoutesInCards(sources), drawer = hasDrawer(sources);
+  const css = (modals || cards || drawer ? ROUTE_MOTION : "") + (cards ? CARDS_CSS : "") + (hasTabs(sources) ? TABS_CSS : "") + (drawer ? DRAWER_CSS : "") + written;
+  const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
   let setup = baked.registerCalls + icons.registerCalls;
   for (const font of baked.registerCalls === "" ? [] : fonts) setup += `  __ntui_app_face(${JSON.stringify(font.family)}, ${font.weight}, ${JSON.stringify(font.style)}, ${JSON.stringify(font.assetPath)});\n`;
   setup += pages.setup;
@@ -311,7 +318,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
 
   // What opens a link goes in only for an app that has one.
   const links = writesLinks(sources);
-  if (links) setup += "  setLinks((address: string): void => { if (isInternalHref(address)) push(address); else openLink(address); });\n";
+  if (links) setup += "  setLinks((address: string): void => { if (isInternalHref(address)) openPath(address); else openLink(address); });\n";
 
   const android = context.platform === "android", owner = android ? activityIn(env.NTUI_ANDROID_JAVA_ROOT ?? resolve(dirname(entry), "android/app/src/main/java")) : undefined;
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
@@ -325,7 +332,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     `import { ntuiInputCompositionBegin, ntuiInputCompositionPushByte, ntuiInputCompositionText } from ${engine("input/text-editing.ts")};`,
     ...pages.imports, baked.importLines, icons.importLines,
   ];
-  if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, push } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
+  if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, openPath } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
   if (far) imports.push(`import { farPictures } from ${gpu("far-pictures.ts")};`);
   if (baked.registerCalls !== "") imports.push(`import { appFontBakeForPath, registerAppFontFace } from ${engine("text/app-fonts.ts")};`);
   if (android) {
@@ -341,7 +348,31 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
       `import { collectAfterFrame } from ${gpu("quad-gc.ts")};`,
     );
   }
-  const macos = context.platform === "darwin";
+  // More windows go in only for an app that opens them, and where the system has only one they are over the page.
+  const macos = context.platform === "darwin", windows = context.platform === "windows", opens = opensWindows(sources), routes = (macos || windows) && opensRoutesInWindows(sources);
+  let page = pages.root, first = "";
+  if ((macos || windows) && (opens || routes)) {
+    imports.push(`import { openWindows } from ${of(macos ? "@meedwire/ts-native-ui-macos" : "@meedwire/ts-native-ui-windows", "extra-windows.ts")};`);
+    first = "  openWindows(shown, __ntui_jobs);\n";
+    if (routes) {
+      imports.push('import { openRoutesInWindows } from "@meedwire/ts-native-ui/route-windows";');
+      first += "  openRoutesInWindows();\n";
+    }
+  } else if (opens) {
+    imports.push('import { PageAndWindows, openWindowsInPage } from "@meedwire/ts-native-ui/windows-in-page";');
+    first = "  openWindowsInPage();\n";
+    page = `jsx(PageAndWindows, { page: ${page} })`;
+  }
+  if (cards) {
+    imports.push('import { openRoutesInCards } from "@meedwire/ts-native-ui/route-cards";');
+    first += "  openRoutesInCards();\n";
+  }
+  if (modals) {
+    imports.push('import { PageAndModals, openRoutesInModals } from "@meedwire/ts-native-ui/route-modals";');
+    first += "  openRoutesInModals();\n";
+    page = `jsx(PageAndModals, { page: ${page} })`;
+  }
+  setup = first + setup;
   if (macos) {
     imports.push(
       'import { abi, type i32, type usize } from "native:ffi";',
@@ -354,7 +385,6 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
       `import { collectAfterFrame } from ${gpu("quad-gc.ts")};`,
     );
   }
-  const windows = context.platform === "windows";
   if (windows) imports.push(`import { runWindow } from ${of("@meedwire/ts-native-ui-windows", "window.ts")};`);
   const ios = context.platform === "ios" || context.platform === "ios-simulator";
   if (ios) {
@@ -375,10 +405,10 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     imports.push(`import { LivePage, startLive } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/ts-native-ui-app", "src/live/client.ts")))};`);
     live = LIVE.replace("__NTUI_CHANNEL__", () => JSON.stringify(channel));
   }
-  const root = context.live === undefined ? pages.root : `jsx(LivePage, { page: ${pages.root} })`;
+  const root = context.live === undefined ? page : `jsx(LivePage, { page: ${page} })`;
   const common = COMMON.replace("__NTUI_ROOT__", () => root).replace("__NTUI_SETUP__", () => setup);
   const host = android ? ANDROID.replace("__NTUI_CLASS__", () => owner!).replaceAll("__NTUI_JNI__", () => `Java_${owner!.replaceAll("_", "_1").replaceAll(".", "_")}_`) : macos ? MACOS : windows ? WINDOWS : ios ? IOS : "";
   // `runWindow` does not come back: what an app that is being developed starts is before it.
-  const source = [...imports, baked.declarations, faces, common, ...(live === "" ? [] : [live]), host].join("\n");
+  const source = [...imports, pages.types, baked.declarations, faces, common, ...(live === "" ? [] : [live]), host].join("\n");
   return { css, module: { virtualPath: from, source, excludeFromJniMetadata: android, providesSyntheticJniHost: android } };
 }

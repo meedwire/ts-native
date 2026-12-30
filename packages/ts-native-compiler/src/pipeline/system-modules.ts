@@ -31,7 +31,7 @@ export function createSystemProgram(params: {
   iosDeploymentTarget: string;
   /** The last module of the program, written from the types of all the others. */
   finish?: (program: ts.Program) => { path: string; source: string } | undefined;
-}): { program: ts.Program; errors: string[]; javaClasses: string[]; host: ts.CompilerHost } {
+}): { program: ts.Program; errors: string[]; javaClasses: string[]; host: ts.CompilerHost; /** The files that only declare. */ declaring: ReadonlySet<string> } {
   const { rootNames, compilerOptions, projectRoot, providers, platform, artifactMode, arch, iosDeploymentTarget } = params;
   const imported = new Map<SystemModules, { names: Set<string>; code: Set<string> }>();
   const pathOf = (provider: SystemModules, name: string): string => ts.sys.resolvePath(resolve(projectRoot, ".native-modules", provider.scheme, `${name.startsWith("/") || /^\w:[\\/]/.test(name) ? `code/${relative(projectRoot, name).replaceAll("..", "_")}` : name}.ts`));
@@ -66,9 +66,9 @@ export function createSystemProgram(params: {
     return last === undefined ? program : create(new Map([...files, [last.path, last.source]]), last.path);
   };
   const first = create(new Map());
-  if (imported.size === 0) return { program: finished(first, new Map()), errors: [], javaClasses: [], host: host! };
+  if (imported.size === 0) return { program: finished(first, new Map()), errors: [], javaClasses: [], host: host!, declaring: new Set() };
 
-  const words = new Set<string>(), errors: string[] = [], javaClasses: string[] = [], files = new Map<string, string>();
+  const words = new Set<string>(), errors: string[] = [], javaClasses: string[] = [], files = new Map<string, string>(), declaring = new Set<string>();
   for (const source of first.getSourceFiles()) if (!source.isDeclarationFile) for (const word of source.text.match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []) words.add(word);
   for (const source of first.getSourceFiles()) if (!source.isDeclarationFile) for (const pair of source.text.match(/\p{Lu}[\p{L}\p{N}_$]*\.[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []) words.add(pair);
   for (const [provider, { names, code }] of imported) {
@@ -81,8 +81,9 @@ export function createSystemProgram(params: {
     try {
       const made = provider.generate({ names: [...names].sort(), code: [...code].sort(), arch, iosDeploymentTarget, words, platform, artifactMode, path: (name) => pathOf(provider, name) });
       for (const [path, source] of made.files) files.set(path, source);
+      for (const path of made.declaring ?? []) declaring.add(path);
       if (made.javaClasses !== undefined) javaClasses.push(made.javaClasses);
     } catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
   }
-  return errors.length > 0 ? { program: first, errors, javaClasses, host: host! } : { program: finished(create(files), files), errors, javaClasses, host: host! };
+  return errors.length > 0 ? { program: first, errors, javaClasses, host: host!, declaring } : { program: finished(create(files), files), errors, javaClasses, host: host!, declaring };
 }

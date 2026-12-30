@@ -6,7 +6,7 @@ import {
   type ComponentState, type OwnedRun, type OwnerScope, type UIComponentNode, type UIElement, type UINode, type UIPropChildren,
 } from "@meedwire/ts-native-ui";
 import type { SelectorNode } from "@meedwire/ts-native-ui-css";
-import { Composer, nodeEnd, type NodeListener } from "./compose";
+import { Composer, earlyAround, nodeEnd, type NodeListener } from "./compose";
 import { sameAround } from "./cascade";
 import type { StyleBook, StyleKind } from "./styles";
 import { Chains, componentOf, forgetId, makeTreesWith, P_COMPONENT, P_ELEMENT, P_LIST, P_PAGE, P_SIGNAL, Tree, type Place } from "./tree";
@@ -146,8 +146,11 @@ class InstanceTree extends Tree {
     if (isElement(node)) return 1;
     if (isFragment(node)) return this.countAll(node.children, spotsOf(node.given, spot), around, outer);
     if (!isSignal(node) && !isComponentNode(node)) return 0;
-    const { content, seed, state } = this.lookIn(node, spot, around, outer);
-    return this.count(content, startSpot(content, 0), seed, state ?? outer);
+    const { content, seed, state } = this.lookIn(node, spot, around, outer), component = componentOf(node);
+    if (component !== undefined) earlyAround.push(component);
+    const n = this.count(content, startSpot(content, 0), seed, state ?? outer);
+    if (component !== undefined) earlyAround.pop();
+    return n;
   }
 
   private set(place: Place, spot: number, seed: number): void {

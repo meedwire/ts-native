@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-app",
-  "version": "0.0.5-beta",
+  "version": "0.0.6-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -26,6 +26,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@meedwire/native-kv": "workspace:*",
     "@meedwire/native-win32": "workspace:*"
   },
   "files": [

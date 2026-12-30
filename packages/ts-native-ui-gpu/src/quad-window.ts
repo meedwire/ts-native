@@ -15,7 +15,7 @@ import { collectWhenStill, PAGE_RAN } from "./quad-gc.ts";
 import { PictureReader } from "./quad-pictures.ts";
 import { QuadRenderer } from "./quad-renderer.ts";
 import type { QuadFrame } from "./quad-frame.ts";
-import { closeQuadSurface, openQuadSurface, presentQuads, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, sizeQuadSurface } from "./quad-surface";
+import { openQuadSurface, quadSurfaceFormat, closePicture, keepPrograms, openPicture, pictureState, type QuadSurface } from "./quad-surface";
 
 const QUAD_ROOM = 1 << 16;
 const AROUND_WHITE = { r: 1, g: 1, b: 1, a: 1 };
@@ -24,12 +24,19 @@ const PICTURE_LOOK = 4;
 // ms until a frame that had no picture of the system to draw in is tried again. The system may hold the program for a second at each try.
 const MISSED_LOOK = 500;
 
+// One for all the windows of the app: the letters and the pictures are in the GPU once.
+let quadRenderer: QuadRenderer | undefined = undefined;
+// For it, that may be made only after the other windows: it is at the first frame.
+let othersLayers: QuadRenderer["otherLayers"] = undefined;
+const quadReader = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
+// Where a page is painted, on its way to the GPU.
+const quadTable = reserveRegion(QUAD_ROOM * QUAD);
+
 export class QuadWindow {
   app: () => UINode;
   sheet: Stylesheet;
   screen: Screen | undefined = undefined;
-  renderer: QuadRenderer | undefined = undefined;
-  quads = reserveRegion(QUAD_ROOM * QUAD);
+  surface: QuadSurface | undefined = undefined;
   // Pixels.
   width = 0;
   height = 0;
@@ -39,7 +46,6 @@ export class QuadWindow {
   outerWidth = 0;
   outerHeight = 0;
   scale = 1;
-  open = false;
   // The person, or the hour, asks for dark.
   dark = false;
   // Of an app that has components of the system: what the window does with them.
@@ -56,32 +62,33 @@ export class QuadWindow {
   ran = false;
   // The instant of the last frame.
   now = 0;
-  pictures = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
+  pictures = quadReader;
 
   constructor(app: () => UINode, sheet: Stylesheet) {
     this.app = app;
     this.sheet = sheet;
   }
   // The place of the system to draw in: a layer, or a native window.
-  attach(handle: number): boolean {
-    this.open = openQuadSurface(handle, usesNativeViews());
+  attach(handle: number, through = usesNativeViews()): boolean {
+    this.detach();
+    this.surface = openQuadSurface(handle, through);
     this.stale = true;
-    if (this.open) sizeQuadSurface(this.outerWidth, this.outerHeight);
-    return this.open;
+    this.surface?.fitTo(this.outerWidth, this.outerHeight);
+    return this.surface !== undefined;
   }
   showNatives(layer: NativeLayer): void {
     this.natives = layer;
     onChangedWatchers((): void => { if (!this.running) layer.ask(); });
   }
   detach(): void {
-    this.open = false;
-    closeQuadSurface();
+    this.surface?.giveBack();
+    this.surface = undefined;
   }
   // The size of the surface, and what the system covers of it at each side, all in pixels. The page is in the rest.
   resize(outerWidth: number, outerHeight: number, scale: number, left = 0, top = 0, right = 0, bottom = 0): void {
     const width = outerWidth - left - right, height = outerHeight - top - bottom;
     if (width <= 0 || height <= 0) return;
-    if (outerWidth !== this.outerWidth || outerHeight !== this.outerHeight) sizeQuadSurface(outerWidth, outerHeight);
+    if (outerWidth !== this.outerWidth || outerHeight !== this.outerHeight) this.surface?.fitTo(outerWidth, outerHeight);
     this.outerWidth = outerWidth;
     this.outerHeight = outerHeight;
     this.left = left;
@@ -96,6 +103,8 @@ export class QuadWindow {
     this.dark = on;
     this.screen?.showDark(on);
   }
+  // Of an app with more than one window: where the renderer keeps the layers of those of another size.
+  static keepLayers(others: QuadRenderer["otherLayers"]): void { othersLayers = others; if (quadRenderer !== undefined) quadRenderer.otherLayers = others; }
   // Brings the page to an instant and draws it if it looks different. Returns in how many ms the next frame is due: 0 = the next one of the
   // display, -1 = when something happens.
   frame(now: number): number {
@@ -110,12 +119,12 @@ export class QuadWindow {
     }
     const looks = screen.frame(now);
     if (looks) this.stale = true;
-    if (this.stale && this.open) this.draw(screen);
+    if (this.stale && this.surface !== undefined) this.draw(screen, this.surface);
     this.pictures.look(screen);
     this.running = false;
     // A component told something while the page moved it.
     if (this.natives !== undefined && hasChangedWatchers()) return 0;
-    const missed = this.stale && this.open;
+    const missed = this.stale && this.surface !== undefined;
     const wait = Math.min(screen.wake, this.pictures.busy ? now + PICTURE_LOOK : Infinity, missed ? now + MISSED_LOOK : Infinity) - now;
     return wait <= 0 ? 0 : wait < 1e9 ? Math.ceil(wait) : -1;
   }
@@ -127,24 +136,25 @@ export class QuadWindow {
     const ran = this.ran;
     this.ran = false;
     if (collectWhenStill(rested, ran ? PAGE_RAN : entries)) return true;
-    const renderer = this.renderer;
+    const renderer = quadRenderer;
     if (!rested || renderer === undefined) return false;
     this.pictures.leave(this.now, (image): void => renderer.dropImage(image));
     const more = renderer.warm();
     if (!more) keepPrograms();
     return more;
   }
-  private draw(screen: Screen): void {
-    const count = screen.paint(this.quads, QUAD_ROOM), backdrop = screen.backdrop;
+  private draw(screen: Screen, surface: QuadSurface): void {
+    const count = screen.paint(quadTable, QUAD_ROOM), backdrop = screen.backdrop;
     if (backdrop !== this.backdrop) {
       this.backdrop = backdrop;
       this.around = { r: (backdrop & 255) / 255, g: ((backdrop >> 8) & 255) / 255, b: ((backdrop >> 16) & 255) / 255, a: 1 };
     }
-    presentQuads((device, target, encoder): void => {
-      let renderer = this.renderer;
+    surface.presentQuads((device, target, encoder): void => {
+      let renderer = quadRenderer;
       if (renderer === undefined) {
         renderer = new QuadRenderer(device, quadSurfaceFormat());
-        this.renderer = renderer;
+        renderer.otherLayers = othersLayers;
+        quadRenderer = renderer;
       }
       for (const up of pictureUploads.splice(0)) {
         if (up.drops !== 0) renderer.dropImage(up.drops);
@@ -152,7 +162,7 @@ export class QuadWindow {
       }
       this.pictures.uploaded();
       const frame: QuadFrame = {
-        width: this.width, height: this.height, left: this.left, top: this.top, quads: this.quads, count, spaces: spaceTable, spaceCount, matrices: matrixTable, matrixCount, gradients: gradientTable, gradientCount, gradientTurn,
+        width: this.width, height: this.height, left: this.left, top: this.top, quads: quadTable, count, spaces: spaceTable, spaceCount, matrices: matrixTable, matrixCount, gradients: gradientTable, gradientCount, gradientTurn,
         groups: groupTable, groupCount, layerCount, cuts: cutTable, cutCount, copies: copyTable, copyCount, sheetWidth: SHEET_WIDTH, sheetHeight, colorHeight, patches: patchTable, patchCount, sheetTurn,
       };
       renderer.encode(frame, target, this.around, encoder);

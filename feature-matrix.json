@@ -4732,6 +4732,101 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_modal",
+      "feature": "@meedwire/ts-native-ui/modal: <dialog open modal> na camada de cima, medido pela janela, com ::backdrop; a pagina de tras nao recebe toque, mouse, rolagem nem foco; Esc, voltar do sistema e clique fora pedem para fechar por onClose, como closedBy diz; Modal do ts-native-ui-react-native com transparent, animationType, onRequestClose, onShow e onDismiss",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_modal.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_MODAL_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_windows",
+      "feature": "@meedwire/ts-native-ui/janelas: openWindow e presentation \"window\" abrem outra janela do sistema no Windows e no macOS, com foco, tamanho e fechar proprios e os sinais do mesmo programa; onde o sistema so tem uma, openWindow cobre a tela por cima da pagina e a rota abre como pagina",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_windows.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_WINDOWS_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_route_modals",
+      "feature": "@meedwire/ts-native-ui/rotas: presentation \"modal\" e \"transparentModal\" abrem a tela por cima da pagina, com o layout da pasta, cabecalho, animacao e historico proprios; Esc e o voltar do sistema fecham; a pagina de tras continua com o endereco dela",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_modals.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_ROUTE_MODALS_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_route_tabs",
+      "feature": "@meedwire/ts-native-ui/rotas: `Tabs` e `Drawer`: cada tela fica como foi deixada (conteudo, rolagem e historico), a barra ou a lista troca entre elas, voltar passa pela primeira, a guarda tira a dela; o cabecalho e o da tela que aparece, com `headerLeft` e `headerRight`",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_tabs.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_ROUTE_TABS_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_route_cards",
+      "feature": "@meedwire/ts-native-ui/rotas: `animation` numa `Stack`: a pagina que chega passa por cima da anterior e a que sai vai embora por cima da que volta, cada uma com o seu cabecalho, tambem sobre abas; sem animacao num `replace` e na tela que diz `none`",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_cards.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_ROUTE_CARDS_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_scene_leave_animation",
       "feature": "@meedwire/ts-native-ui-engine/movimento: `leaveClassName` mantem na tela, sem toque nem handlers, o elemento fora do fluxo que o app tirou da arvore, ate a animacao ou transicao da classe acabar; depois some sem quadro a mais",
       "status": "supported",
@@ -17805,6 +17900,36 @@
       "quick": true
     },
     {
+      "id": "module_scope_method_named_address_of",
+      "feature": "método do programa chamado `addressOf` ou `symbolAddress` não é o do `native:ffi`: o nome de topo que ele recebe, repetido em outro módulo, é separado por módulo",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/module-scope/toplevel_collision_method_named_address_of.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "main: main",
+          "other: a! /b /c!"
+        ]
+      }
+    },
+    {
+      "id": "module_scope_method_named_address_of_o2",
+      "feature": "método do programa chamado `addressOf` em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/module-scope/toplevel_collision_method_named_address_of.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "main: main",
+          "other: a! /b /c!"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
       "id": "module_scope_import_alias_same_name_o2",
       "feature": "alias de import homônimo entre módulos em O2",
       "status": "supported",
@@ -28905,16 +29030,20 @@
     },
     {
       "id": "native_app_storage",
-      "feature": "native-app no macOS: pasta de dados do app e armazenamento chave -> texto que sobrevive ao processo (reaberto, morto depois do `flush`, encerrado sem ele, arquivo cortado ao meio guardado ao lado)",
+      "feature": "native-app no macOS e no Linux: pasta de dados do app e armazenamento sobre o native-kv que sobrevive ao processo sem `flush` (reaberto, morto com `SIGKILL`, encerrado), `createKv`, `existsKv` e `deleteKv` (de um aberto e de um fechado, com o `.bad` e o `.new`), segundo processo recusado, arquivo cortado em vários pontos, e o arquivo `.json` das versões anteriores trazido (o cortado, guardado ao lado)",
       "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/native-app/native_app_storage.ts",
       "assertions": {
         "exitCode": 0,
         "stdoutOrdered": [
-          "reopened [\"Pão de queijo 😀 \\\"x\\\"\\n\",null,[\"name\"]]",
+          "written [\"Pão de queijo 😀 \\\"x\\\"\\n\",null,[\"name\"]]",
           "killed [\"killed\",null,[\"name\"]]",
           "exit [\"left at exit\",null,[\"name\"]]",
+          "kv 42 count",
+          "deleted",
+          "second refused",
+          "brought [\"from before\",null,[\"name\",\"other\"]]",
           "NATIVE_APP_STORAGE_DONE"
         ]
       },
@@ -41099,6 +41228,211 @@
       },
       "optLevel": "O2",
       "quick": true
+    },
+    {
+      "id": "native_kv_types",
+      "feature": "native-kv no macOS: a API inteira de um armazenamento (texto, número, booleano, bytes e objeto conferido), getter do tipo errado lança TypeError com a chave, `getObject<T>` com campo faltando lança, `addOnValueChangedListener`, `ArrayBuffer`, `trim`, `importAllFrom`, `id`, `length`, `byteSize`, fechar e reabrir, e os bytes do formato com o CRC-32 do zlib",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "format 78,75,86,1,0,0,0,0,26,237,242,160,1,0,0,0,1,0,1,0,97,98",
+          "text escuro 😀",
+          "refused",
+          "keys logo order/42 sound theme volume | order/42",
+          "heard theme volume sound logo order/42 volume",
+          "state",
+          "buffer 7,9",
+          "trimmed 5",
+          "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
+          "reopened after logo order/42 sound theme lost 0",
+          "NATIVE_KV_TYPES_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_kv_types_o2",
+      "feature": "native-kv no macOS: a API inteira de um armazenamento (texto, número, booleano, bytes e objeto conferido), getter do tipo errado lança TypeError com a chave, `getObject<T>` com campo faltando lança, `addOnValueChangedListener`, `ArrayBuffer`, `trim`, `importAllFrom`, `id`, `length`, `byteSize`, fechar e reabrir, e os bytes do formato com o CRC-32 do zlib (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_types.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "format 78,75,86,1,0,0,0,0,26,237,242,160,1,0,0,0,1,0,1,0,97,98",
+          "text escuro 😀",
+          "refused",
+          "keys logo order/42 sound theme volume | order/42",
+          "heard theme volume sound logo order/42 volume",
+          "state",
+          "buffer 7,9",
+          "trimmed 5",
+          "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
+          "reopened after logo order/42 sound theme lost 0",
+          "NATIVE_KV_TYPES_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": false
+    },
+    {
+      "id": "native_kv_killed",
+      "feature": "native-kv no macOS: o que passou por `set` sobrevive a `SIGKILL` sem `flush`, também depois de o arquivo ser reescrito, e um segundo processo que abre o mesmo arquivo recebe erro enquanto ele está aberto",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_killed.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "killed written and killed lost 0",
+          "held",
+          "rewritten 500 written and killed 499 lost 0",
+          "NATIVE_KV_KILLED_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_kv_killed_o2",
+      "feature": "native-kv no macOS: o que passou por `set` sobrevive a `SIGKILL` sem `flush`, também depois de o arquivo ser reescrito, e um segundo processo que abre o mesmo arquivo recebe erro enquanto ele está aberto (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_killed.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "killed written and killed lost 0",
+          "held",
+          "rewritten 500 written and killed 499 lost 0",
+          "NATIVE_KV_KILLED_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": false
+    },
+    {
+      "id": "native_kv_disk",
+      "feature": "native-kv no macOS: o disco sozinho (`append`, `cut`, `replace`, `keepBad`, trava de um só dono)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_disk.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "appended 234567012+",
+          "replaced new file goes on",
+          "kept bad",
+          "reopened kept",
+          "NATIVE_KV_DISK_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_kv_disk_o2",
+      "feature": "native-kv no macOS: o disco sozinho (`append`, `cut`, `replace`, `keepBad`, trava de um só dono) (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_disk.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "appended 234567012+",
+          "replaced new file goes on",
+          "kept bad",
+          "reopened kept",
+          "NATIVE_KV_DISK_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": false
+    },
+    {
+      "id": "native_kv_disk_full",
+      "feature": "native-kv no macOS: a escrita que o sistema aceita só em parte (limite de tamanho de arquivo, POSIX), em `append` e em `replace`, que deixa o arquivo como estava",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_disk_full.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "full kept after",
+          "reopened kept after",
+          "NATIVE_KV_DISK_FULL_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_kv_disk_full_o2",
+      "feature": "native-kv no macOS: a escrita que o sistema aceita só em parte (limite de tamanho de arquivo, POSIX), em `append` e em `replace`, que deixa o arquivo como estava (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-kv/kv_disk_full.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "full kept after",
+          "reopened kept after",
+          "NATIVE_KV_DISK_FULL_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": false
+    },
+    {
+      "id": "native_firebase_local",
+      "feature": "native-firebase no macOS: entrar com senha e com token do servidor, e o Realtime Database (ler, gravar, escutar, consultar, transação, recusa das regras), contra servidores de mentira do próprio programa",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-firebase/firebase_local.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "app [DEFAULT] 1 true",
+          "nobody in PERMISSION_DENIED PERMISSION_DENIED",
+          "wrong password auth/invalid-credential",
+          "who ana Ana Ação",
+          "folder 3 with table",
+          "transaction true {\"table\":\"m3\",\"total\":21}",
+          "events +a +b +c ~b ~c -a",
+          "most b {\"table\":\"m2\",\"total\":50}",
+          "key 20 of others PERMISSION_DENIED",
+          "who aparelho-7 -",
+          "device aparelho-7 true",
+          "FIREBASE_LOCAL_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_firebase_local_o2",
+      "feature": "native-firebase: o mesmo programa em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-firebase/firebase_local.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "app [DEFAULT] 1 true",
+          "nobody in PERMISSION_DENIED PERMISSION_DENIED",
+          "wrong password auth/invalid-credential",
+          "who ana Ana Ação",
+          "folder 3 with table",
+          "transaction true {\"table\":\"m3\",\"total\":21}",
+          "events +a +b +c ~b ~c -a",
+          "most b {\"table\":\"m2\",\"total\":50}",
+          "key 20 of others PERMISSION_DENIED",
+          "who aparelho-7 -",
+          "device aparelho-7 true",
+          "FIREBASE_LOCAL_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": false
     }
   ]
 }

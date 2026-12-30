@@ -11,7 +11,7 @@ import { mem } from "native:mem";
 import { __ntsc_mem_value_address_native } from "native:ts";
 import "./accessor-pair.ts";
 
-const __ntsc_accessor_pair = foreign.lib("c").fn<(object: ptr, key: ptr) => ptr>("ntsc_object_accessor_pair");
+const __ntsc_accessor_slots = foreign.lib("c").fn<(object: ptr, key: ptr) => ptr>("ntsc_object_accessor_slots");
 
 @abi("value")
 function ntsc_object_accessor_get(object: unknown, getter: ((this: unknown) => unknown) | undefined): unknown {
@@ -34,7 +34,7 @@ export function __ntsc_object_accessor_delete(target: unknown, key: unknown, rem
   if (typeof target === "object" && target !== null) {
     const objectAddress = __ntsc_mem_value_address_native(target), name = "" + key;
     // Heap kind 1 is an object, the only one with a shape.
-    const pair = mem.readUsize(objectAddress, 0) === 1 ? __ntsc_accessor_pair(objectAddress, mem.readUsize(__ntsc_mem_value_address_native(name), 40)) : 0;
+    const pair = mem.readUsize(objectAddress, 0) === 1 ? __ntsc_accessor_slots(objectAddress, mem.readUsize(__ntsc_mem_value_address_native(name), 40)) : 0;
     if (pair !== 0) {
       mem.writeUsize(pair, 0, 2);
       mem.writeUsize(pair, 8, 2);

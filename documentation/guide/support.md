@@ -204,12 +204,14 @@ interface: prefira o IP ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §541).
 
 "Sim" diz que o pacote tem o código daquele sistema, ou que é só TypeScript e serve em todos; o que cada um faz está em [NATIVE_INTEROP](../reference/NATIVE_INTEROP.md).
 
+O `native-firebase` (login, Firestore e Realtime Database) tem página própria, com o que falta provar em cada sistema: [Firebase](firebase.md).
+
 <!-- map:system -->
 
 | Pacote | Dá | macOS | Windows | Android | iOS |
 |---|---|---|---|---|---|
 | `native-app` | `openLink`, `quitApp` | sim | sim | sim | sim |
-| `native-app/storage` | `atEnd`, `dataFolder`, `openStore` | sim | sim | sim | sim |
+| `native-app/storage` | `atEnd`, `createKv`, `dataFolder`, `deleteKv`, `existsKv`, `openStore` | sim | sim | sim | sim |
 | `native-app/activity` | `isActive`, `onActiveChange` | sim | sim | sim | sim |
 | `native-app/links` | `onLink` | sim | sim | sim | sim |
 | `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |
@@ -217,6 +219,7 @@ interface: prefira o IP ([KNOWN_ISSUES](../reference/KNOWN_ISSUES.md) §541).
 | `native-clipboard` | `readClipboard`, `writeClipboard` | sim | sim | sim | sim |
 | `native-file-picker` | `FilePickerError`, `pickFile`, `pickFiles` | sim | sim | sim | sim |
 | `native-image` | `crop`, `decodeImage`, `encodeJpeg`, `encodePng`, `resize` | sim | sim | sim | sim |
+| `native-kv` | `diskAt`, `kvOver`, `openKvAt`, `openedAt`, `textImage` | sim | sim | sim | sim |
 | `native-query` | `CancelledError`, `InfiniteQueryObserver`, `MutationCache`, `MutationObserver`, `QueriesObserver`, `QueryCache`, `QueryClient`, `QueryObserver`, `focusManager`, `hashKey`, `infiniteQueryOptions`, `isCancelledError`, `keepPreviousData`, `matchMutation`, `matchQuery`, `mutationOptions`, `notifyManager`, `onlineManager`, `partialMatchKey`, `queryOptions`, `replaceEqualDeep`, `skipToken`, `timeoutManager` | sim | sim | sim | sim |
 | `native-secrets` | `readSecret`, `removeSecret`, `writeSecret` | sim | sim | sim | sim |
 | `native-store` | `createStore` | sim | sim | sim | sim |
@@ -342,9 +345,9 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 
 **Desenho (`<svg>`):** `a`, `circle`, `ellipse`, `g`, `line`, `path`, `polygon`, `polyline`, `rect`, `svg`. Ainda não: `animate`, `animateMotion`, `animateTransform`, `clipPath`, `defs`, `desc`, `feBlend`, `feColorMatrix`, `feComponentTransfer`, `feComposite`, `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`, `feDistantLight`, `feDropShadow`, `feFlood`, `feFuncA`, `feFuncB`, `feFuncG`, `feFuncR`, `feGaussianBlur`, `feImage`, `feMerge`, `feMergeNode`, `feMorphology`, `feOffset`, `fePointLight`, `feSpecularLighting`, `feSpotLight`, `feTile`, `feTurbulence`, `filter`, `foreignObject`, `image`, `linearGradient`, `marker`, `mask`, `metadata`, `mpath`, `pattern`, `radialGradient`, `set`, `stop`, `switch`, `symbol`, `text`, `textPath`, `tspan`, `use`, `view`.
 
-**Atributos de qualquer elemento:** `class`, `hidden`, `id`, `leaveClassName`, `style`, `tabIndex`, `value`. Ainda não: `accesskey`, `autocapitalize`, `autocorrect`, `autofocus`, `contenteditable`, `dir`, `draggable`, `enterkeyhint`, `inert`, `inputmode`, `lang`, `nonce`, `part`, `popover`, `role`, `spellcheck`, `title`, `translate`, `writingsuggestions`, `data-*`, `aria-*`.
+**Atributos de qualquer elemento:** `autoFocus`, `class`, `hidden`, `id`, `leaveClassName`, `style`, `tabIndex`, `value`. Ainda não: `accesskey`, `autocapitalize`, `autocorrect`, `contenteditable`, `dir`, `draggable`, `enterkeyhint`, `inert`, `inputmode`, `lang`, `nonce`, `part`, `popover`, `role`, `spellcheck`, `title`, `translate`, `writingsuggestions`, `data-*`, `aria-*`.
 
-**Eventos:** `onAnimationCancel`, `onAnimationEnd`, `onAnimationIteration`, `onAnimationStart`, `onBlur`, `onChange`, `onClick`, `onError`, `onFocus`, `onInput`, `onLayout`, `onLoad`, `onPointerCancel`, `onPointerDown`, `onPointerMove`, `onPointerUp`, `onPress`, `onScroll`, `onSubmit`, `onToggle`, `onTransitionCancel`, `onTransitionEnd`, `onTransitionRun`, `onTransitionStart`. Ainda não: `onabort`, `onauxclick`, `onbeforeinput`, `onbeforematch`, `onbeforetoggle`, `oncancel`, `oncanplay`, `oncanplaythrough`, `onclose`, `oncommand`, `oncontextlost`, `oncontextmenu`, `oncontextrestored`, `oncopy`, `oncuechange`, `oncut`, `ondrag`, `ondragend`, `ondragenter`, `ondragleave`, `ondragover`, `ondragstart`, `ondrop`, `ondurationchange`, `onemptied`, `onended`, `onformdata`, `ongotpointercapture`, `oninvalid`, `onkeydown`, `onkeypress`, `onkeyup`, `onloadeddata`, `onloadedmetadata`, `onloadstart`, `onlostpointercapture`, `onmousedown`, `onmouseenter`, `onmouseleave`, `onmousemove`, `onmouseout`, `onmouseover`, `onmouseup`, `onpaste`, `onpause`, `onplay`, `onplaying`, `onpointerenter`, `onpointerleave`, `onpointerout`, `onpointerover`, `onpointerrawupdate`, `onprogress`, `onratechange`, `onreset`, `onresize`, `onscrollend`, `onsecuritypolicyviolation`, `onseeked`, `onseeking`, `onselect`, `onselectionchange`, `onselectstart`, `onslotchange`, `onstalled`, `onsuspend`, `ontimeupdate`, `ontouchcancel`, `ontouchend`, `ontouchmove`, `ontouchstart`, `onvolumechange`, `onwaiting`, `onwheel`.
+**Eventos:** `onAnimationCancel`, `onAnimationEnd`, `onAnimationIteration`, `onAnimationStart`, `onBlur`, `onChange`, `onClick`, `onClose`, `onError`, `onFocus`, `onInput`, `onLayout`, `onLoad`, `onPointerCancel`, `onPointerDown`, `onPointerMove`, `onPointerUp`, `onPress`, `onScroll`, `onSubmit`, `onToggle`, `onTransitionCancel`, `onTransitionEnd`, `onTransitionRun`, `onTransitionStart`. Ainda não: `onabort`, `onauxclick`, `onbeforeinput`, `onbeforematch`, `onbeforetoggle`, `oncancel`, `oncanplay`, `oncanplaythrough`, `oncommand`, `oncontextlost`, `oncontextmenu`, `oncontextrestored`, `oncopy`, `oncuechange`, `oncut`, `ondrag`, `ondragend`, `ondragenter`, `ondragleave`, `ondragover`, `ondragstart`, `ondrop`, `ondurationchange`, `onemptied`, `onended`, `onformdata`, `ongotpointercapture`, `oninvalid`, `onkeydown`, `onkeypress`, `onkeyup`, `onloadeddata`, `onloadedmetadata`, `onloadstart`, `onlostpointercapture`, `onmousedown`, `onmouseenter`, `onmouseleave`, `onmousemove`, `onmouseout`, `onmouseover`, `onmouseup`, `onpaste`, `onpause`, `onplay`, `onplaying`, `onpointerenter`, `onpointerleave`, `onpointerout`, `onpointerover`, `onpointerrawupdate`, `onprogress`, `onratechange`, `onreset`, `onresize`, `onscrollend`, `onsecuritypolicyviolation`, `onseeked`, `onseeking`, `onselect`, `onselectionchange`, `onselectstart`, `onslotchange`, `onstalled`, `onsuspend`, `ontimeupdate`, `ontouchcancel`, `ontouchend`, `ontouchmove`, `ontouchstart`, `onvolumechange`, `onwaiting`, `onwheel`.
 
 | Elemento | Atributos próprios | Ainda não |
 |---|---|---|
@@ -353,12 +356,12 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 | `<button>` | `disabled`, `type` | `command`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `popovertargetaction` |
 | `<del>` | nenhum | `cite`, `datetime` |
 | `<details>` | `open` | nada |
-| `<dialog>` | `open` | `closedby` |
+| `<dialog>` | `closedby`, `modal`, `open` | nada |
 | `<fieldset>` | `disabled` | nada |
 | `<form>` | nenhum | `acceptcharset`, `action`, `autocomplete`, `encoding`, `enctype`, `method`, `novalidate`, `rel`, `rellist`, `target` |
 | `<hr>` | nenhum | `color`, `size`, `width` |
 | `<img>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | `ismap` |
-| `<input>` | `autocapitalize`, `autocomplete`, `autocorrect`, `autofocus`, `checked`, `defaultchecked`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `name`, `placeholder`, `readonly`, `spellcheck`, `type` | `accept`, `alt`, `capture`, `dirname`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `height`, `max`, `min`, `minlength`, `multiple`, `pattern`, `popovertargetaction`, `required`, `size`, `src`, `step`, `webkitdirectory`, `width` |
+| `<input>` | `autocapitalize`, `autocomplete`, `autocorrect`, `checked`, `defaultchecked`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `name`, `placeholder`, `readonly`, `spellcheck`, `type` | `accept`, `alt`, `capture`, `dirname`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `height`, `max`, `min`, `minlength`, `multiple`, `pattern`, `popovertargetaction`, `required`, `size`, `src`, `step`, `webkitdirectory`, `width` |
 | `<ins>` | nenhum | `cite`, `datetime` |
 | `<label>` | `for` | nada |
 | `<li>` | nenhum | `type` |
@@ -368,7 +371,7 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 | `<progress>` | `max` | nada |
 | `<select>` | nenhum | `autocomplete`, `disabled`, `multiple`, `required`, `size` |
 | `<source>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | nada |
-| `<textarea>` | `autocapitalize`, `autocomplete`, `autocorrect`, `autofocus`, `cols`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `placeholder`, `readonly`, `rows`, `spellcheck` | `dirname`, `minlength`, `required`, `wrap` |
+| `<textarea>` | `autocapitalize`, `autocomplete`, `autocorrect`, `cols`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `placeholder`, `readonly`, `rows`, `spellcheck` | `dirname`, `minlength`, `required`, `wrap` |
 | `<ul>` | nenhum | `type` |
 
 <!-- /map:attributes -->

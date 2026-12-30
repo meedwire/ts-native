@@ -60,7 +60,8 @@ export const androidFeature: FeatureModule<null, null> = {
       const { modules, classes, listens } = generateAndroid({ library, packages, code: kotlin?.classes, words, imported, classesPath, roots: [...names.includes("app") ? [ACTIVITY] : [], ...starts ? [INTENT] : []] });
       for (const [name, source] of modules) files.set(path(name), source);
       if (names.includes("app")) files.set(path("app"), words === undefined ? `import { Activity, Intent } from "${classesPath}";\nexport const activity: Activity;\n/** Opens another Activity, and \`done\` gets what it answers: \`Activity.RESULT_OK\` and its Intent. */\nexport function ${START}${START_TYPE};\n` : appModule(classesPath, starts));
-      return { files: files.set(classesPath, classes), javaClasses: listens === true ? readKotlin([...code, LISTENER], androidJar()).jar : kotlin?.jar };
+      // Java gives the program what it calls as functions, and never asks for one of these classes: they are cut like those of Apple. `app` makes an object, and is not.
+      return { declaring: [classesPath, ...[...modules.keys()].map((name) => path(name))], files: files.set(classesPath, classes), javaClasses: listens === true ? readKotlin([...code, LISTENER], androidJar()).jar : kotlin?.jar };
     },
   },
   collectBindings: () => null,

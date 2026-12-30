@@ -143,7 +143,23 @@ Repetido em 2026-12-29, depois das mudanças que o Android pediu no código comu
 **Rodou num Redmi de verdade (Android 16, 2026-12-28)**, com um app de UI instalado por APK (17 MB) e o servidor local: boa (publicar, baixar a diferença, `reload()`, confirmar);
 cai ao abrir (SIGSEGV) e trava antes de desenhar, as duas de volta à anterior na abertura seguinte, sem serem oferecidas de novo; pausada não é oferecida, retomada chega; cancelada em
 uso, volta sozinha. O servidor contou oferecida, baixou, instalou, confirmou e voltou certo em cada caso.
-**Não rodou ainda:** o freio automático e a porcentagem com muitos aparelhos de verdade (só nos testes, com aparelhos simulados), disco cheio num aparelho.
+**De novo no mesmo Redmi, em 2026-12-29**, com o código da 0.0.5-beta e o servidor local. Um app instalado por APK, uma versão depois da outra:
+
+| Situação | O que o aparelho fez | O que o servidor contou |
+| --- | --- | --- |
+| Boa | baixou 17,7 KB no lugar de 16,75 MB, reabriu nela | confirmada |
+| Cai ao abrir | voltou à anterior na abertura seguinte (162,6 KB baixados) | desfeita, `crashed-opening` |
+| Trava antes de desenhar | voltou à anterior depois de fechar e reabrir | desfeita, `crashed-opening` |
+| Cai depois de confirmar | voltou à anterior | confirmada e depois desfeita, `crashed-after` |
+| Arquivo estragado | não instalou | recusada, `checksum` |
+| Rede cortada em 8,39 MB | continuou do byte 8.069.120 | pronta, sem baixar tudo de novo |
+| Pausada e retomada | só recebeu depois de retomada | confirmada |
+| Cancelada em uso | avisou na tela; a abertura seguinte já era a anterior | cancelada |
+| Cancelada depois de baixar | nunca abriu nela | cancelada |
+| Assinatura falsa | nunca viu a versão | publicação recusada (400) |
+
+Com 100 aparelhos **simulados** no mesmo servidor: 10%, 50% e 100% chegaram a 8, 56 e 100 deles; e o freio automático parou uma versão ruim em 20, sem os outros 80 a verem.
+**Não rodou ainda:** o freio automático e a porcentagem com muitos aparelhos de verdade (só com aparelhos simulados), disco cheio num aparelho.
 
 Contra servidor local, com o programa compilado, e cada caso conferido dos **dois** lados (o que o aparelho fez e o que o servidor contou):
 

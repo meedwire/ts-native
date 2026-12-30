@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/ts-native-ui-macos",
-  "version": "0.0.5-beta",
+  "version": "0.0.6-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -17,6 +17,7 @@
   },
   "description": "The host of a ts-native-ui app on macos.",
   "exports": {
+    "./extra-windows": "./src/extra-windows.ts",
     "./native-layer": "./src/native-layer.ts",
     "./pictures": "./src/pictures.ts",
     "./system-letters": "./src/system-letters.ts",
@@ -27,6 +28,8 @@
     "src"
   ],
   "dependencies": {
-    "@meedwire/ts-native-ui-engine": "workspace:*"
+    "@meedwire/ts-native-ui": "workspace:*",
+    "@meedwire/ts-native-ui-engine": "workspace:*",
+    "@meedwire/ts-native-ui-gpu": "workspace:*"
   }
 }

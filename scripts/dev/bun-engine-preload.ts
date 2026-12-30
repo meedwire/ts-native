@@ -31,6 +31,12 @@ const ENGINE_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["@meedwire/ts-native-ui/jsx-runtime", "./ts-native-ui/src/jsx-runtime.ts"],
   // By name too: an app with its own copy of the package in `node_modules` would have a second router, with an address of its own.
   ["@meedwire/ts-native-ui/router", "./ts-native-ui/src/router.ts"],
+  ["@meedwire/ts-native-ui/windows", "./ts-native-ui/src/windows.ts"],
+  ["@meedwire/ts-native-ui/windows-in-page", "./ts-native-ui/src/windows-in-page.ts"],
+  ["@meedwire/ts-native-ui/route-windows", "./ts-native-ui/src/route-windows.ts"],
+  ["@meedwire/ts-native-ui/route-modals", "./ts-native-ui/src/route-modals.ts"],
+  ["@meedwire/ts-native-ui/app-routes", "./ts-native-ui/src/app-routes.ts"],
+  ["@meedwire/ts-native-ui/route-cards", "./ts-native-ui/src/route-cards.ts"],
   ["@meedwire/ts-native-ui-css", "./ts-native-ui-css/src/index.ts"],
   ["@meedwire/ts-native-ui-engine", "./ts-native-ui-engine/src/index.ts"],
   ["@meedwire/ts-native-ui-test/scene-api", "./ts-native-ui-test/src/scene.ts"],

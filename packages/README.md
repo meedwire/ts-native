@@ -9,7 +9,7 @@ O nome da pasta é o nome do pacote. São quatro famílias, e a dependência só
 | `ts-native-ui` | o que um app importa: sinais, JSX, elementos, navegação |
 | `ts-native-ui-react` | O que um app importa de `react` (hooks, contexto, `memo`, tipos), para migrar um app React que já existe; o núcleo não depende dele |
 | `ts-native-ui-query` | O que um app importa de `@tanstack/react-query` (hooks e provider), sobre `native-query` e `ts-native-ui-react` |
-| `ts-native-ui-react-native` | View, Text, Pressable, ScrollView, FlatList, Image e TextInput, para migrar um app React Native que já existe; o núcleo não depende dele |
+| `ts-native-ui-react-native` | View, Text, Pressable, ScrollView, FlatList, Image, TextInput e Modal, para migrar um app React Native que já existe; o núcleo não depende dele |
 | `ts-native-ui-store` | O que um app importa de `zustand`: `create`, `useStore`, `useShallow` e `createWithEqualityFn`, sobre `native-store` e os hooks de `ts-native-ui-react` |
 | `ts-native-ui-engine` | o motor: árvore, estilo, layout, pintura e entrada (`src/box-tree/`) |
 | `ts-native-ui-css` | leitura do CSS |
@@ -29,6 +29,8 @@ O nome da pasta é o nome do pacote. São quatro famílias, e a dependência só
 | `native-image` | PNG e JPEG de bytes para RGBA e de volta, redimensionar e recortar |
 | `native-file-picker` | a janela do sistema para escolher arquivos: nome, tipo, tamanho e bytes |
 | `native-query` | dados do servidor em cache, com a API do TanStack Query 5: consultas, observadores, mutações |
+| `native-kv` | valores por chave num arquivo que só cresce com o que mudou: texto, número, booleano, bytes e objeto conferido, por caminho; o app o usa por `native-app/storage` |
+| `native-firebase` | login, Firestore e Realtime Database do Firebase, com os nomes da API modular oficial; não é um produto do Google |
 | `native-secrets` | segredos guardados pelo cofre do sistema |
 | `native-updates` | atualização do app pela rede: o que cada aparelho fez com cada versão, pausar, cancelar e voltar (Windows e Android: `documentation/reference/APP_UPDATES.md`) |
 | `native-store` | estado fora da tela, com a API do zustand 5: `createStore`, `persist`, `subscribeWithSelector`, `combine`, `redux` e `shallow` |

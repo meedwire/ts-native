@@ -1,12 +1,14 @@
-// A store of texts by key, in memory and in one file. This is what does not depend on the system: `storage.ts` gives it the file and the timer.
+// A store of texts by key, over the values of `native-kv`. This is what does not depend on the system: `storage.ts` gives it the files.
 import { JSON } from "native:json";
 import { Map } from "native:map";
+import { textImage, type Disk, type Kv } from "@meedwire/native-kv";
 
-/** The file of a store. What fails throws; only a file that is not there is `undefined`. */
+/** A whole file, as `files.ts` of each system gives it: what a version before this one kept is one. What fails throws; only a file that is not there is `undefined`. */
 export interface StoreFile {
   read(): Uint8Array | undefined;
-  /** Writes beside the file, syncs and takes its place: the file is always whole, the old one or the new one. */
-  write(bytes: Uint8Array): void;
+  exists(): boolean;
+  /** Does nothing when it is not there. */
+  remove(): void;
   /** Keeps a file that cannot be understood under another name. */
   setAside(): void;
 }
@@ -17,7 +19,7 @@ export interface Store {
   /** Says if there was one. */
   remove(key: string): boolean;
   keys(): string[];
-  /** Writes now what was not written yet. */
+  /** Writes now what the disk had refused, and waits until all is in the disk. */
   flush(): void;
 }
 
@@ -27,7 +29,7 @@ function entryOf(item: unknown): [string, string] | undefined {
   return typeof key === "string" && typeof value === "string" ? [key, value] : undefined;
 }
 
-/** The entries of a file, or `undefined` when it is not whole: a list of pairs only parses with its last bracket. */
+/** The entries of a file of the old form, or `undefined` when it is not whole: a list of pairs only parses with its last bracket. */
 export function readEntries(bytes: Uint8Array): Map<string, string> | undefined {
   const entries = new Map<string, string>();
   try {
@@ -42,51 +44,84 @@ export function readEntries(bytes: Uint8Array): Map<string, string> | undefined 
   return entries;
 }
 
-export function writeEntries(entries: Map<string, string>): Uint8Array {
-  const list: string[][] = [];
-  entries.forEach((value: string, key: string): void => { list.push([key, value]); });
-  return new TextEncoder().encode(JSON.stringify(list));
+/**
+ * `disk`, with what `old` has brought in when there is no file yet. The old file stays: an update over the network may go back to the version that
+ * reads only it. The new one is put whole, so a program that ends in the middle brings the old one again.
+ */
+export function migrating(disk: Disk, old: StoreFile): Disk {
+  return {
+    read: (): Uint8Array | undefined => {
+      const now = disk.read();
+      if (now !== undefined) return now;
+      const bytes = old.read();
+      if (bytes === undefined) return undefined;
+      const entries = readEntries(bytes);
+      if (entries === undefined) {
+        old.setAside();
+        return undefined;
+      }
+      const image = textImage(entries);
+      disk.replace(image);
+      return image;
+    },
+    append: (bytes: Uint8Array): void => disk.append(bytes),
+    cut: (length: number): void => disk.cut(length),
+    replace: (bytes: Uint8Array): void => disk.replace(bytes),
+    sync: (): void => disk.sync(),
+    keepBad: (bytes: Uint8Array): void => disk.keepBad(bytes),
+    close: (): void => disk.close(),
+  };
 }
 
-/** `later` runs a function after the turn that is running; `failed` hears of a writing that nobody was waiting for. */
-export function storeOver(file: StoreFile, later: (run: () => void) => void, failed: (error: unknown) => void): Store {
-  const bytes = file.read(), found = bytes === undefined ? undefined : readEntries(bytes);
-  if (bytes !== undefined && found === undefined) file.setAside();
-  const entries = found ?? new Map<string, string>();
-  let changed = false, waiting = false;
-  const flush = (): void => {
-    if (!changed) return;
-    file.write(writeEntries(entries));
-    changed = false;
+/** A write does not throw because of the disk: `failed` hears of it, and what did not go is tried again at the next change or `flush`. */
+export function storeOver(kv: Kv, failed: (error: unknown) => void): Store {
+  // What the disk refused: the text, or `null` for a key that was removed. It is what the store says until it goes.
+  const waiting = new Map<string, string | null>();
+  const give = (key: string, value: string | null): void => {
+    if (value === null) kv.remove(key);
+    else kv.set(key, value);
   };
-  // All the changes of a turn are one writing.
-  const touch = (): void => {
-    changed = true;
-    if (waiting) return;
-    waiting = true;
-    later((): void => {
-      waiting = false;
-      // What did not go stays to go with the next change or `flush`.
-      try { flush(); } catch (error) { failed(error); }
-    });
+  const drain = (): void => {
+    if (waiting.size === 0) return;
+    const keys: string[] = [];
+    waiting.forEach((_value: string | null, key: string): void => { keys.push(key); });
+    for (const key of keys) {
+      give(key, waiting.get(key) ?? null);
+      waiting.delete(key);
+    }
   };
+  const change = (key: string, value: string | null): void => {
+    if (waiting.size > 0) waiting.delete(key);
+    try {
+      drain();
+      give(key, value);
+    } catch (error) {
+      // A key that is not taken is the caller's mistake, and no other try changes it.
+      if (error instanceof RangeError) throw error;
+      waiting.set(key, value);
+      failed(error);
+    }
+  };
+  const has = (key: string): boolean => waiting.size > 0 && waiting.has(key) ? waiting.get(key) !== null : kv.contains(key);
   return {
-    read: (key: string): string | undefined => entries.get(key),
-    write: (key: string, value: string): void => {
-      if (entries.get(key) === value) return;
-      entries.set(key, value);
-      touch();
-    },
+    read: (key: string): string | undefined => waiting.size > 0 && waiting.has(key) ? waiting.get(key) ?? undefined : kv.getString(key),
+    write: (key: string, value: string): void => change(key, value),
     remove: (key: string): boolean => {
-      const there = entries.delete(key);
-      if (there) touch();
+      const there = has(key);
+      if (there) change(key, null);
       return there;
     },
     keys: (): string[] => {
+      const kept = kv.getAllKeys();
+      if (waiting.size === 0) return kept;
       const keys: string[] = [];
-      entries.forEach((_value: string, key: string): void => { keys.push(key); });
+      for (const key of kept) if (has(key)) keys.push(key);
+      waiting.forEach((value: string | null, key: string): void => { if (value !== null && !kv.contains(key)) keys.push(key); });
       return keys;
     },
-    flush,
+    flush: (): void => {
+      drain();
+      kv.flush();
+    },
   };
 }

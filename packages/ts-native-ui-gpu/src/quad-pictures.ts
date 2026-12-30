@@ -46,7 +46,13 @@ export class PictureReader {
   room = false;
   keepFar = KEPT_FAR;
 
+  // The pages of all the windows, when there is more than one: a picture that comes is for all that show it.
+  screens: (() => Screen[]) | undefined = undefined;
+
   constructor(disk: PictureDisk) { this.disk = disk; }
+  private tell(screen: Screen, what: (one: Screen) => void): void {
+    if (this.screens === undefined) what(screen); else for (const one of this.screens()) what(one);
+  }
   // Something is being decoded: it has to be looked at.
   get busy(): boolean { return this.reading.length > 0; }
   // Something came that no frame has seen.
@@ -100,7 +106,7 @@ export class PictureReader {
       this.waiting = false;
       this.room = true;
       for (const one of this.lost.splice(0)) {
-        screen.tree.pictureTried(one);
+        this.tell(screen, (page): void => page.tree.pictureTried(one));
         if (this.tried.indexOf(one) < 0) this.tried.push(one);
       }
     });
@@ -120,16 +126,14 @@ export class PictureReader {
   private sized(screen: Screen, id: number, file: PictureFile): void {
     if (pictures[id]?.state !== 0) return;
     pictureSized(id, file.width, file.height);
-    screen.tree.pictureArrived(id);
-    screen.changed();
+    this.tell(screen, (page): void => { page.tree.pictureArrived(id); page.changed(); });
   }
   // One that is on the screen stays there when a larger one does not come.
   private fail(screen: Screen, id: number, reason: string): void {
     const picture = pictures[id];
     if (picture !== undefined) pictureNotBack(picture);
     if (picture?.state !== 0) return;
-    screen.tree.pictureFailed(id, reason);
-    screen.changed();
+    this.tell(screen, (page): void => { page.tree.pictureFailed(id, reason); page.changed(); });
   }
   private take(screen: Screen): void {
     for (const read of this.reading.splice(0)) {
@@ -142,9 +146,9 @@ export class PictureReader {
         const back = this.tried.indexOf(id);
         if (back >= 0) {
           this.tried.splice(back, 1);
-          screen.tree.showAgain(id);
+          this.tell(screen, (page): void => page.tree.showAgain(id));
         }
-        screen.changed();
+        this.tell(screen, (page): void => page.changed());
       } else {
         if (file.room > 0) forgetRegion(file.address, file.room);
         this.fail(screen, id, file.width > 0 ? "the file could not be decoded" : "the file could not be opened");
@@ -156,10 +160,11 @@ export class PictureReader {
   leave(now: number, drop: (image: number) => void): void {
     if (pictureUploads.length > 0) return;
     let own = 0, far = 0;
-    const out: Picture[] = [];
+    const out: Picture[] = [], pages = this.screens?.() ?? [];
+    for (const page of pages) page.tree.seePictures();
     for (const picture of pictures) {
       const cover = picture.covers[0];
-      if (picture.svg >= 0 || cover === undefined || cover.image === 0 || !pictureAway(picture)) continue;
+      if (picture.svg >= 0 || cover === undefined || cover.image === 0 || !pictureAway(picture) || pages.some((page) => page.tree.pictureShows(picture.id))) continue;
       if (picture.away < 0) picture.away = now;
       if (!picture.far && now - picture.away < AWAY) continue;
       if (picture.far) far += cover.room; else own += cover.room;

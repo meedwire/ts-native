@@ -101,8 +101,11 @@ export interface UICheckedEvent {
   currentTarget: UICheckedTarget;
 }
 export type UIEventHandler = (event: UIPointerEvent) => unknown;
-// A person opened or closed a `<details>`.
+// A person opened or closed a `<details>`, or a modal `<dialog>` opened or closed.
 export interface UIToggleEvent { type: "toggle"; open: boolean; target: UIElement; currentTarget: UIElement }
+/** Who uses the app asked a modal `<dialog>` to close: Escape, the back of the system, or a click beside it. */
+export interface UICloseEvent { type: "close"; target: UIElement; currentTarget: UIElement }
+export type UICloseHandler = (event: UICloseEvent) => unknown;
 export type UIToggleHandler = (event: UIToggleEvent) => unknown;
 export type UIScrollEventHandler = (event: UIScrollEvent) => unknown;
 export type UILayoutEventHandler = (event: UILayoutEvent) => unknown;

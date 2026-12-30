@@ -28,9 +28,6 @@ const surfaceDl = foreign.lib("dl");
 const surfaceOwner = surfaceDl.fn<(address: ptr, out: ptr) => i32>("dladdr");
 
 let quadDevice: VulkanDevice | null = null;
-let quadSurface: VulkanSurface | undefined = undefined;
-let quadNative = 0;
-let through = false;
 let quadFormat: GPUTextureFormat = "rgba8unorm";
 
 export function quadWindowFromJava(env: JNIEnv, surface: jobject): number { return mem.addr(surfaceFromJava(env, surface)); }
@@ -45,47 +42,44 @@ export function setProgramFolder(folder: string): void { keepPipelinesIn(folder 
 export function keepPrograms(): void { quadDevice?.pipelines.save(); }
 export function quadSurfaceFormat(): GPUTextureFormat { return quadFormat; }
 // THROUGH: what is under the page is seen where the page is open.
-export function openQuadSurface(handle: number, seeThrough: boolean): boolean {
-  through = seeThrough;
+export function openQuadSurface(handle: number, through: boolean): QuadSurface | undefined {
   if (quadDevice === null) {
     addReadyShader(QUAD_WGSL, QUAD_STAGES);
     addReadyShader(FILTER_WGSL, FILTER_STAGES);
     quadDevice = createVulkanDeviceSync();
   }
-  closeQuadSurface();
-  if (quadDevice === null || handle === 0) return false;
-  quadNative = handle;
-  quadSurface = quadDevice.createSurface(handle);
-  return true;
+  return quadDevice === null || handle === 0 ? undefined : new QuadSurface(quadDevice, quadDevice.createSurface(handle), handle, through);
 }
-export function closeQuadSurface(): void {
-  quadSurface?.destroy();
-  quadSurface = undefined;
-  if (quadNative !== 0) surfaceRelease(quadNative);
-  quadNative = 0;
-}
-export function sizeQuadSurface(width: number, height: number): void {
-  if (quadSurface === undefined || width <= 0 || height <= 0) return;
-  try {
-    quadSurface.configure(quadFormat, width, height, GPUTextureUsage.RENDER_ATTACHMENT, through ? "premultiplied" : "opaque");
-  } catch (_error) {
-    quadFormat = "bgra8unorm";
-    quadSurface.configure(quadFormat, width, height, GPUTextureUsage.RENDER_ATTACHMENT, through ? "premultiplied" : "opaque");
+/** Where one window draws. NATIVE: the window of the system, that this holds. */
+export class QuadSurface {
+  constructor(readonly device: VulkanDevice, readonly own: VulkanSurface, readonly native: number, readonly through: boolean) {}
+  fitTo(width: number, height: number): void {
+    if (width <= 0 || height <= 0) return;
+    const alpha = this.through ? "premultiplied" : "opaque";
+    try {
+      this.own.configure(quadFormat, width, height, GPUTextureUsage.RENDER_ATTACHMENT, alpha);
+    } catch (_error) {
+      quadFormat = "bgra8unorm";
+      this.own.configure(quadFormat, width, height, GPUTextureUsage.RENDER_ATTACHMENT, alpha);
+    }
   }
-}
-// A surface the system took in the middle of a frame is a frame that is not shown: the next one comes with the new surface.
-// SETTLE puts the components of the system where this picture has them, so that both reach the screen together.
-export function presentQuads(record: (device: GPUDevice, target: GPUTextureView, encoder: GPUCommandEncoder) => void, settle: () => void): void {
-  settle();
-  const device = quadDevice, surface = quadSurface;
-  if (device === null || surface === undefined) return;
-  try {
-    const target = surface.acquireForEncoding().createView(), encoder = device.createCommandEncoder();
-    record(device, target, encoder);
-    device.queue.submit([encoder.finish()]);
-    // The window draws this picture itself and knows nothing of a GPU that is still at it.
-    if (through) device.queue.completePending();
-  } catch (_error) {}
+  // A surface the system took in the middle of a frame is a frame that is not shown: the next one comes with the new surface.
+  // SETTLE puts the components of the system where this picture has them, so that both reach the screen together.
+  presentQuads(record: (device: GPUDevice, target: GPUTextureView, encoder: GPUCommandEncoder) => void, settle: () => void): void {
+    settle();
+    const { device, own } = this;
+    try {
+      const target = own.acquireForEncoding().createView(), encoder = device.createCommandEncoder();
+      record(device, target, encoder);
+      device.queue.submit([encoder.finish()]);
+      // The window draws this picture itself and knows nothing of a GPU that is still at it.
+      if (this.through) device.queue.completePending();
+    } catch (_error) {}
+  }
+  giveBack(): void {
+    this.own.destroy();
+    surfaceRelease(this.native);
+  }
 }
 
 let quadLoaded = false;

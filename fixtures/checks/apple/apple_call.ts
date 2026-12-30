@@ -19,7 +19,8 @@ list.addObject("one");
 list.addObject(url);
 list.addObject(new Uint8Array([1, 0, 255]));
 check("whole", list.count === 3 && list.indexOfObject("one") === 0);
-check("too large for a number", said(() => { list.indexOfObject("missing"); }) === "RangeError: apple: the system answered an integer that a number cannot hold");
+check("NSNotFound", list.indexOfObject("missing") === 9223372036854775807);
+check("too large for a number", said(() => { NSString.stringWithString("9223372036854775806").longLongValue; }) === "RangeError: apple: the system answered an integer that a number cannot hold");
 check("negative", NSNumber.numberWithInteger(-5).integerValue === -5 && NSNumber.numberWithDouble(1.5).doubleValue === 1.5);
 check("not a whole of the system", said(() => { list.objectAtIndex(-1); }).startsWith("RangeError: apple: -1 is not a whole number from 0"));
 

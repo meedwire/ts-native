@@ -13,9 +13,9 @@ import { dirname, relative, resolve } from "node:path";
 import { loadNativeOnly, loadUiFixtures, runUiFixture, type UiFixture } from "./dev/bun-ui-harness.ts";
 import { keep, kept, removeScratch, scratchFolder } from "../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { sourceStamp } from "./lib/build-cache.ts";
-import { compileCommand } from "./lib/compile-cmd.ts";
+import { compileCommand, remoteWanted } from "./lib/compile-cmd.ts";
 
-const ROOT = resolve(import.meta.dir, ".."), RULER = "ts_native_ui_css_conformance_scoreboard", AT_ONCE = 3, SOME = 6;
+const ROOT = resolve(import.meta.dir, ".."), RULER = "ts_native_ui_css_conformance_scoreboard", AT_ONCE = remoteWanted() ? 6 : 3, SOME = 6;
 const SOURCES = ["cli.ts", "packages/ts-native-ui*", "packages/ts-native-compiler", "packages/ts-native-asm", "packages/ts-native-types", "packages/ts-native-module-kit", "packages/native-webgpu", ":(exclude)*.test.ts", ":(exclude)*.test.tsx", ":(exclude)*.md"];
 const args = process.argv.slice(2).filter((arg) => arg !== "--"), all = args.includes("--all"), part = args.find((arg) => !arg.startsWith("--")) ?? "";
 

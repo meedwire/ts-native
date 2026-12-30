@@ -790,6 +790,8 @@ export interface LoweringContext {
   freezing?: ReadonlySet<string>;
   /** The writes being lowered now with their question already made. */
   asking?: Set<ts.Node>;
+  /** The statements and the members of classes that the program does not reach (`pipeline/unreached-members.ts`). */
+  unreached?: ReadonlySet<ts.Node>;
   /** Values that a scope gives back when it ends (see `ownership.ts`), and the ones being lowered now. */
   ownership?: OwnershipPlan;
   /** The functions that go to other threads (features/threads/plan.ts). */
@@ -1186,6 +1188,7 @@ function lowerClassLike(
   if (ownName.step !== null) staticMembers.push(ownName.step);
 
   for (const [memberIndex, member] of node.members.entries()) {
+    if (ctx.unreached?.has(member) === true) continue;
     if (ts.isClassStaticBlockDeclaration(member)) {
       if (member.body.statements.length === 0) continue;
       staticMembers.push(classStepMetadata(lowerClassStaticBlock(member, `__class_field_init_${safeName}_block_${memberIndex}_${classId}`, ctx, { className, thisName, superName }), member));
@@ -4955,6 +4958,7 @@ export function lowerStatement(
     ctx.nativeAbiRegistrationSites?.has(nativeAbiRegistrationSiteKey(node))) {
     return [];
   }
+  if (ctx.unreached?.has(node) === true) return [];
   const lowered = lowerStatementInner(node, ctx);
   const owned = ctx.ownership !== undefined && ts.isSourceFile(node.parent) && !ts.isBlock(node) ? ctx.ownership.scopes.get(node) : undefined;
   const out = owned === undefined ? lowered : ownershipScope(owned, lowered);

@@ -8,7 +8,7 @@ import type { i32, ptr, u32, usize } from "native:ffi";
 const procUser = foreign.lib("user32");
 const procDefault = procUser.fn<(window: usize, message: u32, wide: usize, long: usize) => usize>("DefWindowProcW");
 const procOwn = procUser.fn<(window: usize, what: i32) => usize>("GetWindowLongPtrW");
-const procTake = foreign.indirect<(message: u32, wide: u32, long: u32, at: ptr) => i32>();
+const procTake = foreign.indirect<(window: usize, message: u32, wide: u32, long: u32, at: ptr) => i32>();
 
 /**
  * GWLP_USERDATA: the function of the app that takes the messages. It answers 0 for one that is for the
@@ -19,7 +19,7 @@ export const WINDOW_TAKER = -21;
 export function ntuiWindowProc(window: usize, message: u32, wide: usize, long: usize): usize {
   const taker = procOwn(window, WINDOW_TAKER);
   if (taker !== 0) {
-    const answer = procTake(taker, message, wide, long, long);
+    const answer = procTake(taker, window, message, wide, long, long);
     if (answer !== 0) return answer - 1;
   }
   return procDefault(window, message, wide, long);

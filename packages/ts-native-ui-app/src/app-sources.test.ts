@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ntui-sources-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -16,10 +16,27 @@ test("what a build wrote in the folder of the app is not a source of the app", (
   expect(writesLinks(sourcesOf(root))).toBe(false);
 });
 
+test("only an app that opens windows has what opens them", () => {
+  expect(opensWindows(['import { openWindow } from "@meedwire/ts-native-ui";'])).toBe(true);
+  expect(opensWindows(["const openWindows = 1;"])).toBe(false);
+  for (const own of ['options={{ presentation: "window" }}', "{ presentation: 'window', width: 480 }", 'options.presentation = "window"']) expect([own, opensRoutesInWindows([own])]).toEqual([own, true]);
+  for (const other of ['options={{ presentation: "card" }}', 'const presentation = "windows";']) expect([other, opensRoutesInWindows([other])]).toEqual([other, false]);
+});
+
 test("only an app that may show a picture of the network has what downloads one", () => {
   for (const own of ['<img src="logo.png" />', "<img src={'logo.png'} />", '<Image source={require("./logo.png")} />', 'fetch("https://a.test/orders")', '<a href="https://a.test">'])
     expect([own, showsFarPictures("", [own])]).toEqual([own, false]);
   for (const far of ['<img src="https://a.test/a.png" />', "<img src={photo} />", "<Image source={{ uri: row.photo }} />", "<img src={`https://a.test/${id}`} />"])
     expect([far, showsFarPictures("", [far])]).toEqual([far, true]);
   expect(showsFarPictures(".a { background: url(https://a.test/a.png); }", [])).toBe(true);
+});
+test("screens in modals", () => {
+  for (const own of ['options={{ presentation: "modal" }}', "{ presentation: 'transparentModal' }", 'options.presentation = "modal"']) expect([own, opensRoutesInModals([own])]).toEqual([own, true]);
+  for (const other of ['options={{ presentation: "card" }}', "<dialog modal open />", 'const presentation = "modals";']) expect([other, opensRoutesInModals([other])]).toEqual([other, false]);
+});
+
+test("only the Tabs and the Drawer of the kit bring their looks", () => {
+  for (const own of ['import { Tabs } from "@meedwire/ts-native-ui";', 'import {\n  Link,\n  Tabs,\n} from "@meedwire/ts-native-ui";']) expect(hasTabs([own])).toBe(true);
+  for (const other of ['import { Tabs } from "../tabs";', 'import { Link } from "@meedwire/ts-native-ui";\nimport { Tabs } from "./tabs";', 'import { TabsProps } from "@meedwire/ts-native-ui";']) expect([other, hasTabs([other])]).toEqual([other, false]);
+  expect([hasDrawer(['import { Drawer } from "@meedwire/ts-native-ui";']), hasDrawer(["<Drawer />"])]).toEqual([true, false]);
 });

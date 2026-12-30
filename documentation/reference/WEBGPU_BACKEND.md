@@ -53,6 +53,10 @@ presentQuads ─► submit ─► apresenta
 - `raster.ts`, no motor, é o modelo desses programas usado pelos testes; `bun run test:ui-chrome --gpu` confere o modelo com a GPU de verdade.
 - Mudou `quad-shader.ts`: rode `bun run scripts/generate/gen-quad-spirv.ts` e, com um PC, `gen-quad-dxbc.ts` (`quad-spirv.test.ts` e `quad-dxbc.test.ts` acusam o arquivo velho).
 
+### Mais de uma janela
+
+Cada janela tem a sua superfície (`QuadSurface`), e o dispositivo, os programas, a folha de letras e as imagens são um só (`quad-windows.ts`). Fechar solta a superfície.
+
 ### Vida das vistas e troca de tamanho da janela
 
 A textura é dona das suas vistas (`createView`): a vista da textura inteira é sempre a mesma e todas são soltas no `destroy()` da textura.

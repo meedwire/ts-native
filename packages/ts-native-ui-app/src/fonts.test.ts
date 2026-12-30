@@ -30,7 +30,7 @@ test("the first family of the list that exists", () => {
     clearTree();
     const tree = new Tree(new StyleBook(loadSheet(parse(`.t{${css}}`), 400, 700), { width: 400, height: 700, rootFontSize: 16, time: 0 }), 400, 700);
     tree.mount(jsx("div", { className: "t", children: "text" }));
-    return kindList.find((k) => k.node.className === "t")!.style.face;
+    return kindList.findLast((k) => k.node.className === "t")!.style.face;
   };
   expect(faceOf("font-family:'My Font', Roboto, sans-serif")).toBe(face);
   expect(faceOf("font-family:'My Font'")).toBe(face);

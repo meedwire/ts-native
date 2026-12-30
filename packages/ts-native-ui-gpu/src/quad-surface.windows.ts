@@ -11,32 +11,31 @@ import { FILTER_WGSL, QUAD_WGSL } from "./quad-shader.ts";
 
 export { closePicture, openPicture, pictureState, setQuadResources } from "./quad-picture-file.windows.ts";
 
-let quadSurface: D3D12Surface | undefined = undefined;
-let through = false;
-
 // What the driver compiled stays in a folder of the app for this machine.
 export function setProgramFolder(folder: string): void { keepPipelinesIn(folder + "\\gpu-programs.bin"); }
 export function keepPrograms(): void { D3D12Device.shared?.pipelines.save(); }
 export function quadSurfaceFormat(): GPUTextureFormat { return "bgra8unorm"; }
 // THROUGH: what is under the page is seen where the page is open.
-export function openQuadSurface(handle: number, seeThrough: boolean): boolean {
-  through = seeThrough;
+export function openQuadSurface(handle: number, through: boolean): QuadSurface | undefined {
   addReadyShader(QUAD_WGSL, QUAD_STAGES);
   addReadyShader(FILTER_WGSL, FILTER_STAGES);
   const device = createD3d12DeviceSync();
-  quadSurface = device === null || handle === 0 ? undefined : device.createSurface(handle);
-  return quadSurface !== undefined;
+  return device === null || handle === 0 ? undefined : new QuadSurface(device, device.createSurface(handle), through);
 }
-export function closeQuadSurface(): void { quadSurface = undefined; }
-export function sizeQuadSurface(width: number, height: number): void {
-  if (width > 0 && height > 0) quadSurface?.configure("bgra8unorm", width, height, GPUTextureUsage.RENDER_ATTACHMENT, through ? "premultiplied" : "opaque");
-}
-// SETTLE puts the components of the system where this picture has them, so that both reach the screen together.
-export function presentQuads(record: (device: GPUDevice, target: GPUTextureView, encoder: GPUCommandEncoder) => void, settle: () => void): void {
-  const device = createD3d12DeviceSync(), surface = quadSurface;
-  if (device === null || surface === undefined) return;
-  if (through) surface.beforePresent = settle;
-  const target = surface.getCurrentTexture().createView(), encoder = device.createCommandEncoder();
-  record(device, target, encoder);
-  device.queue.submit([encoder.finish()]);
+/** Where one window draws. */
+export class QuadSurface {
+  constructor(readonly device: D3D12Device, readonly own: D3D12Surface, readonly through: boolean) {}
+  fitTo(width: number, height: number): void {
+    if (width > 0 && height > 0) this.own.configure("bgra8unorm", width, height, GPUTextureUsage.RENDER_ATTACHMENT, this.through ? "premultiplied" : "opaque");
+  }
+  // SETTLE puts the components of the system where this picture has them, so that both reach the screen together.
+  presentQuads(record: (device: GPUDevice, target: GPUTextureView, encoder: GPUCommandEncoder) => void, settle: () => void): void {
+    const { device, own } = this;
+    if (this.through) own.beforePresent = settle;
+    const target = own.getCurrentTexture().createView(), encoder = device.createCommandEncoder();
+    record(device, target, encoder);
+    device.queue.submit([encoder.finish()]);
+  }
+  // The window is gone: so are the pictures it was shown with.
+  giveBack(): void { this.own.destroy(); }
 }

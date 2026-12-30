@@ -26,7 +26,7 @@ import { stateBitOf } from "./state-bits";
 //
 // Tres resultados, como no navegador:
 //   - VALIDO que casa: `parts` com componentes reais;
-//   - VALIDO que nunca casa (pseudo-elemento fora `::before` e `::after`, `:visited`, `:has()`, pseudo-classe que o
+//   - VALIDO que nunca casa (pseudo-elemento fora `::before`, `::after` e `::backdrop`, `:visited`, `:has()`, pseudo-classe que o
 //     motor ainda nao implementa): os componentes existem e nunca casam; numa lista
 //     (`.a, .a::marker`) o resto da lista continua valendo;
 //   - INVALIDO (sintaxe errada, pseudo desconhecida, combinador sobrando, An+B ruim):
@@ -54,7 +54,7 @@ interface SelectorCompoundScan {
   ok: boolean;
   end: number;
   components: SelectorComponent[];
-  // `::before` or `::after`: a box in what the compound matches.
+  // `::before`, `::after` or `::backdrop`: a box in what the compound matches.
   made: string;
 }
 
@@ -203,7 +203,7 @@ function selEndsAt(text: string, i: number): boolean {
 // The one with a box of its own at a colon, "" = none. CSS 2 wrote them with a single colon.
 function selMadeAt(text: string, i: number): string {
   const start = text.charCodeAt(i + 1) === 58 ? i + 2 : i + 1, name = "::" + lower(text.slice(start, selReadIdentEnd(text, start)));
-  return name === "::before" || name === "::after" ? name : "";
+  return name === "::before" || name === "::after" || name === "::backdrop" ? name : "";
 }
 
 function selScanCompound(text: string, start: number): SelectorCompoundScan {

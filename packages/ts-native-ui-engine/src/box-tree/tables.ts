@@ -29,6 +29,8 @@ export const N_W = 32, N_H = 36, N_BASE = 40, N_LAST = 44, N_EXTRA = 48, N_CONTA
 // the children go down one after the other, with little out of any of them: those in view are together. LEARNED: what is kept until the layout changes.
 export const B_STALE = 1, B_SIZES = 2, B_USED = 4, B_FORCED = 8, B_FREE = 16, B_THROUGH = 32, B_ESCAPES = 64;
 export const B_BREAK = 128, B_PERCENT = 256, B_OUTSIDE = 512, B_ELEMENT = 1024, B_SHARED = 2048, B_KNOWN = 4096, B_SCROLLS = 16384, B_LEAVING = 32768, B_MOVED = 65536, B_INK = 131072;
+// TOP: a modal <dialog>, or what is behind it: laid out in the window and painted after the page (`modals.ts`).
+export const B_TOP = 8192;
 export const B_LETS_OUT = 262144, B_ROWS = 524288, B_COLUMN = 1048576, B_LEARNED = B_KNOWN | B_ROWS;
 export const PAST_SHIFT = 21, PAST_MOST = 1023;
 

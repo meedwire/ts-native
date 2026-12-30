@@ -6,7 +6,8 @@ import { TAG_STYLES } from "@meedwire/ts-native-ui-css";
 
 const inPackage = (name: string, file: string): string => readFileSync(resolve(dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`))), file), "utf8");
 // Names that the engine gives to itself: `native` is <NativeView>, and one with a hyphen, that no tag of HTML has, is a kind of its tag (`input-radio`).
-const INSIDE = /^native$|-/;
+// `::backdrop` is a box that a modal <dialog> makes.
+const INSIDE = /^native$|^::|-/;
 
 // Bun takes any tag; the compiler refuses one without a type (TS2339), so a page that is right in Bun would not build (KNOWN_ISSUES §388).
 test("every tag with a default style has a type in the JSX", () => {

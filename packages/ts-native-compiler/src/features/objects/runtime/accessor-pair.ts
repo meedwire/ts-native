@@ -2,7 +2,7 @@
  * Finds the `get`/`set` pair of an object literal by its name (see `accessors.ts`). In the raw lane: every read and write
  * of such a name by a type that has a field comes here.
  */
-import { abi } from "native:ffi";
+import { abi, type ptr } from "native:ffi";
 import { mem } from "native:mem";
 
 "use raw";
@@ -33,8 +33,7 @@ function ntsc_accessor_entry(object: number, key: number): number {
 }
 
 /** Where the object keeps the getter of `key`, with the setter 8 bytes after; 0 without the pair, or with one that was deleted. */
-@abi("value", "raw-param", "raw-return")
-function ntsc_object_accessor_pair(object: number, key: number): number {
+function ntsc_accessor_slots(object: number, key: number): number {
   const entry = ntsc_accessor_entry(object, key);
   if (entry === 0) return 0;
   const word = mem.wordBytes();
@@ -43,6 +42,14 @@ function ntsc_object_accessor_pair(object: number, key: number): number {
   // 2 is the word of `undefined`.
   return mem.readUsize(pair, 0) === 2 && mem.readUsize(pair, 8) === 2 ? 0 : pair;
 }
+
+/** For the property helpers. */
+@abi("value", "raw-param", "raw-return")
+function ntsc_object_accessor_pair(object: number, key: number): number { return ntsc_accessor_slots(object, key); }
+
+/** For `accessors.ts`, which calls it by its C name. */
+function ntsc_object_accessor_slots(object: ptr, key: ptr): ptr { return ntsc_accessor_slots(object, key); }
+abi.c(ntsc_object_accessor_slots);
 
 /** The text of `key`, for an error. */
 @abi("value", "raw-param", "raw-return")

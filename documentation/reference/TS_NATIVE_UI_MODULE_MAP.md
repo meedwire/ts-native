@@ -32,6 +32,17 @@ app ──► ts-native-ui ◄── ts-native-ui-engine ──► ts-native-ui-
 | `events.ts` | O que cada handler recebe |
 | `inline-style.ts` | `style={{...}}` virado em texto CSS |
 | `router.ts` | Endereço atual, histórico, `Link`, parâmetros |
+| `windows.ts` | `openWindow`: outra janela do app, e o que o host faz com ela (`registerWindowHost`) |
+| `route-apart.ts` | O que janelas e modais de rota têm em comum: o endereço que abre fora da página ganha um histórico só dele |
+| `route-windows.ts` | `presentation: "window"`: a tela abre numa janela com endereço e histórico próprios |
+| `route-modals.ts` | `presentation: "modal"` e `"transparentModal"`: a tela abre por cima da página, que fica como estava |
+| `route-cards.ts` | `animation` numa `Stack`: cada página é um cartão que passa por cima da anterior |
+| `app-routes.ts` | Os endereços do app como tipo: `Href`, de `push` e `replace`, e `LinkHref`, de `<Link>` |
+| `route-scope.ts` | De quem é o endereço que um hook lê: da página, de um modal ou de uma aba, pelo lugar do componente |
+| `route-panes.ts` | Telas que ficam como estão enquanto outra aparece: o que `Tabs` e `Drawer` têm em comum |
+| `tabs.ts` | `Tabs`: a barra que troca entre as telas de um layout |
+| `drawer.ts` | `Drawer`: a lista lateral que troca entre elas, por cima da página ou fixa |
+| `windows-in-page.ts` | Onde o sistema só tem uma janela: `openWindow` é um modal que cobre a tela |
 | `native-host.ts` | JNIEnv e Activity para módulos nativos do app |
 | `activity.ts` | entrega a Activity a `android:app`; fora do Android não faz nada |
 | `activity.android.ts` | o mesmo, no Android: `provideActivity` de `android:host` |
@@ -135,6 +146,8 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/restyle.ts` | Dá a um elemento e ao seu conteúdo o estilo de outro estado | `tree`, `keyframes` |
 | `box-tree/transitions.ts` | `transition` | `tree` |
 | `box-tree/keyframes.ts` | `animation` | `tree` |
+| `box-tree/modals.ts` | O `<dialog modal>`: qual responde, quem tinha o foco antes dele, e como se pede para fechar | `screen`, `tree` |
+| `box-tree/seats.ts` | Um lugar por janela na tabela de nós, qual delas trabalha agora e os livros de estilo que elas dividem; só entra no app que abre janela | `quad-windows` |
 | `box-tree/leaving.ts` | Quem saiu da tela e ainda anima (`leaveClassName`): quem pode ficar e em que caixa | `tree` |
 | `box-tree/lists.ts`, `box-tree/list-heights.ts` | Linhas existentes de uma lista longa; soma das alturas | `tree` |
 | `box-tree/scroll.ts` | Até onde uma caixa rola; pontos de encaixe | `tree`, `screen`, `paint` |
@@ -174,6 +187,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | Arquivo | O que faz |
 | --- | --- |
 | `quad-window.ts` | Tudo o que um host chama; um quadro do começo ao fim |
+| `quad-windows.ts` | As outras janelas do app: abre e fecha depois do que está rodando, e põe uma por vez a trabalhar |
 | `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema |
 | `quad-picture-file.android.ts`, `quad-picture-file.windows.ts` | Imagem do app ou baixada: o tamanho na hora, os pontos por uma thread |
 | `quad-pictures.ts` | Traz as imagens da página: quais pedir e quando, quantas por vez, de que tamanho, e o que falhou de novo mais tarde; devolve a textura das que saíram da tela |
@@ -203,6 +217,8 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `font-bake/bake.ts`, `font-bake/outlines.ts`, `font-bake/ttf-reader.ts` | TTF para medidas e contornos |
 | `font-bake/raster.ts` | Para testes: outro desenho dos contornos, com que se compara o do motor |
 | `app-sources.ts` | O texto que o app escreveu, para o que só entra quando ele usa (`<a>`, SVG) |
+| `route-types.ts` | `routes.d.ts`: os endereços das páginas de `app/` como tipo, para o compilador e o editor conferirem |
+| `route-css.ts` | O CSS padrão das telas em modal, das que têm `animation`, de `Tabs` e de `Drawer`; vai antes do CSS do app, só no app que usa cada um |
 | `svg-asset-module.ts` | Arquivos SVG citados no app |
 | `packages.ts` | Onde está um arquivo de outro pacote, seja qual for a instalação |
 | `hosts.ts` | Monta, abre e fotografa o app em cada sistema |
@@ -228,6 +244,7 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `packages/ts-native-ui-macos/src/pictures.ts` | Lê o tamanho de uma imagem no macOS e no iOS, do app ou baixada, e pede os pixels a uma thread |
 | `packages/ts-native-ui-macos/src/picture-thread.ts` | A thread que decodifica a imagem por ImageIO |
 | `packages/ts-native-ui-windows/src/window.ts` | Janela, entrada e relógio no Windows |
+| `packages/ts-native-ui-{macos,windows}/src/extra-windows.ts` | As outras janelas do app: criar, desenhar, entrada, fechar. Só entra no app que as abre |
 | `packages/ts-native-ui-windows/src/window-proc.ts` | Mensagens do sistema para inteiros de 32 bits |
 | `packages/ts-native-ui-windows/src/child-proc.ts` | Mensagens de um componente do sistema: mouse sob a página e roda vão para a janela |
 | `packages/ts-native-ui-{android,macos,windows}/src/native-layer.ts` | Põe, move e tira os componentes do sistema (`NativeLayer`) |

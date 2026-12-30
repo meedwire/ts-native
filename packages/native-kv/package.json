@@ -1,0 +1,32 @@
+{
+  "name": "@meedwire/native-kv",
+  "version": "0.0.6-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/native-kv"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "Values by key, kept in one file that only grows by what changed: texts, numbers, booleans, bytes and checked objects, the same on macOS, iOS, Android, Windows and Linux.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-win32": "workspace:*"
+  },
+  "files": [
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

@@ -14,7 +14,10 @@ export function ntsc_windows_closure(value: i32): i32 {
   setTimeout(() => { console.log("tick"); }, 1);
   const parsed = Number("12") + value;
   const items = [parsed, parsed + 1];
+  // The pair of an object literal is found by plain C name when a key is deleted.
+  const pair: { size?: number; taken: number } = { get size(): number { return 1; }, taken: 2 };
+  delete pair.size;
   gcSetCooperative(0);
-  return gcCollect() + gcTelemetry(1) + gcLastMarkUs() + items.length + `${parsed}`.length;
+  return gcCollect() + gcTelemetry(1) + gcLastMarkUs() + items.length + (pair.size ?? 0) + `${parsed}`.length;
 }
 abi.c(ntsc_windows_closure);

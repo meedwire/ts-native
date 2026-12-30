@@ -12,8 +12,8 @@ import {
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
-import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
-import { INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
+import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind, resetKinds } from "./styles";
+import { BACKDROP, INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
 import { BAR, MARKER, TRIANGLE, barName, hasBar, isHead } from "./gauge";
 import { freeFragments } from "./fragments";
 import { filtersFull, resetFilters } from "./filters";
@@ -22,13 +22,16 @@ import { resetShapes } from "./shapes";
 import { reserveRegion } from "./memory";
 import {
   B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, F_ROOT, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS, STYLE,
-  F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, styleTable, stylesFull,
+  B_TOP, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, styleTable, stylesFull,
 } from "./tables";
 import { freeText, measureText, newText } from "./text";
 
 // The kind of each element, by the number of the node: what restyles it without the element.
 export const nodeKinds = reserveRegion(1 << 22);
-let nodeTop = 1;
+// The page at work has the nodes from `nodeBase` on: an app with one window has one page, that starts at the first (`seats.ts`).
+let nodeBase = 1, nodeTop = 1;
+export function seatNodes(base: number, top: number): void { nodeBase = base; nodeTop = top; }
+export function ownsNode(node: number): boolean { return node >= nodeBase && node < nodeTop; }
 // Where the next node goes, room for more of them at once, and giving back those from `at` on.
 export function nodeEnd(): number { return nodeTable + nodeTop * NODE; }
 export function newNodes(count: number): number {
@@ -66,16 +69,23 @@ export function releaseNodes(first: number, end: number): void {
 }
 // Empties the tree. With many styles in use they start over too, so the style book has to be a new one.
 export function clearTree(): boolean {
-  releaseNodes(nodeTable + NODE, nodeTable + nodeTop * NODE);
-  mem.fill(nodeTable, 0, nodeTop * NODE);
-  nodeTop = 1;
+  releaseNodes(nodeTable + nodeBase * NODE, nodeEnd());
+  undoNodes(nodeTable + nodeBase * NODE);
   if (!looksFull()) return false;
   resetLooks();
   return true;
 }
+// Whether the page at work starts the styles over when it is composed again: with others alive only when there is no room.
+export function startsLooks(): boolean { return letGo === undefined || looksFull(); }
 // Styles are not given back one by one: with many in use everything is composed again.
 export function looksFull(): boolean { return stylesFull() || transformsFull() || filtersFull(); }
-export function resetLooks(): void { resetStyles(); resetTransforms(); resetFilters(); resetShapes(); }
+// Pages that share the styles: before they start over, the others let go of theirs.
+let letGo: (() => void) | undefined = undefined;
+export function shareLooks(others: (() => void) | undefined): void { letGo = others; }
+// How many times the styles started over: a style book is of one of them.
+let looksTurn = 0;
+export function looksTurnOf(): number { return looksTurn; }
+export function resetLooks(): void { looksTurn += 1; letGo?.(); resetKinds(); resetStyles(); resetTransforms(); resetFilters(); resetShapes(); }
 
 // Receives each element and where its record is.
 export type NodeListener = (element: UIElement, node: number) => void;
@@ -148,7 +158,7 @@ function attributeOf(e: UIElement, name: string): string | undefined {
 export function isLink(e: UIElement): boolean { return e.tagName === "a" && e.props.href !== undefined && e.props.href !== null; }
 // What the sheet of the browser calls an element.
 function defaultsOf(e: UIElement, tag: string, control: number): string {
-  const name = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag === "dialog" && attributeOn(e, "open") ? "dialog-open" : tag === "a" && isLink(e) ? "a-link" : tag;
+  const name = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag === "dialog" && openOf(e) ? (attributeOn(e, "modal") ? "dialog-modal" : "dialog-open") : tag === "a" && isLink(e) ? "a-link" : tag;
   return attributeOn(e, "hidden") ? "hidden " + name : name;
 }
 function stateOf(e: UIElement, tag: string): number {
@@ -161,18 +171,21 @@ function stateOf(e: UIElement, tag: string): number {
   if (textOf(e.props.placeholder).length > 0 && textOf(e.props.value).length === 0) bits |= SELECTOR_STATE_PLACEHOLDER_SHOWN;
   return bits;
 }
-function countElements(e: UIElement): number {
+// How many elements are among NODES. KNOWN: what a component that is there already gave, that does not run again.
+function countIn(nodes: UINode[], known: (node: UIComponentNode) => UINode | undefined): number {
   let n = 0;
-  for (let i = 0; i < e.children.length; i++) n += countIn(e.children[i]!);
-  return n;
-}
-function countIn(child: UINode): number {
-  if (isElement(child)) return 1;
-  if (isSignal(child)) return countIn(nodeFromSignal(child));
-  if (isComponentNode(child)) return countIn(runEarly(child).value);
-  if (!isFragment(child)) return 0;
-  let n = 0;
-  for (let i = 0; i < child.children.length; i++) n += countIn(child.children[i] ?? "");
+  for (let i = 0; i < nodes.length; i++) {
+    const child = nodes[i]!;
+    if (isElement(child)) n += 1;
+    else if (isSignal(child)) n += countIn([nodeFromSignal(child)], known);
+    else if (isFragment(child)) n += countIn(child.children, known);
+    else if (isComponentNode(child)) {
+      const value = known(child) ?? runEarly(child).value;
+      earlyAround.push(child);
+      n += countIn([value], known);
+      earlyAround.pop();
+    }
+  }
   return n;
 }
 
@@ -182,7 +195,7 @@ export function onlySpaces(text: string): boolean {
 }
 // What stands for the box an element makes where the page asks for an element.
 const madeElement = (tagName: string): UIElement => ({ nodeKind: NODE_ELEMENT, tagName, props: {}, children: [], key: undefined, id: "", className: "" });
-const MADE_BEFORE = madeElement("::before"), MADE_AFTER = madeElement("::after");
+const MADE_BEFORE = madeElement("::before"), MADE_AFTER = madeElement("::after"), MADE_BACKDROP = madeElement(BACKDROP);
 // The style of the text in one: it takes no room while there is nothing to say.
 export function madeTextStyle(book: StyleBook, kind: StyleKind, text: string): number {
   return text.length === 0 || (kind.style.flex && onlySpaces(text)) ? book.hiddenStyle() : bareTextStyle(kind.style);
@@ -204,6 +217,8 @@ export function cased(text: string, how: number): string {
 // A component that is run before its place is reached, to count its elements. The run is used once.
 export interface EarlyRun { run: OwnedRun<UINode>; scope: OwnerScope }
 const earlyRuns = new Map<UIComponentNode, EarlyRun>();
+// The components around what runs early that have no place yet, from the outside in.
+export const earlyAround: UIComponentNode[] = [];
 function runEarly(node: UIComponentNode): OwnedRun<UINode> {
   const known = earlyRuns.get(node);
   if (known !== undefined) return known.run;
@@ -222,6 +237,7 @@ export function takeEarlyRun(node: UIComponentNode): EarlyRun | undefined {
 export function dropEarlyRuns(): void {
   for (const early of earlyRuns.values()) releaseOwnerScope(early.scope);
   earlyRuns.clear();
+  earlyAround.length = 0;
 }
 
 // Writes the nodes of a signal or of a component; without one, their value now is written like anything else.
@@ -276,13 +292,14 @@ export class Composer {
 
   // The page: a block of the width of the viewport around the root of the app.
   pageKind(): StyleKind {
+    this.top ??= this.book.page;
     if (this.top === undefined) {
       const base = firstStyle(), node: SelectorNode = { tagName: "div", id: "", className: "" }, plain = this.book.styleFor(base, node);
       base.id = plain.id;
       base.line = plain.line;
       const s = styleTable + plain.id * STYLE;
       mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) | F_ROOT);
-      this.top = newKind(node, plain, PAGE, 0);
+      this.top = this.book.page = newKind(node, plain, PAGE, 0);
     }
     return this.top;
   }
@@ -301,7 +318,11 @@ export class Composer {
     for (let i = 0; i < nodes.length; i++) if (this.child(nodes[i]!, parent, kind, above)) outside = true;
     return outside;
   }
-  elementsIn(e: UIElement): number { return countElements(e); }
+  // KNOWN says what one that is there already gave.
+  elementsIn(e: UIElement): number { this.counted.length = 0; return countIn(e.children, this.known); }
+  known: (node: UIComponentNode) => UINode | undefined = () => undefined;
+  // Those it said in this count: two that are alike are two of them.
+  counted: number[] = [];
   // The element before, for sheets with rules about places.
   last: SelectorNode | undefined = undefined;
   // Each returns whether something inside is out of the flow. `above` is the parent for selectors.
@@ -333,7 +354,7 @@ export class Composer {
     return {
       tagName: e.tagName, id: idTextOf(e), className: this.className(e), defaultsName, attributes, stateBits, parent: above, previousSibling: before,
       siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1,
-      childCount: this.book.sheet.placed.length === 0 ? undefined : isListContent(e) ? e.rowKeys.length : this.elementsIn(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
+      childCount: !this.book.sheet.counts ? undefined : isListContent(e) ? e.rowKeys.length : this.elementsIn(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
     };
   }
   // The same for an element of a block.
@@ -420,6 +441,13 @@ export class Composer {
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, own.at);
     this.finish(at, false);
   }
+  // What is behind a modal is the first thing in it, and `paint.ts` puts it under the modal.
+  backdrop(kind: StyleKind, parent: number): void {
+    const own = this.book.kindFor(kind, BACKDROP, BACKDROP, "", "", 0), at = this.newNode(own.style.id, parent, B_ELEMENT | B_TOP);
+    mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, own.at);
+    this.listener(MADE_BACKDROP, at);
+    this.finish(at, false);
+  }
   element(e: UIElement, parent: number, inside: StyleKind, above: SelectorNode | undefined): boolean {
     const tag = e.tagName, control = tag === "input" ? controlKind(e) : 0, count = e.children.length;
     const defaults = defaultsOf(e, tag, control), state = statesIn(stateOf(e, tag), inside.node);
@@ -429,11 +457,14 @@ export class Composer {
     const out = own.outside, only = count === 1 ? e.children[0]! : undefined;
     const makes = this.book.sheet.makes.length === 0 || (control === 0 && " input img svg br native textarea select iframe progress meter ".includes(` ${tag} `)) ? 0 : this.book.makesFor(kind), words = (makes & M_WORDS) !== 0;
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, kind.at);
+    const top = tag === "dialog" && openOf(e) && attributeOn(e, "modal");
+    if (top) mem.writeI32(at, N_BITS, mem.readI32(at, N_BITS) | B_TOP);
     this.listener(e, at);
+    if (top) this.backdrop(kind, at);
     // A <summary> has the triangle that says whether what comes after it is there.
     const heads = isHead(kind.node);
     if (heads) this.bar(kind, MARKER, at);
-    let outside = (makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words);
+    let outside = (makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words) || top;
     if (tag === "input" && control === 0) this.fieldText(e, at, own);
     else if (tag === "textarea") this.areaText(e, at, own);
     else if (hasBar(tag)) this.bar(kind, barName(e), at);

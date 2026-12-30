@@ -194,6 +194,44 @@ export function TextInput(props: TextInputProps): UINode {
   );
 }
 
+export interface ModalProps {
+  visible?: boolean;
+  // What is behind it goes on being seen. Without it the modal is white.
+  transparent?: boolean;
+  animationType?: "none" | "slide" | "fade";
+  // The back of the system and Escape. It is the app that closes the modal.
+  onRequestClose?: () => void;
+  onShow?: () => void;
+  // It closed. The animation of leaving may still be on its way.
+  onDismiss?: () => void;
+  className?: string;
+  style?: StyleProp;
+  testID?: string;
+  nativeID?: string;
+  children?: UIChildren;
+}
+
+// The modal of React Native covers the window: what darkens the page is a `View` of the app.
+export function Modal(props: ModalProps): UINode {
+  if (props.visible === false) return "";
+  const { animationType, onDismiss, onRequestClose, onShow } = props, moves = animationType === "slide" || animationType === "fade";
+  const base = (props.transparent === true ? "ntui-rn-modal" : "ntui-rn-modal ntui-rn-modal-white") + (moves ? " ntui-rn-modal-" + animationType : "");
+  return (
+    <dialog
+      open
+      modal
+      style={styleOfProp(props.style)}
+      id={props.nativeID ?? props.testID}
+      className={rnClassName(base, props.className)}
+      leaveClassName={moves ? "ntui-rn-modal-" + animationType + "-out" : undefined}
+      onClose={onRequestClose === undefined ? undefined : () => onRequestClose()}
+      onToggle={onShow === undefined && onDismiss === undefined ? undefined : (event) => { if (event.open) onShow?.(); else onDismiss?.(); }}
+    >
+      {props.children}
+    </dialog>
+  );
+}
+
 export interface ScrollViewProps extends ViewProps {
   horizontal?: boolean;
 }

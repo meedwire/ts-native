@@ -102,9 +102,18 @@ export function appleWholeIn(value: number, least: number, most: number): number
   return value;
 }
 
+/** `NSNotFound`, the one answer that is no quantity: the largest integer of 64 bits, as a number reads it. */
+const NOT_FOUND = 9223372036854775807;
+function appleIsNotFound(value: ptr): boolean {
+  const word = new Uint8Array(8);
+  mem.writePtr(mem.bytes(word), 0, value);
+  return word.every((byte, at) => byte === (at === 7 ? 127 : 255));
+}
+
 // What comes out, still in the pool of the call.
 export function appleWholeOut(value: ptr, signed: boolean): number {
   const whole = wholeOf(value, signed);
+  if (whole === null && appleIsNotFound(value)) return NOT_FOUND;
   if (whole === null) throw new RangeError("apple: the system answered an integer that a number cannot hold");
   return whole;
 }

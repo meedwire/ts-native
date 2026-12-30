@@ -1,0 +1,34 @@
+{
+  "name": "@meedwire/native-firebase",
+  "version": "0.0.6-beta",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/native-firebase"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "Auth, Cloud Firestore and Realtime Database of Firebase for ts-native programs, with the names and the signatures of the official modular API. Not a Google product, nor endorsed by Google.",
+  "exports": {
+    "./app": "./src/leve/app.ts",
+    "./auth": "./src/leve/auth.ts",
+    "./firestore": "./src/leve/firestore.ts",
+    "./database": "./src/leve/database.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE",
+    "!src/testing",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

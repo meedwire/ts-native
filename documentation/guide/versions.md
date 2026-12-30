@@ -1,12 +1,42 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.5-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.6-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.5-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.6-beta init meu-app --template app
 ```
+
+## 0.0.6-beta · 2026-12-29
+
+- **Modal:** `<dialog open modal onClose={…}>`, com `::backdrop`, `closedBy` e a página de trás parada; e o `<Modal>` do `ts-native-ui-react-native`. Esc e o voltar do Android pedem para fechar.
+- **Tela em modal:** `presentation: "modal"` ou `"transparentModal"` numa `Stack.Screen` abre a rota por cima da página, com histórico próprio, cabeçalho (`headerShown`) e `animation`
+  (`slide_from_bottom`, `slide_from_right`, `fade` ou `none`). Só paga quem usa.
+- **`Tabs` e `Drawer`:** `<Tabs>` com `<Tabs.Screen name options={{ title, tabBarIcon, tabBarLabel, tabBarBadge, href: null }}>` e `<Tabs.Protected>`, `tabBarPosition` e `tabBarStyle`;
+  `<Drawer>` com `drawerType` (`front` ou `permanent`), `drawerPosition`, `drawerIcon`, `openDrawer()` e `closeDrawer()`. Cada tela fica como foi deixada, com rolagem e histórico, também
+  quando outra página abre por cima. Só paga quem usa.
+- **Animação de troca:** `animation` em `screenOptions` ou numa `Stack.Screen` (`default`, `slide_from_right`, `slide_from_left`, `slide_from_bottom`, `fade`, `none`), com `contentStyle`. Sem
+  ela a troca é imediata, como antes. Segue o "reduzir movimento" do sistema. Só paga quem usa.
+- **Endereços conferidos ao compilar:** `bunx ts-native types` escreve `routes.d.ts` com os endereços das páginas; com ele no projeto, `push`, `replace` e `<Link>` com um endereço que não
+  existe não compilam. O arquivo se atualiza a cada compilação, e o endereço que só se conhece rodando vai por `openPath`. Sem o arquivo nada muda.
+- **`headerLeft` e `headerRight`** nas opções de uma tela.
+- **Outra janela no Windows e no Mac:** `openWindow((window) => <Tela />, { title, width, height, onClose })`, ou `presentation: "window"` numa `Stack.Screen`, que abre a tela com endereço e
+  histórico próprios. As janelas são do mesmo programa e veem os mesmos sinais. No celular, `openWindow` cobre a tela e a rota abre como página. Só paga quem usa.
+- **Valores por chave, `native-kv`:** `createKv({ id })` de `native-app/storage`, com a API do react-native-mmkv: `set`, `getString`, `getNumber`, `getBuffer`, `getObject<T>` conferido,
+  `addOnValueChangedListener`. Mudar uma chave grava só ela: com 700 guardadas, de 11,6 ms para 0,016 ms num Redmi. O que o app fechado à força já tinha gravado fica. O `openStore` de antes
+  usa o mesmo arquivo novo e lê o antigo. Não lê o arquivo do MMKV, e não cifra: segredo vai em `native-secrets`.
+- **Firebase, `native-firebase`:** login, Firestore e Realtime Database com os nomes da API modular oficial, em TypeScript, sem o SDK do Google: `signInWithEmailAndPassword`,
+  `signInWithCustomToken`, `onSnapshot`, `onValue`, `runTransaction`, `onDisconnect`. Sem cache em disco: a tela muda quando o servidor confirma. O Realtime Database deu as
+  mesmas 137 linhas do SDK oficial contra os emuladores, no macOS, num Android e num Linux. **Ainda não foi testado contra o servidor real do Google**, nem no iOS, no Windows ou
+  dentro de um app do Android. Não é um produto do Google. Ver [Firebase](firebase.md).
+- **Mais leve:** classe, função e constante que o programa não usa não vão mais para o binário, em nenhum sistema; nem o que ele não alcança das APIs do Mac, do iPhone e do Android.
+- **Windows:** com a janela minimizada, os timers do app continuam andando.
+- **Corrigido:** com `:first-child`, `:last-child` e outras regras de posição no CSS, um componente dentro de outro rodava antes da hora: rodava mais de uma vez, perdia o que tinha
+  guardado e, nas abas, mostrava a tela errada. Agora só roda antes quem é contado (`:last-child`, `:only-child`, `:nth-last-child`), uma vez, e no lugar certo.
+- **Corrigido:** um método seu chamado `addressOf` ou `symbolAddress` era tomado pelo do `native:ffi`, e um nome repetido no topo de dois arquivos parava a compilação.
+- **Corrigido:** `height: fit-content` com `top` e `bottom` esticava o elemento.
+- **Corrigido:** com o mouse, clicar num botão e logo depois num campo contava como clique duplo e selecionava a palavra.
 
 ## 0.0.5-beta · 2026-12-29
 

@@ -15,7 +15,7 @@ async function listening(): Promise<{ wire: LiveWire; port: number; says: string
   return { wire: made, port: Number(port), says, hears };
 }
 // What came until nothing more comes, and whether the other side left.
-function talk(port: number, first: string, host = "127.0.0.1"): Promise<{ text: string; left: boolean }> {
+function talk(port: number, first: string, host = "127.0.0.1", wait = 150): Promise<{ text: string; left: boolean }> {
   return new Promise((done, failed) => {
     const socket = connect(port, host, () => socket.write(first));
     let text = "", left = false;
@@ -23,7 +23,7 @@ function talk(port: number, first: string, host = "127.0.0.1"): Promise<{ text: 
     socket.on("data", (bytes) => { text += bytes.toString("latin1"); });
     socket.on("close", () => { left = true; });
     socket.on("error", failed);
-    setTimeout(() => done({ text, left }), 150);
+    setTimeout(() => done({ text, left }), wait);
   });
 }
 
@@ -47,7 +47,8 @@ test("the keys are of one session", async () => {
 test("only this computer gets to it", async () => {
   const { port, says } = await listening();
   const outside = Object.values(networkInterfaces()).flat().find((one) => one !== undefined && !one.internal && one.family === "IPv4");
-  if (outside !== undefined) expect(talk(port, `${says} 0\n`, outside.address)).rejects.toThrow();
+  // Windows tries three times before it says no, which takes 2 seconds.
+  if (outside !== undefined) await expect(talk(port, `${says} 0\n`, outside.address, 4000)).rejects.toThrow();
 });
 
 test("an app that comes back takes the changes that it does not have, and what is on the screen now", async () => {

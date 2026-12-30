@@ -220,6 +220,7 @@ com eles; um programa sem esses módulos é lido uma vez só. A mesma feature é
 caminho, e o que se compilou vai ao link (`native:link`) ou, no Android, a `<saída>.classes.jar`. `pipeline/system-types.ts` pede o mesmo sem corpos, para o editor (`ts-native types`). Os objetos
 que atravessam são classes de `features/native-object`. `apple:` e `c:` leem cabeçalhos pelo mesmo `pipeline/clang-tree.ts`, que chama o `clang` e guarda o
 índice; o que cada um aproveita da árvore fica na feature.
+Depois da checagem, `pipeline/unreached-members.ts` tira da compilação o que o programa não alcança nos arquivos que só declaram (`declaring`, hoje os de `apple:`).
 
 O que se guarda deles entre compilações, e os objetos de Swift e Kotlin, fica no cache da máquina (`pipeline/cache-root.ts`): conteúdo com nome
 por digest, um teto só e descarte pelo uso. Regras em `CHECKS.md`, "Cache e saídas".

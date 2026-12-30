@@ -7,7 +7,7 @@ import {
   attributeOn, attributeText, isComponentNode, isElement, isListContent, isSignal, newOwnerScope, nodeFromSignal, ownsSomething, releaseOwnerScope, runComponent, sameComponent, takeChangedWatchers,
   unwatchSignals, watchSignals, type OwnerScope, type UIComponentNode, type UIElement, type UINode, type OwnedRun, type SignalCell,
 } from "@meedwire/ts-native-ui";
-import { cased, classText, dropEarlyRuns, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
+import { cased, classText, dropEarlyRuns, earlyAround, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, ownsNode, startsLooks, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
 import { forgetLastFragment, scratchMark, scratchReset, scratchTake } from "./fragments";
 import { layoutTree } from "./out-of-flow";
 import { clearScrolls, setPageScroll, setScroll } from "./paint";
@@ -24,12 +24,14 @@ import { NTUI_WEB_MOTION_PHASE_AFTER, NTUI_WEB_MOTION_PHASE_BEFORE, ntuiWebMotio
 import { E_ANIMATION, E_ANIMATION_END, E_ITERATION, changesFor, changesInside, changesText, showChanges, writeChanges, type Changes, type Words } from "./transitions";
 import { anySnaps, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, firstStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
-  AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
+  AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_TOP, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
   L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable,
 } from "./tables";
 import { measureText, textContent } from "./text";
 import { layoutChange } from "./update";
 
+// A modal <dialog>: its place, what had the focus when it opened, and whether it is open for the app and not only for the page.
+export interface Top { place: Place; had: Place | undefined; open: boolean }
 // A place is a range of nodes that comes from a signal or from a component, or an element that something has to find again. Places are
 // kept in document order, a range before what is inside it.
 export const P_SIGNAL = 0, P_COMPONENT = 1, P_ELEMENT = 2, P_PAGE = 3, P_LIST = 4;
@@ -151,9 +153,12 @@ export function forgetId(id: number): void {
 let working: Tree | undefined = undefined;
 // The closest one of COMPONENT around what is running now.
 export function componentAround(component: (props: never) => UINode): UIComponentNode | undefined {
+  for (let i = earlyAround.length - 1; i >= 0; i--) if (earlyAround[i]!.component === component) return earlyAround[i];
   for (let o = working?.outer; o !== undefined; o = o.outer) { const own = componentOf(o.source); if (own !== undefined && own.component === component) return own; }
   return undefined;
 }
+/** Whether a component is running. */
+export function isComposing(): boolean { return working?.outer !== undefined; }
 export class Tree {
   book: StyleBook;
   composer: Composer;
@@ -197,6 +202,8 @@ export class Tree {
   events: MotionEvent[] = [];
   // Those that are a component of the system, and the components that lost their element.
   natives: Place[] = [];
+  // The modals, the first one that opened under the others, with those on their way out (`modals.ts`).
+  tops: Top[] = [];
   lostNatives: NativeHeld[] = [];
   now = 0;
   // The last field that asks for the focus when it appears.
@@ -216,11 +223,18 @@ export class Tree {
       if (this.wanted(element) || this.happens(node)) {
         const place = this.addPlace(P_ELEMENT, node, element, kindOfNode(node), undefined);
         if (element.tagName === "img") { place.picture = this.composer.picture; this.settled = -1; }
+        if (element.tagName === "dialog" && (mem.readI32(node, N_BITS) & B_TOP) !== 0) { place.held = true; this.tops.push({ place, had: undefined, open: false }); }
         if (element.props.mount !== undefined) { place.native = newNative(element.props.mount); this.natives.push(place); }
       }
     });
     this.composer.slots = (source: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean => this.slot(source, parent, kind, above);
     this.composer.rows = (source: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean => this.list(source, parent, kind, above);
+    this.composer.known = (component: UIComponentNode): UINode | undefined => { 
+      const at = this.find(component, undefined);
+      if (at < 0) return undefined;
+      this.composer.counted.push(at);
+      return this.pool[at]!.content;
+    };
   }
 
   // What a page that keeps something with each component does in another way (`instances.ts`). There SAME says that the last run of a body gave what
@@ -254,7 +268,7 @@ export class Tree {
     for (const place of this.places) this.drop(place);
     this.places = [];
     this.leaving = [];
-    releaseNodes(this.root, this.root + mem.readI32(this.root, N_SPAN) * NODE);
+    if (!this.loose) this.letGo();
     undoNodes(this.root);
   }
 
@@ -266,7 +280,7 @@ export class Tree {
     const p = e.props;
     if (p.mount !== undefined) return true;
     if (this.book.sheet.turns && hearsMotion(e)) return true;
-    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || p.tabIndex !== undefined || " button input textarea label details summary ".includes(` ${e.tagName} `) || isLink(e);
+    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || p.tabIndex !== undefined || " button input textarea label details summary dialog ".includes(` ${e.tagName} `) || isLink(e);
   }
   // The place of an element, by the number of its node.
   placeOf(node: number): Place | undefined {
@@ -404,16 +418,17 @@ export class Tree {
   }
 
   // The component of what is being replaced that would give the same nodes: the same function with the same props, below the same
-  // kind of parent. The very same one, as the rows of a list are, comes first.
-  find(source: UIComponentNode, kind: StyleKind): number {
+  // kind of parent. The very same one, as the rows of a list are, comes first. KIND: undefined while it is only counted.
+  find(source: UIComponentNode, kind: StyleKind | undefined): number {
     if (this.pool.length === 0 || (this.composer.plain && this.resizing)) return -1;
     if (this.sorted !== this.pool) this.sortPool();
+    if (kind !== undefined) this.composer.counted.length = 0;
     const same = this.among(this.own, source, source);
     if (same >= 0) return same;
     if (!this.poolMarked) this.markPool();
     const mark = this.markOf(source, false);
     if (mark < 0) return -1;
-    const inside = this.numbers.of(kind, false), here = inside < 0 ? -1 : this.among(this.alikeHere, mark * 31 + inside, source);
+    const inside = kind === undefined ? -1 : this.numbers.of(kind, false), here = inside < 0 ? -1 : this.among(this.alikeHere, mark * 31 + inside, source);
     return here >= 0 ? here : this.among(this.alike, mark, source);
   }
   // The first of a chain that can be taken. One that no longer can leaves the chain, so that all the searches of a pool together pass by it once.
@@ -425,7 +440,7 @@ export class Tree {
       if (place.kept || place.changed || (this.composer.plain && !this.isWhole(at))) { if (before < 0) chains.first.set(key, after); else chains.next[before] = after; }
       else {
         const known = componentOf(place.source);
-        if (known !== undefined && (known === source || sameComponent(known, source))) return at;
+        if (known !== undefined && (known === source || sameComponent(known, source)) && !this.composer.counted.includes(at)) return at;
         before = at;
       }
       at = after;
@@ -563,13 +578,15 @@ export class Tree {
   }
 
   marksSeen = -1;
+  // A signal, maybe one of a page at work before this, or a picture.
+  get late(): boolean { return this.marksSeen !== marks || this.touched.length > 0; }
   // Brings the page up to date with the signals. Returns whether anything changed.
   update(): boolean {
     let any = false;
     working = this;
     for (let round = 0; round < 8; round++) {
       const ids = takeChangedWatchers(), told: Place[] = [];
-      for (const id of ids) { const place = byId[id]; if (place !== undefined) { place.changed = true; marks += 1; told.push(place); } }
+      for (const id of ids) { const place = byId[id]; if (place !== undefined) { place.changed = true; marks += 1; if (ownsNode(place.node)) told.push(place); } }
       for (const id of leftIds) freeIds.push(id);
       leftIds.length = 0;
       if (this.marksSeen === marks) break;
@@ -595,7 +612,7 @@ export class Tree {
   pictureArrived(id: number): void {
     const picture = pictures[id];
     if (picture === undefined) return;
-    const moving: ComputedStyle[] = [], end = nodeEnd();
+    const moving: ComputedStyle[] = [], end = this.root + mem.readI32(this.root, N_SPAN) * NODE;
     for (const place of this.moving) if (place.motion !== undefined) moving.push(place.motion.style);
     const styles = pictureKnown(id, picture.width, picture.height, moving);
     for (let n = this.root; n < end; n += NODE) if (styles.indexOf(mem.readI32(n, N_STYLE)) >= 0) this.touched.push(numberOfNode(n), numberOfNode(n - mem.readI32(n, N_UP) * NODE));
@@ -642,7 +659,7 @@ export class Tree {
   seePictures(): void {
     this.showing += 1;
     while (this.shown.length < pictures.length) this.shown.push(0);
-    const end = nodeEnd();
+    const end = this.root + mem.readI32(this.root, N_SPAN) * NODE;
     for (let n = this.root; n < end; n += NODE) {
       const s = styleOf(n), background = -mem.readI32(s, S_GRADIENT);
       if ((mem.readI32(s, S_FLAGS) & F_NONE) !== 0) { n += (mem.readI32(n, N_SPAN) - 1) * NODE; continue; }
@@ -834,6 +851,7 @@ export class Tree {
     place.shown = old.shown;
     old.motion = undefined;
     old.changes = undefined;
+    for (const top of this.tops) if (top.place === old) top.place = place;
     if (old.native !== undefined) { place.native = old.native; old.native = undefined; this.natives.push(place); }
     return place;
   }
@@ -1138,9 +1156,10 @@ export class Tree {
     this.endLeaving(true);
     const app = this.places[0]!.source, old = this.places;
     this.pool = this.poolOf(old);
-    releaseNodes(this.root, this.root + mem.readI32(this.root, N_SPAN) * NODE);
+    if (!this.loose) this.letGo();
     undoNodes(this.root);
-    resetLooks();
+    if (!this.loose && startsLooks()) resetLooks();
+    this.loose = false;
     for (const place of this.pool) if (place.rows !== undefined) newSpacers(place.rows);
     this.book = book;
     this.composer.book = book;
@@ -1164,6 +1183,9 @@ export class Tree {
     this.layout();
   }
 
+  // Its nodes hold nothing outside their records any more, not even a style: it has to be composed again before anything else.
+  loose = false;
+  letGo(): void { releaseNodes(this.root, this.root + mem.readI32(this.root, N_SPAN) * NODE); }
   resizing = false;
   // The elements from a place on, up to a node, show the records of their kinds until they get others. What they showed is noted.
   rest(from: number, end: number, places: Place[]): void {
@@ -1399,6 +1421,12 @@ export class Tree {
     if (this.scrolled.indexOf(place) < 0) this.scrolled.push(place);
     return place.x !== x || place.y !== y;
   }
+  // Another page was at work: how far each box of this one is scrolled is said again.
+  showScrolls(): void {
+    clearScrolls();
+    for (const place of this.scrolled) if (!place.gone) this.tellScroll(place);
+  }
+  tellScroll(place: Place): void { if (place.kind === P_PAGE) setPageScroll(place.x, place.y); else setScroll(addressOf(place.node), place.x, place.y, place.bars); }
   // The rows of a list, for what is in view now. Returns whether something has to be laid out.
   settleRows(place: Place, rows: ListRows, ahead: number): boolean {
     const first = addressOf(place.node), box = first - mem.readI32(first, N_UP) * NODE, bs = styleOf(box), width = mem.readI32(box, N_W);
@@ -1543,7 +1571,7 @@ export class Tree {
         if (isSized(place)) this.sized.push(place);
         if (place.x === 0 && place.y === 0) continue;
         this.scrolled.push(place);
-        if (place.kind === P_PAGE) setPageScroll(place.x, place.y); else setScroll(addressOf(place.node), place.x, place.y, place.bars);
+        this.tellScroll(place);
       }
       this.moved = false;
     }

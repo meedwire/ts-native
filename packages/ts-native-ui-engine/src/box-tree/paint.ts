@@ -19,7 +19,7 @@ import { reserveRegion } from "./memory";
 import { stickyShift } from "./out-of-flow";
 import { ANYWHERE, SPILL, cutsNothing, firstBelow, goesDown, goesPast, readRoom, roomAcross, roomAlong, startsAtEnd, staysInside } from "./scroll";
 import {
-  HAS_SHAPE_AT, L_BACKED, L_FILTERED, L_MARKS, L_SHAPED, S_FILTER, AUTO, B_COLUMN, B_LEAVING, B_OUTSIDE, B_ROWS, B_SCROLLS, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
+  HAS_SHAPE_AT, L_BACKED, L_FILTERED, L_MARKS, L_SHAPED, S_FILTER, AUTO, B_COLUMN, B_LEAVING, B_OUTSIDE, B_ROWS, B_SCROLLS, B_TOP, F_ABSOLUTE, F_ATOMIC, F_CLIPS, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_NONE, F_STICKY, L_BEHIND,
   L_BORDER, L_BOX, L_CHECK, L_DOT, L_FILL, L_GRADIENT, L_GHOST, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW,
   L_DASH_AT, L_DASHED, L_SIDES, L_STRIKE, L_UNDERLINE, NODE, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, S_ASCENT, S_BB, N_UP, PX,
   S_BL, S_BR, S_BT, S_FACE, S_FILL, S_FLAGS, S_GLOW, S_GRADIENT, S_IL, S_INDENT, S_INK, S_IR, S_IT, S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII,
@@ -198,16 +198,22 @@ function readScroll(n: number): void {
 
 // The last box painted over a point (units), without those that touches go through: the number of its node, 0 = none. The walk is the one
 // that paints, with the clip reduced to the point.
-let probing = 0, touchedNode = 0;
+let probing = 0, probed = 0, touchedNode = 0;
+// The modals of the page, the first one under the others. The screen says which before each painting.
+const tops: number[] = [];
+export function startTops(): void { if (tops.length > 0) tops.length = 0; }
+export function addTop(node: number): void { tops.push(node); }
 // Where its left side is, in the window.
 export let touchedX = 0;
-export function nodeAt(root: number, x: number, y: number, scale: number): number {
+// With `only`, a modal: what is in it, and nothing else.
+export function nodeAt(root: number, x: number, y: number, scale: number, only: number): number {
   probing = 1;
+  probed = only;
   touchedNode = 0;
   touchedX = 0;
   touchedBar = 0;
   paintFrame(root, x, y, x + 1, y + 1, scale, 0, 0);
-  probing = 0;
+  probing = probed = 0;
   // Something that is not in the box went over its bar.
   if (touchedBar !== 0 && (touchedNode < touchedBar || touchedNode >= touchedBar + mem.readI32(nodeTable + touchedBar * NODE, N_SPAN))) touchedBar = 0;
   return touchedNode;
@@ -275,8 +281,29 @@ function paintFrame(root: number, left: number, top: number, width: number, heig
   mem.writeI32(holdStack, K_FY, -snap(panned));
   mem.writeI32(holdStack, K_SCROLL, snap(pageY));
   mem.writeI32(holdStack, K_END, root + mem.readI32(root, N_SPAN) * NODE - nodeTable);
+  if (probed !== 0) { paintTop(probed); return 0; }
   paintContext(root, holdStack);
+  if (probing === 0) for (const n of tops) paintTop(n);
   return (quadAt - out) / QUAD;
+}
+
+// A modal and what is behind it, over what is painted and as if the window held it: its parents neither cut, move nor fade it.
+function paintTop(n: number): void {
+  const hold = holdStack + HOLD;
+  let x = 0, y = 0;
+  for (let c = n; c !== pageRoot;) {
+    c -= mem.readI32(c, N_UP) * NODE;
+    if ((mem.readI32(styleOf(c), S_FLAGS) & F_NONE) !== 0) return;
+    if (c !== pageRoot) { x += mem.readI32(c, N_X); y += mem.readI32(c, N_Y); }
+  }
+  if (probing === 0 && (mem.readI32(styleOf(n), S_FLAGS) & F_NONE) === 0) paintAt(n + NODE, hold, x + mem.readI32(n, N_X), y + mem.readI32(n, N_Y));
+  paintAt(n, hold, x, y);
+}
+function paintAt(n: number, hold: number, x: number, y: number): void {
+  copyHold(hold, holdStack);
+  mem.writeI32(hold, K_X, mem.readI32(hold, K_X) + x);
+  mem.writeI32(hold, K_Y, mem.readI32(hold, K_Y) + y);
+  paintContext(n, hold);
 }
 
 // A stacking context: the box itself, what is behind, the flow, and the layers by z and then by order.
@@ -647,6 +674,7 @@ function walk(first: number, end: number, hold: number, self: number, pass: numb
       y += shift;
       sy += shift;
     }
+    if ((look & L_LAYER) !== 0 && (bits & B_TOP) !== 0 && n !== self) { n = next; continue; }
     const later = (look & L_LAYER) !== 0 && n !== self && (pass !== PASS_BEHIND || (look & L_GROUP) !== 0), moved = (look & L_MOVED) !== 0;
     if (moved && !later) {
       space = roundOf(space);

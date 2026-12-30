@@ -100,6 +100,8 @@ export interface SystemModules {
 export interface SystemModuleFiles {
   /** The source of each file to add: `path(name)` is the one that `<scheme>:<name>` opens, or the import of a file of the program. */
   files: Map<string, string>;
+  /** Those of them that only declare: what the program does not reach in them is not compiled. */
+  declaring?: readonly string[];
   /** A `.jar` that goes with the app. */
   javaClasses?: string;
 }

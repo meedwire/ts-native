@@ -1,83 +1,113 @@
 import { plugin } from "bun";
 import { describe, expect, test } from "bun:test";
+import type { Disk } from "@meedwire/native-kv";
 import type { StoreFile } from "./store.ts";
 
 // The modules of the compiler that the store imports are, in Bun, the ones of the language.
 plugin({
   name: "native modules of the store",
   setup(build) {
-    build.module("native:json", () => ({ exports: { JSON }, loader: "object" }));
+    build.module("native:string", () => ({ exports: {}, loader: "object" }));
+    build.module("native:json", () => ({ exports: { JSON, jsonReader: (read?: (text: string) => unknown) => read ?? ((text: string): unknown => JSON.parse(text)) }, loader: "object" }));
     build.module("native:map", () => ({ exports: { Map }, loader: "object" }));
+    build.module("native:set", () => ({ exports: { Set }, loader: "object" }));
   },
 });
-const { readEntries, storeOver, writeEntries } = await import("./store.ts");
+const { migrating, readEntries, storeOver } = await import("./store.ts");
+const { kvOver } = await import("@meedwire/native-kv");
 
-function fakes(start?: Uint8Array) {
-  const disk = { bytes: start, writes: 0, aside: 0, failing: false }, turn: (() => void)[] = [], failures: unknown[] = [];
-  const file: StoreFile = {
-    read: () => disk.bytes,
-    write: (bytes) => {
-      if (disk.failing) throw new Error("disk full");
-      disk.bytes = bytes;
-      disk.writes++;
-    },
-    setAside: () => { disk.aside++; disk.bytes = undefined; },
+const encode = (text: string) => new TextEncoder().encode(text);
+
+function fakes(old?: Uint8Array) {
+  const file = { bytes: undefined as Uint8Array | undefined, appends: 0, syncs: 0, aside: 0, failing: false, old }, failures: unknown[] = [];
+  const give = (bytes: Uint8Array): void => {
+    if (file.failing) throw new Error("disk full");
+    file.bytes = bytes;
   };
-  const open = () => storeOver(file, (run) => void turn.push(run), (error) => void failures.push(error));
-  return { disk, failures, open, end: () => { for (const run of turn.splice(0)) run(); } };
+  const disk: Disk = {
+    read: () => file.bytes?.slice(),
+    append: (bytes) => { give(new Uint8Array([...(file.bytes ?? []), ...bytes])); file.appends++; },
+    cut: (length) => { file.bytes = file.bytes?.slice(0, length); },
+    replace: (bytes) => give(bytes.slice()),
+    sync: () => { file.syncs++; },
+    keepBad: () => {},
+    close: () => {},
+  };
+  const before: StoreFile = {
+    read: () => file.old,
+    exists: () => file.old !== undefined,
+    remove: () => { throw new Error("the old file is not deleted"); },
+    setAside: () => { file.aside++; file.old = undefined; },
+  };
+  const open = () => storeOver(kvOver(migrating(disk, before)), (error) => void failures.push(error));
+  return { file, failures, open };
 }
 
 describe("a store", () => {
-  test("is read from memory, and the changes of a turn are one writing", () => {
-    const { disk, open, end } = fakes(), store = open();
+  test("is read from memory, and a change is in the file when the call returns", () => {
+    const { file, open } = fakes(), store = open();
     store.write("a", "1");
     store.write("b", "ç 😀 \u0000");
     store.write("a", "2");
     expect(store.read("a")).toBe("2");
-    expect(disk.writes).toBe(0);
-    end();
-    expect(disk.writes).toBe(1);
+    expect(file.appends).toBe(3);
     expect(open().read("b")).toBe("ç 😀 \u0000");
     expect(open().keys()).toEqual(["a", "b"]);
+    store.flush();
+    store.flush();
+    expect(file.syncs).toBe(1);
   });
 
   test("removes, and writes nothing when nothing changed", () => {
-    const { disk, open, end } = fakes(), store = open();
+    const { file, open } = fakes(), store = open();
     store.write("a", "1");
-    store.flush();
-    end();
     store.write("a", "1");
     expect(store.remove("none")).toBe(false);
-    store.flush();
-    expect(disk.writes).toBe(1);
+    expect(file.appends).toBe(1);
     expect(store.remove("a")).toBe(true);
-    store.flush();
     expect(open().keys()).toEqual([]);
   });
 
-  test("keeps what did not go, for the next writing", () => {
-    const { disk, failures, open, end } = fakes(), store = open();
-    disk.failing = true;
+  test("keeps what did not go, for the next change or flush", () => {
+    const { file, failures, open } = fakes(), store = open();
+    store.write("old", "1");
+    file.failing = true;
     store.write("a", "1");
-    end();
-    expect(failures.length).toBe(1);
+    expect(store.remove("old")).toBe(true);
+    expect(failures.length).toBe(2);
+    expect([store.read("a"), store.read("old"), store.keys()]).toEqual(["1", undefined, ["a"]]);
     expect(() => store.flush()).toThrow("disk full");
-    disk.failing = false;
-    store.flush();
-    expect(open().read("a")).toBe("1");
+    file.failing = false;
+    store.write("b", "2");
+    expect([open().keys(), open().read("a")]).toEqual([["a", "b"], "1"]);
   });
 
-  test("a file cut anywhere is set aside, and the store starts empty", () => {
-    const whole = writeEntries(new Map([["a", "[1],\"]"], ["__proto__", "é"]]));
-    expect(readEntries(whole)?.get("__proto__")).toBe("é");
+  test("refuses a key that no try would write", () => {
+    const { failures, open } = fakes(), store = open();
+    expect(() => store.write("", "1")).toThrow(RangeError);
+    expect(failures).toEqual([]);
+    store.flush();
+  });
+
+  test("brings the file of the old form once, and leaves it there", () => {
+    const old = encode("[[\"a\",\"[1],\\\"]\"],[\"__proto__\",\"é\"],[\"\",\"no key\"]]");
+    const { file, open } = fakes(old), store = open();
+    expect([store.keys(), store.read("a"), store.read("__proto__")]).toEqual([["a", "__proto__"], "[1],\"]", "é"]);
+    expect(file.old).toBe(old);
+    store.remove("a");
+    expect(open().keys()).toEqual(["__proto__"]);
+  });
+
+  test("an old file cut anywhere is set aside, and the store starts empty", () => {
+    const whole = encode(JSON.stringify([["a", "[1],\"]"], ["__proto__", "é"]]));
     for (let cut = 0; cut < whole.length; cut++) {
-      const { disk, open } = fakes(whole.slice(0, cut));
+      const { file, open } = fakes(whole.slice(0, cut));
       expect(open().keys()).toEqual([]);
-      expect(disk.aside).toBe(1);
+      expect(file.aside).toBe(1);
     }
   });
 
   test("another shape is not a store", () => {
-    for (const text of ["{}", "[1]", "[[\"a\"]]", "[[\"a\",1]]", "null"]) expect(readEntries(new TextEncoder().encode(text))).toBeUndefined();
+    for (const text of ["{}", "[1]", "[[\"a\"]]", "[[\"a\",1]]", "null"]) expect(readEntries(encode(text))).toBeUndefined();
   });
 });

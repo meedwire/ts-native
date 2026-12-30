@@ -180,3 +180,16 @@ for (const arch of ["arm64", "x86_64"] as const) {
     }
   }, 120000);
 }
+
+test("a name given to the FFI's addressOf is kept, and one given to a method of the program is not", () => {
+  const folder = resolve(evidenceDirectory, "address-of"), entry = resolve(folder, "main.ts"), other = resolve(folder, "other.ts");
+  mkdirSync(folder, { recursive: true });
+  const refusedWith = (call: string): string[] => {
+    writeFileSync(entry, `import { foreign } from "native:ffi";\nimport { places } from "./other.ts";\nfunction held(): void {}\nexport const at = ${call};\nexport const both = [foreign, places];\n`);
+    writeFileSync(other, "class Places { addressOf(f: () => void): number { f(); return 1; } }\nexport const places = new Places();\nfunction held(): void {}\nheld();\n");
+    const { program, source } = typedEntry(entry), sources = [program.getSourceFile(other)!, source];
+    return planTopLevelSymbolRenames({ program, sources, collisions: collectTopLevelSymbolCollisions(sources) }).refused.map(({ collision }) => collision.name);
+  };
+  expect(refusedWith("foreign.addressOf(held)")).toEqual(["held"]);
+  expect(refusedWith("places.addressOf(held)")).toEqual([]);
+});

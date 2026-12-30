@@ -17,7 +17,7 @@ import {
   C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_DECORATION_STYLE, C_DECORATION_THICK, C_UNDERLINE_OFFSET, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
   C_BACKDROP, C_FILTER, C_LINE_CLAMP, C_TEXT_OVERFLOW, C_ACCENT, C_OBJECT_FIT, C_TRANSFORM, C_TRANSFORM_ORIGIN, C_VISIBILITY, C_Z_INDEX, C_ROW_GAP, C_TEXT_ALIGN, C_TEXT_INDENT, C_TEXT_TRANSFORM, C_OVERFLOW_WRAP, C_WORD_BREAK, transformText, C_VERTICAL_ALIGN, C_WHITE_SPACE, C_WIDTH,
   C_TRANSITION, C_TRANSITION_DELAY, C_TRANSITION_DURATION, C_TRANSITION_TIMING, C_BAR_COLOR, C_BAR_WIDTH, C_CARET, C_HINT, C_OBJECT_POSITION, C_OUTLINE_COLOR, C_OUTLINE_OFFSET, C_OUTLINE_STYLE, C_OUTLINE_WIDTH, C_SCROLL_MARGIN, C_SCROLL_PADDING, C_SNAP_ALIGN, C_SNAP_TYPE,
-  C_CLIP_PATH, C_CONTENT, C_FIELD_SIZING, C_TOUCH_ACTION, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
+  C_CLIP_PATH, C_CONTENT, C_FIELD_SIZING, C_TOUCH_ACTION, BACKDROP, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
 } from "./cascade";
 import { BAR, barRules, isClosed } from "./gauge";
 import { INHERITED } from "./ready-sheet";
@@ -1008,6 +1008,8 @@ export const PAGE = -2;
 export interface StyleKind { node: SelectorNode; style: ComputedStyle; place: number; inside: StyleKind[]; number: number; at: number; reacts: number }
 // The kinds of the last book, by `at`: a node keeps the number of its kind.
 export const kindList: StyleKind[] = [];
+// They go with the styles they have: the pages of an app with more than one window share both.
+export function resetKinds(): void { kindList.length = 0; }
 export function newKind(node: SelectorNode, style: ComputedStyle, place: number, reacts: number): StyleKind {
   const kind: StyleKind = { node, style, place, inside: [], number: nextNumber(), at: kindList.length, reacts };
   kindList.push(kind);
@@ -1021,7 +1023,7 @@ function sameAttributes(a: SelectorAttribute[] | undefined, b: SelectorAttribute
 }
 
 const WHITE = -1;
-const NO_BOX: ParsedValue = { kind: "keyword", value: "none" };
+const NO_BOX: ParsedValue = { kind: "keyword", value: "none" }, ABSOLUTE: ParsedValue = { kind: "keyword", value: "absolute" };
 // Among the states a kind reacts to: there is a box it makes that moves.
 const MAKES_MOTION = 1 << 30;
 const grayOf = (level: number, a: number, text: string): ParsedValue => ({ kind: "color", r: level, g: level, b: level, a, text });
@@ -1069,10 +1071,11 @@ export class StyleBook {
   makes = new Map<number, number>();
   number = nextNumber();
   hidden = 0;
+  // That of the page itself.
+  page: StyleKind | undefined = undefined;
   // What a style took with `inherit`, by its number, for a child that takes it too.
   taken = new Map<number, (ParsedValue | undefined)[]>();
   constructor(sheet: CascadeSheet, view: StyleViewport) {
-    kindList.length = 0;
     this.sheet = sheet;
     this.view = view;
   }
@@ -1229,7 +1232,9 @@ export class StyleBook {
     if (v.takes) this.take(v, out, parent, node.parent);
     const said = isMadeName(tag) ? v.get(C_CONTENT) : undefined, words = said !== undefined && said.kind === "string" ? parseContent(said.value) : undefined;
     // Without `content` there is no box.
-    if (isMadeName(tag) && words === undefined && tag !== BAR) v.values[C_DISPLAY] = NO_BOX;
+    if (isMadeName(tag) && words === undefined && tag !== BAR && tag !== BACKDROP) v.values[C_DISPLAY] = NO_BOX;
+    // What is over the page is out of the flow, whatever the sheet says.
+    if ((tag === BACKDROP || name.endsWith("dialog-modal")) && !" absolute fixed ".includes(` ${wordOf(v.get(C_POSITION))} `)) v.values[C_POSITION] = ABSOLUTE;
     if (tag !== "summary" && !isMadeName(tag) && isClosed(node.parent)) v.values[C_DISPLAY] = NO_BOX;
     out.turns = undefined;
     if (v.rare && v.get(C_TRANSITION_DURATION) !== undefined) out.turns = turnsOf(wordOf(v.get(C_TRANSITION)) || "all", wordOf(v.get(C_TRANSITION_DURATION)), wordOf(v.get(C_TRANSITION_TIMING)) || "ease", wordOf(v.get(C_TRANSITION_DELAY)) || "0s");
