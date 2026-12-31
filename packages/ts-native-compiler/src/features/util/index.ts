@@ -10,6 +10,7 @@ import ts from "typescript";
 import { resolve } from "path";
 import type { NativeUtilRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import type { FeatureModule } from "../contracts.ts";
+import type { MembersOf } from "../module-members.ts";
 
 interface UtilBindings {
   /** The files of `runtime/` that the imports of the sources need. */
@@ -71,17 +72,17 @@ function pieceOf(name: string): string {
   return PIECES.get(name.replace("__ntsc_util_", "")) ?? "inspect";
 }
 
-/** What the sources import of native:util. A namespace reaches all of it. */
-function piecesOfUtil(sources: readonly ts.SourceFile[]): Set<string> {
+/** What the sources import of native:util. A module object whose members are all named brings only those. */
+function piecesOfUtil(sources: readonly ts.SourceFile[], membersOf: MembersOf): Set<string> {
   const pieces = new Set<string>();
   for (const source of sources) {
     for (const stmt of source.statements) {
       if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier) || stmt.moduleSpecifier.text !== "native:util" ||
         stmt.importClause?.isTypeOnly) continue;
-      if (stmt.importClause?.name) pieces.add("default");
+      if (stmt.importClause?.name) for (const name of membersOf(stmt.importClause.name) ?? ["default"]) pieces.add(pieceOf(name));
       const named = stmt.importClause?.namedBindings;
       if (named === undefined) continue;
-      if (ts.isNamespaceImport(named)) for (const piece of ["inspect", ...PIECES.values()]) pieces.add(piece);
+      if (ts.isNamespaceImport(named)) for (const name of membersOf(named.name) ?? ["inspect", ...PIECES.keys()]) pieces.add(pieceOf(name));
       else for (const entry of named.elements) if (!entry.isTypeOnly) pieces.add(pieceOf(entry.propertyName?.text ?? entry.name.text));
     }
   }
@@ -90,11 +91,11 @@ function piecesOfUtil(sources: readonly ts.SourceFile[]): Set<string> {
 
 export const nativeUtilFeature: FeatureModule<UtilBindings, NativeUtilRuntimeCapabilities> = {
   id: "native:util",
-  collectBindings(program: ts.Program): UtilBindings {
+  collectBindings(program: ts.Program, membersOf: MembersOf): UtilBindings {
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
     return {
-      pieces: piecesOfUtil(sources),
+      pieces: piecesOfUtil(sources, membersOf),
       usesEncoding: sources.some((source) => sourceUsesEncoding(source, checker)),
     };
   },

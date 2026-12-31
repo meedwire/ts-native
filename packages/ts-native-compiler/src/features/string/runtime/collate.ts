@@ -17,18 +17,18 @@ const __ntsc_collate_table_bytes = __ntsc_collate_c.fn<(packed: ptr) => i32>("nt
 const __ntsc_collate_lay_out = __ntsc_collate_c.fn<(packed: ptr, table: ptr) => void>("ntsc_collate_lay_out");
 const __ntsc_collate_lay_han = __ntsc_collate_c.fn<(packed: ptr, room: ptr, starts: ptr, table: ptr) => void>("ntsc_collate_lay_han");
 const __ntsc_collate_lay = __ntsc_collate_c.fn<(items: ptr, first: i32, end: i32, from: i32, limit: i32, table: ptr) => i32>("ntsc_collate_lay");
-const __ntsc_collate_level = __ntsc_collate_c.fn<(one: ptr, oneEnd: ptr, two: ptr, twoEnd: ptr, level: i32, table: ptr) => i32>("ntsc_collate_level");
-const __ntsc_collate_same = __ntsc_collate_c.fn<(one: ptr, two: ptr, bytes: i32) => i32>("ntsc_collate_same");
-const __ntsc_collate_first = __ntsc_collate_c.fn<(text: ptr, same: i32, mode: i32) => i32>("ntsc_collate_first");
+export const __ntsc_collate_level = __ntsc_collate_c.fn<(one: ptr, oneEnd: ptr, two: ptr, twoEnd: ptr, level: i32, table: ptr) => i32>("ntsc_collate_level");
+export const __ntsc_collate_same = __ntsc_collate_c.fn<(one: ptr, two: ptr, bytes: i32) => i32>("ntsc_collate_same");
+export const __ntsc_collate_first = __ntsc_collate_c.fn<(text: ptr, same: i32, mode: i32) => i32>("ntsc_collate_first");
 const __ntsc_collate_simple = __ntsc_collate_c.fn<(one: ptr, oneEnd: ptr, two: ptr, twoEnd: ptr, ranks: ptr, mode: i32) => i32>("ntsc_collate_simple");
-const __ntsc_collate_start = __ntsc_collate_c.fn<(text: ptr, same: i32, mode: i32) => i32>("ntsc_collate_start");
+export const __ntsc_collate_start = __ntsc_collate_c.fn<(text: ptr, same: i32, mode: i32) => i32>("ntsc_collate_start");
 
 /** What `mode` compares after the letters (`sensitivity`): 0 nothing, 1 accents, 2 case, 3 accents and then every other difference; `numeric` adds 4. */
 const __NTSC_COLLATE_NUMERIC = 4;
 /** An answer of `collate-raw.ts` that is not one yet; 0 is the same, 1 is before and 2 is after. */
-const __NTSC_COLLATE_UNKNOWN = 3;
+export const __NTSC_COLLATE_UNKNOWN = 3;
 /** Where the table says whether numbers count. */
-const __NTSC_COLLATE_IS_NUMERIC = 52;
+export const __NTSC_COLLATE_IS_NUMERIC = 52;
 /** Where the table says how many Han characters there are. */
 const __NTSC_COLLATE_HAN_SIZE = 48;
 /** The most weights that one step writes, which `ntsc_collate_lay` knows: a number of 254 digits. */
@@ -37,7 +37,7 @@ const __NTSC_COLLATE_MOST = 300;
 let __ntsc_collate_room = "";
 let __ntsc_collate_han_room = "";
 
-function __ntsc_collate_table(): number {
+export function __ntsc_collate_table(): number {
   if (__ntsc_collate_room === "") {
     const packed = __ntsc_string_data_address_native(__NTSC_COLLATION_WEIGHTS), room = __ntsc_unicode_room(__ntsc_collate_table_bytes(packed));
     __ntsc_collate_lay_out(packed, __ntsc_string_data_address_native(room));
@@ -47,14 +47,14 @@ function __ntsc_collate_table(): number {
 }
 
 /** Lays out the order of the Han characters, 400 KB that only a program that compares two of them has. */
-function __ntsc_collate_make_han(table: number): void {
+export function __ntsc_collate_make_han(table: number): void {
   const room = __ntsc_unicode_room(mem.readU32(table, __NTSC_COLLATE_HAN_SIZE) * 4), starts = __ntsc_unicode_room(64);
   __ntsc_collate_lay_han(__ntsc_string_data_address_native(__NTSC_COLLATION_HAN), __ntsc_string_data_address_native(room), __ntsc_string_data_address_native(starts), table);
   __ntsc_collate_han_room = room;
 }
 
 /** Writes the weights of the items from `first` to `end` after the first `from` numbers. */
-function __ntsc_collate_weigh(first: number, end: number, from: number, table: number): number {
+export function __ntsc_collate_weigh(first: number, end: number, from: number, table: number): number {
   let at = first, to = from;
   while (at < end) {
     const limit = __ntsc_unicode_items_room(to, to + (end - at) + __NTSC_COLLATE_MOST), items = __ntsc_unicode_items();

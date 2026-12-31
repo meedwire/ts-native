@@ -25,6 +25,24 @@ interface ObjectConstructor {
   groupBy<K extends PropertyKey, T>(items: Iterable<T>, keyOf: (item: T, index: number) => K): Partial<Record<K, T[]>>;
 }
 
+declare namespace Intl {
+  interface DateTimeFormat {
+    format(date?: import("native:date").Date | number): string;
+    formatToParts(date?: import("native:date").Date | number): DateTimeFormatPart[];
+  }
+}
+
+interface PromiseWithResolvers<T> {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+}
+
+interface PromiseConstructor {
+  /** A promise and the two functions that settle it (ES2024). */
+  withResolvers<T>(): PromiseWithResolvers<T>;
+}
+
 /** A deep copy: cycles and shared references stay. Functions, symbols, classes, errors, typed arrays and regular expressions are refused when compiling. */
 declare function structuredClone<T>(value: T): T;
 /** Node's global: runs `callback` from the microtask queue, after the current synchronous code (with promise reactions). */
@@ -590,6 +608,8 @@ declare module "native:map" {
   }
 
   export class Map<K, V> {
+    /** The items by the key that `keyOf` gives for each, in the order in which the keys came (ES2024). */
+    static groupBy<K, T>(items: Iterable<T>, keyOf: (item: T, index: number) => K): Map<K, T[]>;
     /** From another Map, an entries iterator, or an array of [key, value] pairs. */
     constructor(iterable?: Map<K, V> | NativeMapIterator<NativeMapEntry<K, V>> | readonly (readonly [K, V])[] | null);
     readonly size: number;
@@ -6643,9 +6663,10 @@ declare module "native:date" {
     toString(): string;
     toDateString(): string;
     toTimeString(): string;
-    toLocaleString(): string;
-    toLocaleDateString(): string;
-    toLocaleTimeString(): string;
+    /** Without a language, always as in `en-US`. The language and the options are written in the call: only what the program names goes with it. */
+    toLocaleString(locale?: string, options?: Intl.DateTimeFormatOptions): string;
+    toLocaleDateString(locale?: string, options?: Intl.DateTimeFormatOptions): string;
+    toLocaleTimeString(locale?: string, options?: Intl.DateTimeFormatOptions): string;
     toJSON(): string | null;
   }
 }

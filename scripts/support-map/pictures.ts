@@ -27,7 +27,7 @@ async function draw(drawings: readonly Drawing[], withThem: boolean, folder: str
   const name = withThem ? "with" : "without", entry = join(folder, `${name}.tsx`);
   writeFileSync(join(folder, `${name}.css`), `${BASE}\n${withThem ? drawings.map((one, i) => one.html === undefined ? ruleOf(one.css, `.t${i}`) : "").join("\n") : ""}`);
   writeFileSync(entry, `import type { UINode } from "@meedwire/ts-native-ui";\nimport "./${name}.css";\nexport default function App(): UINode { return <div>${cells.join("\n")}</div>; }\n`);
-  const page = await ExamplePage.open(entry, width, height, undefined), mine = page.boxes(), engine = page.drawn(), file = join(folder, `${name}.html`);
+  const page = await ExamplePage.open(entry, width, height, undefined, 1, false), mine = page.boxes(), engine = page.drawn(), file = join(folder, `${name}.html`);
   writeFileSync(file, page.chromeDocument());
   const tab = await openTab(address);
   await tab.show(file, width, height);

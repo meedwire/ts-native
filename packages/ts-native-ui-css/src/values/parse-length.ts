@@ -38,6 +38,7 @@ export function parseLength(raw: string): ParsedLengthValue | null {
     unit !== "vmax" &&
     unit !== "ch" &&
     unit !== "lh" &&
+    unit !== "ex" &&
     absoluteUnitToPx(unit) === 0
   ) {
     return null;

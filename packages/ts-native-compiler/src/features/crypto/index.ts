@@ -12,6 +12,7 @@ import { NATIVE_TS_CRYPTO_INTRINSICS } from "../ts/catalog.ts";
 import { resolveNativeSingletonPass } from "../../optimizer/resolve-singleton-pass.ts";
 import type { NativeCryptoRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import type { FeatureModule } from "../contracts.ts";
+import type { MembersOf } from "../module-members.ts";
 
 interface NativeCryptoBindings {
   /** Local names of the kernel singleton (`crypto`, or its rename). */
@@ -21,12 +22,12 @@ interface NativeCryptoBindings {
 }
 
 /** What the import reaches of the Node API; a namespace reaches all of it. */
-function importedNames(clause: ts.ImportClause | undefined): string[] {
+function importedNames(clause: ts.ImportClause | undefined, membersOf: MembersOf): string[] {
   if (!clause || clause.isTypeOnly) return [];
-  const names = clause.name ? ["default"] : [];
+  const names = clause.name ? [...membersOf(clause.name) ?? ["default"]] : [];
   const named = clause.namedBindings;
   if (!named) return names;
-  if (ts.isNamespaceImport(named)) return ["default", "scryptSync"];
+  if (ts.isNamespaceImport(named)) return [...names, ...membersOf(named.name) ?? ["default", "scryptSync"]];
   for (const entry of named.elements) if (!entry.isTypeOnly) names.push(entry.propertyName?.text ?? entry.name.text);
   return names;
 }
@@ -41,7 +42,7 @@ function markUsed(used: NativeCryptoRuntimeCapabilities, name: string): void {
 export const nativeCryptoFeature: FeatureModule<NativeCryptoBindings, NativeCryptoRuntimeCapabilities> = {
   id: "native:crypto",
   importsLoweredBySymbol: ["crypto"],
-  collectBindings(program: ts.Program): NativeCryptoBindings {
+  collectBindings(program: ts.Program, membersOf: MembersOf): NativeCryptoBindings {
     const names = new Set<string>();
     const used: NativeCryptoRuntimeCapabilities = { nodeApi: false, scrypt: false, defaultObject: false };
     for (const source of program.getSourceFiles()) {
@@ -49,7 +50,7 @@ export const nativeCryptoFeature: FeatureModule<NativeCryptoBindings, NativeCryp
       for (const stmt of source.statements) {
         if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier) ||
           stmt.moduleSpecifier.text !== "native:crypto") continue;
-        for (const name of importedNames(stmt.importClause)) markUsed(used, name);
+        for (const name of importedNames(stmt.importClause, membersOf)) markUsed(used, name);
         const named = stmt.importClause?.namedBindings;
         if (!named || !ts.isNamedImports(named)) continue;
         for (const entry of named.elements) {

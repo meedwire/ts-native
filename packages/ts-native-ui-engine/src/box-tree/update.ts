@@ -2,9 +2,9 @@
 // read of it came out different, the rest of the page is already right.
 import { mem } from "native:mem";
 import { layoutOutside, layoutTree } from "./out-of-flow";
-import { naturalHeight, settle, sizes } from "./layout";
+import { naturalHeight, settle, sizes, tables } from "./layout";
 import {
-  AUTO, B_ESCAPES, B_FORCED, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
+  AUTO, B_ESCAPES, B_FORCED, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_TABLE, MARGIN, N_AUTO, N_BASE, N_BITS, N_EXTRA, N_H,
   N_LAST, N_MAX, N_MIN, N_UP, N_W, NODE, S_FLAGS, marginTable, styleOf,
 } from "./tables";
 
@@ -18,7 +18,7 @@ function escaped(n: number, bits: number, at: number): number {
   return (bits & B_ESCAPES) === 0 ? 0 : mem.readI32(marginTable, mem.readI32(n, N_EXTRA) * MARGIN + at);
 }
 // Lays out `n` where it is. Returns whether its parent has to be laid out too.
-function reaches(n: number): boolean {
+export function reaches(n: number): boolean {
   const bits = mem.readI32(n, N_BITS), w = mem.readI32(n, N_W), h = mem.readI32(n, N_H), natural = mem.readI32(n, N_AUTO);
   const least = mem.readI32(n, N_MIN), most = mem.readI32(n, N_MAX), first = mem.readI32(n, N_BASE), last = mem.readI32(n, N_LAST);
   const m0 = escaped(n, bits, 0), m1 = escaped(n, bits, 4), m2 = escaped(n, bits, 8), m3 = escaped(n, bits, 12);
@@ -42,7 +42,7 @@ function reaches(n: number): boolean {
 // The contents of `n` changed. Returns the topmost box that was laid out again.
 export function layoutChange(root: number, n: number, width: number, height: number): number {
   let c = laidOutWith(n);
-  while (c !== root && reaches(c)) {
+  while (c !== root && (tables !== undefined && (mem.readI32(styleOf(c), S_FLAGS) & F_TABLE) !== 0 ? tables.reaches(c) : reaches(c))) {
     mem.writeI32(c, N_BITS, mem.readI32(c, N_BITS) | B_STALE);
     if ((mem.readI32(styleOf(c), S_FLAGS) & (F_ABSOLUTE | F_FIXED)) !== 0) break;
     c = laidOutWith(c - mem.readI32(c, N_UP) * NODE);

@@ -3,23 +3,25 @@
 import "native:string";
 import { Map } from "native:map";
 import { mem } from "native:mem";
+import type { UIElement } from "@meedwire/ts-native-ui";
 import type { ParsedScalarValue, ParsedValue, SelectorAttribute, SelectorNode } from "@meedwire/ts-native-ui-css";
 import { MATH_ABS, MATH_ROUND, SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_OPEN, evaluateMathValue, extendCustomEnv, parseClipPath, parseContent, internMathProgram, mathProgramCode, mathProgramHasPercent, mathProgramText, parseGridAreas, parseGridLine, parseGridTracks, parseValue, splitSpaceTopLevel, splitTopLevel, type GridAreas, type GridTrack, type GridTrackList, PAN_X, PAN_Y, touchPans } from "@meedwire/ts-native-ui-css";
-import { tabularFace, fontFaceMetrics, hasFontFamily, resolveFontFaceIdStyled } from "../text/faces";
+import { WORD_FACE, tabularFace, fontFaceMetrics, hasFontFamily, resolveFontFaceIdStyled } from "../text/faces";
 import { BOX_BORDER, BOX_PADDING, FIT_GIVEN, FIT_INSIDE, FIT_OVER, REPEATS, REPEATS_NOT, addBackground, knownBackground, type BackgroundLayer } from "./backgrounds";
 import { HOLE, filePicture, pictures } from "./pictures";
-import { letterWidth, readyFace } from "./text";
+import { letterHeight } from "./ink";
+import { iconWords, letterWidth, readyFace } from "./text";
 import {
   C_GRID_AREAS, C_GRID_AUTO_COLUMNS, C_GRID_AUTO_ROWS, C_GRID_COLUMNS, C_GRID_COLUMN_END, C_GRID_COLUMN_START, C_GRID_FLOW, C_GRID_ROWS, C_GRID_ROW_END, C_GRID_ROW_START, C_JUSTIFY_ITEMS, C_JUSTIFY_SELF,
   C_ALIGN_CONTENT, C_ALIGN_ITEMS, C_ALIGN_SELF, C_APPEARANCE, C_ASPECT_RATIO, C_BORDER_STYLE, C_BORDER_WIDTH, C_BOX_SIZING, C_COLUMN_GAP, C_DISPLAY, C_FLEX_BASIS,
-  C_FLEX_DIRECTION, C_FLEX_GROW, C_FLEX_SHRINK, C_FLEX_WRAP, C_FONT_FAMILY, C_FONT_NUMERIC, C_FONT_SIZE, C_FONT_STYLE, C_FONT_WEIGHT, C_HEIGHT, C_INSET, C_JUSTIFY_CONTENT,
+  C_FLEX_DIRECTION, C_FLEX_GROW, C_FLEX_SHRINK, C_FLEX_WRAP, C_FONT_FAMILY, C_FONT_FEATURES, C_FONT_LIGATURES, C_FONT_NUMERIC, C_FONT_SIZE, C_FONT_STYLE, C_FONT_WEIGHT, C_HEIGHT, C_INSET, C_JUSTIFY_CONTENT,
   C_LETTER_SPACING, C_LINE_HEIGHT, C_MARGIN, C_MAX_HEIGHT, C_MAX_WIDTH, C_MIN_HEIGHT, C_MIN_WIDTH, C_ORDER, C_OVERFLOW_X, C_OVERFLOW_Y, C_PADDING, C_POSITION,
-  C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_DECORATION_STYLE, C_DECORATION_THICK, C_UNDERLINE_OFFSET, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
-  C_BACKDROP, C_FILTER, C_LINE_CLAMP, C_TEXT_OVERFLOW, C_ACCENT, C_OBJECT_FIT, C_TRANSFORM, C_TRANSFORM_ORIGIN, C_VISIBILITY, C_Z_INDEX, C_ROW_GAP, C_TEXT_ALIGN, C_TEXT_INDENT, C_TEXT_TRANSFORM, C_OVERFLOW_WRAP, C_WORD_BREAK, transformText, C_VERTICAL_ALIGN, C_WHITE_SPACE, C_WIDTH,
+  C_BACKGROUND_CLIP, C_BACKGROUND_ORIGIN, C_BACKGROUND_X, C_BACKGROUND_Y, C_BACKGROUND_POSITION, C_BACKGROUND_REPEAT, C_BACKGROUND_SIZE, C_BACKGROUND_COLOR, C_BACKGROUND_IMAGE, C_BORDER_COLOR, C_BOX_SHADOW, C_TEXT_SHADOW, C_COLOR, C_DECORATION, C_DECORATION_COLOR, C_DECORATION_STYLE, C_DECORATION_THICK, C_UNDERLINE_OFFSET, C_OPACITY, C_POINTER_EVENTS, C_RADIUS,
+  C_BACKDROP, C_FILTER, C_LINE_CLAMP, C_TEXT_OVERFLOW, C_ACCENT, C_OBJECT_FIT, C_TRANSFORM, C_TRANSFORM_ORIGIN, C_VISIBILITY, C_Z_INDEX, C_ROW_GAP, C_TEXT_ALIGN, C_TEXT_ALIGN_LAST, C_TEXT_INDENT, C_TEXT_TRANSFORM, C_OVERFLOW_WRAP, C_WORD_BREAK, transformText, C_VERTICAL_ALIGN, C_WHITE_SPACE, C_WIDTH,
   C_TRANSITION, C_TRANSITION_DELAY, C_TRANSITION_DURATION, C_TRANSITION_TIMING, C_BAR_COLOR, C_BAR_WIDTH, C_CARET, C_HINT, C_OBJECT_POSITION, C_OUTLINE_COLOR, C_OUTLINE_OFFSET, C_OUTLINE_STYLE, C_OUTLINE_WIDTH, C_SCROLL_MARGIN, C_SCROLL_PADDING, C_SNAP_ALIGN, C_SNAP_TYPE,
-  C_CLIP_PATH, C_CONTENT, C_FIELD_SIZING, C_TOUCH_ACTION, BACKDROP, M_AFTER, M_BEFORE, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
+  C_CLIP_PATH, C_CONTENT, C_FIELD_SIZING, C_TOUCH_ACTION, C_OVERSCROLL_X, C_OVERSCROLL_Y, BACKDROP, M_AFTER, M_BEFORE, M_WORDS, isMadeName, makesOf, CascadeValues, customEntries, matchedRules, placeBits, putImportant, putRules, statesOf, uaRules, type CascadeEntry, type CascadeRule, type CascadeSheet,
 } from "./cascade";
-import { BAR, barRules, isClosed } from "./gauge";
+import { BAR, LIST_DISC, barHolder, barRules, isClosed } from "./gauge";
 import { INHERITED } from "./ready-sheet";
 import { CIRCLE, FARTHEST, INSET, NEAREST, SHAPE, shapeKeys, shapeTable } from "./shapes";
 import { putAnimations, clock, layered, sampleTrack, track, type Clock, trackOpacity, type Track } from "./keyframes";
@@ -39,13 +41,24 @@ import {
   HAS_SHAPE_AT, L_SHAPED, L_BEHIND, L_BORDER, L_CHECK, L_DASH_AT, L_DOT, L_FILL, L_GHOST, L_GRADIENT, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW, L_SIDES, L_STRIKE, L_UNDERLINE, S_FILL, S_GRADIENT, S_INK,
   S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII, S_FILTER, S_GLOW, S_SHADOW, S_TRANSFORM, S_Z,
   addExpression, addOperation, lengthWord, sumWord, newStyle, resolveFixed, styleTable, wordPercent, F_TALL_APART,
-  F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_ZERO, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, HAS_PAIRS_AT, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
+  F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_ZERO, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, HAS_KEEPS_X, HAS_KEEPS_Y, HAS_PAIRS_AT, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
   CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_TOUCH, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
 } from "./tables";
 import { CUT_ALL, CUT_ANY, CUT_WORD, WHITE_KIND, WHITE_NORMAL, WHITE_PRE, WHITE_PRE_LINE, WHITE_PRE_WRAP } from "./text";
 
 const LINE_NORMAL = 0, LINE_FACTOR = 1, LINE_PIXELS = 2;
 export const CASE_NONE = 0, CASE_UPPER = 1, CASE_LOWER = 2, CASE_CAPITAL = 3;
+// What `list-style` says, in the apps that have a list (`ordinals.ts`).
+export type ListStyle = (values: CascadeValues, parent: number) => number;
+let listStyle: ListStyle | undefined;
+export function setListStyle(by: ListStyle): void { listStyle = by; }
+// How the browser draws a <select>, its options and a <datalist> (`select.ts`). NAMED is the name of the rules of a state; STATES are those it
+// draws of an element, -1 for another; BOX says 1 for what has no box and 2 for what is over the page.
+export type StateName = (name: string, state: number) => string;
+export type DrawnStates = (tag: string, bits: number) => number;
+export type StateBox = (tag: string, state: number) => number;
+let stateName: StateName | undefined, stateDrawn: DrawnStates | undefined, stateBox: StateBox | undefined;
+export function setDrawnLists(named: StateName, states: DrawnStates, box: StateBox): void { stateName = named; stateDrawn = states; stateBox = box; }
 
 // The color of the hint of a field when no sheet says one.
 const HINT_INK = rgba(117, 117, 117, 1);
@@ -58,6 +71,8 @@ export interface ComputedStyle {
   weight: number;
   italic: string;
   tabular: boolean;
+  // What it says of ligatures (`icon-words.ts`).
+  ligatures: number;
   face: number;
   lineKind: number;
   lineValue: number;
@@ -67,9 +82,15 @@ export interface ComputedStyle {
   overflowWrap: number;
   wordBreak: number;
   nowrap: boolean;
+  // `text-align`: 0 start, 1 center, 2 end, 3 justify. `text-align-last`: 0 `auto`, else one more than those.
   align: number;
+  alignLast: number;
   indent: number;
   letterCase: number;
+  // `list-style`, which is inherited: one of the LIST_ types, and LIST_INSIDE.
+  listStyle: number;
+  // The same in an element that is a list item, or -1 in one that is not.
+  item: number;
   ink: number;
   // The lines under, over and through the text (L_MARKS), and their color.
   marks: number;
@@ -126,15 +147,26 @@ export interface ComputedStyle {
   backdrop: string;
   says: number;
   pictures: PictureStyle[];
+  // What the boxes of a table inherit, for the ones inside of one.
+  table: TableStyle | undefined;
 }
+// The px between the cells, the color under the ones of a row, whether the text goes to the left because someone said so, where a caption goes and
+// whether the cells share their borders.
+export interface TableStyle { across: number; along: number; fill: number; left: boolean; below: boolean; shared: boolean }
+// How the boxes of a table take their style, in the apps that have one: before the text and the box are read, and after.
+export interface PartStyles { styleOf(e: UIElement, c: ComputedStyle): number; spans(s: number, across: number, along: number): void; before(c: ComputedStyle, v: CascadeValues, parent: ComputedStyle): void; after(s: number, c: ComputedStyle, v: CascadeValues, parent: ComputedStyle, display: string, item: boolean): void }
+let parts: PartStyles | undefined;
+export function setParts(styles: PartStyles): void { parts = styles; }
+// The style of an element that is no picture: a cell and a column have one more for the columns and the rows they go over.
+export function partStyle(e: UIElement, c: ComputedStyle): number { return parts === undefined ? c.id : parts.styleOf(e, c); }
 // That of the page itself.
 export function firstStyle(): ComputedStyle {
   return {
-    id: 0, fontSize: 16, family: "", weight: 400, italic: "normal", tabular: false, face: 0, lineKind: LINE_NORMAL, lineValue: 0, line: 0, letterSpacing: 0,
-    white: WHITE_NORMAL, overflowWrap: 0, wordBreak: 0, nowrap: false, align: 0, indent: 0, letterCase: CASE_NONE, ink: BLACK, marks: 0, markInk: BLACK, lined: 0,
+    id: 0, fontSize: 16, family: "", weight: 400, italic: "normal", tabular: false, ligatures: 0, face: 0, lineKind: LINE_NORMAL, lineValue: 0, line: 0, letterSpacing: 0,
+    white: WHITE_NORMAL, overflowWrap: 0, wordBreak: 0, nowrap: false, align: 0, alignLast: 0, indent: 0, letterCase: CASE_NONE, listStyle: LIST_DISC, item: -1, ink: BLACK, marks: 0, markInk: BLACK, lined: 0,
     under: 0, glow: "", glowSize: 0, unseen: false, ghost: false, caret: undefined, thumb: undefined, tray: 0, rare: 0, env: 0, flex: false, grid: undefined,
     column: false, hidden: false, outside: false, textStyle: 0, lineStyle: 0, lineHintStyle: 0, hintStyle: 0, hintInk: HINT_INK, axis: 0, stretched: false, grows: false, wide: false, tall: false, until: 0,
-    track: undefined, origin: "", clock: undefined, turns: undefined, turn: "", shadow: "", filter: "", backdrop: "", says: 0, pictures: [],
+    track: undefined, origin: "", clock: undefined, turns: undefined, turn: "", shadow: "", filter: "", backdrop: "", says: 0, pictures: [], table: undefined,
   };
 }
 // A record of a style for one picture: its size comes from it. HINT: the size in the attributes of the element, 0 = none.
@@ -144,10 +176,10 @@ export interface StyleViewport { width: number; height: number; rootFontSize: nu
 
 // The names and the numbers of the lines of a grid, for its items.
 interface GridTemplate { columns: GridTrackList; rows: GridTrackList; areas: GridAreas }
-const AUTO_WORD = lengthWord(AUTO);
+export const AUTO_WORD = lengthWord(AUTO);
 let boxFont = 16, boxView: StyleViewport = { width: 0, height: 0, rootFontSize: 16, time: 0 };
 
-function wordOf(v: ParsedValue | undefined): string { return v !== undefined && (v.kind === "keyword" || v.kind === "string") ? v.value : ""; }
+export function wordOf(v: ParsedValue | undefined): string { return v !== undefined && (v.kind === "keyword" || v.kind === "string") ? v.value : ""; }
 function tabularDigits(v: ParsedValue): boolean {
   return v.kind === "list" ? v.items.some((item) => item.kind === "keyword" && item.value === "tabular-nums") : wordOf(v) === "tabular-nums";
 }
@@ -163,6 +195,8 @@ function zeroWidth(): number {
   readyFace(boxText.face);
   return letterWidth(boxText.face, 48, boxFont);
 }
+// `ex`: the height of the `x` of the same font, or half of its size before there is one.
+function xHeight(): number { return boxText === undefined ? boxFont / 2 : letterHeight(boxText.face, boxFont); }
 // `lh`: the height of a line of the same text.
 function lineHeight(): number { return boxText === undefined ? boxFont * 1.2 : boxText.lineKind === LINE_PIXELS ? boxText.lineValue : lineOf(boxText); }
 function lineOf(c: ComputedStyle): number {
@@ -177,7 +211,7 @@ function mathUses(index: number, unit: number): boolean {
   return false;
 }
 // A length without percentages, in px. A percentage is of `base`.
-function pixelsOf(v: ParsedValue | undefined, base: number, fallback: number): number {
+export function pixelsOf(v: ParsedValue | undefined, base: number, fallback: number): number {
   if (v === undefined) return fallback;
   if (v.kind === "number") return v.value;
   if (v.kind !== "length") return fallback;
@@ -192,12 +226,13 @@ function pixelsOf(v: ParsedValue | undefined, base: number, fallback: number): n
   if (unit === "vmax") return (w > h ? w : h) * n / 100;
   if (unit === "ch") return zeroWidth() * n;
   if (unit === "lh") return lineHeight() * n;
+  if (unit === "ex") return xHeight() * n;
   if (unit === "calc") return mathAt(n, base);
   return fallback;
 }
 
 // The word of a length for the style table.
-function lengthOf(v: ParsedValue | undefined, fallback: number): number {
+export function lengthOf(v: ParsedValue | undefined, fallback: number): number {
   if (v === undefined) return fallback;
   if (v.kind === "keyword") {
     if (v.value === "auto" || v.value === "none") return AUTO_WORD;
@@ -213,7 +248,7 @@ function lengthOf(v: ParsedValue | undefined, fallback: number): number {
   return v.kind === "number" || v.kind === "length" ? lengthWord(pixelsOf(v, 0, 0) * PX) : fallback;
 }
 // The same for a size along the page: there a percentage of an unknown height is no length at all, not even 0% (`flex: 1` in a column).
-function tallOf(v: ParsedValue | undefined): number {
+export function tallOf(v: ParsedValue | undefined): number {
   return v !== undefined && v.kind === "length" && v.unit === "%" && v.value === 0 ? sumWord(0, 0) : lengthOf(v, AUTO_WORD);
 }
 // A value as a child takes it with `inherit`: the units of the font are of the font it was said in, and a percentage stays one.
@@ -223,7 +258,7 @@ function takenValue(v: ParsedScalarValue): ParsedScalarValue {
   if (v.unit === "calc" && mathProgramHasPercent(v.value)) {
     const code = mathProgramCode(v.value).slice();
     for (let i = 3; i + 1 < code.length; i += 2) {
-      const op = code[i] ?? 0, each = op === 4 ? boxFont : op === 17 ? zeroWidth() : op === 18 ? lineHeight() : -1;
+      const op = code[i] ?? 0, each = op === 4 ? boxFont : op === 17 ? zeroWidth() : op === 18 ? lineHeight() : op === 21 ? xHeight() : -1;
       if (each < 0) continue;
       code[i] = 2;
       code[i + 1] = each * (code[i + 1] ?? 0);
@@ -251,7 +286,7 @@ function mathOf(index: number): number {
     const op = code[i] ?? 0, n = code[i + 1] ?? 0;
     if (op === 1) addOperation(O_NUMBER, n);
     else if (op === 3) { addOperation(O_LENGTH, words[next] ?? 0); next += 1; }
-    else if (op < 10 || op === 17 || op === 18) addOperation(O_LENGTH, lengthWord(pixelsOf({ kind: "length", value: n, unit: op === 17 ? "ch" : op === 18 ? "lh" : mathUnits[op] ?? "px", numberValue: n, unitText: "" }, 0, 0) * PX));
+    else if (op < 10 || op === 17 || op === 18 || op === 21) addOperation(O_LENGTH, lengthWord(pixelsOf({ kind: "length", value: n, unit: op === 17 ? "ch" : op === 18 ? "lh" : op === 21 ? "ex" : mathUnits[op] ?? "px", numberValue: n, unitText: "" }, 0, 0) * PX));
     else if (op < 14) addOperation(op === 10 ? O_ADD : op === 11 ? O_SUBTRACT : op === 12 ? O_MULTIPLY : O_DIVIDE, 0);
     else if (op === 16) addOperation(O_CLAMP, 0);
     else if (op === MATH_ROUND) addOperation(O_ROUND, n);
@@ -261,7 +296,7 @@ function mathOf(index: number): number {
   return word;
 }
 const mathUnits: string[] = ["", "", "px", "%", "em", "rem", "vw", "vh", "vmin", "vmax"];
-function mathAt(index: number, base: number): number { return evaluateMathValue(index, base, boxFont, boxView.rootFontSize, boxView.width, boxView.height, mathUses(index, 17) ? zeroWidth() : 0, mathUses(index, 18) ? lineHeight() : 0); }
+function mathAt(index: number, base: number): number { return evaluateMathValue(index, base, boxFont, boxView.rootFontSize, boxView.width, boxView.height, mathUses(index, 17) ? zeroWidth() : 0, mathUses(index, 18) ? lineHeight() : 0, mathUses(index, 21) ? xHeight() : 0); }
 
 function sumOf(a: number, b: number): number {
   if (a === AUTO_WORD || (a & 1) === 0 && a <= lengthWord(FIT_CONTENT)) return a;
@@ -338,11 +373,11 @@ function familyOf(v: ParsedValue | undefined, parent: string): string {
 }
 
 function inherit(out: ComputedStyle, parent: ComputedStyle): void {
-  out.fontSize = parent.fontSize; out.family = parent.family; out.weight = parent.weight; out.italic = parent.italic; out.tabular = parent.tabular; out.face = parent.face;
+  out.fontSize = parent.fontSize; out.family = parent.family; out.weight = parent.weight; out.italic = parent.italic; out.tabular = parent.tabular; out.ligatures = parent.ligatures; out.face = parent.face;
   out.lineKind = parent.lineKind; out.lineValue = parent.lineValue; out.line = parent.line; out.letterSpacing = parent.letterSpacing;
-  out.white = parent.white; out.overflowWrap = parent.overflowWrap; out.wordBreak = parent.wordBreak; out.nowrap = parent.nowrap; out.align = parent.align; out.indent = parent.indent; out.letterCase = parent.letterCase; out.env = parent.env;
+  out.white = parent.white; out.overflowWrap = parent.overflowWrap; out.wordBreak = parent.wordBreak; out.nowrap = parent.nowrap; out.align = parent.align; out.alignLast = parent.alignLast; out.indent = parent.indent; out.letterCase = parent.letterCase; out.listStyle = parent.listStyle; out.env = parent.env;
   out.ink = parent.ink; out.marks = parent.marks; out.markInk = parent.markInk; out.lined = parent.lined; out.under = parent.under; out.glow = parent.glow; out.glowSize = parent.glowSize; out.unseen = parent.unseen; out.ghost = parent.ghost;
-  out.caret = parent.caret; out.thumb = parent.thumb; out.tray = parent.tray;
+  out.caret = parent.caret; out.thumb = parent.thumb; out.tray = parent.tray; out.table = parent.table;
 }
 function computeText(out: ComputedStyle, v: CascadeValues, parent: ComputedStyle): void {
   boxText = parent;
@@ -365,6 +400,10 @@ function computeText(out: ComputedStyle, v: CascadeValues, parent: ComputedStyle
   }
   const spacing = v.get(C_LETTER_SPACING);
   if (spacing !== undefined) out.letterSpacing = pixelsOf(spacing, out.fontSize, 0);
+  if (iconWords !== undefined) {
+    out.ligatures = iconWords.ligatures(out.ligatures, v.get(C_FONT_LIGATURES), v.get(C_FONT_FEATURES));
+    out.face = iconWords.faceOf(out.face, out.ligatures, out.letterSpacing);
+  }
   const white = wordOf(v.get(C_WHITE_SPACE));
   if (white !== "" && white !== "inherit") {
     out.white = white === "pre" ? WHITE_PRE : white === "pre-wrap" || white === "break-spaces" ? WHITE_PRE_WRAP : white === "pre-line" ? WHITE_PRE_LINE : WHITE_NORMAL;
@@ -375,11 +414,14 @@ function computeText(out: ComputedStyle, v: CascadeValues, parent: ComputedStyle
   if (parts !== "" && parts !== "inherit") out.wordBreak = parts === "break-all" ? CUT_ALL : parts === "break-word" ? CUT_ANY : 0;
   out.white = (out.white & WHITE_KIND) | (out.nowrap ? 0 : out.wordBreak !== 0 ? out.wordBreak : out.overflowWrap);
   const align = wordOf(v.get(C_TEXT_ALIGN));
-  if (align !== "" && align !== "inherit") out.align = align === "center" ? 1 : align === "right" || align === "end" ? 2 : 0;
+  if (align !== "" && align !== "inherit") out.align = alignOfText(align);
+  const last = wordOf(v.get(C_TEXT_ALIGN_LAST));
+  if (last !== "" && last !== "inherit") out.alignLast = last === "auto" ? 0 : alignOfText(last) + 1;
   const indent = v.get(C_TEXT_INDENT);
   if (indent !== undefined) out.indent = pixelsOf(indent, 0, 0);
   const letterCase = wordOf(v.get(C_TEXT_TRANSFORM));
   if (letterCase !== "" && letterCase !== "inherit") out.letterCase = letterCase === "uppercase" ? CASE_UPPER : letterCase === "lowercase" ? CASE_LOWER : letterCase === "capitalize" ? CASE_CAPITAL : CASE_NONE;
+  if (listStyle !== undefined) out.listStyle = listStyle(v, parent.listStyle);
 }
 
 // The record of a box that only takes room, of its own: its height changes. Nothing, until it is written.
@@ -432,7 +474,7 @@ export function bareTextStyle(c: ComputedStyle): number {
   writeAuto(s);
   writeText(s, c);
   mem.writeI32(s, S_FLAGS, ((c.says & SAYS_SHUT) !== 0 ? F_NONE : 0) | (c.flex ? F_ROOT | F_PLAIN_ITEM : F_INLINE) | (c.nowrap ? F_NOWRAP : 0) | (c.lineKind === LINE_NORMAL ? F_LINE_NORMAL : 0));
-  mem.writeI32(s, S_ALIGN, (A_AUTO << A_SELF) | (A_AUTO << A_JUSTIFY_SELF) | (c.align << A_TEXT) | (c.white << A_WHITE));
+  mem.writeI32(s, S_ALIGN, (A_AUTO << A_SELF) | (A_AUTO << A_JUSTIFY_SELF) | (textAlignBits(c) << A_TEXT) | (c.white << A_WHITE));
   return c.textStyle;
 }
 
@@ -443,6 +485,8 @@ export function lineTextStyle(c: ComputedStyle): number {
   const s = styleTable + c.lineStyle * STYLE;
   mem.copy(s, styleTable + bareTextStyle(c) * STYLE, STYLE);
   mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) & ~(F_INLINE | F_ROOT | F_PLAIN_ITEM));
+  // A field places its caret by the letters alone: its lines are not stretched.
+  mem.writeI32(s, S_ALIGN, (mem.readI32(s, S_ALIGN) & ~(15 << A_TEXT)) | (unstretched(textAlignBits(c)) << A_TEXT));
   return c.lineStyle;
 }
 export function lineHintTextStyle(c: ComputedStyle): number {
@@ -474,13 +518,16 @@ export function pictureStyle(c: ComputedStyle, picture: number, naturalW: number
 }
 // The `picture` of the variant that has the size of a textarea: HINTW is its `cols`, HINTH its `rows`.
 export const AREA = -2;
+// And the one of what goes over many columns (HINTW) or rows (HINTH) of a table.
+export const SPANS = -3;
 const AREA_BAR = 16;
 // Writes the styles of the pictures of `c` again, after `c`.
-export function pictureStylesAgain(c: ComputedStyle): void { for (const known of c.pictures) writePictureStyle(c, known, known.picture === AREA ? 0 : pictures[known.picture]!.width, known.picture === AREA ? 0 : pictures[known.picture]!.height); }
+export function pictureStylesAgain(c: ComputedStyle): void { for (const known of c.pictures) writePictureStyle(c, known, known.picture < 0 ? 0 : pictures[known.picture]!.width, known.picture < 0 ? 0 : pictures[known.picture]!.height); }
 function writePictureStyle(c: ComputedStyle, to: PictureStyle, naturalW: number, naturalH: number): void {
   const s = styleTable + to.id * STYLE;
   mem.copy(s, styleTable + c.id * STYLE, STYLE);
   if (to.picture === AREA) { writeAreaSize(s, c, to.hintW, to.hintH); return; }
+  if (to.picture === SPANS) { if (parts !== undefined) parts.spans(s, to.hintW, to.hintH); return; }
   mem.writeI32(s, S_PICTURE, to.picture);
   mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_PICTURE);
   if (to.picture !== HOLE) writeNatural(s, c, naturalW, naturalH, to.hintW, to.hintH);
@@ -584,7 +631,7 @@ export function splitStyle(id: number): number {
   return split;
 }
 
-function borderOf(v: CascadeValues, side: number): number {
+export function borderOf(v: CascadeValues, side: number): number {
   const style = wordOf(v.get(C_BORDER_STYLE + side));
   if (style === "" || style === "none" || style === "hidden") return 0;
   const width = v.get(C_BORDER_WIDTH + side), word = wordOf(width);
@@ -622,6 +669,17 @@ function readPosition(raw: string): void {
   placeX = x;
   placeY = y;
 }
+// The place of a layer: what both axes say, and over it what one of them says by itself (`background-position-x` and `-y`).
+function readPlace(both: string, across: string, down: string): void {
+  readPosition(both);
+  const x = placeX, y = placeY, along = across.trim(), up = down.trim();
+  // With a word for the other axis after it, `right 10px` is one side and its distance.
+  if (along !== "") readPosition(along + " top");
+  const newX = along === "" ? x : placeX;
+  if (up !== "") readPosition(up === "top" || up === "bottom" || up === "center" ? up : "left " + up);
+  placeY = up === "" ? y : placeY;
+  placeX = newX;
+}
 // The number of the shape of a `clip-path`, 0 = it has none.
 function shapeOf(raw: string, fontSize: number): number {
   const key = `${raw}|${fontSize}`, known = shapeKeys.indexOf(key), said = known > 0 || raw === "" ? undefined : parseClipPath(raw);
@@ -645,20 +703,20 @@ function backgroundOf(v: CascadeValues, c: ComputedStyle): number {
   const image = wordOf(v.get(C_BACKGROUND_IMAGE)), clip = wordOf(v.get(C_BACKGROUND_CLIP)), some = image !== "" && image !== "none";
   if (!some && (clip === "" || clip === "border-box")) return 0;
   const position = wordOf(v.get(C_BACKGROUND_POSITION)), size = wordOf(v.get(C_BACKGROUND_SIZE)), repeat = wordOf(v.get(C_BACKGROUND_REPEAT)), origin = wordOf(v.get(C_BACKGROUND_ORIGIN));
+  const across = wordOf(v.get(C_BACKGROUND_X)), down = wordOf(v.get(C_BACKGROUND_Y));
   const images = some ? splitTopLevel(image, 44) : [];
   if (images.length === 1 && urlOf(image) === "" && (size === "" || size === "auto") && (origin === "" || origin === "padding-box") && (clip === "" || clip === "border-box")) return addGradient(image, c.ink, c.fontSize);
-  const key = image + "|" + position + "|" + size + "|" + repeat + "|" + origin + "|" + clip + "|" + c.ink + "|" + c.fontSize, known = knownBackground(key);
+  const key = image + "|" + position + "|" + across + "|" + down + "|" + size + "|" + repeat + "|" + origin + "|" + clip + "|" + c.ink + "|" + c.fontSize, known = knownBackground(key);
   if (known > 0) return -known;
-  const positions = position.split(","), sizes = splitTopLevel(size, 44), repeats = repeat.split(","), origins = origin.split(","), clips = clip.split(",");
+  const positions = position.split(","), xs = across.split(","), ys = down.split(","), sizes = splitTopLevel(size, 44), repeats = repeat.split(","), origins = origin.split(","), clips = clip.split(",");
   const layers = images.map((raw, i): BackgroundLayer => {
     const layer = raw.trim(), url = urlOf(layer), said = wordsIn(sizes[i % sizes.length] ?? ""), how = wordsIn(repeats[i % repeats.length] ?? "");
-    const across = how[0] ?? "repeat", down = how[1] ?? across, from = (origins[i % origins.length] ?? "").trim(), to = (clips[i % clips.length] ?? "").trim(), wide = said[0] ?? "auto";
-    readPosition(positions[i % positions.length] ?? "");
-    if (position === "") { placeX = 0; placeY = 0; }
+    const acrossWord = how[0] ?? "repeat", downWord = how[1] ?? acrossWord, from = (origins[i % origins.length] ?? "").trim(), to = (clips[i % clips.length] ?? "").trim(), wide = said[0] ?? "auto";
+    readPlace(position === "" ? "0% 0%" : positions[i % positions.length] ?? "", xs[i % xs.length] ?? "", ys[i % ys.length] ?? "");
     return {
       gradient: url === "" ? addGradient(layer, c.ink, c.fontSize) : 0, picture: url === "" ? 0 : filePicture(url, "", 1),
       fit: wide === "contain" ? FIT_INSIDE : wide === "cover" ? FIT_OVER : FIT_GIVEN, wide: backgroundSize(wide), tall: backgroundSize(said[1] ?? "auto"), x: placeX, y: placeY,
-      acrossHow: across === "repeat-x" ? REPEATS : across === "repeat-y" ? REPEATS_NOT : wordIn(REPEAT_WORDS, across), downHow: down === "repeat-y" ? REPEATS : down === "repeat-x" ? REPEATS_NOT : wordIn(REPEAT_WORDS, down),
+      acrossHow: acrossWord === "repeat-x" ? REPEATS : acrossWord === "repeat-y" ? REPEATS_NOT : wordIn(REPEAT_WORDS, acrossWord), downHow: downWord === "repeat-y" ? REPEATS : downWord === "repeat-x" ? REPEATS_NOT : wordIn(REPEAT_WORDS, downWord),
       origin: from === "" ? BOX_PADDING : wordIn(BOX_WORDS, from), clip: wordIn(BOX_WORDS, to),
     };
   });
@@ -670,6 +728,8 @@ function backgroundSize(word: string): number { return word === "auto" || word =
 export let anySnaps = false;
 // Whether some style said `touch-action`: until then a touch does not look for it.
 export let anyTouchAction = false;
+function scrolls(overflow: ParsedValue | undefined): boolean { const word = wordOf(overflow); return word === "auto" || word === "scroll" || word === "hidden"; }
+function keeps(behavior: ParsedValue | undefined): boolean { const word = wordOf(behavior); return word === "contain" || word === "none"; }
 // What few styles have, in a record that an animated one writes again.
 function writeRare(s: number, c: ComputedStyle, v: CascadeValues, parent: ComputedStyle, replaced: boolean, typed: boolean): void {
   const caret = v.get(C_CARET), bar = v.get(C_BAR_COLOR), hint = v.get(C_HINT);
@@ -713,6 +773,8 @@ function writeRare(s: number, c: ComputedStyle, v: CascadeValues, parent: Comput
   for (let i = 0; i < 4; i++) has |= Math.max(0, pairStyles.indexOf(wordOf(v.get(C_BORDER_STYLE + i)))) << (HAS_PAIRS_AT + i * 2);
   const shape = shapeOf(wordOf(v.get(C_CLIP_PATH)), c.fontSize);
   if (shape > 0) { has |= shape << HAS_SHAPE_AT; mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_SHAPED | L_LAYER | L_GROUP); }
+  // Only a box that scrolls, also one that hides what goes past: not one that lets it show or clips it.
+  if (pans || scrolls(v.get(C_OVERFLOW_X)) || scrolls(v.get(C_OVERFLOW_Y))) has |= (keeps(v.get(C_OVERSCROLL_X)) ? HAS_KEEPS_X : 0) | (keeps(v.get(C_OVERSCROLL_Y)) ? HAS_KEEPS_Y : 0);
   mem.writeI32(r, RARE_HAS, has);
   const allowed = touchPans(wordsOf(v.get(C_TOUCH_ACTION)));
   if (allowed >= 0 && allowed !== (PAN_X | PAN_Y)) { anyTouchAction = true; mem.writeI32(r, RARE_TOUCH, (PAN_X | PAN_Y) & ~allowed); }
@@ -881,6 +943,10 @@ function writeFilters(s: number, c: ComputedStyle, v: CascadeValues): boolean {
 
 const horizontal: boolean[] = [false, true, false, true];
 // Where the text of a field goes: what does not fit starts at the start, and is scrolled from there.
+function alignOfText(word: string): number { return word === "center" ? 1 : word === "right" || word === "end" ? 2 : word === "justify" ? 3 : 0; }
+// The two alignments of a text in the 4 bits of A_TEXT: that of its lines and, above it, that of the last one and of one that a break ends.
+function textAlignBits(c: ComputedStyle): number { return c.align | ((c.alignLast !== 0 ? c.alignLast - 1 : c.align === 3 ? 0 : c.align) << 2); }
+function unstretched(bits: number): number { return ((bits & 3) === 3 ? 0 : bits & 3) | ((bits >> 2) === 3 ? 0 : bits & 12); }
 function fieldAlign(align: number): number { return align === 0 ? A_START : align === 1 ? A_AROUND : A_SAFE_END; }
 function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: ComputedStyle, tag: string, native: boolean, typed: boolean): void {
   const said = wordOf(v.get(C_DISPLAY)), clamp = said.startsWith("-webkit-") ? Math.min(CLAMP_LINES, Math.max(0, Math.floor(numberOf(v.get(C_LINE_CLAMP), 0)))) : 0;
@@ -926,6 +992,7 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   if (wordOf(v.get(C_BOX_SIZING)) === "border-box") flags |= F_RATIO_BORDER;
   c.flex = flex || grid;
   c.hidden = display === "none";
+  c.item = display === "list-item" ? c.listStyle : -1;
   c.grows = wordOf(v.get(C_FIELD_SIZING)) === "content";
 
   let across = 0, along = 0;
@@ -971,13 +1038,14 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   mem.writeI32(s, S_FLAGS, flags);
   c.outside = (flags & (F_ABSOLUTE | F_FIXED)) !== 0;
   mem.writeI32(s, S_ALIGN, ((typed ? A_CENTER : alignCode(wordOf(v.get(C_ALIGN_ITEMS)), A_STRETCH)) << A_ITEMS) | (alignCode(wordOf(v.get(C_ALIGN_SELF)), A_AUTO) << A_SELF)
-    | ((typed ? fieldAlign(c.align) : alignCode(wordOf(v.get(C_JUSTIFY_CONTENT)), grid ? A_STRETCH : A_START)) << A_JUSTIFY) | (alignCode(wordOf(v.get(C_ALIGN_CONTENT)), A_STRETCH) << A_CONTENT)
-    | (c.align << A_TEXT) | (raise << A_RAISE) | (c.white << A_WHITE) | (alignCode(wordOf(v.get(C_JUSTIFY_SELF)), A_AUTO) << A_JUSTIFY_SELF));
+    | ((typed ? fieldAlign(c.align === 3 ? 0 : c.align) : alignCode(wordOf(v.get(C_JUSTIFY_CONTENT)), grid ? A_STRETCH : A_START)) << A_JUSTIFY) | (alignCode(wordOf(v.get(C_ALIGN_CONTENT)), A_STRETCH) << A_CONTENT)
+    | ((typed ? unstretched(textAlignBits(c)) : textAlignBits(c)) << A_TEXT) | (raise << A_RAISE) | (c.white << A_WHITE) | (alignCode(wordOf(v.get(C_JUSTIFY_SELF)), A_AUTO) << A_JUSTIFY_SELF));
   c.axis = !item || (mem.readI32(styleTable, parent.id * STYLE + S_FLAGS) & F_GRID) !== 0 ? 0 : parent.column ? 2 : 1;
   const self = field(s, A_SELF);
   c.stretched = c.axis !== 0 && (self === A_AUTO ? field(styleTable + parent.id * STYLE, A_ITEMS) : self) === A_STRETCH;
   c.wide = v.get(C_WIDTH) !== undefined;
   c.tall = v.get(C_HEIGHT) !== undefined;
+  if (parts !== undefined && !typed && !area && !replaced && tag !== "button") parts.after(s, c, v, parent, display, item || outside);
   writeRare(s, c, v, parent, replaced, typed);
   if ((flags & F_CUTS) !== 0) mem.writeI32(rareOf(s), RARE_CLAMP, clamp | (dots ? CLAMP_WIDE : 0));
   if (typed && !c.grows) writeNatural(s, c, fieldWidth(c.face, c.fontSize, mem.readI32(s, S_ASCENT) / PX), 0, 0, 0);
@@ -1044,7 +1112,8 @@ const RING_RULES: CascadeEntry[] = [{ id: C_OUTLINE_STYLE, value: { kind: "keywo
 export function statesIn(bits: number, parent: SelectorNode): number {
   if ((bits & (SELECTOR_STATE_DISABLED | SELECTOR_STATE_ENABLED)) === 0) return bits;
   let up: SelectorNode | undefined = parent;
-  while (up !== undefined && up.tagName !== "fieldset") up = up.parent;
+  // The <legend> of a <fieldset> that is off is not off with it.
+  while (up !== undefined && up.tagName !== "fieldset" && up.tagName !== "optgroup") up = up.tagName === "legend" && up.parent?.tagName === "fieldset" ? up.parent.parent : up.parent;
   const off = (bits & SELECTOR_STATE_OWN_DISABLED) !== 0 || (up !== undefined && ((up.stateBits ?? 0) & SELECTOR_STATE_DISABLED) !== 0);
   return (bits & ~(SELECTOR_STATE_DISABLED | SELECTOR_STATE_ENABLED)) | (off ? SELECTOR_STATE_DISABLED : SELECTOR_STATE_ENABLED);
 }
@@ -1053,6 +1122,8 @@ function drawnStates(n: SelectorNode, name: string): number {
   const bits = n.stateBits ?? 0;
   const ring = (bits & SELECTOR_STATE_TAKES_FOCUS) !== 0 ? bits & SELECTOR_STATE_FOCUS_VISIBLE : 0;
   if (n.tagName === "details") return ring | (bits & SELECTOR_STATE_OPEN);
+  const theirs = stateDrawn === undefined ? -1 : stateDrawn(n.tagName, bits);
+  if (theirs >= 0) return ring | theirs;
   return ring | (!name.includes("input-") ? 0 : bits & (SELECTOR_STATE_CHECKED | SELECTOR_STATE_DISABLED)) | (n.tagName === "input" || n.tagName === "textarea" || name === "summary" ? bits & SELECTOR_STATE_FOCUS_VISIBLE : name === "a-link" ? bits & (SELECTOR_STATE_ACTIVE | SELECTOR_STATE_FOCUS_VISIBLE) : 0);
 }
 
@@ -1074,6 +1145,13 @@ export function pageRecord(html: number, own: number): number {
   mem.writeI32(s, S_FILL, 0);
   mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) & ~L_FILL);
   return fill;
+}
+
+// What the sheet of the browser calls a quote of a <q>: it is another one inside another <q>.
+function quoteName(node: SelectorNode, which: number): string {
+  let inner = false;
+  for (let above = node.parent; above !== undefined; above = above.parent) if (above.tagName === "q") inner = true;
+  return (which === M_BEFORE ? "q-open" : "q-close") + (inner ? "-inner" : "");
 }
 
 export class StyleBook {
@@ -1136,14 +1214,15 @@ export class StyleBook {
   makesFor(kind: StyleKind): number {
     const known = this.makes.get(kind.at);
     if (known !== undefined) return known;
-    const bits = makesOf(this.sheet, kind.node);
+    const bits = makesOf(this.sheet, kind.node) | (kind.node.tagName === "q" ? M_BEFORE | M_AFTER | M_WORDS : 0);
     for (const one of [M_BEFORE, M_AFTER]) if ((bits & one) !== 0) { const { turns, until } = this.madeKind(kind, one).style; if (turns !== undefined || until > 0) kind.reacts |= MAKES_MOTION; }
     this.makes.set(kind.at, bits);
     return bits;
   }
   madeKind(kind: StyleKind, which: number): StyleKind {
     const name = which === M_BEFORE ? "::before" : "::after";
-    return this.kindOf(kind, { tagName: name, id: "", className: "", defaultsName: name, stateBits: 0, parent: kind.node });
+    const born = kind.node.tagName === "q" ? quoteName(kind.node, which) : name;
+    return this.kindOf(kind, { tagName: name, id: "", className: "", defaultsName: born, stateBits: 0, parent: kind.node });
   }
   // What such a box says: its strings and the attributes of its element.
   madeText(kind: StyleKind): string {
@@ -1222,7 +1301,8 @@ export class StyleBook {
     customEntries(matched, names, raws);
     if (names.length > 0) out.env = extendCustomEnv(parent.env, names, raws);
     v.clear();
-    v.put(uaRules((state & SELECTOR_STATE_ACTIVE) !== 0 ? "a-active" : name), false, out.env);
+    const drawnAs = (state & SELECTOR_STATE_ACTIVE) !== 0 ? "a-active" : name;
+    v.put(uaRules(stateName === undefined ? drawnAs : stateName(drawnAs, state)), false, out.env);
     if (ring) v.put(RING_RULES, false, out.env);
     putRules(v, matched, out.env);
     let native = name.includes("input-");
@@ -1242,16 +1322,18 @@ export class StyleBook {
       putRules(v, matched, out.env);
     }
     if (tag === BAR && node.parent !== undefined) {
-      const said = new CascadeValues();
-      putRules(said, matchedRules(this.sheet, node.parent), parent.env);
-      v.put(barRules(name, node.parent, said), false, out.env);
+      const said = new CascadeValues(), holder = barHolder(name, node.parent);
+      putRules(said, matchedRules(this.sheet, holder), parent.env);
+      v.put(barRules(name, holder, said, parent), false, out.env);
     }
     if (v.takes) this.take(v, out, parent, node.parent);
     const said = isMadeName(tag) ? v.get(C_CONTENT) : undefined, words = said !== undefined && said.kind === "string" ? parseContent(said.value) : undefined;
     // Without `content` there is no box.
     if (isMadeName(tag) && words === undefined && tag !== BAR && tag !== BACKDROP) v.values[C_DISPLAY] = NO_BOX;
+    const listed = stateBox === undefined ? 0 : stateBox(tag, state);
+    if (listed === 1) v.values[C_DISPLAY] = NO_BOX;
     // What is over the page is out of the flow, whatever the sheet says.
-    if ((tag === BACKDROP || name.endsWith("dialog-modal")) && !" absolute fixed ".includes(` ${wordOf(v.get(C_POSITION))} `)) v.values[C_POSITION] = ABSOLUTE;
+    if ((tag === BACKDROP || name.endsWith("dialog-modal") || listed === 2) && !" absolute fixed ".includes(` ${wordOf(v.get(C_POSITION))} `)) v.values[C_POSITION] = ABSOLUTE;
     if (tag !== "summary" && !isMadeName(tag) && isClosed(node.parent)) v.values[C_DISPLAY] = NO_BOX;
     out.turns = undefined;
     if (v.rare && v.get(C_TRANSITION_DURATION) !== undefined) out.turns = turnsOf(wordOf(v.get(C_TRANSITION)) || "all", wordOf(v.get(C_TRANSITION_DURATION)), wordOf(v.get(C_TRANSITION_TIMING)) || "ease", wordOf(v.get(C_TRANSITION_DELAY)) || "0s");
@@ -1266,9 +1348,12 @@ export class StyleBook {
     if (out.id === 0) out.id = newStyle(); else mem.fill(styleTable + out.id * STYLE, 0, STYLE);
     if (words !== undefined && into === undefined) this.words.set(out.id, words);
     const s = styleTable + out.id * STYLE;
+    if (parts !== undefined) parts.before(out, v, parent);
     computeText(out, v, parent);
     const typed = name === "input";
     if (typed) { out.white = WHITE_PRE; out.nowrap = true; }
+    // The cursor of a field goes letter by letter.
+    if (typed || tag === "textarea") out.face &= ~WORD_FACE;
     computeLooks(out, v, parent);
     writeText(s, out);
     writeBox(s, out, v, parent, tag, native, typed);

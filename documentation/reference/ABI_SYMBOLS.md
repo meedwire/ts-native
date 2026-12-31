@@ -39,6 +39,10 @@ Um decorator vizinho desconhecido conserva o erro TS1206 do grupo inteiro,
 e metadata nativa nunca remove TS2322 ou outro erro no corpo. Os canários
 `abi_annotation_*` verificam essas fronteiras.
 
+O nome público de uma `@abi("value")` é a entrada para o assembly, com os argumentos a partir do primeiro
+registrador. O programa que a chama, ou a guarda como valor, usa `__ntsc_fn_<nome>`: a mesma função com o
+ambiente antes dos argumentos, emitida só quando citada (`abi_value_program_call`).
+
 Uma export da ABI C é uma função TS nomeada de topo registrada com
 `abi.c(nomeDaFuncao);` como statement de topo no mesmo arquivo, em qualquer
 módulo (lane de Values ou `"use raw"`). `abi` deve ser o símbolo importado de
@@ -47,6 +51,8 @@ registro na compilação e emite a entrada C; nenhum código de registro roda no
 executável. Registro duplicado, função de outro módulo e uso fora do topo são
 erros. `@abi("c")` foi removido em 2026-09-28: o compilador recusa e indica o
 `abi.c(nome)` equivalente; `@abi` só declara a ABI de Values (`@abi("value")`).
+O host de uma biblioteca acha por nome (`dlsym`, `GetProcAddress`) só o que é `abi.c`. Uma função do runtime sem `abi.c` que um host procure tem de estar
+em `calledByHost` da feature dona dela: o que ninguém cita sai do binário (`pipeline/host-names.test.ts` cobra; KNOWN_ISSUES §721).
 Uma função registrada é export ABI fixo: o plano de colisões de símbolos de
 topo não pode renomeá-la silenciosamente; deve reportar a colisão.
 Sua assinatura TypeScript aceita parâmetros `number`/`boolean` e retorno

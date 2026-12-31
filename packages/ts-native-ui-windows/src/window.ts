@@ -107,8 +107,8 @@ function paneNow(): number {
   paneClock(paneRoom + R_CLOCK);
   return (mem.readUsize(paneRoom, R_CLOCK) - clockStart) * 1000 / clockRate;
 }
-// The text as the system reads it, until the next one is asked.
-function wideText(text: string): number { return paneWide(65001, 0, text, -1, paneRoom + R_TEXT, (PANE_ROOM - R_TEXT) / 2) > 0 ? paneRoom + R_TEXT : 0; }
+/** The text as the system reads it, until the next one is asked. */
+export function wideText(text: string): number { return paneWide(65001, 0, text, -1, paneRoom + R_TEXT, (PANE_ROOM - R_TEXT) / 2) > 0 ? paneRoom + R_TEXT : 0; }
 // Text of the system up to its zero, or to COUNT units.
 function readWide(address: number, count = Infinity): string {
   const parts: string[] = [];

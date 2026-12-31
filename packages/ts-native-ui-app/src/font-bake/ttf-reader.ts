@@ -21,6 +21,8 @@ export type TtfFont = {
   readonly pairKern: (leftGlyph: number, rightGlyph: number) => number;
   /** glifo que o recurso `tnum` põe no lugar deste (o mesmo quando não há troca) */
   readonly tabularGlyph: (glyph: number) => number;
+  /** The words of ASCII letters that the font shows as one drawing (GSUB type 4) and its glyph. `required`: by `rlig`, that CSS does not turn off. */
+  readonly ligatures: () => { required: boolean; words: Map<string, number> };
   readonly hasGpos: boolean;
   readonly hasKernTable: boolean;
   /** OS/2 usWeightClass (0 quando a fonte nao tem OS/2) */
@@ -216,6 +218,35 @@ function parseSingles(gsub: Cursor, wanted: string): (glyph: number) => number {
   return (glyph) => lookups.reduce((now, swaps) => swaps.get(now) ?? now, glyph);
 }
 
+/** The ligatures of a feature whose letters are all of names of icons: ASCII letters, digits, `_` and `-`. */
+function parseLigatures(gsub: Cursor, wanted: string, cmap: ReadonlyMap<number, number>): Map<string, number> {
+  const letters = new Map<number, string>(), out = new Map<string, number>();
+  for (const letter of "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") {
+    const glyph = cmap.get(letter.codePointAt(0)!);
+    if (glyph !== undefined && glyph !== 0) letters.set(glyph, letter);
+  }
+  for (const lookup of featureLookups(gsub, wanted)) for (let i = 0; i < u16(lookup, 4); i += 1) {
+    let sub = at(lookup, u16(lookup, 6 + i * 2)), type = u16(lookup, 0);
+    if (type === 7) { type = u16(sub, 2); sub = at(sub, u32(sub, 4)); }
+    if (type !== 4) continue;
+    for (const [glyph, index] of coverageGlyphs(at(sub, u16(sub, 2)))) {
+      const first = letters.get(glyph), set = at(sub, u16(sub, 6 + index * 2));
+      if (first === undefined) continue;
+      const before: string[] = [];
+      for (let k = 0; k < u16(set, 0); k += 1) {
+        const one = at(set, u16(set, 2 + k * 2));
+        let word: string | undefined = first;
+        for (let c = 1; c < u16(one, 2) && word !== undefined; c += 1) { const next = letters.get(u16(one, 2 + c * 2)); word = next === undefined ? undefined : word + next; }
+        // The first of the list that fits is the one that is shown: what begins as another before it never is.
+        if (word === undefined || before.some((known) => word!.startsWith(known))) continue;
+        before.push(word);
+        if (!out.has(word)) out.set(word, u16(one, 0));
+      }
+    }
+  }
+  return out;
+}
+
 function parseGposKern(gpos: Cursor): PairSubtable[][] {
   const lookups: PairSubtable[][] = [];
   for (const lookup of featureLookups(gpos, "kern")) {
@@ -366,6 +397,11 @@ export function readTtf(bytes: Uint8Array): TtfFont {
     advances,
     pairKern,
     tabularGlyph: gsubOff === undefined ? (glyph) => glyph : parseSingles({ view, base: gsubOff }, "tnum"),
+    ligatures: () => {
+      if (gsubOff === undefined) return { required: false, words: new Map() };
+      const gsub = { view, base: gsubOff }, required = parseLigatures(gsub, "rlig", cmap);
+      return { required: required.size > 0, words: new Map([...parseLigatures(gsub, "liga", cmap), ...required]) };
+    },
     hasGpos: lookups.length > 0,
     hasKernTable: kernOff !== undefined,
     weightClass,

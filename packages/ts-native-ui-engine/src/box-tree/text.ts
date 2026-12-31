@@ -2,9 +2,11 @@
 // font size, the width or the alignment never reads the characters again.
 import "native:string";
 import { mem } from "native:mem";
+import { APP_FACE_FIRST_ID, appFaceCount, appFacePoints } from "../text/app-fonts";
 import { TABULAR_FACE, fontFaceMetrics, spareFace } from "../text/faces";
 import { letterEnd, partsBetween, pointAt, pointSize } from "../text/letters";
-import { FONT_EXTRA_POINTS, fontExtraAdvanceSlot, fontTransliterateCodepoint } from "../text/translit";
+import { FONT_EXTRA_POINTS, fontTransliterateCodepoint } from "../text/translit";
+import type { ParsedValue } from "@meedwire/ts-native-ui-css";
 import { reserveRegion } from "./memory";
 import { hasSystemLetters, systemLetter, systemWidth } from "./system-letters";
 import { A_WHITE, FINE, PX, S_FACE, S_LINE, S_SIZE, S_SPACING, S_UP, field } from "./tables";
@@ -63,34 +65,45 @@ function newPieces(record: number, pieces: number): void {
 }
 
 export const PLAIN_GLYPHS = 384, FACE_BYTES = 32;
-export const faceTable = reserveRegion(FACE_BYTES * 1024);
-export const extraTable = reserveRegion(4096);
+export const faceTable = reserveRegion(FACE_BYTES * 2048);
+// The glyph of each point past those of `PLAIN_GLYPHS`, in two bytes; 0: no font has it. Those of FONT_EXTRA_POINTS come first and then, once for all
+// the faces, those that only some font of the app has (`AppFontBake.points`). A point out of Unicode, that broken bytes may give, is in it too.
+export const pointTable = reserveRegion(1 << 22);
 export const glyphTable = reserveRegion(1 << 24);
 // A byte per word of `glyphTable`: `spareFace` lends the letter, or no face has it and it is asked of the system. From 128 on the word of either is
 // below zero (a row of the kerning is less than 128): a loop asks nothing about the letters that the face has. An ASCII letter is read as it is.
 export const BORROWED = 1, NOT_OWN = 1 << 31;
 const ABSENT = 2;
 export const lentTable = reserveRegion(1 << 22);
-export let extraCount = 0;
+// How many glyphs a face has words for, and the point of each from PLAIN_GLYPHS on.
+export let glyphCount = 0;
+const farPoints: number[] = [];
 let glyphTop = 0;
 
-// Where a letter of a face is in `advances`, that is also its place among the outlines: the `?` for one that no list has.
-export function slotOf(g: number): number {
-  const point = g < PLAIN_GLYPHS ? g : FONT_EXTRA_POINTS[g - PLAIN_GLYPHS]!;
-  if (point >= 32 && point <= 126) return point - 32;
-  const extra = fontExtraAdvanceSlot(point);
-  return extra < 0 ? QUESTION : 95 + extra;
+// Where a letter that every face is asked for is in `advances`, that is also its place among the outlines: the `?` for one of no list.
+const LISTED = PLAIN_GLYPHS + FONT_EXTRA_POINTS.length, OWN_SLOT = 191 + FONT_EXTRA_POINTS.length;
+function listedSlot(g: number): number { return g >= 32 && g <= 126 ? g - 32 : g >= 160 && g <= 255 ? g - 65 : g >= PLAIN_GLYPHS && g < LISTED ? g - PLAIN_GLYPHS + 191 : QUESTION; }
+// The same for a letter that a font of the app brings.
+export function slotOf(face: number, g: number): number {
+  const listed = listedSlot(g), own = listed !== QUESTION || g === 63 ? -1 : appFacePoints(face & (TABULAR_FACE - 1)).indexOf(g < PLAIN_GLYPHS ? g : farPoints[g - PLAIN_GLYPHS]!);
+  return own < 0 ? listed : OWN_SLOT + own;
 }
 export const QUESTION = 31;
 
+function addPoints(points: readonly number[]): void {
+  for (const point of points) if (point >= PLAIN_GLYPHS && mem.readU16(pointTable, point * 2) === 0) { mem.writeU16(pointTable, point * 2, PLAIN_GLYPHS + farPoints.length); farPoints.push(point); }
+  glyphCount = PLAIN_GLYPHS + farPoints.length;
+}
 function loadFace(face: number): void {
-  if (extraCount === 0) {
-    for (const point of FONT_EXTRA_POINTS) { mem.writeI32(extraTable, extraCount * 4, point); extraCount += 1; }
-  }
+  // The fonts of an app are all there before its first text. In a test one may come later, with points of its own: the faces make room for them.
+  const before = glyphCount;
+  if (before === 0) addPoints(FONT_EXTRA_POINTS);
+  for (let i = 0; i < appFaceCount(); i++) addPoints(appFacePoints(APP_FACE_FIRST_ID + i));
+  if (before > 0 && glyphCount > before) for (let other = 0; other < 2048; other++) if (other !== face && mem.readI32(faceTable, other * FACE_BYTES + 12) !== 0) loadFace(other);
   const metrics = fontFaceMetrics(face), spare = fontFaceMetrics(spareFace(face)), at = faceTable + face * FACE_BYTES, first = glyphTop;
-  for (let g = 0; g < PLAIN_GLYPHS + extraCount; g++) {
-    const point = g < PLAIN_GLYPHS ? g : FONT_EXTRA_POINTS[g - PLAIN_GLYPHS]!;
-    const slot = slotOf(g), known = slot !== QUESTION || point === 63;
+  for (let g = 0; g < glyphCount; g++) {
+    const point = g < PLAIN_GLYPHS ? g : farPoints[g - PLAIN_GLYPHS]!;
+    const slot = listedSlot(g), known = slot !== QUESTION || point === 63;
     const letter = fontTransliterateCodepoint(known ? point : 63);
     const own = metrics.advances[slot] ?? metrics.averageAdvance, theirs = own < 0 ? spare.advances[slot] ?? -1 : -1, lent = theirs >= 0;
     const advance = lent ? Math.round(theirs * metrics.baseSize / spare.baseSize) : own < 0 ? metrics.advances[QUESTION]! : own;
@@ -101,7 +114,13 @@ function loadFace(face: number): void {
     mem.writeI32(glyphTable, glyphTop * 4, (advance & 65535) | (column << 16) | (row << 24) | (others && g >= 128 ? NOT_OWN : 0));
     glyphTop += 1;
   }
-  if (face >= TABULAR_FACE) for (let d = 0; d < 10; d++) mem.writeI32(glyphTable, (first + 48 + d) * 4, metrics.tabularAdvances[d]!);
+  const points = appFacePoints(face & (TABULAR_FACE - 1));
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i]!, word = first + (point < PLAIN_GLYPHS ? point : mem.readU16(pointTable, point * 2));
+    mem.writeU8(lentTable, word, 0);
+    mem.writeI32(glyphTable, word * 4, metrics.advances[OWN_SLOT + i]! & 65535);
+  }
+  if ((face & TABULAR_FACE) !== 0) for (let d = 0; d < 10; d++) mem.writeI32(glyphTable, (first + 48 + d) * 4, metrics.tabularAdvances[d]!);
   const kerns = glyphTop;
   for (const kern of metrics.kernMatrix) { mem.writeI32(glyphTable, glyphTop * 4, kern); glyphTop += 1; }
   if (metrics.kernMatrix.length === 0) glyphTop += 1;
@@ -139,9 +158,9 @@ export function askLetters(text: string, from: number, to: number, face: number)
 }
 // As the loops see it: no face has it, or U+FE0F after it says that it is an emoji. AT: where the code point ends.
 function isAbsent(c: number, first: number, text: string, at: number): boolean {
-  const k = c < PLAIN_GLYPHS ? 0 : FONT_EXTRA_POINTS.indexOf(c);
-  if (k < 0 || (c >= PLAIN_GLYPHS && at < text.byteLength && pointAt(text, at) === 0xfe0f)) return true;
-  return mem.readU8(lentTable, first + (c < PLAIN_GLYPHS ? c : PLAIN_GLYPHS + k)) === ABSENT;
+  const g = c < PLAIN_GLYPHS ? c : mem.readU16(pointTable, c * 2);
+  if (g === 0 || (c >= PLAIN_GLYPHS && at < text.byteLength && pointAt(text, at) === 0xfe0f)) return true;
+  return mem.readU8(lentTable, first + g) === ABSENT;
 }
 
 // Every face a style names is loaded before a text of it is measured.
@@ -154,8 +173,21 @@ export function letterWidth(face: number, code: number, size: number): number {
   return (mem.readI32(glyphTable, (mem.readI32(at, 0) + code) * 4) & 65535) * size / mem.readI32(at, 12);
 }
 
+// What an app with a font of icons has more (`icon-words.ts`): what a style says of ligatures, the face of it, the text as that face shows it, and as it was written.
+export interface IconWords {
+  ligatures: (parent: number, said: ParsedValue | undefined, features: ParsedValue | undefined) => number;
+  faceOf: (face: number, ligatures: number, spacing: number) => number;
+  joined: (text: string, face: number) => string;
+  apart: (text: string) => string;
+}
+export let iconWords: IconWords | undefined;
+export function setIconWords(words: IconWords): void { iconWords = words; }
+export function shownText(text: string, face: number): string { return iconWords === undefined ? text : iconWords.joined(text, face); }
+export function writtenText(text: string): string { return iconWords === undefined ? text : iconWords.apart(text); }
+
 // Measures `text` into the record `at`. Pieces go to the top of the table and stay there if they do not fit where they were.
-export function measureText(at: number, text: string, face: number, white: number): void {
+export function measureText(at: number, written: string, face: number, white: number): void {
+  const text = shownText(written, face);
   textContent[at] = text;
   const record = textTable + at * TEXT, own = faceTable + face * FACE_BYTES;
   if (scanText(record, text, own, white, hasSystemLetters() && text.byteLength * 8 < LOANS ? 0 : -1)) return;
@@ -202,11 +234,10 @@ function scanText(record: number, text: string, face: number, white: number, loa
       else if (c < 240) { c = ((c & 15) << 12) | ((text.byteAt(i) & 63) << 6) | (text.byteAt(i + 1) & 63); i += 2; }
       else { c = ((c & 7) << 18) | ((text.byteAt(i) & 63) << 12) | ((text.byteAt(i + 1) & 63) << 6) | (text.byteAt(i + 2) & 63); i += 3; }
       if (c >= PLAIN_GLYPHS) {
-        let k = 0;
-        while (k < extraCount && mem.readI32(extraTable, k * 4) !== c) k += 1;
+        const far = mem.readU16(pointTable, c * 2);
         // U+FE0F: it is an emoji, whoever has it.
-        if (k === extraCount || (text.byteAt(i) === 0xef && text.byteAt(i + 1) === 0xb8 && text.byteAt(i + 2) === 0x8f)) g = NOT_OWN;
-        c = k === extraCount ? 63 : PLAIN_GLYPHS + k;
+        if (far === 0 || (text.byteAt(i) === 0xef && text.byteAt(i + 1) === 0xb8 && text.byteAt(i + 2) === 0x8f)) g = NOT_OWN;
+        c = far === 0 ? 63 : far;
       }
       const asked = g;
       g |= mem.readI32(glyphs, c * 4);
@@ -377,10 +408,8 @@ export function lentBetween(text: number, style: number, first: number, end: num
     else if (c < 240) { c = ((c & 15) << 12) | ((words.byteAt(i) & 63) << 6) | (words.byteAt(i + 1) & 63); i += 2; }
     else { i += 3; continue; }
     if (c >= PLAIN_GLYPHS) {
-      let k = 0;
-      while (k < extraCount && mem.readI32(extraTable, k * 4) !== c) k += 1;
-      if (k === extraCount) continue;
-      c = PLAIN_GLYPHS + k;
+      c = mem.readU16(pointTable, c * 2);
+      if (c === 0) continue;
     }
     if (mem.readU8(lentTable, glyphs + c) === BORROWED) return true;
   }
@@ -396,8 +425,8 @@ export function textLength(units: number, letters: number, style: number): numbe
 }
 // The ellipsis at the end of a line that is cut, and its record: the same for every face, as only its text is read.
 export function dotsLength(style: number): number {
-  const k = FONT_EXTRA_POINTS.indexOf(0x2026), glyphs = mem.readI32(faceTable, mem.readI32(style, S_FACE) * FACE_BYTES);
-  return textLength(mem.readI32(glyphTable, (glyphs + PLAIN_GLYPHS + k) * 4) & 65535, 1, style);
+  const glyphs = mem.readI32(faceTable, mem.readI32(style, S_FACE) * FACE_BYTES);
+  return textLength(mem.readI32(glyphTable, (glyphs + mem.readU16(pointTable, 0x2026 * 2)) * 4) & 65535, 1, style);
 }
 let dots = 0;
 export function dotsText(face: number): number {

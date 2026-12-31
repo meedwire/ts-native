@@ -37,7 +37,10 @@ names (`console`, `mem`) are never copied.
 `for await...of` walks a `ReadableStream` by its reader (features/web), an async iterable by its protocol, and anything that `for...of` walks with
 an `await` for each value.
 
-Not yet: `for...in` with an await in its body (rejected at compile time) and `Promise.any`.
+Not yet: `for...in` with an await in its body (rejected at compile time).
+
+`Promise.any` is in `runtime/any.ts`, woven only when a source calls it (`nativeAsync.any`): it makes an `AggregateError`, which no other promise needs.
+`Promise.withResolvers` is in `runtime/with-resolvers.ts`, in the same way. Checked against Node: `async_promise_any` (+`_o2`).
 
 ## Generators
 

@@ -15,6 +15,7 @@ import { findAccessorFieldDivergences } from "./parser/accessor-field-divergence
 import { lowerExpression, lowerStatement } from "./parser/lower.ts";
 import type { TopLevelStmt } from "./ir/nodes.ts";
 import { stripUnusedClassConstructs } from "./pipeline/class-construct.ts";
+import { moduleMembersOf, wholeModuleObjects } from "./features/module-members.ts";
 import { stripUnreachedDeclarations, topLevelNamesOf } from "./pipeline/unreached-declarations.ts";
 import { unreachedOf } from "./pipeline/unreached-members.ts";
 import { stripUnreadFunctionProperties } from "./pipeline/function-properties.ts";
@@ -81,9 +82,11 @@ import { optimizeProgram, type OptLevel } from "./optimizer/index.ts";
 import { exactLiterals } from "./optimizer/facts.ts";
 import { resolveTypedLayoutPass } from "./optimizer/resolve-typed-layout-pass.ts";
 import { collectTsNativeStrongDiagnostics } from "./strict/native-strong.ts";
+import { explainUnknown } from "./strict/unknown-names.ts";
 import { forkAdvice, reportPackage } from "./strict/package-report.ts";
 import {
   featureRegistry,
+  namesCalledByHost,
   nativeConsoleFeature,
   nativeObjectsFeature,
   nativePerformanceFeature,
@@ -205,13 +208,10 @@ function createMessageDiagnostic(params: {
 function createTsDiagnostic(
   severity: CompilerDiagnosticSeverity,
   diag: ts.Diagnostic,
+  checker: ts.TypeChecker | null = null,
 ): CompilerDiagnostic {
-  const missingName = diag.file && diag.start !== undefined && diag.length !== undefined
-    ? diag.file.text.slice(diag.start, diag.start + diag.length) : undefined;
-  const hint = diag.code === 2304 && missingName === "performance"
-    ? ' | hint: importe performance de native:performance (ex.: import { performance } from "native:performance")'
-    : "";
-  const message = ts.flattenDiagnosticMessageText(diag.messageText, "\n") + hint;
+  const explained = checker === null ? null : explainUnknown(diag, checker);
+  const message = explained ?? ts.flattenDiagnosticMessageText(diag.messageText, "\n");
   const location =
     diag.file && typeof diag.start === "number"
       ? diag.file.getLineAndCharacterOfPosition(diag.start)
@@ -221,7 +221,7 @@ function createTsDiagnostic(
     source: "typescript",
     code: `TS${diag.code}`,
     message,
-    formatted: `[compile] ${formatTsDiagnostic(diag)}${hint}`,
+    formatted: `[compile] ${formatTsDiagnostic(explained === null ? diag : { ...diag, messageText: explained })}`,
     file: diag.file?.fileName,
     line: location ? location.line + 1 : undefined,
     character: location ? location.character + 1 : undefined,
@@ -436,8 +436,10 @@ export function compileToAssembly(
       );
     }
 
+    const membersOf = options.live === undefined ? moduleMembersOf(program) : wholeModuleObjects;
     const featureStates = createFeatureStates({
       program,
+      membersOf,
       descriptors: (() => {
         const graph = buildFeatureGraph({
           core: session.coreFeatureDescriptors,
@@ -553,7 +555,7 @@ export function compileToAssembly(
     }
     const semanticErrors = collectSemanticErrors(program, modulePrep.orderedSources, nativeAnnotations.spans);
     if (semanticErrors.length > 0) {
-      const tsErrors = semanticErrors.map((diagnostic) => createTsDiagnostic("error", diagnostic));
+      const tsErrors = semanticErrors.map((diagnostic) => createTsDiagnostic("error", diagnostic, program.getTypeChecker()));
       if (options.diagnosticsOnly) frontEndErrors.push(...tsErrors);
       else return fail([...tsErrors, ...forkErrors(tsErrors, modulePrep.orderedSources, options.entry, projectRoot)]);
     }
@@ -828,6 +830,7 @@ export function compileToAssembly(
       featureStates,
       orderedSources: modulePrep.orderedSources,
       renamedDeclarations: renamePlan.renamedDeclarations,
+      membersOf,
     });
     const importAliasSourceByFile = new Map(modulePrep.importAliasSourceByFile);
 
@@ -867,7 +870,7 @@ export function compileToAssembly(
       topLevelRenames: renamePlan.renames,
     });
     // After the features, which write calls of their own.
-    const transformedStatements = options.live === undefined && options.keepDead !== true ? stripUnreachedDeclarations(written, topLevelNamesOf(programStatements)) : written;
+    const transformedStatements = options.live === undefined && options.keepDead !== true ? stripUnreachedDeclarations(written, namesCalledByHost()) : written;
     const stays = transformedStatements === written ? undefined : topLevelNamesOf(transformedStatements);
     const cut = stays === undefined ? undefined : new Set([...topLevelNamesOf(written)].filter((name) => !stays.has(name)));
 
@@ -910,6 +913,7 @@ export function compileToAssembly(
         nativePerformanceBindings.performanceNames,
       optLevel,
       optimizationHints: optimized.hints,
+      cut,
       runtimeCapabilities: runtimeCapabilityManifest,
       artifactMode: imageMode,
       platform: options.platform,
@@ -958,10 +962,6 @@ export function compileToAssembly(
     // pressure work (documentation/history/armv7-port.md) needs the emitting call site.
     if (process.env.NTSC_COMPILE_ERROR_STACK && error instanceof Error && error.stack) {
       message += `\n${error.stack}`;
-    }
-    if (message.includes("Unresolved identifier: performance")) {
-      message +=
-        " | hint: importe performance de native:performance (ex.: import { performance } from \"native:performance\")";
     }
     return fail(
       createMessageDiagnostic({

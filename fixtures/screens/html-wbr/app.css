@@ -1,0 +1,8 @@
+body { margin: 0; font-family: Roboto; }
+.page { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; font-size: 16px; line-height: 20px; }
+.page > div { background-color: #eef; }
+.narrow { width: 100px; }
+.keep { white-space: nowrap; }
+.pre { white-space: pre; }
+.row { display: flex; gap: 6px; }
+.shrink { width: min-content; }

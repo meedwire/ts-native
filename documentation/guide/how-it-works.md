@@ -109,6 +109,7 @@ uma opção, não o caminho.
   sem wgpu, sem OpenGL. Ele não conhece a UI e serve a qualquer programa.
 - **A letra é desenhada no tamanho em que aparece.** O app leva o contorno de cada letra, uns 20 KB por fonte, e não imagens dela. Quando um texto surge, cada letra é
   desenhada uma vez, no tamanho exato em pixels da tela, e fica numa textura que a GPU copia. O texto sai nítido em qualquer tamanho e densidade.
+  Ícones de fonte seguem o mesmo caminho, e do arquivo só entram os que o app cita.
 - **Componentes do sistema entram na página.** `nativeView` põe um mapa ou um calendário de verdade entre os elementos. [Como se faz](native.md#componentes-nativos-na-tela).
 
 Num Redmi de entrada (MT6769), a mesma lista, medida em 22/12/2026, medianas:

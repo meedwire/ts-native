@@ -32,6 +32,7 @@ import {
   NATIVE_TS_STRING_INTRINSICS,
   NATIVE_TS_ARRAY_INTRINSICS,
 } from "../../features/ts/catalog.ts";
+import { ProgramFunctions, refuseCut } from "./program-functions.ts";
 import { ScopeStack } from "./scope.ts";
 import { F64_SLOT_INTRINSIC, type F64FunctionAbi, type F64WrapperOp } from "./f64-abi.ts";
 import { collectParamCallers, type ParamCallers } from "./param-callers.ts";
@@ -310,6 +311,14 @@ export interface EmitterContext {
    * parameter): every call to it passes the call-info block.
    */
   functionReadsCallInfo(name: string): boolean;
+  /**
+   * Symbol for a call or a function value of the program. The name of a function
+   * with `@abi("value")` is the entry for assembly, which has no environment
+   * before its arguments: the program calls another symbol, emitted when asked.
+   */
+  programSymbol(name: string): string;
+  /** Functions with `@abi("value")` that the program itself calls. */
+  readonly valueAbiCalls: Set<string>;
   /** Some function reads call info, so a call through a value must pass it. */
   callInfoUsed: boolean;
   /** A call with a run-time argument list needs the `ntsc_apply_call` helper. */
@@ -322,7 +331,7 @@ export interface EmitterContext {
   /** An index read with a key that may be a double needs `ntsc_value_to_array_index`. */
   runtimeArrayIndexHelperUsed: boolean;
   mainStmts: TopLevelStmt[];
-  functionNames: Set<string>;
+  functionNames: ReadonlySet<string>;
   rawAbiFunctionNames: Set<string>;
   functionReturnTypes: Map<string, VarType>;
   functionParamShapeHints: Map<string, Map<number, RuntimeObjectShapeHint>>;
@@ -473,6 +482,7 @@ export interface EmitterContext {
 export function createEmitterContext(params: {
   asm: AssemblyBuilder;
   statements: TopLevelStmt[];
+  cut?: ReadonlySet<string>;
   nativeConsoleNames: Set<string>;
   nativeObjectsGetObjectName: string | null;
   nativePerformanceEnabled: boolean;
@@ -647,7 +657,7 @@ export function createEmitterContext(params: {
     (s): s is IRFunctionDeclaration => s.kind === "function",
   );
   const mainStmts = params.statements.filter((s) => s.kind !== "function");
-  const functionNames = new Set(functionDecls.map((f) => f.name));
+  const functionNames = new ProgramFunctions(functionDecls.map((f) => f.name), refuseCut(params.cut));
   const rawAbiFunctionNames = new Set(
     functionDecls.filter(isRawJniEntryFunction).map((fn) => fn.name),
   );
@@ -667,10 +677,12 @@ export function createEmitterContext(params: {
   }
   const functionSymbols = new Map<string, string>();
   const numericEntries = new Set<string>();
+  const valueAbi = new Set<string>(), valueAbiCalls = new Set<string>();
   for (const fn of functionDecls) {
     const publicName = fn.ffi !== undefined || fn.rawAbi !== undefined || isRawJniEntryFunction(fn) ||
       fn.name.startsWith("__ntsc_") || fn.name.startsWith("ntsc_") || isExportedSharedSymbol(fn.name, true);
     if (!publicName) functionSymbols.set(fn.name, `__ntsc_fn_${fn.name}`);
+    if (fn.rawAbi === "value") valueAbi.add(fn.name);
   }
   const inferringHintProperties = new Set<string>();
   const callInfoReaders = new Set<string>();
@@ -684,6 +696,12 @@ export function createEmitterContext(params: {
     numericEntries,
     generalSymbol: (name: string): string => (functionSymbols.get(name) ?? name) + (numericEntries.has(name) ? "__value" : ""),
     functionReadsCallInfo: (name: string): boolean => callInfoReaders.has(name),
+    programSymbol: (name: string): string => {
+      if (!valueAbi.has(name)) return functionSymbols.get(name) ?? name;
+      valueAbiCalls.add(name);
+      return `__ntsc_fn_${name}`;
+    },
+    valueAbiCalls,
     callInfoUsed: callInfoReaders.size > 0,
     runtimeApplyCallUsed: false,
     runtimeJsonObjectKeysUsed: false,

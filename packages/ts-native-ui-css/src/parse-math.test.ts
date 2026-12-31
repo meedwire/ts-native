@@ -20,7 +20,7 @@ function lengthOf(property: string, text: string): { unit: string; value: number
 function evaluate(text: string, basis: number): number {
   const parsed = parseValue("width", text);
   if (parsed.kind !== "length" || parsed.unit !== "calc") throw new Error("not deferred: " + text);
-  return evaluateMathValue(parsed.value, basis, 20, 16, 400, 300, 10, 24);
+  return evaluateMathValue(parsed.value, basis, 20, 16, 400, 300, 10, 24, 11);
 }
 
 test("all-absolute math folds to px at parse time", () => {
@@ -50,6 +50,13 @@ test("round() goes to a multiple of its step, and abs() drops the sign", () => {
   expect(evaluate("abs(10% - 50px)", 400)).toBe(10);
   expect(parseValue("order", "round(2.5)")).toEqual({ kind: "number", value: 3, numberValue: 3 });
   for (const text of ["round(47px)", "round(47px, 10)", "round(sideways, 47px, 10px)", "round(up 47px, 10px)", "abs(1px, 2px)"]) expect(lengthOf("width", text)).toBeUndefined();
+});
+
+test("functions of numbers are worked out when the sheet is read, and ex follows the font", () => {
+  expect(["calc(sqrt(16) * 2px)", "calc(pow(2, 5) * 1px)", "calc(sin(90deg) * 10px)", "calc(cos(0) * 10px)", "calc(tan(0.125turn) * 10px)"].map((text) => Math.round(lengthOf("width", text)?.value ?? NaN))).toEqual([8, 32, 10, 10, 10]);
+  expect(lengthOf("width", "20ex")).toEqual({ unit: "ex", value: 20 });
+  expect(evaluate("calc(10ex + 4px)", 400)).toBe(114);
+  for (const text of ["calc(sqrt(4px) * 1px)", "calc(sin(1px) * 1px)", "calc(pow(2) * 1px)", "calc(sqrt(-1) * 1px)"]) expect(lengthOf("width", text)).toBeUndefined();
 });
 
 test("number-typed results feed number properties", () => {

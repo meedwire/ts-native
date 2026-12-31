@@ -1,6 +1,6 @@
 // What is out of view costs nothing: a frame and a touch look at what is in view, however long the list is, and what they find is what a window
 // tall enough to show everything finds.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { computed, signal, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
@@ -12,6 +12,9 @@ import { rasterize } from "./raster";
 import { Screen } from "./screen";
 import { PX } from "./tables";
 import { P_ELEMENT, type Place } from "./tree";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 const W = 300, H = 400, ROOM = 60000, quads = reserveRegion(ROOM * QUAD);
 const sheet = { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) };

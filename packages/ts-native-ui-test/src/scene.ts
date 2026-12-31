@@ -8,6 +8,7 @@ import { parse } from "@meedwire/ts-native-ui-css";
 import { POINTER_CANCEL, POINTER_DOWN, POINTER_MOVE, POINTER_UP } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import { PX } from "@meedwire/ts-native-ui-engine/box-tree/tables";
 import type { Place } from "@meedwire/ts-native-ui-engine/box-tree/tree";
+import { showIconWords } from "@meedwire/ts-native-ui-engine/box-tree/icon-words";
 import { appFontBakeForPath, registerAppFontBake, registerAppFontFace } from "@meedwire/ts-native-ui-engine/text/app-fonts";
 import {
   PixelFrame, PixelImage, PixelPoint, PixelRect, pixelAverageMismatch, pixelBlankMismatch, pixelColorMismatch, pixelGradientMismatch, pixelImageMismatch, pixelPaintedMismatch, pixelQuadMismatch,
@@ -89,6 +90,7 @@ class SceneRun {
     const sheet = parse(this.source), viewport = this.environment.viewport, markup = this.markup, factory = this.factory;
     for (const rule of sheet.fontFaces) for (const from of rule.sources) {
       const bake = appFontBakeForPath(from.url);
+      if (bake !== undefined && bake.words.length > 0) showIconWords();
       if (bake !== undefined) registerAppFontFace(rule.family, rule.weight, rule.style, bake);
     }
     sceneRoot = factory ?? ((): UINode => sceneApiHtmlToUiNode(markup));

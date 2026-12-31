@@ -331,7 +331,7 @@ class Words {
     }
     const fn = this.context.name(name) === null ? this.context.function(name) : undefined;
     if (!fn) return refuse(`call to ${name}`);
-    const words = fn.ffi === undefined ? fn.rawLane === true && fn.rawAbi === undefined && fn.isAsync !== true && fn.bindsThis !== true && fn.restIndex === undefined : fn.ffi.kind === "lib";
+    const words = fn.ffi === undefined ? fn.rawLane === true && (fn.rawAbi === undefined || fn.rawAbi === "value") && fn.isAsync !== true && fn.bindsThis !== true && fn.restIndex === undefined : fn.ffi.kind === "lib";
     if (!words || args.length !== fn.params.length || args.length > this.machine.registers.generalArguments) refuse(`call to ${name}`);
     if (fn.ffi === undefined && this.frames.length < INLINE_DEPTH && this.list.length < INLINE_ROOM && !this.frames.some((frame) => frame.name === name)) {
       const { nodes, written } = survey(fn);

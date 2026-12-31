@@ -2200,7 +2200,7 @@ export function emitFunctionAlloc(
   ctx.asm.push(environmentReg);
   ctx.asm.allocHeap(reg, 16);
   ctx.asm.initHeapHeader(reg, HeapKind.Function, flags, null, FUNCTION_SLOTS);
-  ctx.asm.loadGlobalAddress(fnAddr, ctx.functionSymbol(functionName));
+  ctx.asm.loadGlobalAddress(fnAddr, ctx.programSymbol(functionName));
   ctx.asm.storeHeapSlot(reg, 0, fnAddr);
   ctx.asm.pop(environmentReg);
   ctx.asm.storeHeapSlot(reg, 1, environmentReg);

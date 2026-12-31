@@ -15,7 +15,7 @@ import {
   NTUI_INPUT_KEY_DOWN, NTUI_INPUT_KEY_UP,
 } from "../input/text-editing.ts";
 import { isMadeName, loadSheet } from "./cascade";
-import { isHead } from "./gauge";
+import { isHead, numberIn } from "./gauge";
 import { checkedOf, fieldShows, fieldValue, isControlled, isLink, looksFull, openOf } from "./compose";
 import { across, closest, linesOf, paragraphsOf, wide, type Line } from "./field-lines";
 import { SLOWEST, Speed, throwLength, throwPart, throwTime } from "./momentum";
@@ -31,9 +31,9 @@ import { pictures } from "./pictures";
 import { Modals } from "./modals";
 import { StyleBook, anyTouchAction } from "./styles";
 import { E_ANIMATION, E_END, E_ITERATION, E_RUN, E_START } from "./transitions";
-import { F_NONE, F_PAN_X, F_PAN_Y, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_IB, S_IL, S_IR, S_IT, resolveFixed, styleOf } from "./tables";
+import { F_NONE, F_PAN_X, F_PAN_Y, HAS_KEEPS_X, HAS_KEEPS_Y, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_IB, S_IL, S_IR, S_IT, keptScroll, resolveFixed, styleOf } from "./tables";
 import { TEXT, T_LETTERS, T_WIDTH, measureText, newText, textLength, textTable } from "./text";
-import { P_ELEMENT, P_PAGE, Tree, addressOf, newTree, type Place } from "./tree";
+import { type Choices, P_ELEMENT, P_PAGE, Tree, addressOf, newTree, type Place } from "./tree";
 
 // What a pointer does, and the keys, by the numbers of `text-editing.ts`.
 export const POINTER_DOWN = 0, POINTER_MOVE = 1, POINTER_UP = 2, POINTER_CANCEL = 3;
@@ -65,6 +65,17 @@ export type BookShelf = (sheet: Stylesheet, width: number, height: number, dark:
 let bookShelf: BookShelf | undefined = undefined;
 /** Returns the one before. */
 export function shareBooks(shelf: BookShelf | undefined): BookShelf | undefined { const before = bookShelf; bookShelf = shelf; return before; }
+// The list of a <select> and of an <input list>, in the apps that have one (`select.ts`, `useSelects`).
+export interface SelectLists extends Choices {
+  readonly open: Place | undefined; readonly list: number;
+  follow(from: Place, to: Place): void; sync(): void; paint(): void; focused(place: Place | undefined): void;
+  toggle(place: Place): void; clicked(node: number): void; arrows(field: Place, code: number): boolean; wrote(before: string): void;
+  // AT is -1 where the open list does not answer.
+  at(x: number, y: number): number; holds(node: number): boolean; takes(what: number, id: number, x: number, y: number, mouse: boolean): boolean; wheel(x: number, y: number): boolean;
+  pick(node: number): boolean; key(code: number): boolean; typed(text: string): boolean;
+}
+let makeSelects: ((screen: Screen) => SelectLists) | undefined;
+export function setSelects(make: (screen: Screen) => SelectLists): void { makeSelects = make; }
 export function newBook(sheet: Stylesheet, width: number, height: number, dark: boolean): StyleBook {
   return new StyleBook(loadSheet(sheet, width, height, dark), { width, height, rootFontSize: 16, time: 0 });
 }
@@ -88,6 +99,8 @@ export class Screen {
   x = 0;
   y = 0;
   pressed: Place | undefined = undefined;
+  // The closest box under the finger when it went down, also one that an element makes for itself: where a scroll starts to look.
+  under: Place | undefined = undefined;
   // It stopped something that moved: that is all it does.
   stopped = false;
   // It went further than a touch does: it only scrolls from here on, or does nothing.
@@ -134,6 +147,7 @@ export class Screen {
   private apart = 0;
   private returning: PageScrolls[] = [];
   modals = new Modals(this);
+  selects: SelectLists | undefined = undefined;
   pointers: Pointers;
   // Of the finger that is down: the axes `touch-action` keeps from scrolling, and whether the app prevented what its `pointerdown` does.
   blocked = 0;
@@ -151,6 +165,8 @@ export class Screen {
     this.pointers = new Pointers(this, callApp);
     this.tree = newTree(this.bookFor(width, height), width, height);
     this.tree.composer.density = scale;
+    this.selects = makeSelects?.(this);
+    this.tree.choices = this.selects;
     this.tree.onCarry = (from: Place, to: Place): void => this.follow(from, to);
     this.root = this.tree.mount(app);
   }
@@ -189,6 +205,7 @@ export class Screen {
   get late(): boolean { return this.dirty || this.tree.late; }
   follow(from: Place, to: Place): void {
     if (this.pressed === from) this.pressed = to;
+    if (this.under === from) this.under = to;
     if (this.moving === from) this.moving = to;
     if (this.focus === from) this.focus = to;
     if (this.told === from) this.told = to;
@@ -196,6 +213,7 @@ export class Screen {
     if (this.uneasy === from) this.uneasy = to;
     if (this.tree.grabbed === from) this.tree.grabbed = to;
     this.pointers.follow(from, to);
+    this.selects?.follow(from, to);
     if (this.tree.tops.length > 0) this.modals.follow(from, to);
     const bar = this.barred.indexOf(from);
     if (bar >= 0) this.barred[bar] = to;
@@ -356,6 +374,7 @@ export class Screen {
     this.showCaret();
     startTops();
     for (const top of this.tree.tops) if (!top.place.gone) addTop(addressOf(top.place.node));
+    this.selects?.paint();
     setMouseBar(this.bar === undefined || this.bar.gone ? 0 : this.bar.node, this.barAcross);
     return paintPage(this.root, this.width * PX, this.height * PX, this.scale, out, room);
   }
@@ -383,6 +402,7 @@ export class Screen {
       if (this.pages.arrive(this.tree)) this.sent = this.dirty = true;
       if (this.returning.length > 0) this.arriveApart();
       this.dropGone();
+      this.selects?.sync();
       const met = this.modals.meet();
       this.scrollWanted();
       const eager = this.tree.eager, moved = this.focusWanted(takeFocusWanted());
@@ -448,6 +468,7 @@ export class Screen {
   }
   dropGone(): void {
     if (this.pressed?.gone) this.pressed = undefined;
+    if (this.under?.gone) this.under = undefined;
     if (this.moving?.gone) this.stop();
     if (this.told?.gone) this.told = undefined;
     if (this.focus?.gone) {
@@ -467,6 +488,9 @@ export class Screen {
   // The number of the node at a point in px, 0 = none.
   // Beside a modal is the modal itself.
   at(x: number, y: number): number {
+    // An open list answers alone.
+    const listed = this.selects === undefined ? -1 : this.selects.at(x, y);
+    if (listed >= 0) return listed;
     const { modals } = this, top = modals.top, node = nodeAt(this.root, Math.floor(x * PX), Math.floor(y * PX), this.scale, top === undefined || top.gone ? 0 : addressOf(top.node));
     modals.beside = top !== undefined && node === 0;
     return top !== undefined && node === 0 ? top.node : node;
@@ -490,11 +514,25 @@ export class Screen {
   tellApp(call: () => void): void { callApp(call); }
   // Whether what is at a point in px is a component of the system: what happens there is for it.
   nativeAt(x: number, y: number): boolean { return this.tree.natives.length > 0 && this.tree.placeOf(this.at(x, y))?.native !== undefined; }
+  // The closest place that holds a node, itself included, whoever made it.
+  private boxOf(node: number): Place | undefined {
+    for (let n = node; n > 0;) {
+      const place = this.tree.placeOf(n), up = mem.readI32(addressOf(n), N_UP);
+      if (place !== undefined) return place;
+      if (up === 0) return undefined;
+      n -= up;
+    }
+    return undefined;
+  }
+  private around(place: Place): Place | undefined {
+    const up = mem.readI32(addressOf(place.node), N_UP);
+    return up === 0 ? undefined : this.boxOf(place.node - up);
+  }
   // The element with a place that holds a node, itself included. A box that an element makes is the element itself.
   holderOf(node: number): Place | undefined {
     for (let n = node; n > 0;) {
       const place = this.tree.placeOf(n), up = mem.readI32(addressOf(n), N_UP);
-      if (place !== undefined && (place.element === undefined || !isMadeName(place.element.tagName))) return place;
+      if (place !== undefined && (place.element === undefined || !(isMadeName(place.element.tagName) || place.element.tagName === "select-list" || (partOfSegmented !== undefined && partOfSegmented(place.element.tagName))))) return place;
       if (up === 0) return undefined;
       n -= up;
     }
@@ -518,6 +556,7 @@ export class Screen {
   }
 
   pointer(what: number, id: number, x: number, y: number, now: number, mouse: boolean): void {
+    if (this.selects !== undefined && this.selects.takes(what, id, x, y, mouse)) return;
     if (mouse && this.finger < 0 && what === POINTER_DOWN && this.takeBar(id, x, y)) return;
     if (this.barHeld && this.finger === id) { if (what === POINTER_MOVE) this.dragBar(x, y); else this.leaveBar(what === POINTER_UP ? x : -1, y); return; }
     // `touch-action` is of what was there when the finger touched: what the app does on `pointerdown` may take it away.
@@ -564,12 +603,14 @@ export class Screen {
     this.speed.add(now, x, y);
     this.pressed = holder === undefined ? undefined : this.hold(holder);
     if (this.stopped) return;
+    const under = this.boxOf(node);
+    this.under = under === undefined ? undefined : this.hold(under);
     if (mouse) {
       this.clicks = now - this.lastClick < TWICE && Math.abs(x - this.clickX) <= SAME_SPOT && Math.abs(y - this.clickY) <= SAME_SPOT ? this.clicks + 1 : 1;
       this.lastClick = now;
       this.clickX = x;
       this.clickY = y;
-      if (!this.prevented) {
+      if (!this.prevented && (this.selects === undefined || !this.selects.holds(node))) {
         const field = this.fieldAt(node);
         this.focusFrom(field);
         if (field !== undefined && isText(field)) { this.putCaret(field, node, left, x, y, this.clicks > 1, false); this.selecting = true; }
@@ -597,7 +638,7 @@ export class Screen {
     // A gesture that started on an axis that may not scroll never does, as in Chrome.
     if ((this.blocked & (across ? BLOCKS_X : BLOCKS_Y)) !== 0) { this.blocked = BLOCKS_X | BLOCKS_Y; return; }
     // Where nobody listens, the page still scrolls, as with the wheel.
-    const place = this.scrollerFrom(this.pressed ?? this.tree.places[0]!, across, far);
+    const place = this.scrollerFrom(this.under ?? this.pressed ?? this.tree.places[0]!, across, far);
     if (place === undefined) return;
     this.take(place, across, far > 0 ? SLOP : -SLOP);
     this.changed();
@@ -606,10 +647,10 @@ export class Screen {
   scrollerFrom(from: Place, across: boolean, way: number): Place | undefined {
     const { top } = this.modals;
     if (top !== undefined && !this.isIn(top, from.node)) return undefined;
-    for (let place: Place | undefined = from; place !== undefined; place = this.above(place)) {
+    for (let place: Place | undefined = from; place !== undefined; place = this.around(place)) {
       if (this.canMove(place, across, way)) return place;
-      // The page behind a modal stays where it is.
-      if (place === top) return undefined;
+      // The page behind a modal stays where it is, and so does what is around a box that keeps its scroll.
+      if (place === top || place.kind !== P_PAGE && (keptScroll(styleOf(addressOf(place.node))) & (across ? HAS_KEEPS_X : HAS_KEEPS_Y)) !== 0) return undefined;
     }
     const page = this.tree.places[0]!;
     return this.canMove(page, across, way) ? page : undefined;
@@ -641,7 +682,7 @@ export class Screen {
     this.x = x;
     this.y = y;
     const pressed = this.pressed, moving = this.thrownFor === 0 ? this.moving : undefined;
-    this.pressed = undefined;
+    this.pressed = this.under = undefined;
     if (moving !== undefined) {
       this.pressAt = NEVER;
       // Where the finger was last, before it goes on by itself.
@@ -656,13 +697,13 @@ export class Screen {
     if (this.pressAt !== NEVER && pressed !== undefined) { this.pressAt = NEVER; this.light(SELECTOR_STATE_ACTIVE, pressed.node); this.releaseAt = now + PRESS_SHOWS; this.wake = Math.min(this.wake, this.releaseAt); }
     else if (this.releaseAt === NEVER) this.light(SELECTOR_STATE_ACTIVE, 0);
     const node = this.at(x, y), left = touchedX, beside = this.modals.beside && this.modals.pressedBeside ? this.modals.top : undefined, captured = this.mouse ? this.pointers.clickAt : undefined;
-    // Beside everything: only the focus goes away.
-    if (pressed === undefined && node === 0 && !this.stopped) { this.click(0, x, y); return; }
+    // Beside everything, or over what listens to nothing: only the focus goes away.
+    if (pressed === undefined && !this.stopped && this.holderOf(node) === undefined) { this.click(0, x, y); return; }
     if (this.stopped || pressed === undefined || pressed.gone) return;
     // The mouse that the app captured clicks who has it, wherever it is let go.
     if (captured !== undefined && !captured.gone) { this.clickAfterFocus(captured, captured.node, x, y); return; }
     if (node < pressed.node || node >= pressed.node + mem.readI32(addressOf(pressed.node), N_SPAN)) return;
-    if (!this.mouse && !this.prevented) {
+    if (!this.mouse && !this.prevented && (this.selects === undefined || !this.selects.holds(node))) {
       const field = this.fieldAt(node), again = field !== undefined && field === this.focus;
       this.clicks = again && now - this.lastClick < TWICE ? 2 : 1;
       this.lastClick = now;
@@ -691,7 +732,7 @@ export class Screen {
   cancel(): void {
     this.finger = -1;
     this.selecting = false;
-    this.pressed = undefined;
+    this.pressed = this.under = undefined;
     this.pressAt = NEVER;
     if (this.moving !== undefined && this.thrownFor === 0) { this.changed(); this.stop(); }
     this.light(SELECTOR_STATE_ACTIVE, 0);
@@ -708,7 +749,8 @@ export class Screen {
   // A wheel or two fingers on a trackpad: what is below the pointer goes `dx` and `dy` px further.
   wheel(x: number, y: number, dx: number, dy: number): void {
     this.stop();
-    const from = this.holderOf(this.at(x, y)) ?? this.tree.places[0]!;
+    if (this.selects !== undefined && this.selects.wheel(x, y)) return;
+    const from = this.boxOf(this.at(x, y)) ?? this.tree.places[0]!;
     for (const across of [true, false]) {
       const by = across ? dx : dy;
       if (by === 0) continue;
@@ -868,6 +910,7 @@ export class Screen {
 
   // The first element from a node up that does something with a click is the only one that gets it.
   click(node: number, x: number, y: number): void {
+    if (this.selects !== undefined && this.selects.pick(node)) return;
     if (node === 0) this.focusFrom(undefined);
     const target = this.holderOf(node)?.element;
     for (let place = this.holderOf(node); place !== undefined && target !== undefined; place = this.above(place)) {
@@ -875,13 +918,14 @@ export class Screen {
       if (e === undefined) continue;
       const kind = e.tagName === "input" || e.tagName === "label" ? controlKind(e) : 0, onPress = e.props.onPress, onClick = e.props.onClick;
       const control = kind === 3 ? this.controlOf(place, e) : undefined, form = sends(e) ? this.formOf(place) : undefined, details = place.kind === P_ELEMENT && isHead(place.inside.node) ? this.tree.placeOf(place.node - mem.readI32(addressOf(place.node), N_UP)) : undefined;
-      if (kind !== 1 && kind !== 2 && control === undefined && form === undefined && onPress === undefined && onClick === undefined && details === undefined && !isLink(e)) continue;
+      if (kind !== 1 && kind !== 2 && control === undefined && form === undefined && onPress === undefined && onClick === undefined && details === undefined && !isLink(e) && e.tagName !== "select") continue;
       if (isOff(place)) break;
       if (kind === 1 || kind === 2) this.toggle(place, e);
+      else if (e.tagName === "select") { this.setFocus(place, false); this.selects?.toggle(place); }
       else if (control !== undefined) {
         const own = control.element!;
         if (isText(control)) { if (node < control.node || node >= control.node + mem.readI32(addressOf(control.node), N_SPAN)) this.focusFrom(isOff(control) ? undefined : control); }
-        else if (!isOff(control)) { this.toggle(control, own); this.setFocus(control, false); }
+        else if (!isOff(control)) { if (controlKind(own) !== 0) this.toggle(control, own); this.setFocus(control, false); }
       }
       if (onPress !== undefined) callApp(() => onPress({ type: "press", x, y, target, currentTarget: e }));
       else if (onClick !== undefined) callApp(() => onClick({ type: "click", x, y, target, currentTarget: e }));
@@ -890,6 +934,7 @@ export class Screen {
       if (form !== undefined) tell(form, form.props.onSubmit, "submit", undefined);
       break;
     }
+    if (node !== 0) this.selects?.clicked(node);
     this.tellFocus();
     this.settle();
   }
@@ -922,7 +967,7 @@ export class Screen {
     const name = attributeText(e, "htmlFor"), end = label.node + mem.readI32(addressOf(label.node), N_SPAN);
     for (const place of this.tree.places) {
       const other = place.element;
-      if (place.kind !== P_ELEMENT || other === undefined || (other.tagName !== "input" && other.tagName !== "textarea")) continue;
+      if (place.kind !== P_ELEMENT || other === undefined || (other.tagName !== "input" && other.tagName !== "textarea" && other.tagName !== "select")) continue;
       if (name.length > 0 ? other.id === name : place.node > label.node && place.node < end) return place;
     }
     return undefined;
@@ -958,7 +1003,7 @@ export class Screen {
 
   // What gets the focus from a touch: the field it is in, if a person can write or choose in it, or the closest one with `tabIndex`.
   fieldAt(node: number): Place | undefined {
-    for (let place = this.holderOf(node); place !== undefined; place = this.above(place)) if (isText(place) || asksFocus(place) || isControl(place)) return !isOff(place) && (isText(place) || asksFocus(place)) ? place : undefined;
+    for (let place = this.holderOf(node); place !== undefined; place = this.above(place)) if (isText(place) || asksFocus(place) || isControl(place)) return !isOff(place) && (isText(place) || asksFocus(place) || place.element!.tagName === "select" || (segmented !== undefined && segmented(place.element!))) ? place : undefined;
     return undefined;
   }
   focusFrom(field: Place | undefined): void { this.setFocus(field, field !== undefined && isText(field)); }
@@ -972,6 +1017,7 @@ export class Screen {
       if (!old.gone) this.tree.scrollTo(old, 0, old.y);
     }
     this.focus = place;
+    this.selects?.focused(place);
     if (place !== undefined) {
       this.hold(place);
       if (isText(place)) {
@@ -1079,6 +1125,7 @@ export class Screen {
   }
   // Text a person typed.
   insert(text: string): void {
+    if (this.selects !== undefined && this.selects.typed(text)) return;
     const field = this.focus;
     if ((field === undefined || !isText(field)) && this.heard(text, 0)) return;
     if (field === undefined) return;
@@ -1089,6 +1136,7 @@ export class Screen {
     const clean = !text.includes("\n") && !text.includes("\r") ? text : isArea(field) ? text.split("\r\n").join("\n").split("\r").join("\n") : text.split("\r\n").join(" ").split("\n").join(" ").split("\r").join(" ");
     if (canEdit(field)) ntuiInputModelInsertText(roomFor(field.element!, before, clean));
     this.edited(before);
+    this.selects?.wrote(before);
   }
   // Text that is still being composed.
   compose(text: string): void {
@@ -1115,6 +1163,7 @@ export class Screen {
   }
   // Returns whether the key meant something here.
   key(code: number, modifiers: number): boolean {
+    if (this.selects !== undefined && this.selects.key(code)) return true;
     if (this.heard(code < FIRST_CHARACTER ? KEY_NAMES[code] ?? "" : String.fromCodePoint(code).toLowerCase(), modifiers)) return true;
     // Of the keys held with META only the arrows and the ends of a line mean something in a field.
     if (code >= FIRST_CHARACTER || ((modifiers & MOD_META) !== 0 && (code === KEY_ENTER || code === KEY_TAB || code === KEY_ESCAPE || code === KEY_BACKSPACE || code === KEY_DELETE))) return false;
@@ -1122,6 +1171,7 @@ export class Screen {
     if (code === KEY_TAB) return this.focusNext((modifiers & MOD_SHIFT) !== 0);
     const field = this.focus;
     if (field !== undefined && code === KEY_ENTER && field.element!.tagName !== "input" && !isArea(field) && (isControl(field) || isLink(field.element!))) { this.click(field.node, 0, 0); return true; }
+    if (field !== undefined && this.selects !== undefined && this.selects.arrows(field, code)) return true;
     if (field === undefined || !isText(field)) return false;
     const e = field.element!, before = ntuiInputGetValue(field.field);
     if (code === KEY_ENTER && isArea(field)) {
@@ -1143,6 +1193,7 @@ export class Screen {
     if ((code === KEY_BACKSPACE || code === KEY_DELETE) && !canEdit(field)) return true;
     let what = code, held = modifiers;
     if (!isArea(field)) {
+      if ((what === KEY_UP || what === KEY_DOWN) && attributeText(e, "type") === "number") return this.stepField(field, what === KEY_UP ? 1 : -1);
       if (what === KEY_UP) what = KEY_HOME; else if (what === KEY_DOWN) what = KEY_END;
     } else {
       // With META, as on a Mac: to the ends of the line, or of the text.
@@ -1153,6 +1204,19 @@ export class Screen {
     }
     if (ntuiInputModelHandleKey(what, held) === 0) return false;
     this.edited(before);
+    this.selects?.wrote(before);
+    return true;
+  }
+  // ArrowUp and ArrowDown in a number field: `input` and `change`, one after the other, as in a browser.
+  stepField(field: Place, toward: number): boolean {
+    if (!canEdit(field)) return true;
+    const before = ntuiInputGetValue(field.field), next = stepped(field.element!, before, toward);
+    if (next === before) return true;
+    ntuiInputSelectAll();
+    ntuiInputModelInsertText(next);
+    this.edited(before);
+    this.change(this.focus ?? field);
+    this.settle();
     return true;
   }
   selectAll(): void { if (this.focus !== undefined && isText(this.focus)) { ntuiInputSelectAll(); this.goal = this.upstream = -1; this.changed(); } }
@@ -1348,18 +1412,22 @@ function animationHandler(p: UIProps, code: number): UIProps["onAnimationStart"]
   return code === E_ANIMATION ? p.onAnimationStart : code === E_ITERATION ? p.onAnimationIteration : p.onAnimationEnd;
 }
 export function isArea(place: Place): boolean { return place.element !== undefined && place.element.tagName === "textarea"; }
-export function isText(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && (place.element.tagName === "textarea" || (place.element.tagName === "input" && controlKind(place.element) === 0)); }
+export function isText(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && (place.element.tagName === "textarea" || (place.element.tagName === "input" && controlKind(place.element) === 0 && (segmented === undefined || !segmented(place.element)))); }
+// An input that is written part by part, as a date is: it takes the focus and is not a text field (`dates.ts`).
+let segmented: ((e: UIElement) => boolean) | undefined;
+let partOfSegmented: ((tag: string) => boolean) | undefined;
+export function setSegmented(is: (e: UIElement) => boolean, part: (tag: string) => boolean): void { segmented = is; partOfSegmented = part; }
 // A button sends the form it is in unless it says that it is of another type.
 function sends(e: UIElement): boolean { if (e.tagName !== "button") return false; const type = attributeText(e, "type"); return type !== "button" && type !== "reset"; }
 export function isSecret(place: Place): boolean { return place.element !== undefined && attributeText(place.element, "type") === "password"; }
 // By its own `disabled` or by that of a <fieldset> around it.
 function isOff(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_DISABLED) !== 0; }
 export function canEdit(place: Place): boolean { return place.element !== undefined && !attributeOn(place.element, "readOnly") && !isOff(place); }
-function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && !isOff(place) && (place.element.tagName === "input" || place.element.tagName === "textarea" || isLink(place.element) || isHead(place.inside.node) || asksFocus(place) || (place.element.tagName === "button" && attributeOn(place.element, "autoFocus"))); }
+function takesFocus(place: Place): boolean { return place.kind === P_ELEMENT && place.element !== undefined && !isOff(place) && (place.element.tagName === "input" || place.element.tagName === "textarea" || place.element.tagName === "select" || isLink(place.element) || isHead(place.inside.node) || asksFocus(place) || (place.element.tagName === "button" && attributeOn(place.element, "autoFocus"))); }
 // Says `tabIndex`.
 function asksFocus(place: Place): boolean { return ((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_TAKES_FOCUS) !== 0; }
 // What the space presses. A click on it is its own, and gives the focus to nothing around it.
-function isControl(place: Place): boolean { const tag = place.element?.tagName; return tag === "button" || tag === "input" || tag === "textarea" || (tag === "summary" && isHead(place.inside.node)); }
+function isControl(place: Place): boolean { const tag = place.element?.tagName; return tag === "button" || tag === "input" || tag === "textarea" || tag === "select" || (tag === "summary" && isHead(place.inside.node)); }
 function tabIndexOf(e: UIElement): number { const index = parseInt(attributeText(e, "tabIndex"), 10); return index === index ? index : 0; }
 // Every handler of the app runs in here. The signals it sets are told to who listens to them after it, all at once. What it throws goes
 // to the log, and the page goes on with what was done until then, like in a browser.
@@ -1387,6 +1455,17 @@ export function logTimerError(error: unknown): void { sayError("uncaught (in a t
 export function logFrameError(error: unknown): void { sayError("uncaught: " + errorText(error), error, "frame", ""); }
 function tell(e: UIElement, handler: UIEventHandler | undefined, type: UIPointerEvent["type"], value: string | undefined): void {
   if (handler !== undefined) callApp(() => handler({ type, value, x: 0, y: 0, target: e, currentTarget: e }));
+}
+// The value one step up or down, as `stepUp()` of HTML: in whole steps from `min` (or zero), never past `min` or `max`.
+function stepped(e: UIElement, value: string, toward: number): string {
+  const least = attributeText(e, "min"), said = numberIn(attributeText(e, "step"), 1), step = said > 0 ? said : 1;
+  const base = numberIn(least, 0), now = numberIn(value, 0), steps = (now - base) / step;
+  let next = base + (toward > 0 ? Math.floor(steps + 1e-9) + 1 : Math.ceil(steps - 1e-9) - 1) * step;
+  const top = numberIn(attributeText(e, "max"), Infinity), bottom = numberIn(least, -Infinity);
+  if (next > top) next = base + Math.floor((top - base) / step + 1e-9) * step;
+  if (next < bottom) next = bottom;
+  // A value already past an end stays.
+  return (next - now) * toward > 0 ? String(Math.round(next * 1e10) / 1e10) : value;
 }
 // The part of a text that still fits in a field, by `maxlength`: letters outside the first 65,536 count twice, like in a browser.
 function roomFor(e: UIElement, value: string, text: string): string {

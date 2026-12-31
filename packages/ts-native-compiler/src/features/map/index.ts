@@ -39,6 +39,7 @@ export const nativeMapFeature: FeatureModule<
     params.manifest.nativeMap.entries = true;
     params.manifest.nativeMap.forEach = true;
     params.manifest.nativeMap.iterator = true;
+    params.manifest.nativeMap.groupBy = params.bindings.groupsBy;
   },
   runtimeCapabilitiesFromManifest(params): NativeMapRuntimeCapabilities {
     return params.manifest.nativeMap;
@@ -50,6 +51,7 @@ export const nativeMapFeature: FeatureModule<
         entryPath: resolve(import.meta.dir, "runtime/index.ts"),
         includeInTypedLayoutPass: true,
       },
+      ...(params.capabilities.groupBy ? [{ entryPath: resolve(import.meta.dir, "runtime/group-by.ts"), includeInTypedLayoutPass: true }] : []),
     ];
   },
   transformStatements(params) {

@@ -33,13 +33,13 @@ test("a written sheet reads as the parsed one", () => {
 
 // The parser keeps the operations of a `calc()` in a table and gives its place. An app has not parsed anything: its table is empty.
 test("a written calc() is worth the same where nothing was parsed", () => {
-  const { sheet, rules, words, numbers } = writeSheet("a { width: 7px; } b { width: calc((100% - 16px) / 3); height: calc(1em * 2); }");
+  const { sheet, rules, words, numbers } = writeSheet("a { width: 7px; text-align-last: right; } b { width: calc((100% - 16px) / 3); height: calc(1em * 2); min-width: calc(2ex + 1px); }");
   const run = Bun.spawnSync([process.execPath, "--preload", resolve(root, "scripts/dev/bun-engine-preload.ts"), "-e", `
     import { readEntries, readSheet } from "@meedwire/ts-native-ui-engine/box-tree/ready-sheet";
     import { evaluateMathValue } from "@meedwire/ts-native-ui-css";
     const { rules } = readSheet(...${JSON.stringify([sheet, rules, words, numbers])});
-    console.log(JSON.stringify(readEntries(rules[1].ready, rules[1].at).map(({ value }) => evaluateMathValue(value.value, 316, 10, 16, 360, 640, 5, 12))));
+    console.log(JSON.stringify(readEntries(rules[1].ready, rules[1].at).map(({ value }) => evaluateMathValue(value.value, 316, 10, 16, 360, 640, 5, 12, 5))));
   `], { cwd: import.meta.dir });
   expect(run.stderr.toString()).toBe("");
-  expect(JSON.parse(run.stdout.toString())).toEqual([100, 20]);
+  expect(JSON.parse(run.stdout.toString())).toEqual([100, 20, 11]);
 });

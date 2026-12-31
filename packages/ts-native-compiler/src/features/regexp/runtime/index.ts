@@ -11,8 +11,8 @@
  *
  * Strings are UTF-8 bytes (the ts-native contract): the subject is decoded to
  * code points for matching and every index the API reports is in UTF-16 units.
- * `index` and `indices` of a match are in the head of its list. Not yet: `input`
- * and `groups` (arrays carry no other property), case folding beyond Latin-1
+ * `index` and `indices` of a match are in the head of its list, and `groups`
+ * (`groups.ts`) with them. Not yet: `input`, case folding beyond Latin-1
  * (except in `\p{…}`), v flag, and of the Unicode properties only the ones of
  * `properties.ts`.
  */
@@ -881,7 +881,7 @@ function __ntsc_re_program(source: string, given: string): __NtscRegExpProgram {
   return program;
 }
 
-class __ntsc_RegExp {
+export class __ntsc_RegExp {
   source: string;
   flags: string;
   global: boolean;
@@ -1013,6 +1013,7 @@ class __ntsc_RegExp {
     __ntsc_regexp_last_match_index = offsets[captures[0]!]!;
     const pairs = this.hasIndices ? __ntsc_mem_value_address_native(__ntsc_re_indices(captures, offsets, this.__ntsc_capture_count)) : 0;
     mem.writeUsize(__ntsc_mem_value_address_native(result), __NTSC_RE_LIST_FLAGS, pairs === 0 ? __ntsc_regexp_last_match_index * 8 + 1 : pairs);
+    __ntsc_re_keep_groups(this, result, captures, offsets);
     __ntsc_regexp_last_match_end = offsets[captures[1]!]!;
     __ntsc_regexp_last_captures = captures;
     __ntsc_regexp_last_offsets = offsets;
@@ -1073,9 +1074,9 @@ function __ntsc_re_resolve_node(node: __NtscRegExpNode, parser: __NtscRegExpPars
 type __NtscRegExpIndices = ([number, number] | undefined)[];
 
 /** Where a list keeps what it has besides its elements: 0, and in a match its index as a value or, with the flag d, its `indices`, which start with it. */
-const __NTSC_RE_LIST_FLAGS = 8;
+export const __NTSC_RE_LIST_FLAGS = 8;
 
-function __ntsc_re_indices(captures: number[], offsets: number[], groups: number): __NtscRegExpIndices {
+export function __ntsc_re_indices(captures: number[], offsets: number[], groups: number): __NtscRegExpIndices {
   const pairs: __NtscRegExpIndices = [];
   for (let group = 0; group <= groups; group++) {
     const start = captures[group * 2]!, end = captures[group * 2 + 1]!;
@@ -1083,6 +1084,9 @@ function __ntsc_re_indices(captures: number[], offsets: number[], groups: number
   }
   return pairs;
 }
+
+/** In a program that reads `m.groups` this call goes to `groups.ts`; the feature takes it out of the others. */
+declare function __ntsc_re_keep_groups(regexp: __ntsc_RegExp, match: (string | undefined)[], captures: number[], offsets: number[]): void;
 
 /** `m.indices`: undefined without the flag d, as in JavaScript. */
 export function __ntsc_regexp_match_indices(match: (string | undefined)[]): __NtscRegExpIndices | undefined {

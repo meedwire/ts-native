@@ -1,0 +1,50 @@
+{
+  "id": "native:intl",
+  "slug": "intl",
+  "registrySymbol": "nativeIntlFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [
+    "runtime/collator-spanish.ts",
+    "runtime/collator.ts",
+    "runtime/date.ts",
+    "runtime/instant.ts",
+    "runtime/language-names.ts",
+    "runtime/list.ts",
+    "runtime/locale.ts",
+    "runtime/names.ts",
+    "runtime/number.ts",
+    "runtime/plural.ts",
+    "runtime/relative.ts",
+    "runtime/spanish.ts",
+    "runtime/zone.ts"
+  ],
+  "capability": {
+    "mode": "manifest-key",
+    "key": "nativeIntl"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/intl/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/language/language_number_locale.ts",
+    "fixtures/checks/language/language_intl_number.ts",
+    "fixtures/checks/language/language_intl_date.ts",
+    "fixtures/checks/language/language_intl_words.ts",
+    "fixtures/checks/language/language_intl_names.ts"
+  ],
+  "matrixIds": [
+    "language_number_locale",
+    "language_number_locale_o2",
+    "language_intl_number",
+    "language_intl_number_o2",
+    "language_intl_date",
+    "language_intl_date_o2",
+    "language_intl_words",
+    "language_intl_words_o2",
+    "language_intl_names",
+    "language_intl_names_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/intl/intl.test.ts"
+  ]
+}

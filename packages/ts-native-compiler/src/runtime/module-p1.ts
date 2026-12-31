@@ -2,6 +2,7 @@
  * P2 module preparation: dependency ordering, syntax validation and import type {} from "../typescript-internals.ts";
 import binding prelude.
  */
+import { builtinModules } from "node:module";
 import { dirname, relative, resolve } from "path";
 import { isNamedDeclaration } from "../parser/enum.ts";
 import ts from "typescript";
@@ -86,6 +87,15 @@ function describeImportContext(
   const loc = getNodeLoc(edge.node, edge.from);
   const suffix = extra ? ` ${extra}` : "";
   return `[module] ${label} "${edge.specifier}" (${loc})${suffix}`;
+}
+
+/** `import "fs"`, `import "node:fs"`: the modules of Node have the same names here, after `native:`. */
+function insteadOfNodeModule(specifier: string, checker: ts.TypeChecker): string | undefined {
+  const name = specifier.replace(/^node:/, "");
+  if (specifier === name && !builtinModules.includes(name)) return undefined;
+  const all = new Set(checker.getAmbientModules().map((module) => module.name.slice(1, -1)));
+  const found = [name, name.split("/")[0]!].find((one) => all.has(`native:${one}`));
+  return found === undefined ? ": este módulo do Node não existe no ts-native" : `: use "native:${found}"`;
 }
 
 /** Declaration name node -> name it takes after the cross-module collision rename. */
@@ -210,7 +220,7 @@ function resolveRuntimeImportSource(
     const asked = ts.isImportDeclaration(edge.node) || ts.isExportDeclaration(edge.node) ? edge.node.moduleSpecifier : undefined;
     const written = asked === undefined ? undefined : program.getTypeChecker().getSymbolAtLocation(asked)?.valueDeclaration;
     if (written !== undefined && ts.isSourceFile(written) && !written.isDeclarationFile) return written;
-    if (resolvedPath === undefined) throw new Error(describeImportContext(edge, "import não resolvido"));
+    if (resolvedPath === undefined) throw new Error(describeImportContext(edge, "import não resolvido", insteadOfNodeModule(edge.specifier, program.getTypeChecker())));
     throw new MissingCodeError([{ specifier: edge.specifier, importer: edge.from.fileName, message: describeMissingCode(edge, resolvedPath, projectRoot) }]);
   }
 
@@ -282,7 +292,7 @@ function orderedRuntimeSourcesFromEntries(
           ? [...stack.slice(cycleStart), key]
           : [...stack, key];
       throw new Error(
-        `[module] ciclo de import não suportado no P2: ${cyclePath.join(" -> ")}`,
+        `[module] ciclo de import não suportado no ts-native: ${cyclePath.join(" -> ")}`,
       );
     }
 
@@ -300,7 +310,7 @@ function orderedRuntimeSourcesFromEntries(
             ? [...stack.slice(cycleStart), dep.fileName]
             : [...stack, dep.fileName];
         throw new Error(
-          `${describeImportContext(edge, "ciclo de import não suportado no P2")} :: ${cyclePath.join(" -> ")}`,
+          `${describeImportContext(edge, "ciclo de import não suportado no ts-native")} :: ${cyclePath.join(" -> ")}`,
         );
       }
       visit(dep);
@@ -323,7 +333,7 @@ function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
     if (ts.isExportAssignment(stmt)) {
       if (stmt.isExportEquals) {
         throw new Error(
-          `[module] "export =" não suportado no P2; use export default (${getNodeLoc(stmt, sourceFile)})`,
+          `[module] "export =" não suportado no ts-native; use export default (${getNodeLoc(stmt, sourceFile)})`,
         );
       }
       continue;
@@ -335,19 +345,19 @@ function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
       if (stmt.moduleSpecifier) {
         if (!stmt.exportClause) {
           throw new Error(
-            `[module] export * from não suportado no P2 (${getNodeLoc(stmt, sourceFile)})`,
+            `[module] export * from não suportado no ts-native (${getNodeLoc(stmt, sourceFile)})`,
           );
         }
         if (!ts.isNamedExports(stmt.exportClause)) {
           throw new Error(
-            `[module] forma de re-export não suportada no P2 (${getNodeLoc(stmt, sourceFile)})`,
+            `[module] forma de re-export não suportada no ts-native (${getNodeLoc(stmt, sourceFile)})`,
           );
         }
         continue;
       }
       if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) {
         throw new Error(
-          `[module] forma de export não suportada no P2 (${getNodeLoc(stmt, sourceFile)})`,
+          `[module] forma de export não suportada no ts-native (${getNodeLoc(stmt, sourceFile)})`,
         );
       }
       continue;
@@ -365,7 +375,7 @@ function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
       const isNamedClassDecl = ts.isClassDeclaration(stmt) && !!stmt.name;
       if (!isNamedFunctionDecl && !isNamedClassDecl) {
         throw new Error(
-          `[module] default export suporta "export default function Nomeada(...)", "export default class Nomeada" ou "export default <expressão>" no P2 (${getNodeLoc(stmt, sourceFile)})`,
+          `[module] ${ts.isClassDeclaration(stmt) ? "a classe" : "a função"} do \`export default\` precisa de um nome; escreva \`export default ${ts.isClassDeclaration(stmt) ? "class Nome { … }" : "function nome() { … }"}\` (${getNodeLoc(stmt, sourceFile)})`,
         );
       }
     }
@@ -377,7 +387,7 @@ function validateP2ExportSyntax(sourceFile: ts.SourceFile): void {
       ts.isTypeAliasDeclaration(stmt);
     if (!allowed) {
       throw new Error(
-        `[module] export de ${ts.SyntaxKind[stmt.kind]} não suportado no P2 (${getNodeLoc(stmt, sourceFile)})`,
+        `[module] export de ${ts.SyntaxKind[stmt.kind]} não suportado no ts-native (${getNodeLoc(stmt, sourceFile)})`,
       );
     }
   }

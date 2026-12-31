@@ -1,5 +1,5 @@
 // The app scrolls a box: at once or smoothly, from the click of a button beside it, and the box hears it.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { scrollTo, type UINode, type UIScrollEvent } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
@@ -7,6 +7,9 @@ import { clearTree } from "./compose";
 import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "./screen";
 import { PX } from "./tables";
 import { P_ELEMENT } from "./tree";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 // Ten columns of 100 px in 300, and a button over them: 700 px to go.
 const CSS = "#frame{position:relative;height:200px} #board{overflow-x:auto;display:flex;height:200px} .col{flex:none;width:100px;height:200px}"

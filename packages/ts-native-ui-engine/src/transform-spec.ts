@@ -165,6 +165,11 @@ function __ntui_web_tf_apply(name: string, args: string[], width: number, height
     else __ntui_web_tf_multiply(1, 0, 0, 1, first, second);
     return true;
   }
+  // Flat: with a depth that is not zero it is not one.
+  if (name === "translate3d") {
+    if (count !== 3 || __ntui_web_tf_length(args[2] as string, fontSize, 0) !== 0) return false;
+    return __ntui_web_tf_apply("translate", [args[0] as string, args[1] as string], width, height, fontSize);
+  }
   if (name === "scale" || name === "scalex" || name === "scaley") {
     if (name === "scale" ? count < 1 || count > 2 : count !== 1) return false;
     const first = __ntui_web_tf_plain_number(args[0] as string);

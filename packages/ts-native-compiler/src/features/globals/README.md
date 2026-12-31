@@ -95,9 +95,9 @@ prove are refused in `strict/library-forms.ts`, with what to write instead (KNOW
 | `hasOwnProperty`, `Object.prototype.hasOwnProperty.call(o, k)` | `own-property.ts`, `own-key-raw.ts` | a plain object answers from its descriptor; the rest goes to `Object.hasOwn` (`index.ts`) |
 | `text.concat(...parts)` | `string-concat.ts` | a list of texts; without a spread it is `+` |
 | `Object.freeze` | `frozen.ts` | plain objects, instances, lists, errors; `parser/frozen-writes.ts` makes each write of the program ask before |
-| `x.toLocaleString(locale, options)` | `number-locale.ts` | what `number-locale.ts` of this folder lists: `pt-BR`, `pt-PT`, `en-US`, `en-GB`, 19 currencies, percent, digits, grouping |
 | `structuredClone` | `clone.ts`, `clone-words.ts` | data: the copy is a message of `features/threads/runtime/message.ts`, read back by a loop of its own, so that a program with threads carries nothing of it |
 | `Object.create(null)`, `getPrototypeOf`, `setPrototypeOf`, `Object.prototype` | `prototype.ts` | what `object-forms.ts` says; a prototype is a thing to compare, never to read or to write |
+| `new Error(m, { cause })`, and the other errors of the language | `error-cause.ts` | the option written in the call; an object made before it, and a class of the program that extends an error, are refused |
 
 `Object.is` is in `runtime/index.ts`, and it is `===` when the type of a side has no 0 and no NaN; `Object.defineProperty` with `value` is a write
 and has no runtime.
@@ -105,7 +105,7 @@ and has no runtime.
 A new piece is a file of its own, never one more function in `runtime/index.ts`: a function that nobody calls leaves the binary, but the texts and the variables of a
 woven file stay, and what it calls comes along. Frozen and without prototype are bits 0 and 1 of the size that the collector keeps before the object.
 
-Checked against Node: `language_object_is_group_by`, `language_object_freeze`, `language_number_locale`, `language_structured_clone`, `language_object_prototype` (+`_o2`).
+Checked against Node: `language_object_is_group_by`, `language_object_freeze`, `language_structured_clone`, `language_object_prototype`, `language_error_cause` (+`_o2`).
 
 ## Globals as values (2026-10-03)
 

@@ -57,12 +57,14 @@ dos TTFs de `ts-native-ui-app/fonts`. `font-bake/bake.test.ts` falha se um mudar
 - Linha de base = `round(subida) + floor((altura da linha − tinta) / 2)`.
 - `line-height` com número é herdado como número; com medida, como px.
 - `letter-spacing` conta depois de cada letra, a última inclusive.
+- `text-align: justify` e `text-align-last`: a sobra da linha é dividida entre os espaços dela (`layout.ts`, ao fazer a linha) e fica no fragmento
+  (`G_CUT` menor que -1); a pintura soma ela a cada espaço. A largura do fragmento já é a esticada.
 - `font-variant-numeric: tabular-nums` troca os algarismos pelos de largura igual (`tnum`) das fontes do app. Roboto já os tem assim; fonte sem
   `tnum` fica como está.
 - `text-shadow`: cada sombra é o texto inteiro outra vez, atrás, da última para a primeira. Desfocada, ela é outro RUN, e o glifo é desfocado uma vez,
   ao entrar na folha (`soften.ts`), com menos texels quanto mais desfocado; depois custa o mesmo que uma letra. Herda. A transição entre duas
   sombras troca de uma vez, sem quadros intermediários.
-- Kerning por classes de glifo (ASCII 32 a 126), com ou sem `letter-spacing`. Não há ligaduras.
+- Kerning por classes de glifo (ASCII 32 a 126), com ou sem `letter-spacing`. Ligaduras, só as das fontes de ícones (§5): o `fi` de uma fonte de texto são duas letras.
 
 ## 4. Caracteres
 
@@ -111,13 +113,44 @@ texto letra a letra usa `byteAt`/`byteLength` ou `for...of`: não passa pela con
 @font-face { font-family: "Montserrat"; src: url("assets/fonts/Montserrat-Regular.ttf"); font-weight: 400; }
 ```
 
-1. Na compilação, `app-font-module.ts` (`ts-native-ui-app`) lê o TTF, e `font-bake/` extrai avanços, kerning e o contorno de cada
+1. Na compilação, `app-font-module.ts` (`ts-native-ui-app`) abre o arquivo (`font-bake/font-file.ts`: TTF, WOFF ou WOFF2, os três viram o mesmo TTF), e `font-bake/` extrai avanços, kerning e o contorno de cada
    letra. Cerca de 20 KB por peso, dentro do programa.
 2. Ao abrir, `__ntui_ready` (escrita por `program.ts`) registra primeiro os dados de cada fonte, depois as faces que os usam, antes do primeiro
    texto ser medido: não há troca de fonte na tela.
 3. Os contornos são lidos uma vez, no quadro em que a fonte aparece, e cada letra é desenhada na primeira vez em que é pintada num tamanho (§2).
 
-Limites: só TTF local, sem fonte variável, sem rede. Peso que não foi declarado usa o mais próximo, pela regra do CSS.
+**Qual arquivo** (`font-faces.ts`): do último `src` do bloco, o primeiro que existe e é TTF, WOFF ou WOFF2. `?v=4` e `#iefix` saem do nome; EOT, SVG, `data:`, endereço da
+rede e `local()` são pulados. É o que o CSS das bibliotecas de ícone escreve, e ele entra como está: de um CSS em `node_modules`, a compilação só recusa a propriedade de uma regra
+cujas classes o app usa.
+
+**Uma face em vários arquivos** (`font-bake/join-fonts.ts`), como no CSS do Google Fonts: os `@font-face` de mesma família, peso e estilo viram **uma** gravação, e o motor não sabe que eram
+vários. Cada letra vem do último bloco que a tem no arquivo e no `unicode-range`; sem `unicode-range`, o bloco vale para tudo. A altura da linha é a do último cuja faixa tem o espaço
+(U+0020), senão a do último de todos, e os outros são postos na escala dele. De um bloco com `unicode-range` entram **todas** as letras da faixa que o arquivo tem, citadas ou não, menos as
+da área de uso privado: essas são ícones, e seguem a regra abaixo.
+
+**Ícones (e letras fora dos 244 pontos).** A fonte do app pode ter milhares; no programa entram os que o app **cita**, e a compilação diz quantos:
+
+- no código: a letra escrita, `\ue900`, `\u{e900}`, `&#xe900;`, `&#59648;`, e, num arquivo que usa `String.fromCodePoint` ou `fromCharCode`, os números da área de uso privado;
+- no CSS: a letra ou `"\e900"`, em `content` ou numa variável, de uma regra cujas classes o código tem. Uma classe conta por inteiro (`fa-home`) ou pelo começo (`` `fa-${nome}` ``,
+  `"fa-" + nome`): neste caso entram todos os que começam assim.
+
+Um código que só existe em dado (vindo da rede, de um banco) não é visto na compilação e aparece como `?`: cite-o no código. Cada ícone citado custa o contorno dele, uns 100 a 300 bytes.
+
+No motor esses pontos (`AppFontBake.points`) são letras como as outras: `pointTable` leva do ponto ao glifo com uma leitura, para qualquer ponto a partir de U+0180, e os glifos do app
+ficam depois dos 249 comuns nas mesmas tabelas. São 4 MB reservados, dos quais só ocupam memória as páginas de 16 KB que têm algum ponto. Quem não tem ícone paga o mesmo de antes.
+
+**Ícone pelo nome** (`<i class="material-icons">home</i>`). A fonte tem o nome como ligadura (GSUB tipo 4, em `liga` ou `rlig`). É fonte de ícones a que tem alguma com mais de 4 letras.
+
+- Na compilação (`namedWords`, `iconNames`): das palavras `[A-Za-z0-9_-]+` dos textos do código (strings, templates, JSX) e das strings do CSS entram as que a fonte lê inteiras, do começo
+  para o fim, pela ligadura mais comprida (`home`, e `starhome` são duas). Nome que só chega por dado não entra, como o código acima.
+- No motor (`icon-words.ts`), um nome é **uma letra** de um ponto do plano 16 que só aquela fonte tem. `measureText` troca o texto uma vez, ao medir; medida, quebra e pintura não sabem de
+  nada. Quem lê o texto (`expectText`) vê o nome. `text-transform` vem antes, como no navegador.
+- Se há ligadura é decidido no estilo e fica na fonte dele (`WORD_FACE`, um bit como o dos algarismos `tnum`): mudou, o texto é medido de novo como em qualquer troca de fonte. Como no Chrome:
+  `letter-spacing` diferente de zero, `font-variant-ligatures: none` ou `no-common-ligatures` e `font-variant: none` as desligam; `font-feature-settings: "liga" 1` ou `0` vale por cima de
+  todos; as de `rlig` ficam sempre. Num `input` ou `textarea`, letra por letra: o cursor anda por elas.
+- Só o programa que tem uma fonte assim chama `showIconWords`: nos outros o módulo não entra.
+
+Limites: numa face de vários arquivos, uma linha com `line-height: normal` não cresce pela letra de outro arquivo mais alto, e não há kerning entre arquivos; só arquivo local, sem fonte variável, sem OTF de curvas cúbicas (CFF: a compilação para e diz), sem rede. Peso que não foi declarado usa o mais próximo, pela regra do CSS.
 
 ## 6. Provas
 

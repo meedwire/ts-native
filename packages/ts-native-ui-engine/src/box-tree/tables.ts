@@ -29,8 +29,9 @@ export const N_W = 32, N_H = 36, N_BASE = 40, N_LAST = 44, N_EXTRA = 48, N_CONTA
 // the children go down one after the other, with little out of any of them: those in view are together. LEARNED: what is kept until the layout changes.
 export const B_STALE = 1, B_SIZES = 2, B_USED = 4, B_FORCED = 8, B_FREE = 16, B_THROUGH = 32, B_ESCAPES = 64;
 export const B_BREAK = 128, B_PERCENT = 256, B_OUTSIDE = 512, B_ELEMENT = 1024, B_SHARED = 2048, B_KNOWN = 4096, B_SCROLLS = 16384, B_LEAVING = 32768, B_MOVED = 65536, B_INK = 131072;
-// TOP: a modal <dialog>, or what is behind it: laid out in the window and painted after the page (`modals.ts`).
-export const B_TOP = 8192;
+// TOP: a modal <dialog>, what is behind it, or the open list of a <select>: laid out in the window and painted after the page (`modals.ts`, `select.ts`).
+// LENDS: out of the flow, and its width still counts in what holds it, so that a <select> is as wide with its list open as with it shut.
+export const B_TOP = 8192, B_LENDS = 1 << 31;
 export const B_LETS_OUT = 262144, B_ROWS = 524288, B_COLUMN = 1048576, B_LEARNED = B_KNOWN | B_ROWS;
 export const PAST_SHIFT = 21, PAST_MOST = 1023;
 
@@ -64,6 +65,8 @@ export const RARE_TOUCH = 104;
 export const PLACE_LINE = 1, PLACE_BACK = 2, PLACE_SPAN = 3, PLACE_PAST = 4, PLACE_SHIFT = 13;
 export const CLAMP_WIDE = 65536, CLAMP_LINES = 65535;
 export const HAS_CARET = 1, HAS_AT = 2, HAS_BAR = 4;
+// `overscroll-behavior`: what the box cannot use of a scroll stays in it.
+export const HAS_KEEPS_X = 8, HAS_KEEPS_Y = 16;
 // In HAS from this bit, two for each side of the border in two lines: PAIR_DOUBLE, or one dark and one light.
 // Above them, the shape of `clip-path` (`shapes.ts`).
 export const HAS_SHAPE_AT = 16;
@@ -101,6 +104,15 @@ export const F_GRID = 67108864, F_CUTS = 134217728, F_YIELDS = 268435456, F_KEEP
 // `line-height: normal`.
 export const F_LINE_NORMAL = 1073741824;
 
+// A box of a table (`table-layout.ts`). PART: which one, in the place of the picture that it never is. A table, a group and a row keep the px between
+// the cells in ROW_GAP and COLUMN_GAP.
+export const F_TABLE = -2147483648, S_PART = S_PICTURE;
+// The first two are blocks inside. A cell and a column have there how many rows and columns they go over. 1 is what the picture says of a component of the system.
+export const PART_CELL = 2, PART_CAPTION = 3, PART_TABLE = 4, PART_COLUMNS = 5, PART_COLUMN = 6, PART_HEAD = 7, PART_BODY = 8, PART_FOOT = 9, PART_ROW = 10;
+// Beside the part: the columns do not ask the cells (`table-layout: fixed`), a caption after the rows, and the cells share their borders
+// (`border-collapse: collapse`), with those that the box says in the 16 bits on top: where they are in `gridTable`, by 16 bytes.
+export const PART_BITS = 255, FIXED_COLUMNS = 256, CAPTION_BELOW = 512, COLLAPSED = 1024;
+
 // Alignment fields of S_ALIGN, 4 bits each.
 export const A_ITEMS = 0, A_SELF = 4, A_JUSTIFY = 8, A_CONTENT = 12, A_TEXT = 16, A_RAISE = 20, A_WHITE = 24, A_JUSTIFY_SELF = 28;
 export const A_STRETCH = 0, A_START = 1, A_CENTER = 2, A_END = 3, A_BASELINE = 4, A_AUTO = 5, A_BETWEEN = 6, A_AROUND = 7, A_EVENLY = 8;
@@ -113,6 +125,8 @@ export const AUTO = -1073741824, MIN_CONTENT = -1073741823, MAX_CONTENT = -10737
 
 export const nodeTable = reserveRegion(1 << 26);
 const STYLES = 16384;
+// The last records are never given to a style (`stylesFull`): a cell that shares its borders is measured with one.
+export const LAST_STYLE = STYLES - 1;
 export const styleTable = reserveRegion(STYLES * STYLE);
 const expressionTable = reserveRegion(1 << 20);
 export const rareTable = reserveRegion(RARES * RARE);
@@ -221,15 +235,6 @@ export function resolve(word: number, base: number): number {
 // The same with every percentage taken as zero (padding and margins of an intrinsic size).
 export function resolveFixed(word: number): number { return (word & 1) === 0 ? word >> 1 : expressionValue(word, 0); }
 
-// A height word of `n`. Percentages in the vertical edges are of the container's width, not of its height, so a box with them
-// (TALL_APART) keeps them out of its height words.
-export function resolveTall(n: number, s: number, word: number, base: number): number {
-  const v = resolve(word, base);
-  if (v <= FIT_CONTENT || (mem.readI32(s, S_FLAGS) & F_TALL_APART) === 0) return v;
-  const container = mem.readI32(n, N_CONTAINER), width = container === AUTO ? 0 : container;
-  return v + resolve(mem.readI32(s, S_IT), width) + resolve(mem.readI32(s, S_IB), width);
-}
-
 // The percentage of a word that is a plain sum, or -Infinity when it has operations.
 export function wordPercent(word: number): number {
   if ((word & 1) === 0) return 0;
@@ -262,11 +267,14 @@ export function newGrid(key: string, tracks: number): number {
   return at;
 }
 export function rareOf(style: number): number { return rareTable + mem.readI32(style, S_RARE) * RARE; }
+// The axes a box keeps its scroll on: HAS_KEEPS_X, HAS_KEEPS_Y.
+export function keptScroll(style: number): number { return mem.readI32(style, S_RARE) === 0 ? 0 : mem.readI32(rareOf(style), RARE_HAS) & (HAS_KEEPS_X | HAS_KEEPS_Y); }
 export function styleCountOf(): number { return styleCount; }
 export function newMargins(): number {
   if (marginFree === 0) { marginCount += 1; return marginCount - 1; }
   const entry = marginFree;
   marginFree = mem.readI32(marginTable, entry * MARGIN);
+  mem.fill(marginTable + entry * MARGIN, 0, MARGIN);
   return entry;
 }
 export function freeMargins(entry: number): void {
@@ -274,7 +282,11 @@ export function freeMargins(entry: number): void {
   marginFree = entry;
 }
 // Forgets every style, for whoever composes everything again.
+let resets = 0;
+// How many times so far: a record kept from before the last one is gone.
+export function styleResets(): number { return resets; }
 export function resetStyles(): void {
+  resets += 1;
   mem.fill(styleTable, 0, styleCount * STYLE);
   mem.fill(expressionTable, 0, expressionCount * EXPRESSION + EXPRESSION);
   sumWords.clear();

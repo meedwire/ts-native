@@ -12,6 +12,7 @@ Contrato principal:
 - `program.ts`: orquestra pipeline (`context -> expr/statements -> runtime`) e exports internos.
 - `live.ts`: o que uma emissão deixa para a próxima, quando o programa muda enquanto roda (`HOT_RELOAD.md`); fora de `--live` não faz nada.
 - `context.ts`: estado compartilhado, contratos internos e utilidades base.
+- `program-functions.ts`: as funções do programa; perguntar por uma do runtime que o corte de declarações sem uso tirou para a compilação.
 - `scope.ts`: pilha léxica de símbolos.
 - `slots.ts`: alocação/leitura/escrita de slots globais/frame.
 - `expr.ts`: emissão de expressões (`emitExpr`).

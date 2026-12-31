@@ -604,7 +604,7 @@ export interface IRFunctionDeclaration {
   rawJniReturnKind?: "number" | "boolean" | "string" | "void" | "opaque";
   // @abi("value", "raw-return"): untag the tagged-int result into a raw C
   // integer in the value-ABI entry wrapper (for C callers that read a plain
-  // scalar). Only valid with rawAbi "value" and no internal TS callers.
+  // scalar). Only valid with rawAbi "value"; a call of the program does not go through it.
   rawAbiRawReturn?: boolean;
   // @abi("value", "raw-param"): os parâmetros chegam como palavra CRUA, sem tag —
   // o simétrico de "raw-return". Necessário para entradas que recebem endereço de

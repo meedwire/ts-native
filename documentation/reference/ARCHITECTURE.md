@@ -145,10 +145,15 @@ Os locais ficam abaixo de x29 e o primeiro argumento de pilha permanece em
 [x29 + 96]. `leaveFrame` restaura os pares em ordem inversa. Rotinas com
 prólogo manual têm convenções próprias e precisam de validação separada.
 
-## Membro da biblioteca que o runtime não tem
+## Nome ou membro da biblioteca que o runtime não tem
 
-`strict/lib-members.ts` pergunta ao verificador de tipos de que interface da biblioteca vem cada membro lido e recusa, na compilação, o que o runtime não
-implementa. Antes o programa compilava e lia `undefined`. Quem implementa um método novo o registra na tabela da feature, e a recusa some sozinha.
+As tabelas dizem o que **funciona**; o que TypeScript declara e não está nelas é recusado antes de baixar a árvore, com a alternativa. Assim nenhum nome chega ao emissor sem existir.
+
+- `strict/library-values.ts`: cada valor global (`Promise`, `Math`, `parseInt`) e o que se pode fazer com ele.
+- `strict/lib-members.ts`: de que interface da biblioteca vem cada membro lido. Antes o programa compilava e lia `undefined`.
+- `strict/unknown-names.ts`: troca o erro do TypeScript sobre um nome do navegador, do Node ou de um módulo `native:` não importado.
+
+Quem implementa um método novo o registra na tabela da feature, e a recusa some sozinha. `strict/library.test.ts` passa a biblioteca inteira pelo compilador.
 
 ## Pacote do npm que não compila
 

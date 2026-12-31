@@ -17,17 +17,16 @@ import { htmlSupport } from "./support-map/html.ts";
 import { LANGUAGE, LIBRARY, type Group, type Piece } from "./support-map/javascript.ts";
 import { askNode, moduleSupport, nativeNames, nodeNames, refusedNames } from "./support-map/modules.ts";
 import type { Seen } from "./support-map/pictures.ts";
-import { askAll, type Answer } from "./support-map/programs.ts";
+import { askAll, isGeneric, type Answer } from "./support-map/programs.ts";
 
 const ROOT = join(import.meta.dir, ".."), PAGE = join(ROOT, "documentation/guide/support.md"), has = (name: string): boolean => process.argv.includes(`--${name}`), quick = has("quick");
 const cell = (text: string): string => text.replaceAll("|", "\\|").replace(/\s+/g, " ").trim();
 const code = (text: string): string => `\`${text.replaceAll("`", "")}\``, codes = (all: readonly string[]): string => all.map(code).join(", ");
 const written = (name: string): string => /[` ]/.test(name) ? cell(name) : code(cell(name));
 
-/** What the compiler says, when it is made for a person to read; the rest is of the inside of the compiler. */
+/** What the compiler says. It has to be made for a person to read: what is refused, and what to use instead. */
 function said(why: string): string {
-  if (/^ended with|Unresolved identifier|Unsupported (statement|expression)/.test(why)) return "o compilador recusa, ainda sem uma mensagem própria";
-  if (/^(TS\d+: )?(Property|Cannot find|Expected \d)/.test(why)) return "não existe nos tipos";
+  if (isGeneric(why)) throw new Error(`the compiler refuses without a message of its own: ${why}`);
   return why;
 }
 function pieces(groups: readonly Group[], answers: Map<Piece, Answer>): string[] {

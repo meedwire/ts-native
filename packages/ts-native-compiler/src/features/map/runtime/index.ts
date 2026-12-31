@@ -39,7 +39,7 @@ type __NtscMapGen = {
   cleared: boolean;
   next: __NtscMapGen | undefined;
 };
-type __NtscMap = {
+export type __NtscMap = {
   __ntsc_map_kind: number;
   size: number;
   __keys: unknown[];
@@ -68,7 +68,7 @@ function __ntsc_map_make_gen(): __NtscMapGen {
   return { remap: undefined, cleared: false, next: undefined };
 }
 
-function __ntsc_map_make_empty(): __NtscMap {
+export function __ntsc_map_make_empty(): __NtscMap {
   return { __ntsc_map_kind: __NTSC_MAP_KIND, size: 0, __keys: [], __values: [], __hashes: [], __index: [], __gen: __ntsc_map_make_gen() };
 }
 
@@ -113,7 +113,7 @@ function __ntsc_map_hash_string(text: string): number {
 }
 
 /** The hash of a key, 0 .. 2^30 - 1, equal for keys SameValueZero considers equal. */
-function __ntsc_map_hash(key: unknown): number {
+export function __ntsc_map_hash(key: unknown): number {
   if (typeof key === "number") return __ntsc_map_hash_number(key);
   if (typeof key === "string") return __ntsc_map_hash_string(key);
   if (key === undefined) return 4;
@@ -125,7 +125,7 @@ function __ntsc_map_hash(key: unknown): number {
 }
 
 /** The position of the entry of `key` (whose hash is `hash`), or -1. */
-function __ntsc_map_find_index(map: __NtscMap, key: unknown, hash: number): number {
+export function __ntsc_map_find_index(map: __NtscMap, key: unknown, hash: number): number {
   const keys = map.__keys;
   const hashes = map.__hashes;
   const index = map.__index;
@@ -228,7 +228,7 @@ function __ntsc_map_rebuild(map: __NtscMap, cleared: boolean): void {
   map.__index = index;
 }
 
-function __ntsc_map_set(map: __NtscMap, key: unknown, value: unknown): __NtscMap {
+export function __ntsc_map_set(map: __NtscMap, key: unknown, value: unknown): __NtscMap {
   const hash = __ntsc_map_hash(key);
   const found = __ntsc_map_find_index(map, key, hash);
   if (found >= 0) {

@@ -162,6 +162,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback2, Choreographer.FrameCal
         waitTimers(this)
     }
 
+    // The app is open and something else calls it: a link, a notification.
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent) }
+
     override fun onDestroy() {
         if (owner === this) owner = null
         clock.removeFrameCallback(this)

@@ -2,9 +2,9 @@
  * The pieces of the standard library with a runtime file of their own: which of them the sources use. A program that uses none carries none.
  */
 import ts from "typescript";
-import { ownPropertyQuestion, readTypeOf } from "../../parser/lower.ts";
+import { errorCause, ownPropertyQuestion, readTypeOf } from "../../parser/lower.ts";
 import { typeIsString } from "../../parser/string-iterable.ts";
-import { isNumberLocaleCall } from "./number-locale.ts";
+import { builtinErrorIndex } from "../ts/catalog.ts";
 import { isStructuredClone } from "./structured-clone.ts";
 import { isObjectPrototypeValue } from "./object-forms.ts";
 import type { LibraryRuntime } from "../../runtime/capability-types.ts";
@@ -29,8 +29,12 @@ function isStringConcatSpread(node: ts.Node, checker: ts.TypeChecker): boolean {
 
 const PIECES: Record<LibraryRuntime, LibraryPiece> = {
   clone: { word: /\bstructuredClone\b/, uses: isStructuredClone },
+  "error-cause": {
+    word: /\bcause\b/,
+    uses: (node) => (ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression) && builtinErrorIndex(node.expression.text) >= 0 &&
+      errorCause(node.expression.text, node.arguments ?? []) !== null,
+  },
   frozen: { word: /\bfreeze\b/, uses: (node) => callsObject(node, "freeze") },
-  "number-locale": { word: /\btoLocaleString\b/, uses: isNumberLocaleCall },
   "own-property": {
     word: /\bhasOwn(Property)?\b/,
     uses: (node, checker) => callsObject(node, "hasOwn") || ts.isCallExpression(node) && ownPropertyQuestion(node, checker) !== null,

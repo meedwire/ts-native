@@ -5882,7 +5882,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         const file = n.loc?.file ?? ctx.sourceFile ?? "<unknown>";
         const loc = n.loc ? `${n.loc.line}:${n.loc.column + 1}` : "?:?";
         throw new Error(
-          `[emit] Unresolved identifier: ${n.name} at ${file}:${loc}` +
+          `o compilador não achou o valor de \`${n.name}\`, e isso é um defeito dele, não do programa: avise, e enquanto isso ponha o valor numa \`const\` antes de usar at ${file}:${loc}` +
             (ctx.currentFunctionName ? ` (em ${ctx.currentFunctionName})` : ""),
         );
       }
@@ -6512,7 +6512,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         )) {
           const slot = symtab.get(n.target.name);
           if (slot == null) {
-            throw new Error(`[emit] Unresolved identifier: ${n.target.name} at ${rawLaneLoc(n.loc)}`);
+            throw new Error(`o compilador não achou a variável \`${n.target.name}\`, e isso é um defeito dele, não do programa: avise, e enquanto isso escreva \`x = x + …\` at ${rawLaneLoc(n.loc)}`);
           }
           const result = emitRawLaneBinary({
             kind: "Binary",
@@ -7227,7 +7227,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
           emitPreparedTsCall(
             argSlots,
             () => ctx.asm.emitNullValue(ctx.asm.arg(0)),
-            () => ctx.asm.call(ctx.functionSymbol(calleeName)),
+            () => ctx.asm.call(ctx.programSymbol(calleeName)),
             false,
             ctx.functionReadsCallInfo(calleeName) ? { thisSlot: directThisSlot, argc: callArgs.length } : undefined,
           );

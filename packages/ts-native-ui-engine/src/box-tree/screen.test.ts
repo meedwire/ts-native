@@ -148,6 +148,68 @@ test("what is laid out from the end is scrolled from the end, and back to its be
   });
 });
 
+test("a box with overscroll-behavior does not hand the scroll it cannot use to what is around it", () => {
+  // As measured in Chrome 159: it also holds it with nothing to scroll and with `overflow: hidden`, and not with `clip` or `visible`.
+  const around = (inner: string, dx: number, dy: number, content = "width:500px;height:500px"): number[] => {
+    let moved: number[] = [];
+    open(() => jsx("div", { id: "outer", children: [jsx("div", { id: "inner", children: [jsx("div", { id: "tall" })] }), jsx("div", { id: "after" })] }),
+      `#outer{width:200px;height:200px;overflow:auto} #inner{width:150px;height:100px;overflow:auto;${inner}} #tall{${content}} #after{width:500px;height:500px}`, (screen) => {
+        // The first wheel takes the box to its end.
+        for (let i = 0; i < 2; i++) { screen.wheel(50, 50, dx, dy); frame(screen); }
+        const outer = named(screen, "outer");
+        moved = [outer.x / PX, outer.y / PX];
+      });
+    return moved;
+  };
+  expect(around("", 0, 1000)).toEqual([0, 400]);
+  for (const kept of ["contain", "none", "auto contain"]) expect([kept, around(`overscroll-behavior:${kept}`, 0, 1000)]).toEqual([kept, [0, 0]]);
+  expect(around("overscroll-behavior-y:contain", 0, 1000)).toEqual([0, 0]);
+  expect(around("--kept:contain;overscroll-behavior:var(--kept)", 0, 1000)).toEqual([0, 0]);
+  expect(around("overscroll-behavior:contain", 0, 1000, "height:20px")).toEqual([0, 0]);
+  expect(around("overflow:hidden;overscroll-behavior:contain", 0, 1000)).toEqual([0, 0]);
+  for (const free of ["clip", "visible"]) expect([free, around(`overflow:${free};overscroll-behavior:contain`, 0, 1000)]).toEqual([free, [0, 400]]);
+  expect(around("overscroll-behavior:contain;overscroll-behavior-y:auto", 0, 1000)).toEqual([0, 400]);
+  // Each axis on its own.
+  expect(around("overscroll-behavior-x:contain", 0, 1000)).toEqual([0, 400]);
+  expect(around("overscroll-behavior-x:contain", 1000, 0)).toEqual([0, 0]);
+  expect(around("overscroll-behavior:auto contain", 1000, 0)).toEqual([300, 0]);
+});
+
+test("a box that hides what goes past keeps the scroll from when a class says so", () => {
+  const kept = signal("");
+  open(() => jsx("div", { id: "outer", children: [jsx("div", { id: "inner", className: kept.get(), children: [jsx("div", { id: "tall" })] }), jsx("div", { id: "after" })] }),
+    "#outer{width:200px;height:200px;overflow:auto} #inner{width:150px;height:100px;overflow:hidden} #inner.kept{overscroll-behavior:contain} #tall{height:500px} #after{height:500px}", (screen) => {
+      const at = (): number => { screen.wheel(50, 50, 0, 10); frame(screen); return named(screen, "outer").y / PX; };
+      kept.set("kept");
+      frame(screen);
+      expect(at()).toBe(0);
+      kept.set("");
+      frame(screen);
+      expect(at()).toBe(10);
+    });
+});
+
+test("overscroll-behavior holds a finger too, the boxes inside still hand over to it, and it keeps the page where it is", () => {
+  const page = (kept: string): void => {
+    open(() => jsx("main", { children: [jsx("div", { id: "keeps", children: [jsx("div", { id: "inner", children: [jsx("div", { id: "tall" })] }), jsx("div", { id: "after" })] }), jsx("div", { id: "rest" })] }),
+      `#keeps{height:200px;overflow:auto;${kept}} #inner{height:100px;overflow:auto} #tall{height:300px} #after{height:300px} #rest{height:600px}`, (screen) => {
+        const keeps = named(screen, "keeps"), inner = named(screen, "inner"), all = screen.tree.places[0]!;
+        const fling = (): void => { drag(screen, 50, 90, 0, -80, 5); for (let i = 0; i < 200; i++) frame(screen); };
+        for (let i = 0; i < 2; i++) { screen.wheel(50, 50, 0, 1000); frame(screen); }
+        // The box inside is at its end: the one that keeps got the second wheel.
+        expect([inner.y / PX, keeps.y / PX, all.y / PX]).toEqual([200, 200, 0]);
+        screen.wheel(50, 150, 0, 100);
+        frame(screen);
+        const wheeled = all.y / PX;
+        expect(wheeled).toBe(kept === "" ? 100 : 0);
+        fling();
+        expect(all.y / PX > wheeled).toBe(kept === "");
+      });
+  };
+  page("overscroll-behavior:contain");
+  page("");
+});
+
 test("the scroll bar nobody styled is thin and round, off the edge, has no track, and is seen over light and dark", () => {
   open(() => jsx("div", { id: "both", children: [jsx("div", { id: "large" })] }), "#both{width:200px;height:400px;overflow:auto} #large{width:400px;height:2000px}", (screen) => {
     screen.wheel(50, 50, 0, 400);
@@ -367,6 +429,26 @@ test("fields: typing, the hint, the caret, what the app is told", () => {
     tap(screen, 200, 390);
     expect(screen.focus).toBeUndefined();
     expect(frame(screen, 5000)).toBe(false);
+  });
+});
+
+test("a finger anywhere outside of a field takes the focus from it, also over what listens to nothing", () => {
+  const said: string[] = [];
+  open(() => jsx("div", { id: "page", children: [
+    jsx("input", { id: "f", onFocus: () => said.push("focus"), onBlur: () => said.push("blur"), onChange: (e: { value: string }) => said.push("change " + e.value) }), jsx("p", { children: "words" }),
+  ] }), "#page{height:400px} #f{display:block;width:200px;height:40px} p{height:40px;margin:0}", (screen) => {
+    // Over the words and over the empty part of the page: neither has a place.
+    for (const y of [60, 300]) {
+      said.length = 0;
+      tapOn(screen, "f");
+      screen.insert("a");
+      expect(screen.typing).toBe(true);
+      // A finger that scrolls or strays leaves it.
+      drag(screen, 20, y, 0, 30, 4);
+      expect(screen.typing).toBe(true);
+      tap(screen, 20, y);
+      expect([screen.focus?.element?.id, screen.typing, said.map((one) => one.split(" ")[0])]).toEqual([undefined, false, ["focus", "change", "blur"]]);
+    }
   });
 });
 

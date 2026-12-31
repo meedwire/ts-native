@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, showsFarPictures, showsTables, sourcesOf, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ntui-sources-"));
@@ -31,6 +31,11 @@ test("only an app that may show a picture of the network has what downloads one"
     expect([far, showsFarPictures("", [far])]).toEqual([far, true]);
   expect(showsFarPictures(".a { background: url(https://a.test/a.png); }", [])).toBe(true);
 });
+test("only an app with a table has what lays one out", () => {
+  for (const own of ["<table>", '<table className="a">', '<div style={{ display: "table" }}>', "row.style.display = 'table-row';", 'createElement("table", null)', '_jsx("table", {})', '(0, r.jsxs)("table", {})']) expect([own, showsTables("", [own])]).toEqual([own, true]);
+  for (const other of ["<TableView />", 'const table = "table";', '<div style={{ display: "flex" }}>', "const tables = [];", 'const display = statusOf(order); <View className="v table" />']) expect([other, showsTables("", [other])]).toEqual([other, false]);
+  expect([showsTables(".a { display: inline-table; }", []), showsTables(".table { display: flex; }", [])]).toEqual([true, false]);
+});
 test("screens in modals", () => {
   for (const own of ['options={{ presentation: "modal" }}', "{ presentation: 'transparentModal' }", 'options.presentation = "modal"']) expect([own, opensRoutesInModals([own])]).toEqual([own, true]);
   for (const other of ['options={{ presentation: "card" }}', "<dialog modal open />", 'const presentation = "modals";']) expect([other, opensRoutesInModals([other])]).toEqual([other, false]);
@@ -50,4 +55,10 @@ test("o CSS do framework entra só com o que o app usa", () => {
   expect(routeCss(['import { Text } from "@meedwire/ts-native-ui";'])).toBe("");
   expect(bar).toContain(".ntui-app-bar{");
   expect(bar).not.toContain("@keyframes");
+});
+
+test("only an app that may paint the bar of the system has what does it", () => {
+  const kit = 'import { AppBar } from "@meedwire/ts-native-ui";\n';
+  for (const own of [[`${kit}<AppBar system title="a" />`], [`${kit}<AppBar className="a" style={{ opacity: 1 }}\n  system />`], [`${kit}<AppBar {...bar} />`, "export const bar = { system: true };"]]) expect([own, paintsSystemBar(own)]).toEqual([own, true]);
+  for (const other of [`${kit}<AppBar className="a" />`, `${kit}<AppBar style={{ fontFamily: "system-ui" }} />`, "<AppBar system />"]) expect([other, paintsSystemBar([other])]).toEqual([other, false]);
 });

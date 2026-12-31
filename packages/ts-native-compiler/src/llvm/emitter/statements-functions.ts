@@ -1006,8 +1006,8 @@ function restParameterPrologue(fn: IRFunctionDeclaration, restIndex: number, reg
 }
 
 /** The body with its words in registers; null when it needs the general emission. */
-function wordFunction(ctx: EmitterContext, machine: Machine, fn: IRFunctionDeclaration, prefix: string): readonly string[] | null {
-  const { asm } = ctx, body = emitWords(fn, fn.rawAbi === "value", prefix, asm.spellSymbol("x") !== "x", {
+function wordFunction(ctx: EmitterContext, machine: Machine, fn: IRFunctionDeclaration, prefix: string, entry: boolean): readonly string[] | null {
+  const { asm } = ctx, body = emitWords(fn, entry, prefix, asm.spellSymbol("x") !== "x", {
     name: (name) => {
       const label = ctx.scope.get(name);
       if (label === undefined || label === null) return null;
@@ -1015,7 +1015,7 @@ function wordFunction(ctx: EmitterContext, machine: Machine, fn: IRFunctionDecla
       return value === undefined ? { kind: "variable", label } : { kind: "constant", value };
     },
     function: (name) => ctx.functionDecls.find((other) => other.name === name),
-    symbol: (name) => asm.spellSymbol(ctx.functionSymbol(name)),
+    symbol: (name) => asm.spellSymbol(ctx.programSymbol(name)),
     external: (name) => name,
     host: (label, callee, integers) => asm.hostCallLines(label, callee, integers),
   }, machine);
@@ -1029,6 +1029,8 @@ function wordFunction(ctx: EmitterContext, machine: Machine, fn: IRFunctionDecla
 export function emitFunction(
   ctx: EmitterContext,
   fn: IRFunctionDeclaration,
+  /** One with `@abi("value")` again, as the program calls it: with the environment before its arguments. */
+  forProgram = false,
 ): void {
   if (fn.ffi) {
     emitFfiWrapperFunction(ctx, fn);
@@ -1140,14 +1142,17 @@ export function emitFunction(
   const totalFrameSlots = paramCount + 1 + (readsCallInfo ? 2 : 0) + restRegisterSaves.length + localSlotBudget + 1 + rawLocalSlots;
   const frameAllocationSize = Math.ceil((totalFrameSlots * 8) / 16) * 16;
   const bodyStartLabel = `.L_fn_body_${fnId}`;
-  const words = ctx.rawMachine && fn.rawLane === true && !readsCallInfo ? wordFunction(ctx, ctx.rawMachine, fn, `raw${fnId}`) : null;
-  if (words && fn.rawAbi === "value") {
+  const valueEntry = fn.rawAbi === "value" && !forProgram;
+  const words = ctx.rawMachine && fn.rawLane === true && !readsCallInfo ? wordFunction(ctx, ctx.rawMachine, fn, `raw${fnId}`, valueEntry) : null;
+  if (words && valueEntry) {
     // Words come and go as they are: the body itself is the entry.
     ctx.asm.emitGlobalFunction(fn.name);
     ctx.asm.emitLines(words);
     return;
   }
-  if (fn.rawAbi === "value") {
+  if (forProgram) {
+    ctx.asm.emitGlobalFunction(ctx.programSymbol(fn.name));
+  } else if (valueEntry) {
     emitValueAbiEntryWrapper(ctx, fn, bodyStartLabel);
   } else if (shouldEmitRawJniEntry(fn)) {
     emitRawJniEntryWrapper(ctx, fn, bodyStartLabel);

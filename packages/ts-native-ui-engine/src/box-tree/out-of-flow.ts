@@ -1,12 +1,12 @@
 // Boxes out of the flow, after everything around them has its size, and positions on the page.
 import { mem } from "native:mem";
-import { clipsContents, edgedWidth, naturalHeight, overEnds, prepare, ratioHeight, ratioWidth, settle, settleStyled, shrinkWidth, usedWidth } from "./layout";
+import { clipsContents, edgedWidth, naturalHeight, overEnds, prepare, ratioHeight, ratioWidth, resolveTall, settle, settleStyled, shrinkWidth, tables, usedWidth } from "./layout";
 import {
   A_JUSTIFY_SELF, GRID_JUSTIFY, RARE_GRID, gridTable, rareOf,
-  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, AUTO, B_LETS_OUT, B_OUTSIDE, B_TOP, F_ABSOLUTE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
+  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, AUTO, B_LETS_OUT, B_OUTSIDE, B_TOP, F_ABSOLUTE, F_TABLE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
   F_STICKY, FIT_CONTENT, MARGIN, N_BITS, N_EXTRA, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, S_BB, S_BL, S_BOTTOM, S_BR, S_BT, S_FLAGS, S_H, S_IB, S_IL, S_IR, S_IT,
   S_LEFT, S_MAX_H, S_MB, S_MIN_H, S_ML, S_MR, S_MT, S_RATIO, S_RIGHT, S_TOP, S_W,
-  clampSize, field, marginTable, resolve, resolveFixed, styleOf, resolveTall,
+  clampSize, field, marginTable, resolve, resolveFixed, styleOf,
 } from "./tables";
 import { forgetInk } from "./restyle";
 
@@ -33,6 +33,14 @@ export function layoutOutside(root: number, width: number, height: number): void
   }
 }
 
+// The open list of a <select> is placed by who opened it (`select.ts`): under its <select> or over it.
+// It works out again where the box around it is from the one it goes by: handing it `x` and `y` made the arithmetic of everyone slower.
+export type ListPlace = (root: number, n: number, s: number) => void;
+let listNode = 0, listPlace: ListPlace | undefined;
+export function anchorList(node: number, by?: ListPlace): void { listNode = node; listPlace = by; }
+// The nodes from `first` to `end` are given back: a list that was open among them is not any more.
+export function forgetList(first: number, end: number): void { if (listNode >= first && listNode < end) listNode = 0; }
+
 function placeOutside(root: number, n: number, s: number, flags: number, viewWidth: number, viewHeight: number): void {
   const holds = (flags & F_FIXED) !== 0 ? F_HOLDS_FIXED : F_HOLDS_ABSOLUTE, modal = (mem.readI32(n, N_BITS) & B_TOP) !== 0, parent = n - mem.readI32(n, N_UP) * NODE;
   // From the corner of the padding box of the containing block to the parent.
@@ -45,7 +53,8 @@ function placeOutside(root: number, n: number, s: number, flags: number, viewWid
     mem.writeI32(c, N_BITS, mem.readI32(c, N_BITS) | B_LETS_OUT);
     c -= mem.readI32(c, N_UP) * NODE;
   }
-  const hs = styleOf(c);
+  if (n === listNode && listPlace !== undefined) { listPlace(root, n, s); return; }
+  const hs = tables !== undefined && (mem.readI32(styleOf(c), S_FLAGS) & F_TABLE) !== 0 ? tables.dressed(c, true) : styleOf(c);
   if ((mem.readI32(hs, S_FLAGS) & holds) !== 0) {
     const bl = resolveFixed(mem.readI32(hs, S_BL)), bt = resolveFixed(mem.readI32(hs, S_BT));
     x -= bl;

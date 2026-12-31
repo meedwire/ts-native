@@ -1,0 +1,1 @@
+{"entry":"ui.tsx","viewport":{"width":360,"height":480},"tiles":0,"screens":[{"name":"glyphs","steps":[]},{"name":"names","steps":[{"tap":"#nav-names"}]},{"name":"ranges","steps":[{"tap":"#nav-ranges"}]}]}

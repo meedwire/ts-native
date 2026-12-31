@@ -1,0 +1,13 @@
+body { margin: 0; font-family: Roboto; }
+.page { padding: 8px; font-size: 16px; line-height: 20px; }
+p { margin: 0 0 6px; width: 200px; }
+.justify { text-align: justify; }
+.lastRight { text-align: justify; text-align-last: right; }
+.lastCenter { text-align: left; text-align-last: center; }
+.lastJustify { text-align: justify; text-align-last: justify; }
+.nowrap { white-space: nowrap; }
+.indent { text-indent: 30px; }
+.u { text-decoration: underline; }
+.mark { background: #fd6; padding: 0 3px; }
+.blue { color: #06c; }
+.kept { white-space: pre-line; }

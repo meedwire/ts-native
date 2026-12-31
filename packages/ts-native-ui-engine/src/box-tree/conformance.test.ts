@@ -1,5 +1,5 @@
 // Every case of the CSS conformance catalogue against the boxes measured in Chrome.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import type { UIElement } from "@meedwire/ts-native-ui";
@@ -10,7 +10,13 @@ import { loadSheet } from "./cascade";
 import { clearTree, Composer } from "./compose";
 import { layoutTree, pagePosition } from "./out-of-flow";
 import { StyleBook } from "./styles";
+import { useTables } from "./table-layout";
 import { N_H, N_W, N_X, N_Y, PX } from "./tables";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
+
+useTables();
 
 function differences(index: number): string[] {
   const width = caseViewportW[index]!, height = caseViewportH[index]!, places = new Map<string, number>(), out: string[] = [];

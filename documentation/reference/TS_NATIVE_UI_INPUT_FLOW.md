@@ -35,9 +35,12 @@ O texto digitado mora no modelo, por campo. O elemento recebe só o que mostrar.
 - `onInput` a cada mudança; `onChange` ao sair do campo ou no Enter, se o valor mudou; `onSubmit` no Enter.
 - `<form onSubmit>` recebe o clique num botão que envia (sem `type`, ou `type="submit"`) e o Enter de um campo de texto: o Enter aperta o primeiro
   desses botões (desabilitado, nada acontece); sem nenhum, só um campo sozinho envia. O `onSubmit` do próprio campo vem antes.
+- Num `<input list>` a lista do `<datalist>` vem antes do campo (`select.ts`): as setas para cima e para baixo a abrem e andam nela, Enter leva a sugestão acesa (sem uma, é o Enter do campo), Esc e Tab a fecham.
 - De fora do componente: `ntuiInputGetValue("#id")` e `ntuiInputSetValue("#id", texto)`.
 - `maxLength` conta como o navegador; `readOnly` deixa selecionar e copiar; `disabled` não recebe foco nem toque, seja do campo ou de um `<fieldset disabled>` em volta (o estado vem da árvore: `statesIn` em `styles.ts`).
 - `type="password"` mostra bolinhas e não copia.
+- `type="number"`: para cima e para baixo andam de `step` em `step` a partir de `min` (ou zero), sem passar de `min` e `max`, e disparam `input` e `change`
+  (`Screen.stepField`). Só com teclado de teclas.
 - `text-align` vale para o valor e para a dica enquanto o texto cabe; o que não cabe começa no início e rola dali. O cursor e o clique partem da
   posição do texto.
 
@@ -52,11 +55,24 @@ parágrafo novo ou removido desloca os nós seguintes. Quebra pela largura, plac
 - Tamanho: `cols` (20) e `rows` (2), como o Chrome, com a largura da barra de rolagem quando pode rolar; `width`/`height` do CSS vencem. Com
   `field-sizing: content` o tamanho é o do que está escrito (`rows`/`cols` não contam).
 - Setas para cima e para baixo (`NTUI_INPUT_KEY_UP`/`DOWN`) mantêm a coluna, inclusive atravessando linha curta; Home/End vão ao começo e ao fim da linha
-  vista; com Ctrl/Cmd, ao começo e ao fim do texto. No campo de uma linha, para cima é Home e para baixo é End.
+  vista; com Ctrl/Cmd, ao começo e ao fim do texto. No campo de uma linha, para cima é Home e para baixo é End, menos no de número.
 - A rolagem segue o cursor quando ele, o valor ou o tamanho mudam; a roda não é desfeita.
 - `box-tree/field-lines.ts` diz onde começa e acaba cada linha vista; `paint.ts` pinta seleção, sublinhado do IME e cursor como uma barra por linha.
 
 `<TextInput multiline>` do pacote `ts-native-ui-react-native` é um `<textarea>`: sem `numberOfLines` cresce com o texto; com ele, tem essa altura.
+
+### `<input type="date">` e `type="time"`
+
+Não são campos de texto (`setSegmented`): não abrem teclado de texto nem têm cursor. O valor é o da norma HTML, `AAAA-MM-DD` e `HH:MM`, em `value`, `defaultValue`, `min`, `max`
+e `event.value`; o que não é um valor desses vira campo vazio. O que se vê segue o idioma: a ordem de dia, mês e ano, o separador, 24 h ou AM/PM, os nomes de mês e de dia e o
+primeiro dia da semana, todos do `Intl` do programa. O idioma é o do sistema entre os que o app cita; sem nenhum citado, entre os cinco que o `Intl` traz.
+
+- Teclado: algarismos escrevem a parte que tem o foco e passam para a seguinte; esquerda e direita trocam de parte; cima e baixo somam e subtraem; Backspace apaga; A e P, a
+  metade do dia. `onInput` e `onChange` saem quando as partes formam um valor, ou deixam de formar.
+- Clique ou Enter abre o calendário (data) ou as colunas de hora e minuto (hora), na mesma lista do `<select>`: fica por cima de tudo, vira para cima quando não cabe, fecha
+  fora e funciona dentro de `<dialog>`. As colunas andam com o dedo e com a roda, sem levar a página, e ficam onde estavam quando o app escreve a tela de novo. No calendário as setas andam por dia e por semana, Home e End por mês, Enter escolhe e Esc fecha. Dias e horas fora de `min`/`max`
+  ficam desligados; `max` menor que `min` numa hora é um intervalo que passa da meia-noite.
+- `disabled` não recebe foco; `readOnly` recebe e não muda. Campo com `value` mostra o que o app responder.
 
 ## 3. Foco
 
@@ -64,7 +80,7 @@ parágrafo novo ou removido desloca os nós seguintes. Quebra pela largura, plac
 - Tab segue `tabIndex` e depois a ordem da página (`-1` fica fora); `autoFocus` vale ao abrir. O clique dá o foco ao campo ou ao elemento com `tabIndex` mais próximo, sem
   `:focus-visible` (que o campo de texto tem sempre). Enter e espaço apertam só o que é controle: num `<div tabIndex={0}>` não fazem nada, como no navegador.
 - Ao soltar, `blur` e `focus` são avisados antes do clique, como no navegador, e o clique já encontra a tela com o que eles escreveram: um campo que guarda o valor no `onBlur` e um "Salvar" pedem um toque só. Se o aviso tirou da tela o elemento tocado, não há clique.
-- Toque foca ao soltar, se não rolou. Mouse foca ao apertar, e arrastar seleciona. Dois cliques no mesmo lugar (até 4 px) escolhem a palavra.
+- Toque foca ao soltar, se não rolou. Fora de um campo ele tira o foco, também sobre o que não ouve nada (texto, espaço da página), e o teclado do celular se fecha. Mouse foca ao apertar, e arrastar seleciona. Dois cliques no mesmo lugar (até 4 px) escolhem a palavra.
 - `focusOn("#id")` dá o foco de fora, como `focus()` no navegador; vale para um elemento que só agora entra na página. Quem não está nela ou não
   recebe foco não muda nada. Não rola até o elemento.
 - Modal (`<dialog open modal>`): ao abrir, quem tinha o foco o perde (`blur`), e o recebe de volta quando ele fecha; Tab e `focusOn` ficam dentro dele. Só `autoFocus` recebe o foco ao abrir.
@@ -116,9 +132,9 @@ Quem não usa não paga: sem nenhum `onPointer*` na tela (`Tree.hears`), `Screen
 
 No iOS: alças para arrastar as pontas da seleção (segurar e arrastar a estende), lupa, desfazer por gesto, e o menu de copiar e colar antes do iOS 16.
 
-`<select>`; ponteiro de texto do mouse; puxador de `resize` do `<textarea>`, PageUp/PageDown e Shift+clique (os hosts não mandam modificadores com o ponteiro); leitor de tela; campo seguro do sistema no macOS.
+Em data e hora: `step`, `datetime-local`, `month`, `week`, segundos e o seletor do sistema (KNOWN_ISSUES §716). Ponteiro de texto do mouse; puxador de `resize` do `<textarea>`, PageUp/PageDown e Shift+clique (os hosts não mandam modificadores com o ponteiro); leitor de tela; campo seguro do sistema no macOS.
 
 ## 9. Provas
 
-`text-input.test.ts`, `keys.test.ts`, `ts_native_ui_keys` (também compilada), `pointers.test.ts`, `ts_native_ui_pointer_events` (também compilada), `screen.test.ts`, `textarea.test.ts`, `ts_native_ui_textarea_lines` (também compilada), a tela `fixtures/screens/textarea` contra o Chrome, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
+`dates.test.ts`, `calendar.test.ts`, `ts_native_ui_scene_date` (também compilada), a tela `fixtures/screens/html-date` contra o Chrome, `text-input.test.ts`, `keys.test.ts`, `ts_native_ui_keys` (também compilada), `pointers.test.ts`, `ts_native_ui_pointer_events` (também compilada), `screen.test.ts`, `textarea.test.ts`, `ts_native_ui_textarea_lines` (também compilada), a tela `fixtures/screens/textarea` contra o Chrome, as fixtures `ts_native_ui_web_text_editing_core`, `ts_native_ui_input_*`, `ts_native_ui_scene_input_*` e `ts_native_ui_scene_form_controls*`, e a página
 Form Lab do exemplo pelo conferidor de tela alterada.

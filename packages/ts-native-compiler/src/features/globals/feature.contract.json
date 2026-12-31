@@ -15,14 +15,14 @@
     "runtime/math.ts",
     "runtime/math-hyperbolic.ts",
     "runtime/number-format.ts",
-    "runtime/number-locale.ts",
     "runtime/number-methods.ts",
     "runtime/own-key-raw.ts",
     "runtime/own-property.ts",
     "runtime/prototype.ts",
     "runtime/string-concat.ts",
     "runtime/number-read.ts",
-    "runtime/value-text.ts"
+    "runtime/value-text.ts",
+    "runtime/error-cause.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -48,9 +48,9 @@
     "fixtures/checks/language/global_functions_as_values.ts",
     "fixtures/checks/language/language_object_is_group_by.ts",
     "fixtures/checks/language/language_object_freeze.ts",
-    "fixtures/checks/language/language_number_locale.ts",
     "fixtures/checks/language/language_structured_clone.ts",
-    "fixtures/checks/language/language_object_prototype.ts"
+    "fixtures/checks/language/language_object_prototype.ts",
+    "fixtures/checks/language/error_cause.ts"
   ],
   "matrixIds": [
     "language_logical_assignment_and_conversions",
@@ -84,12 +84,12 @@
     "language_object_is_group_by_o2",
     "language_object_freeze",
     "language_object_freeze_o2",
-    "language_number_locale",
-    "language_number_locale_o2",
     "language_structured_clone",
     "language_structured_clone_o2",
     "language_object_prototype",
-    "language_object_prototype_o2"
+    "language_object_prototype_o2",
+    "language_error_cause",
+    "language_error_cause_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

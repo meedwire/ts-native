@@ -4,7 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileToAssembly, createCompilerSession } from "../../packages/ts-native-compiler/src/index.ts";
+import { compileToAssembly, createCompilerSession, type CompilerSession } from "../../packages/ts-native-compiler/src/index.ts";
 import type { Group, Piece } from "./javascript.ts";
 
 export interface Answer { state: "yes" | "refused" | "different"; why: string }
@@ -21,7 +21,7 @@ function together(pieces: readonly Piece[], native: boolean): string {
   return [native ? importsOf(all) : "", SHOW, ...body, "async function main(): Promise<void> {", ...calls, "}", "void main();", ""].join("\n");
 }
 const alone = (piece: Piece, native: boolean): string => `${native ? importsOf(piece.code) : ""}\n${SHOW}\n${native ? piece.code : piece.code.replaceAll("native:", "node:")}\n`;
-const words = (text: string): string => text.replace(/^\[compile\] /, "").replace(/^\[\w+\] /, "").replace(/ at \/\S+$/, "").replace(/^\/\S+?:\d+:\d+:?\s*(- )?(error )?(TS\d+: )?/, "").split("\n")[0]!.trim();
+const words = (text: string): string => text.replace(/^\[compile\] /, "").replace(/^\[\w+\] /, "").replace(/ at \/\S+$/, "").replace(/^TS\d+: /, "").replace(/^\/\S+?:\d+:\d+:?\s*(- )?(error )?(TS\d+: )?/, "").split("\n")[0]!.trim();
 
 async function run(command: string[]): Promise<string> {
   const ran = Bun.spawn(command, { cwd: ROOT, stdout: "pipe", stderr: "pipe", timeout: 300_000 });
@@ -31,10 +31,15 @@ async function run(command: string[]): Promise<string> {
 }
 const lineOf = (text: string): number => Number(/\.ts:(\d+):\d+/.exec(text)?.[1] ?? 0);
 
-export async function askAll(groups: readonly Group[], folder: string): Promise<Map<Piece, Answer>> {
+/** What the compiler says from inside of it, or what TypeScript says of a name that it does not find: neither tells a person what to write. */
+export const isGeneric = (why: string): boolean =>
+  /^ended with|Unresolved identifier|Unsupported (statement|expression)|\[object |^(TS\d+: )?(Property|Cannot|Expected|Argument|Module|Type|No overload|This|Object is) /.test(why);
+
+/** The pieces that are refused before any code is made, and the ones that are not. */
+export function askRefused(groups: readonly Group[], folder: string): { answers: Map<Piece, Answer>; asked: Piece[]; session: CompilerSession } {
   mkdirSync(folder, { recursive: true });
-  const answers = new Map<Piece, Answer>(), pieces = groups.flatMap((one) => one.pieces), session = createCompilerSession();
-  let asked = pieces.filter((one) => one.module === undefined);
+  const answers = new Map<Piece, Answer>(), session = createCompilerSession();
+  let asked = groups.flatMap((one) => one.pieces).filter((one) => one.module === undefined);
   const file = join(folder, "all.ts");
   const refused = (texts: string[]): boolean => {
     const before = asked;
@@ -52,6 +57,11 @@ export async function askAll(groups: readonly Group[], folder: string): Promise<
     if (success) break;
     if (!refused(errors)) throw new Error(`no piece is at the line of the error:\n${errors.join("\n")}`);
   }
+  return { answers, asked, session };
+}
+
+export async function askAll(groups: readonly Group[], folder: string): Promise<Map<Piece, Answer>> {
+  const { answers, asked, session } = askRefused(groups, folder), pieces = groups.flatMap((one) => one.pieces);
   // What only the last steps refuse stops them at the first one, so it is asked in parts, side by side.
   const askPart = async (part: number, given: Piece[]): Promise<void> => {
     const file = join(folder, `part${part}.ts`), made = join(folder, `part${part}`);

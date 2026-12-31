@@ -32,21 +32,22 @@ function isStringMethodCall(call: ts.CallExpression, name: string, checker: ts.T
     typeIsString(checker.getNonNullableType(checker.getTypeAtLocation(call.expression.expression)));
 }
 
-function collationMode(options: ts.Expression | undefined): number | string {
+/** What `runtime/collate.ts` takes for the options of a call `of`, or what is wrong with them. */
+export function collationMode(options: ts.Expression | undefined, of = "`localeCompare`"): number | string {
   if (options === undefined || isUndefined(options)) return 3;
-  if (!ts.isObjectLiteralExpression(options)) return "as opções de `localeCompare` precisam estar escritas na chamada: `{ sensitivity: \"base\", numeric: true }`";
+  if (!ts.isObjectLiteralExpression(options)) return `as opções de ${of} precisam estar escritas na chamada: \`{ sensitivity: "base", numeric: true }\``;
   let sensitivity = 3, numeric = 0;
   for (const property of options.properties) {
     const name = property.name !== undefined && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) ? property.name.text : "…";
-    if (name !== "sensitivity" && name !== "numeric") return `a opção \`${name}\` de \`localeCompare\` ainda não é suportada; há \`sensitivity\` e \`numeric\``;
+    if (name !== "sensitivity" && name !== "numeric") return `a opção \`${name}\` de ${of} ainda não é suportada; há \`sensitivity\` e \`numeric\``;
     const value = ts.isPropertyAssignment(property) ? property.initializer : undefined;
     if (name === "numeric") {
-      if (value?.kind !== ts.SyntaxKind.TrueKeyword && value?.kind !== ts.SyntaxKind.FalseKeyword) return "a opção `numeric` de `localeCompare` precisa ser `true` ou `false` na própria chamada";
+      if (value?.kind !== ts.SyntaxKind.TrueKeyword && value?.kind !== ts.SyntaxKind.FalseKeyword) return `a opção \`numeric\` de ${of} precisa ser \`true\` ou \`false\` na própria chamada`;
       numeric = value.kind === ts.SyntaxKind.TrueKeyword ? NUMERIC : 0;
       continue;
     }
     const level = value !== undefined && ts.isStringLiteralLike(value) ? SENSITIVITY.get(value.text) : undefined;
-    if (level === undefined) return "a opção `sensitivity` de `localeCompare` precisa ser `\"base\"`, `\"accent\"`, `\"case\"` ou `\"variant\"` na própria chamada";
+    if (level === undefined) return `a opção \`sensitivity\` de ${of} precisa ser \`"base"\`, \`"accent"\`, \`"case"\` ou \`"variant"\` na própria chamada`;
     sensitivity = level;
   }
   return sensitivity + numeric;
@@ -64,6 +65,14 @@ function isRootLanguage(locale: ts.Expression | undefined, checker: ts.TypeCheck
   return parts.every((part) => (part.flags & ts.TypeFlags.Undefined) !== 0 || (part.isStringLiteral() && ROOT_ORDER.has(part.value)));
 }
 
+/** A call of `localeCompare` in Spanish, whose order is of `features/intl`. */
+export function isSpanishCompare(call: ts.CallExpression, checker: ts.TypeChecker): boolean {
+  const locale = call.arguments[1];
+  if (locale === undefined || !isStringMethodCall(call, "localeCompare", checker)) return false;
+  const type = checker.getTypeAtLocation(locale);
+  return type.isStringLiteral() && type.value === "es" && (ts.isStringLiteralLike(locale) || ts.isIdentifier(locale) || ts.isPropertyAccessExpression(locale));
+}
+
 /** What is wrong with a call of one of these methods, or null. */
 export function unicodeStringProblem(call: ts.CallExpression, checker: ts.TypeChecker): string | null {
   const name = [...LOCALE_CASE.keys(), "localeCompare", "normalize"].find((one) => isStringMethodCall(call, one, checker));
@@ -71,9 +80,10 @@ export function unicodeStringProblem(call: ts.CallExpression, checker: ts.TypeCh
   if (call.arguments.some(ts.isSpreadElement)) return `\`${name}\` com \`...\` não é suportado; escreva cada argumento`;
   if (name === "normalize") return null;
   const [first, second, options] = call.arguments;
-  if (!isRootLanguage(name === "localeCompare" ? second : first, checker)) {
+  if (!isRootLanguage(name === "localeCompare" ? second : first, checker) && !isSpanishCompare(call, checker)) {
     const has = name === "localeCompare" ? "a ordem comum do Unicode, que é a" : "as letras comuns do Unicode, que são as";
-    return `\`${name}\` só tem ${has} de ${[...ROOT_ORDER].map((one) => `"${one}"`).join(", ")}; outro idioma, ou um que só se sabe em execução, ainda não é suportado`;
+    const more = name === "localeCompare" ? ", e a de \"es\"; entre \"es\" e outro, use `new Intl.Collator(idioma)`" : "";
+    return `\`${name}\` só tem ${has} de ${[...ROOT_ORDER].map((one) => `"${one}"`).join(", ")}${more}; outro idioma, ou um que só se sabe em execução, ainda não é suportado`;
   }
   if (name !== "localeCompare") return null;
   const mode = collationMode(options);

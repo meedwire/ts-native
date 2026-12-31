@@ -7,22 +7,23 @@ import {
   SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_ENABLED, SELECTOR_STATE_OPEN, SELECTOR_STATE_OWN_DISABLED, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_PLACEHOLDER_SHOWN, type SelectorAttribute, type SelectorNode,
 } from "@meedwire/ts-native-ui-css";
 import {
-  NODE_ELEMENT, attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
+  NODE_ELEMENT, type UISvgNode, attributeOn, attributeText, controlKind, inlineStyleCss, isComponentNode, isElement, isFragment, isListContent, isSignal, newOwnerScope, nodeFromSignal, releaseOwnerScope,
   runComponent, svgNodeOf, svgText, textOf, type OwnedRun, type OwnerScope, type SignalCell, type UIComponentNode, type UIElement, type UINode, type UIPropChildren,
 } from "@meedwire/ts-native-ui";
 import { ntuiImageMediaMatches, ntuiImageMimeIsBaseline } from "../image-source.ts";
 import { HOLE, filePicture, pictures, svgPicture } from "./pictures";
-import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, pageRecord, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind, resetKinds } from "./styles";
+import { AREA, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, partStyle, pictureStyle, CASE_CAPITAL, CASE_LOWER, CASE_NONE, CASE_UPPER, firstStyle, newKind, PAGE, pageRecord, splitStyle, statesIn, type ComputedStyle, type StyleBook, type StyleKind, resetKinds } from "./styles";
 import { BACKDROP, INLINE, M_AFTER, M_BEFORE, M_WORDS, inlineClass } from "./cascade";
 import { BAR, MARKER, TRIANGLE, barName, hasBar, isHead } from "./gauge";
 import { freeFragments } from "./fragments";
+import { frames, tables } from "./layout";
 import { filtersFull, resetFilters } from "./filters";
 import { resetTransforms, transformsFull } from "./looks";
 import { resetShapes } from "./shapes";
 import { reserveRegion } from "./memory";
 import {
-  B_BREAK, B_ELEMENT, B_OUTSIDE, B_SHARED, B_STALE, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS,
-  B_TOP, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, stylesFull,
+  B_BREAK, B_ELEMENT, B_LENDS, B_OUTSIDE, B_SHARED, B_STALE, N_AUTO, N_BITS, N_CONTAINER, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, NODE, AUTO, S_FLAGS,
+  B_TOP, F_ABSOLUTE, F_ATOMIC, F_FIXED, F_INLINE, F_NONE, F_TABLE, N_EXTRA, freeMargins, nodeTable, resetStyles, styleOf, stylesFull,
 } from "./tables";
 import { freeText, measureText, newText } from "./text";
 
@@ -57,7 +58,8 @@ export function holdsBlock(n: number): boolean {
 export function releaseExtra(n: number): void {
   const extra = mem.readI32(n, N_EXTRA);
   if (extra === 0) return;
-  if (mem.readI32(n, N_TEXT) !== 0 || (mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_ATOMIC)) === F_INLINE) freeFragments(n); else freeMargins(extra);
+  if (mem.readI32(n, N_TEXT) !== 0 || (mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_ATOMIC)) === F_INLINE) freeFragments(n);
+  else { if (tables !== undefined && (mem.readI32(styleOf(n), S_FLAGS) & F_TABLE) !== 0) tables.forget(n); freeMargins(extra); }
 }
 // Gives back what the nodes from `first` to `end` own outside their records.
 export function releaseNodes(first: number, end: number): void {
@@ -100,6 +102,8 @@ export function classText(e: UIElement): string { return e.className.length > 0 
 // The width or height of a drawing, when it is a number. In any other unit it is the natural size of the picture.
 function plainPixels(text: string): number { const px = Number(text); return px > 0 ? px : 0; }
 function pixelText(text: string): number { const px = parseFloat(text); return px > 0 ? px : 0; }
+// The `value` of a <data> or of an <li> says something about it, and is not text that it shows.
+function shownValue(e: UIElement): string { return e.tagName === "data" || e.tagName === "li" ? "" : fieldValue(e); }
 export function fieldValue(e: UIElement): string {
   if (e.props.value !== undefined && e.props.value !== null) return textOf(e.props.value);
   // A field nobody gives a value starts with its `defaultValue`; a textarea, also with what is written inside it.
@@ -146,7 +150,10 @@ function attributeOf(e: UIElement, name: string): string | undefined {
   else if (name === "name") text = attributeText(e, "name");
   else if (name === "max") text = attributeText(e, "max");
   else if (name === "min") text = attributeText(e, "min");
+  else if (name === "step") text = attributeText(e, "step");
   else if (name === "for") text = attributeText(e, "htmlFor");
+  else if (name === "title") text = attributeText(e, "title");
+  else if (name === "datetime") text = attributeText(e, "dateTime");
   else if (name === "href") return isLink(e) ? attributeText(e, "href") : undefined;
   else if (name === "disabled") return disabledOf(e) ? "" : undefined;
   else if (name === "readonly") return attributeOn(e, "readOnly") ? "" : undefined;
@@ -157,14 +164,15 @@ function attributeOf(e: UIElement, name: string): string | undefined {
 // An <a> without an address is only a place in the text.
 export function isLink(e: UIElement): boolean { return e.tagName === "a" && e.props.href !== undefined && e.props.href !== null; }
 // What the sheet of the browser calls an element.
-function defaultsOf(e: UIElement, tag: string, control: number): string {
-  const name = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag === "dialog" && openOf(e) ? (attributeOn(e, "modal") ? "dialog-modal" : "dialog-open") : tag === "a" && isLink(e) ? "a-link" : tag;
+function defaultsOf(e: UIElement, tag: string, control: number, above: SelectorNode): string {
+  if (itemName !== undefined) { const own = itemName(e, tag, above); if (own.length > 0) return own; }
+  const name = control === 1 ? "input-checkbox" : control === 2 ? "input-radio" : tag === "dialog" && openOf(e) ? (attributeOn(e, "modal") ? "dialog-modal" : "dialog-open") : tag === "a" && isLink(e) ? "a-link" : tag === "abbr" && e.props.title !== undefined ? "abbr-title" : tag === "input" && fieldName !== undefined ? fieldName(e) : tag;
   return attributeOn(e, "hidden") ? "hidden " + name : name;
 }
 function stateOf(e: UIElement, tag: string): number {
   let bits = e.props.tabIndex === undefined ? 0 : SELECTOR_STATE_TAKES_FOCUS;
   if (tag === "details" || tag === "dialog") return openOf(e) ? bits | SELECTOR_STATE_OPEN : bits;
-  if (tag !== "input" && tag !== "button" && tag !== "select" && tag !== "textarea" && tag !== "fieldset") return bits;
+  if (tag !== "input" && tag !== "button" && tag !== "select" && tag !== "textarea" && tag !== "fieldset" && tag !== "option" && tag !== "optgroup") return bits;
   bits |= disabledOf(e) ? SELECTOR_STATE_DISABLED | SELECTOR_STATE_OWN_DISABLED : SELECTOR_STATE_ENABLED;
   const kind = tag === "input" ? controlKind(e) : 0;
   if (kind === 1 || kind === 2) return checkedOf(e) ? bits | SELECTOR_STATE_CHECKED : bits;
@@ -194,7 +202,7 @@ export function onlySpaces(text: string): boolean {
   return true;
 }
 // What stands for the box an element makes where the page asks for an element.
-const madeElement = (tagName: string): UIElement => ({ nodeKind: NODE_ELEMENT, tagName, props: {}, children: [], key: undefined, id: "", className: "" });
+export const madeElement = (tagName: string): UIElement => ({ nodeKind: NODE_ELEMENT, tagName, props: {}, children: [], key: undefined, id: "", className: "" });
 const MADE_BEFORE = madeElement("::before"), MADE_AFTER = madeElement("::after"), MADE_BACKDROP = madeElement(BACKDROP);
 // The style of the text in one: it takes no room while there is nothing to say.
 export function madeTextStyle(book: StyleBook, kind: StyleKind, text: string): number {
@@ -245,6 +253,20 @@ export type SlotMaker = (source: UINode, parent: number, kind: StyleKind, above:
 
 // How many nodes were written since the start, for the tests of cost.
 export let nodesWritten = 0;
+// What a <select>, its options and a <datalist> are made of, in the apps that have one (`select.ts`). -1 when what is in the element is composed
+// as in any other; 1 when what was composed is out of the flow, 0 when not.
+export type Chooser = (composer: Composer, e: UIElement, at: number, kind: StyleKind, above: SelectorNode | undefined) => number;
+let chooser: Chooser | undefined;
+export function setChooser(by: Chooser): void { chooser = by; }
+// The names and the marker of list items, in the apps that have a list (`ordinals.ts`). NAMED says "" for what is not of a list; MARKER says -1
+// for what gets no marker, and whether it is out of the flow.
+export type ItemNames = (e: UIElement, tag: string, above: SelectorNode) => string;
+export type ItemMarker = (composer: Composer, e: UIElement, at: number, kind: StyleKind) => number;
+let itemName: ItemNames | undefined, itemMarker: ItemMarker | undefined;
+// The browser's own name for an <input> that is not a text field, as a date is (`dates.ts`).
+let fieldName: ((e: UIElement) => string) | undefined;
+export function setFieldName(named: (e: UIElement) => string): void { fieldName = named; }
+export function setListItems(named: ItemNames, marker: ItemMarker): void { itemName = named; itemMarker = marker; }
 
 const NO_SOURCES: UIElement[] = [];
 export class Composer {
@@ -255,6 +277,10 @@ export class Composer {
   listener: NodeListener;
   // No rules about attributes or places: what a selector reads is the element and its parents.
   plain: boolean;
+  // What may change the numbers of the lists happened (`ordinals.ts`).
+  marked = false;
+  // A style gave a marker to an <li> that was made without its box: from then on each one gets it.
+  everyMarker = false;
   // Device pixels per px: which file of a set is shown.
   density = 1;
   // The choices of the <picture> being composed, and what the last element with a picture got: its number, and the text in its place.
@@ -353,7 +379,7 @@ export class Composer {
     return {
       tagName: e.tagName, id: idTextOf(e), className: this.className(e), defaultsName, attributes, stateBits, parent: above, previousSibling: before,
       siblingIndex: before === undefined ? 0 : (before.siblingIndex ?? 0) + 1,
-      childCount: !this.book.sheet.counts ? undefined : isListContent(e) ? e.rowKeys.length : this.elementsIn(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && fieldValue(e).length === 0,
+      childCount: !this.book.sheet.counts ? undefined : isListContent(e) ? e.rowKeys.length : this.elementsIn(e), empty: (isListContent(e) ? e.rowKeys.length === 0 : e.children.length === 0) && shownValue(e).length === 0,
     };
   }
   // The same for an element of a block.
@@ -435,8 +461,9 @@ export class Composer {
     this.finish(at, false);
     return style.outside;
   }
-  bar(kind: StyleKind, name: string, parent: number): void {
-    const own = this.book.kindFor(kind, BAR, name, "", "", 0), at = this.newNode(name === MARKER ? pictureStyle(own.style, svgPicture(name, TRIANGLE), 0, 0, 0, 0) : own.style.id, parent, B_ELEMENT);
+  bar(kind: StyleKind, name: string, parent: number, drawn?: UISvgNode): void {
+    const own = this.book.kindFor(kind, BAR, name, "", "", 0), shape = name === MARKER ? TRIANGLE : drawn;
+    const at = this.newNode(shape !== undefined ? pictureStyle(own.style, svgPicture(name, shape), 0, 0, 0, 0) : own.style.id, parent, B_ELEMENT);
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, own.at);
     this.finish(at, false);
   }
@@ -449,30 +476,41 @@ export class Composer {
   }
   element(e: UIElement, parent: number, inside: StyleKind, above: SelectorNode | undefined): boolean {
     const tag = e.tagName, control = tag === "input" ? controlKind(e) : 0, count = e.children.length;
-    const defaults = defaultsOf(e, tag, control), state = statesIn(stateOf(e, tag), inside.node);
+    const defaults = defaultsOf(e, tag, control, inside.node), state = statesIn(stateOf(e, tag), inside.node);
     const node = this.plain ? undefined : this.selectorNode(e, above, state, defaults);
     const kind = node === undefined ? this.book.kindFor(inside, tag, defaults, idTextOf(e), this.className(e), state) : this.book.kindOf(inside, node);
-    const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : tag === "textarea" ? pictureStyle(own, AREA, 0, 0, countOf(e, "cols", 20), countOf(e, "rows", 2)) : own.id, parent, tag === "br" ? B_ELEMENT | B_BREAK : B_ELEMENT);
+    const own = kind.style, at = this.newNode(tag === "svg" || tag === "img" ? this.pictureOf(e, own) : tag === "native" ? pictureStyle(own, HOLE, 0, 0, 0, 0) : tag === "textarea" ? pictureStyle(own, AREA, 0, 0, countOf(e, "cols", 20), countOf(e, "rows", 2)) : partStyle(e, own), parent, tag === "br" || tag === "wbr" ? B_ELEMENT | B_BREAK : B_ELEMENT);
     const out = own.outside, only = count === 1 ? e.children[0]! : undefined;
-    const makes = this.book.sheet.makes.length === 0 || (control === 0 && " input img svg br native textarea select iframe progress meter ".includes(` ${tag} `)) ? 0 : this.book.makesFor(kind), words = (makes & M_WORDS) !== 0;
+    // A <q> makes its quotes without a rule of the page.
+    const none = tag !== "q" && (this.book.sheet.makes.length === 0 || (control === 0 && " input img svg br wbr native textarea select iframe progress meter ".includes(` ${tag} `)));
+    const makes = none ? 0 : this.book.makesFor(kind), words = (makes & M_WORDS) !== 0;
     mem.writeI32(nodeKinds, (at - nodeTable) / NODE * 4, kind.at);
     const top = tag === "dialog" && openOf(e) && attributeOn(e, "modal");
     if (top) mem.writeI32(at, N_BITS, mem.readI32(at, N_BITS) | B_TOP);
     this.listener(e, at);
     if (top) this.backdrop(kind, at);
+    // The <legend> that starts a <fieldset> is on its top border (`legend.ts`).
+    if (frames !== undefined && tag === "legend" && at === parent + NODE && inside.node.tagName === "fieldset") mem.writeI32(at, N_BITS, mem.readI32(at, N_BITS) | B_LENDS);
     // A <summary> has the triangle that says whether what comes after it is there.
     const heads = isHead(kind.node);
     if (heads) this.bar(kind, MARKER, at);
-    let outside = (makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words) || top;
-    if (tag === "input" && control === 0) this.fieldText(e, at, own);
+    // A list item has a box for its marker when its style shows one.
+    const item = itemMarker === undefined ? -1 : itemMarker(this, e, at, kind), marked = item >= 0;
+    let outside = item > 0;
+    if ((makes & M_BEFORE) !== 0 && this.make(kind, M_BEFORE, at, words) || top) outside = true;
+    const chosen = chooser === undefined ? -1 : chooser(this, e, at, kind, node);
+    if (chosen >= 0) { if (chosen > 0) outside = true; }
+    else if (tag === "input" && control === 0) this.fieldText(e, at, own);
     else if (tag === "textarea") this.areaText(e, at, own);
     else if (hasBar(tag)) this.bar(kind, barName(e), at);
     else if (count === 0 && !(this.rows !== undefined && isListContent(e))) {
-      const text = control === 1 || control === 2 ? "" : tag === "img" ? this.alt : fieldValue(e);
-      if (text.length > 0) {
-        if (own.flex || out || makes !== 0 || heads) this.text(text, at, own); else this.writeContent(at, text, own);
+      const text = control === 1 || control === 2 ? "" : tag === "img" ? this.alt : shownValue(e);
+      // A <br> has no text. A <wbr> has an empty one: that tells the layout that the line only may end there.
+      if (tag === "wbr") this.writeContent(at, "", own);
+      else if (text.length > 0) {
+        if (own.flex || out || makes !== 0 || heads || marked) this.text(text, at, own); else this.writeContent(at, text, own);
       }
-    } else if (typeof only === "string" && only.length > 0 && !own.flex && !out && makes === 0 && tag !== "details" && !heads) {
+    } else if (typeof only === "string" && only.length > 0 && !own.flex && !out && makes === 0 && tag !== "details" && !heads && !marked) {
       this.writeContent(at, only, own);
     } else if (this.rows !== undefined && isListContent(e)) {
       if (this.rows(e, at, kind, node)) outside = true;

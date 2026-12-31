@@ -105,7 +105,16 @@ export function deriveBackgroundDeclarations(declarations: Declaration[]): Decla
       if (candidate !== undefined && candidate.property === slot.property && (candidate.important || !shorthand.important)) overridden = true;
       later += 1;
     }
-    if (!overridden) out.push(slot);
+    if (!overridden) {
+      out.push(slot);
+      // The position goes after the rule's own declarations: a position of one axis written after the shorthand goes after it again.
+      if (slot.property === "background-position") {
+        for (let i = shorthandIndex + 1; i < declarations.length; i++) {
+          const axis = declarations[i];
+          if (axis !== undefined && (axis.property === "background-position-x" || axis.property === "background-position-y") && (axis.important || !shorthand.important)) out.push(axis);
+        }
+      }
+    }
     slotIndex += 1;
   }
   return out;

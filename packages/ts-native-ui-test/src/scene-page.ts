@@ -17,6 +17,10 @@ import {
 } from "@meedwire/ts-native-ui-engine/box-tree/paint";
 import { pictureRead, pictureSized, pictureUploads, pictures, wantedPictures, type Picture } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { fillSheet, rasterize, textures, type Coverage } from "@meedwire/ts-native-ui-engine/box-tree/raster";
+import { useTables } from "@meedwire/ts-native-ui-engine/box-tree/table-layout";
+import { useLegends } from "@meedwire/ts-native-ui-engine/box-tree/legend";
+import { useLists } from "@meedwire/ts-native-ui-engine/box-tree/ordinals";
+import { useSelects } from "@meedwire/ts-native-ui-engine/box-tree/select";
 import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen, setLinks } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 import type { StyleKind } from "@meedwire/ts-native-ui-engine/box-tree/styles";
 import {
@@ -24,7 +28,7 @@ import {
   S_BL, S_BR, S_BT, S_FILL, S_FLAGS, S_IB, S_IL, S_INK, S_IR, S_IT, S_LINE, S_RADII, S_ROW_GAP, S_SIZE, S_UP, STYLE, A_WHITE, field,
   nodeTable, resolve, resolveFixed, styleOf, styleTable,
 } from "@meedwire/ts-native-ui-engine/box-tree/tables";
-import { PIECE, P_END, TEXT, T_FIRST, WHITE_NORMAL, WHITE_PRE_LINE, pieceTable, textContent, WHITE_KIND, textTable } from "@meedwire/ts-native-ui-engine/box-tree/text";
+import { PIECE, P_END, TEXT, T_FIRST, WHITE_NORMAL, WHITE_PRE_LINE, pieceTable, textContent, WHITE_KIND, textTable, writtenText } from "@meedwire/ts-native-ui-engine/box-tree/text";
 import { P_ELEMENT, addressOf, placeEveryElement, type Place } from "@meedwire/ts-native-ui-engine/box-tree/tree";
 import { ntuiInputModelReset } from "@meedwire/ts-native-ui-engine/input/text-editing";
 import type { SceneTestImageAsset } from "./scene-types.ts";
@@ -83,6 +87,10 @@ export class ScenePage {
     ntuiInputModelReset();
     placeEveryElement(true);
     setLinks((address: string): void => { if (isInternalHref(address)) openPath(address); else this.opened.push(address); });
+    useTables();
+    useSelects();
+    useLists();
+    useLegends();
     this.screen = new Screen(app, sheet, width, height, scale, dark);
     this.frames();
   }
@@ -350,7 +358,7 @@ function styleNamed(places: Place[], record: number): LineStyle {
 // The words of a line, with the spaces between them as they are seen.
 function wordsOf(text: number, first: number, end: number, white: number): string {
   const all = textContent[text] ?? "", pieces = pieceTable + mem.readI32(textTable + text * TEXT, T_FIRST) * PIECE;
-  const words = bytesOf(all, first <= 0 ? 0 : mem.readI32(pieces, (first - 1) * PIECE + P_END), end <= 0 ? 0 : mem.readI32(pieces, (end - 1) * PIECE + P_END));
+  const words = writtenText(bytesOf(all, first <= 0 ? 0 : mem.readI32(pieces, (first - 1) * PIECE + P_END), end <= 0 ? 0 : mem.readI32(pieces, (end - 1) * PIECE + P_END)));
   const kind = white & WHITE_KIND;
   return kind === WHITE_NORMAL || kind === WHITE_PRE_LINE ? words.trim().replace(/\s+/g, " ") : words;
 }

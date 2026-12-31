@@ -100,6 +100,8 @@ import { systemBars } from "@meedwire/ts-native-ui/system-bars";
 - `systemBars.hide()` e `show()` tiram e devolvem as barras do celular; aceitam `"status"` ou `"navigation"`. Nos computadores não fazem nada.
 - `appWindow`, de `ts-native-ui/app-window`, minimiza, maximiza e fecha a janela por código. No celular não faz nada.
 - No Windows, deixe a faixa sem `padding` à direita: com a janela cheia, o canto da tela é o fechar.
+- Para manter a barra original da janela e só pintá-la, use `<AppBar system title="Pedidos" className="topo" />`: a cor é o `background` da classe e o texto fica claro ou escuro pelo
+  contraste. Windows 11 e Mac aceitam qualquer cor; o Windows 10 só tem a clara e a escura. No celular pinta só atrás do relógio. Ela não leva nada dentro.
 - Dê à faixa uma `background-color`: um degradê sozinho não continua atrás do relógio. Quem não usa `<AppBar>` continua com a barra do sistema.
 
 ## Falar com o sistema

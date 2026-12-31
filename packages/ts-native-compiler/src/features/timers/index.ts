@@ -224,6 +224,7 @@ export const nativeTimersFeature: FeatureModule<
   NativeTimersRuntimeCapabilities
 > = {
   id: "native:timers",
+  calledByHost: [TIMER_RUN_UNTIL_IDLE, TIMER_DRAIN_TURN],
   collectBindings(program: ts.Program): NativeTimersBindings {
     return collectGlobalNativeTimersBindings(program);
   },

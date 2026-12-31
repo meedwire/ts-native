@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { buildAndroidApp, buildIosApp, buildMacApp, buildWindowsApp, fileName, type AppBuild } from "@meedwire/ts-native-ui-app/hosts";
 import { makeAndroidLauncher, putLauncher, unpackVersion } from "./update-build.ts";
-import { hostDirFor, type BuildOptions, type BuildOutput, type Platform, type ProjectContext, type ProjectManifest } from "./project.ts";
+import { hostDirFor, iconFor, type BuildOptions, type BuildOutput, type Platform, type ProjectContext, type ProjectManifest } from "./project.ts";
 
 export function resolveAppEntry(ctx: ProjectContext): string {
   const entry = resolve(ctx.root, ctx.manifest.entry);
@@ -20,7 +20,7 @@ export function appId({ name, id }: ProjectManifest): string {
 
 /** O que `hosts.ts` precisa saber do projeto. A saida vai para `<projeto>/dist/<plataforma>`. */
 export function appBuildOf(ctx: ProjectContext, platform: Platform, options: BuildOptions): AppBuild {
-  const host = hostDirFor(ctx, platform), { name, title, version, icon, scheme, macos, android } = ctx.manifest;
+  const host = hostDirFor(ctx, platform), { name, title, version, scheme, macos, android } = ctx.manifest, icon = iconFor(ctx.manifest, platform);
   if (icon !== undefined && !existsSync(resolve(ctx.root, icon))) throw new Error(`icone "${icon}" nao existe em ${ctx.root} (ajuste "icon" no ts-native.json)`);
   return {
     entry: resolveAppEntry(ctx), out: resolve(ctx.root, "dist", platform), name: title ?? name, id: appId(ctx.manifest), opt: options.optLevel,

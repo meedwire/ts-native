@@ -419,8 +419,10 @@ export function build(options: {
   format?: AsmObjectFormat;
   artifactMode?: ArtifactMode;
   selfHostGc?: boolean;
+  /** Told of each symbol that `call` and `loadGlobalAddress` write. */
+  onSymbol?: (symbol: string) => void;
 }): AssemblyBuilder {
-  const arch = options.arch;
+  const { arch, onSymbol } = options;
   const target: AsmTarget = {
     platform: options.platform ?? DEFAULT_ASM_TARGET.platform,
     iosDeploymentTarget: options.iosDeploymentTarget,
@@ -2205,6 +2207,7 @@ export function build(options: {
       backend.jump(lines, label);
     },
     call(symbol: string): void {
+      onSymbol?.(symbol);
       backend.call(lines, symbol);
     },
     writeStdoutFromPtr(ptrReg: string, stream: OutputStream = 1): void {
@@ -2215,6 +2218,7 @@ export function build(options: {
       else backend.loadGlobalAddress(lines, dst, symbol);
     },
     loadGlobalAddress(dst: string, label: string): void {
+      onSymbol?.(label);
       backend.loadGlobalAddress(lines, dst, label);
     },
     callReg(reg: string): void {

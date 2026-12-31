@@ -1,0 +1,20 @@
+body { margin: 0; font-family: Roboto; }
+.page { padding: 8px; font-size: 16px; }
+.bar { height: 12px; margin-bottom: 4px; background: #06c; }
+.ex { width: 20ex; }
+.exCalc { width: calc(10ex + 4px); font-size: 24px; }
+.root { width: calc(sqrt(16) * 20px); }
+.sine { width: calc(sin(30deg) * 200px + cos(0) * 10px); }
+.power { width: calc(pow(2, 5) * 2px + tan(45deg) * 1px); }
+.moved { width: 40px; transform: translate3d(30px, 2px, 0); }
+.dir { width: 10px; }
+.dir:dir(ltr) { width: 150px; }
+.other { width: 10px; }
+.other:dir(rtl) { width: 150px; }
+.picture { width: 120px; height: 40px; margin-bottom: 4px; border: 1px solid #000; background-image: linear-gradient(#e33, #e33); background-size: 30px 10px; background-repeat: no-repeat; }
+.x { background-position-x: 40px; }
+.y { background-position-y: bottom; }
+.xy { background-position: 10px 5px; background-position-x: right; background-position-y: 50%; }
+.after { background: linear-gradient(#e33, #e33) no-repeat; background-position-x: 40px; background-size: 30px 10px; }
+.before { background-position-x: 40px; background: linear-gradient(#e33, #e33) no-repeat; background-size: 30px 10px; }
+.edge { background-position-x: right 10px; }

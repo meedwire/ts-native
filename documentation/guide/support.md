@@ -28,11 +28,11 @@ O que "ainda não" quer dizer:
 | `var` visto de fora do bloco | `var a` é usada fora do bloco que a declara; declare com `let` antes do bloco |
 | `bigint` | O literal bigint `12345678901234567890n` não é suportado no ts-native: não há inteiro de tamanho livre, e 64 bits estourariam calados; `number` é exato até 2^53 (Number.MAX_SAFE_INTEGER); para mais, guarde em `string` ou em partes, e dinheiro em centavos |
 | chave calculada em literal, com valor que muda | chave calculada em object literal só com uma constante no modo TS Native Strong; para chave que muda, use Map |
-| `delete` de chave aberta | delete em propriedade não declarada "a" é proibido |
+| `delete` de chave aberta | delete em propriedade não declarada "a" é proibido; para chaves que entram e saem use `Map` e `mapa.delete(chave)` |
 
 ### Fluxo
 
-**Funciona:** `if`, `switch`, `? :`, `for`, `while`, `do`, `break`, `continue`, rótulos, `for...of` em lista, texto, `Map` e `Set`, `for...in`, `try`, `catch`, `finally`, `throw`, `using`, `await using`.
+**Funciona:** `if`, `switch`, `? :`, `for`, `while`, `do`, `break`, `continue`, rótulos, `for...of` em lista, texto, `Map` e `Set`, `for...in`, `try`, `catch`, `finally`, `throw`, `new Error(texto, { cause })`, `using`, `await using`.
 
 | Ainda não | O que acontece |
 |---|---|
@@ -45,7 +45,7 @@ O que "ainda não" quer dizer:
 | Ainda não | O que acontece |
 |---|---|
 | `arguments` | `arguments` não é suportado no modo TS Native Strong; declare um parâmetro rest: `(...valores: number[])` |
-| `eval`, `new Function` | `eval` é proibido no modo TS Native Strong |
+| `eval`, `new Function` | `eval` é proibido no modo TS Native Strong; um programa nativo não compila texto: escreva a função no programa |
 
 ### Classes
 
@@ -55,7 +55,7 @@ O que "ainda não" quer dizer:
 |---|---|
 | estender `Map` ou `Set` | uma classe não pode estender `Map` no modo TS Native Strong; guarde o valor num campo da classe e chame os métodos dele |
 | estender `Array` | uma classe não pode estender `Array` no modo TS Native Strong; guarde o valor num campo da classe e chame os métodos dele |
-| `decorators` | decorators fora de native:jni ainda não são suportados no modo TS Native Strong |
+| `decorators` | decorators fora de native:jni ainda não são suportados no modo TS Native Strong; escreva uma função que receba o valor e chame-a |
 
 ### Tipos do TypeScript
 
@@ -63,8 +63,8 @@ O que "ainda não" quer dizer:
 
 | Ainda não | O que acontece |
 |---|---|
-| `any` | uso de `any` é proibido no modo TS Native Strong |
-| conversão sem prova (`as T`) | type assertion para/desde `unknown` é proibido no modo TS Native Strong |
+| `any` | uso de `any` é proibido no modo TS Native Strong; escreva o tipo, um tipo genérico, ou `unknown` e estreite com `typeof`, `instanceof` ou `in` |
+| conversão sem prova (`as T`) | type assertion para/desde `unknown` é proibido no modo TS Native Strong; estreite o valor com `typeof`, `instanceof` ou `in`, ou leia o JSON já com o tipo: `JSON.parse<T>(texto)` |
 
 ### Módulos
 
@@ -74,7 +74,8 @@ O que "ainda não" quer dizer:
 |---|---|
 | `namespace` | `namespace` com valores não é suportado no modo TS Native Strong; ponha o que há em `N` num arquivo e use `import * as N from "./arquivo.ts"` |
 | `import()` | `import()` carrega um módulo com o programa rodando, e o programa nativo é montado inteiro na compilação; use `import` no topo do arquivo |
-| `require`, `module.exports`, `import.meta.url` | não existe nos tipos |
+| `require`, `module.exports` | `require` não é suportado no ts-native; use `import` no topo do arquivo: `import { join } from "native:path"` |
+| `import.meta.url` | `import.meta.url` não é suportado no ts-native; o programa é um arquivo só; o caminho dele é `process.execPath`, de native:process |
 
 <!-- /map:language -->
 
@@ -115,31 +116,26 @@ O que "ainda não" quer dizer:
 
 ### Map, Set e referências fracas
 
-**Funciona:** Map: get, set, has, delete, size, clear, forEach, keys, values, entries, Set: add, has, delete, size, clear, forEach, values, Set: union, intersection, difference, isSubsetOf.
+**Funciona:** Map: get, set, has, delete, size, clear, forEach, keys, values, entries, `Map.groupBy`, Set: add, has, delete, size, clear, forEach, values, Set: union, intersection, difference, isSubsetOf.
 
 | Ainda não | O que acontece |
 |---|---|
-| `Map.groupBy` | não existe nos tipos |
-| WeakMap, WeakSet | `WeakMap` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
-| WeakRef, FinalizationRegistry | `WeakRef` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
-| Proxy, Reflect | `Proxy` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry) |
+| WeakMap, WeakSet | `WeakMap` não é suportado no ts-native; guarde num `Map` ou `Set` (native:map, native:set) e tire com `delete` quando não precisar mais |
+| WeakRef, FinalizationRegistry | `WeakRef` não é suportado no ts-native; guarde o próprio valor, e tire a referência quando não precisar mais |
+| Proxy, Reflect | `Proxy` não é suportado no ts-native; escreva uma classe ou um objeto com `get` e `set` |
 
 ### Promise e tempo
 
-**Funciona:** new Promise, then, catch, finally, `Promise.all`, `Promise.allSettled`, `Promise.race`, `queueMicrotask`, setTimeout, setInterval, clearInterval, setImmediate, Date: ler, escrever em UTC, `toISOString`, `Date.UTC`, `Date.parse`, Date: hora local, `setDate`, `setHours`.
+**Funciona:** new Promise, then, catch, finally, `Promise.all`, `Promise.allSettled`, `Promise.race`, `Promise.any`, `Promise.withResolvers`, `queueMicrotask`, setTimeout, setInterval, clearInterval, setImmediate, Date: ler, escrever em UTC, `toISOString`, `Date.UTC`, `Date.parse`, Date: hora local, `setDate`, `setHours`, Date: `toLocaleString`, `toLocaleDateString` e `toLocaleTimeString` com idioma, opções e `timeZone`, Intl.DateTimeFormat: `format`, `formatToParts`, `dateStyle`, `timeStyle`, campos, `hour12`, `timeZone`, Intl.NumberFormat: `format`, `formatToParts`, moeda, porcentagem, sinal, `notation: "compact"`.
 
 | Ainda não | O que acontece |
 |---|---|
-| `Promise.any`, `Intl` | o compilador recusa, ainda sem uma mensagem própria |
-| `Promise.withResolvers`, Date: toLocaleDateString com idioma, `Temporal` | não existe nos tipos |
+| `Intl.Segmenter` | `Intl.Segmenter` não é suportado no ts-native; há `Intl.NumberFormat`, `Intl.DateTimeFormat`, `Intl.PluralRules`, `Intl.RelativeTimeFormat`, `Intl.ListFormat`, `Intl.Collator`, `Intl.DisplayNames` |
+| `Temporal` | `Temporal` não é suportado no ts-native; use `Date`, de native:date, e para medir tempo `performance.now()`, de native:performance |
 
 ### RegExp
 
-**Funciona:** test, exec, grupos, flags `g`, `i`, `m`, `s`, preguiçoso, `(?:)`, `(?=)`, `(?!)`, `\b`, `\1`, olhar para trás (`(?<=)`, `(?<!)`), `match.index`, `match.indices` (flag `d`), flag `u` e `\p{…}`, flag `y`, `new RegExp(texto)`.
-
-| Ainda não | O que acontece |
-|---|---|
-| grupo com nome (`(?<nome>)`) | RegExpExecArray.groups ainda não é suportado no modo TS Native Strong |
+**Funciona:** test, exec, grupos, flags `g`, `i`, `m`, `s`, preguiçoso, `(?:)`, `(?=)`, `(?!)`, `\b`, `\1`, olhar para trás (`(?<=)`, `(?<!)`), grupo com nome (`(?<nome>)`), `match.index`, `match.indices` (flag `d`), flag `u` e `\p{…}`, flag `y`, `new RegExp(texto)`.
 
 ### Bytes, texto e rede
 
@@ -147,9 +143,13 @@ O que "ainda não" quer dizer:
 
 | Ainda não | O que acontece |
 |---|---|
-| BigInt64Array, BigUint64Array | O literal bigint `1n` não é suportado no ts-native: não há inteiro de tamanho livre, e 64 bits estourariam calados; `number` é exato até 2^53 (Number.MAX_SAFE_INTEGER); para mais, guarde em `string` ou em partes, e dinheiro em centavos |
-| `SharedArrayBuffer`, `Atomics` | o compilador recusa, ainda sem uma mensagem própria |
-| atob, btoa, `crypto` global: getRandomValues, randomUUID (em `native:crypto` há `randomUUID`), `crypto.subtle`, `WebAssembly`, `localStorage` | não existe nos tipos |
+| BigInt64Array, BigUint64Array | `BigInt64Array` não é suportado no ts-native; use `Float64Array` (exato até 2^53) ou duas partes de 32 bits em `Uint32Array` |
+| `SharedArrayBuffer` | `SharedArrayBuffer` não é suportado no ts-native; as threads não dividem memória: mande e receba valores com `background`, `parallel` ou `worker`, de native:threads |
+| `Atomics` | `Atomics` não é suportado no ts-native; as threads não dividem memória: mande e receba valores com `background`, `parallel` ou `worker`, de native:threads |
+| atob, btoa | `btoa` exige import explícito de native:buffer (ex.: import { btoa } from "native:buffer") |
+| `crypto` global: getRandomValues, randomUUID (em `native:crypto` há `randomUUID`), `crypto.subtle` | `crypto` exige import explícito de native:crypto (ex.: import { crypto } from "native:crypto") |
+| `WebAssembly` | `WebAssembly` não é suportado no ts-native; o programa já é nativo; para usar código C, `import` do cabeçalho com `c:` ou native:ffi |
+| `localStorage` | `localStorage` não é suportado no ts-native; guarde num arquivo com native:fs |
 
 <!-- /map:library -->
 
@@ -231,13 +231,15 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ## CSS
 
+Numa folha do app, a propriedade ou o valor que o motor não lê para a compilação, com o arquivo, a linha e o que escrever no lugar (KNOWN_ISSUES §695, que diz o que ainda passa em silêncio).
+
 <!-- map:css -->
 
 ### Caixa e tamanho
 
-**Igual ao Chrome:** `width: 50%`, `height: 30px`, `min-width: 80px`, `max-width: 20px`, `min-height: 50px`, `max-height: 10px`, `margin: 4px 8px`, `margin: 0 auto`, `margin-left: -10px`, `margin-inline: 12px`, `margin-block-start: 9px`, `padding: 10px`, `padding-inline-start: 14px`, `box-sizing: border-box; padding: 20px`, `aspect-ratio: 3 / 1; height: auto`, `width: calc(100% - 30px)`, `width: min(70px, 90%)`, `width: max(20px, 60%)`, `width: clamp(10px, 70%, 60px)`, `width: 3rem`, `width: 2em`, `width: 10vw`, `height: 5vh`, `width: 6vmin`, `width: 6vmax`, `height: 4dvh`, `width: 4ch`, `width: 2cm`, `width: 1in`, `width: 40pt`, `inline-size: 70px`, `block-size: 12px`, `border: 3px solid #0a7`, `border-width: 1px 6px; border-style: solid`, `border-top: 5px solid #d20`, `border-inline-start: 5px solid #d20`, `border: 4px dashed #000`, `border: 4px dotted #000`, `border: 6px double #000`, `border: 6px groove #888`, `border: 6px inset #888`, `border-radius: 12px`, `border-radius: 50%`, `border-radius: 20px 4px`, `border-start-start-radius: 14px`, `outline: 3px solid #d20`, `outline: 2px dashed #d20; outline-offset: 4px`, `visibility: hidden`, `opacity: 0.4`, `width: fit-content`, `width: min-content`, `width: max-content`.
+**Igual ao Chrome:** `width: 50%`, `height: 30px`, `min-width: 80px`, `max-width: 20px`, `min-height: 50px`, `max-height: 10px`, `margin: 4px 8px`, `margin: 0 auto`, `margin-left: -10px`, `margin-inline: 12px`, `margin-block-start: 9px`, `padding: 10px`, `padding-inline-start: 14px`, `box-sizing: border-box; padding: 20px`, `aspect-ratio: 3 / 1; height: auto`, `width: calc(100% - 30px)`, `width: min(70px, 90%)`, `width: max(20px, 60%)`, `width: clamp(10px, 70%, 60px)`, `width: 3rem`, `width: 2em`, `width: 10vw`, `height: 5vh`, `width: 6vmin`, `width: 6vmax`, `height: 4dvh`, `width: 4ch`, `width: 4ex`, `width: 2cm`, `width: 1in`, `width: 40pt`, `inline-size: 70px`, `block-size: 12px`, `border: 3px solid #0a7`, `border-width: 1px 6px; border-style: solid`, `border-top: 5px solid #d20`, `border-inline-start: 5px solid #d20`, `border: 4px dashed #000`, `border: 4px dotted #000`, `border: 6px double #000`, `border: 6px groove #888`, `border: 6px inset #888`, `border-radius: 12px`, `border-radius: 50%`, `border-radius: 20px 4px`, `border-start-start-radius: 14px`, `outline: 3px solid #d20`, `outline: 2px dashed #d20; outline-offset: 4px`, `visibility: hidden`, `opacity: 0.4`, `width: fit-content`, `width: min-content`, `width: max-content`.
 
-**Ainda não:** `width: 4ex` (sai diferente), `border-radius: 30px / 10px` (sai diferente), `zoom: 1.5`.
+**Ainda não:** `border-radius: 30px / 10px` (sai diferente), `zoom: 1.5`.
 
 ### Posição e camadas
 
@@ -247,9 +249,9 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ### Display
 
-**Igual ao Chrome:** `display: none`, `display: flex`, `display: inline-flex`, `display: grid; grid-template-columns: 1fr 1fr`, `display: inline-grid; grid-template-columns: 20px 20px`, `display: inline-block; width: auto`, `display: flow-root`, `display: inline-block (filhos)`.
+**Igual ao Chrome:** `display: none`, `display: flex`, `display: inline-flex`, `display: grid; grid-template-columns: 1fr 1fr`, `display: inline-grid; grid-template-columns: 20px 20px`, `display: inline-block; width: auto`, `display: flow-root`, `display: table`, `display: inline-block (filhos)`, `display: table-cell (filhos)`.
 
-**Ainda não:** `display: contents`, `display: table` (sai diferente), `display: table-cell (filhos)`, `display: list-item` (sai diferente), `columns: 2`.
+**Ainda não:** `display: contents`, `display: list-item` (sai diferente), `columns: 2`.
 
 ### Flexbox
 
@@ -261,9 +263,9 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ### Texto
 
-**Igual ao Chrome:** `text-decoration: underline`, `text-decoration: line-through #d20`, `text-decoration: overline`, `text-decoration: underline wavy`, `text-decoration: underline dotted`, `text-decoration-thickness: 10px; text-decoration-line: underline`, `text-underline-offset: 14px; text-decoration-line: underline`, `color: #d20`, `font-size: 20px`, `font-size: larger`, `font-weight: 700`, `font: 700 18px/1.2 Roboto`, `line-height: 2`, `line-height: 24px`, `letter-spacing: 3px`, `text-align: center`, `text-align: right`, `text-align: end`, `text-indent: 14px`, `text-transform: uppercase`, `text-transform: capitalize`, `text-shadow: 2px 3px 0 #d20`, `white-space: nowrap`, `white-space: pre`, `white-space: pre-wrap; width: 90px`, `overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 60px`, `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden`, `word-break: break-all; width: 34px`, `overflow-wrap: anywhere; width: 30px`, `vertical-align: middle`, `vertical-align: super`.
+**Igual ao Chrome:** `text-decoration: underline`, `text-decoration: line-through #d20`, `text-decoration: overline`, `text-decoration: underline wavy`, `text-decoration: underline dotted`, `text-decoration-thickness: 10px; text-decoration-line: underline`, `text-underline-offset: 14px; text-decoration-line: underline`, `color: #d20`, `font-size: 20px`, `font-size: larger`, `font-weight: 700`, `font: 700 18px/1.2 Roboto`, `line-height: 2`, `line-height: 24px`, `letter-spacing: 3px`, `text-align: center`, `text-align: right`, `text-align: end`, `text-align: justify; width: 90px`, `text-align-last: right`, `text-indent: 14px`, `text-transform: uppercase`, `text-transform: capitalize`, `text-shadow: 2px 3px 0 #d20`, `white-space: nowrap`, `white-space: pre`, `white-space: pre-wrap; width: 90px`, `overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 60px`, `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden`, `word-break: break-all; width: 34px`, `overflow-wrap: anywhere; width: 30px`, `vertical-align: middle`, `vertical-align: super`.
 
-**Ainda não:** `font-style: italic, com fonte sem letra itálica`, `word-spacing: 9px`, `text-align: justify; width: 90px`, `text-align-last: right`, `text-wrap: nowrap`, `font-variant: small-caps`, `direction: rtl`, `writing-mode: vertical-rl`, `-webkit-text-stroke: 1px #d20`, `text-emphasis: dot`.
+**Ainda não:** `font-style: italic, com fonte sem letra itálica`, `word-spacing: 9px`, `text-wrap: nowrap`, `font-variant: small-caps`, `direction: rtl`, `writing-mode: vertical-rl`, `-webkit-text-stroke: 1px #d20`, `text-emphasis: dot`.
 
 ### Fundo
 
@@ -279,9 +281,9 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ### Transformação
 
-**Igual ao Chrome:** `transform: translate(12px, 8px)`, `transform: translateX(50%)`, `transform: rotate(20deg)`, `transform: scale(1.4)`, `transform: scale(0.5, 1.2)`, `transform: skewX(20deg)`, `transform: skew(10deg, 8deg)`, `transform: matrix(1, 0.2, 0.1, 1, 5, 4)`, `transform: rotate(30deg); transform-origin: top left`, `translate: 10px 6px`, `rotate: 25deg`, `scale: 1.3`.
+**Igual ao Chrome:** `transform: translate(12px, 8px)`, `transform: translateX(50%)`, `transform: rotate(20deg)`, `transform: scale(1.4)`, `transform: scale(0.5, 1.2)`, `transform: skewX(20deg)`, `transform: skew(10deg, 8deg)`, `transform: matrix(1, 0.2, 0.1, 1, 5, 4)`, `transform: rotate(30deg); transform-origin: top left`, `transform: translate3d(9px, 9px, 0)`, `translate: 10px 6px`, `rotate: 25deg`, `scale: 1.3`.
 
-**Ainda não:** `transform: perspective(90px) rotateY(50deg)`, `transform: rotateX(60deg)`, `transform: translate3d(9px, 9px, 0)`, `offset-path: path('M0 0 L40 20'); offset-distance: 50%`.
+**Ainda não:** `transform: perspective(90px) rotateY(50deg)`, `transform: rotateX(60deg)`, `offset-path: path('M0 0 L40 20'); offset-distance: 50%`.
 
 ### Cores
 
@@ -291,15 +293,15 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ### Valores
 
-**Igual ao Chrome:** `var(--cor)`, `var(--falta, #0a7)`, `env(safe-area-inset-top, 12px)`, `inherit`, `initial`, `unset`, `revert`, `all: unset`, `!important`, `width: round(47px, 10px)`, `width: abs(-70px)`, `attr(id)`.
+**Igual ao Chrome:** `var(--cor)`, `var(--falta, #0a7)`, `env(safe-area-inset-top, 12px)`, `inherit`, `initial`, `unset`, `revert`, `all: unset`, `!important`, `width: round(47px, 10px)`, `width: calc(10px * sin(90deg) + 50px)`, `width: calc(sqrt(16) * 5px)`, `width: abs(-70px)`, `attr(id)`.
 
-**Ainda não:** `@property` (sai diferente), `width: calc(10px * sin(90deg) + 50px)`, `width: calc(sqrt(16) * 5px)`, `width: if(media(width > 1px): 80px; else: 10px)` (sai diferente).
+**Ainda não:** `@property` (sai diferente), `width: if(media(width > 1px): 80px; else: 10px)` (sai diferente).
 
 ### Seletores
 
-**Igual ao Chrome:** `> filho`, `descendente`, `+ vizinho`, `~ irmãos`, `*`, `:first-child`, `:last-child`, `:nth-child(2n+1)`, `:nth-child(2 of .b)`, `:nth-last-child(1)`, `:nth-of-type(2)`, `:first-of-type`, `:only-child`, `:empty`, `:not(:first-child)`, `:is(.a, .b)`, `:where(.b)`, `:root`, `[class]`, `[class~="b"]`, `[class^="b"]`, `[class*="b"]`, `[class="B" i]`, `:lang(pt)`, `::before`, `::after`, `aninhado: & > div`, `aninhado sem &`.
+**Igual ao Chrome:** `> filho`, `descendente`, `+ vizinho`, `~ irmãos`, `*`, `:first-child`, `:last-child`, `:nth-child(2n+1)`, `:nth-child(2 of .b)`, `:nth-last-child(1)`, `:nth-of-type(2)`, `:first-of-type`, `:only-child`, `:empty`, `:not(:first-child)`, `:is(.a, .b)`, `:where(.b)`, `:root`, `[class]`, `[class~="b"]`, `[class^="b"]`, `[class*="b"]`, `[class="B" i]`, `:dir(ltr)`, `:lang(pt)`, `::before`, `::after`, `aninhado: & > div`, `aninhado sem &`.
 
-**Ainda não:** `:has(.b)`, `:dir(ltr)`, `::first-line`, `::first-letter`, `::marker` (sai diferente).
+**Ainda não:** `:has(.b)`, `::first-line`, `::first-letter`, `::marker` (sai diferente).
 
 ### Regras com @
 
@@ -309,7 +311,9 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 ### Listas, tabelas e imagem
 
-**Ainda não:** `list-style: square` (sai diferente), `counter()` (sai diferente), `border-collapse: collapse` (sai diferente), `border-image: linear-gradient(#d20, #02d) 4; border-style: solid; border-width: 4px` (sai diferente), `resize: both; overflow: auto`, `content-visibility: hidden`.
+**Igual ao Chrome:** `border-collapse: collapse`.
+
+**Ainda não:** `list-style: square` (sai diferente), `counter()` (sai diferente), `border-image: linear-gradient(#d20, #02d) 4; border-style: solid; border-width: 4px` (sai diferente), `resize: both; overflow: auto`, `content-visibility: hidden`.
 
 <!-- /map:css -->
 
@@ -317,11 +321,11 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 
 <!-- map:properties -->
 
-**O motor lê, mas o efeito não foi comparado aqui** (movimento, rolagem, e as que são parte de outra): `accent-color`, `animation-delay`, `animation-direction`, `animation-duration`, `animation-fill-mode`, `animation-iteration-count`, `animation-name`, `animation-play-state`, `animation-timing-function`, `appearance`, `background-image`, `background-position`, `background-size`, `border-block`, `border-block-color`, `border-block-end`, `border-block-end-color`, `border-block-end-style`, `border-block-end-width`, `border-block-start`, `border-block-start-color`, `border-block-start-style`, `border-block-start-width`, `border-block-style`, `border-block-width`, `border-bottom`, `border-bottom-color`, `border-bottom-left-radius`, `border-bottom-right-radius`, `border-bottom-style`, `border-bottom-width`, `border-color`, `border-end-end-radius`, `border-end-start-radius`, `border-inline`, `border-inline-color`, `border-inline-end`, `border-inline-end-color`, `border-inline-end-style`, `border-inline-end-width`, `border-inline-start-color`, `border-inline-start-style`, `border-inline-start-width`, `border-inline-style`, `border-inline-width`, `border-left`, `border-left-color`, `border-left-style`, `border-left-width`, `border-right`, `border-right-color`, `border-right-style`, `border-right-width`, `border-start-end-radius`, `border-top-color`, `border-top-left-radius`, `border-top-right-radius`, `border-top-style`, `border-top-width`, `caret-color`, `clip`, `column-gap`, `field-sizing`, `font-family`, `font-variant-numeric`, `grid-column-end`, `grid-column-gap`, `grid-column-start`, `grid-gap`, `grid-row-end`, `grid-row-gap`, `grid-row-start`, `inset-block`, `inset-block-end`, `inset-block-start`, `inset-inline`, `inset-inline-end`, `list-style-type`, `margin-block`, `margin-block-end`, `margin-bottom`, `margin-inline-end`, `margin-inline-start`, `margin-right`, `max-block-size`, `max-inline-size`, `min-block-size`, `min-inline-size`, `object-fit`, `object-position`, `outline-color`, `outline-style`, `outline-width`, `overflow-x`, `overflow-y`, `padding-block`, `padding-block-end`, `padding-block-start`, `padding-bottom`, `padding-inline`, `padding-inline-end`, `padding-right`, `padding-top`, `place-items`, `place-self`, `pointer-events`, `scroll-margin`, `scroll-margin-block`, `scroll-margin-block-end`, `scroll-margin-block-start`, `scroll-margin-bottom`, `scroll-margin-inline`, `scroll-margin-inline-end`, `scroll-margin-inline-start`, `scroll-margin-left`, `scroll-margin-right`, `scroll-margin-top`, `scroll-padding`, `scroll-padding-block`, `scroll-padding-block-end`, `scroll-padding-block-start`, `scroll-padding-bottom`, `scroll-padding-inline`, `scroll-padding-inline-end`, `scroll-padding-inline-start`, `scroll-padding-left`, `scroll-padding-right`, `scroll-padding-top`, `scroll-snap-align`, `scroll-snap-type`, `scrollbar-color`, `scrollbar-width`, `text-decoration-color`, `text-decoration-style`, `text-wrap-mode`, `text-wrap-style`, `touch-action`, `transition`, `transition-delay`, `transition-duration`, `transition-property`, `transition-timing-function`, `white-space-collapse`, `word-wrap`.
+**O motor lê, mas o efeito não foi comparado aqui** (movimento, rolagem, e as que são parte de outra): `accent-color`, `animation-delay`, `animation-direction`, `animation-duration`, `animation-fill-mode`, `animation-iteration-count`, `animation-name`, `animation-play-state`, `animation-timing-function`, `appearance`, `background-image`, `background-position`, `background-position-x`, `background-position-y`, `background-size`, `border-block`, `border-block-color`, `border-block-end`, `border-block-end-color`, `border-block-end-style`, `border-block-end-width`, `border-block-start`, `border-block-start-color`, `border-block-start-style`, `border-block-start-width`, `border-block-style`, `border-block-width`, `border-bottom`, `border-bottom-color`, `border-bottom-left-radius`, `border-bottom-right-radius`, `border-bottom-style`, `border-bottom-width`, `border-color`, `border-end-end-radius`, `border-end-start-radius`, `border-inline`, `border-inline-color`, `border-inline-end`, `border-inline-end-color`, `border-inline-end-style`, `border-inline-end-width`, `border-inline-start-color`, `border-inline-start-style`, `border-inline-start-width`, `border-inline-style`, `border-inline-width`, `border-left`, `border-left-color`, `border-left-style`, `border-left-width`, `border-right`, `border-right-color`, `border-right-style`, `border-right-width`, `border-spacing`, `border-start-end-radius`, `border-top-color`, `border-top-left-radius`, `border-top-right-radius`, `border-top-style`, `border-top-width`, `caption-side`, `caret-color`, `clip`, `column-gap`, `empty-cells`, `field-sizing`, `font-family`, `font-feature-settings`, `font-variant-ligatures`, `font-variant-numeric`, `grid-column-end`, `grid-column-gap`, `grid-column-start`, `grid-gap`, `grid-row-end`, `grid-row-gap`, `grid-row-start`, `inset-block`, `inset-block-end`, `inset-block-start`, `inset-inline`, `inset-inline-end`, `list-style-position`, `list-style-type`, `margin-block`, `margin-block-end`, `margin-bottom`, `margin-inline-end`, `margin-inline-start`, `margin-right`, `max-block-size`, `max-inline-size`, `min-block-size`, `min-inline-size`, `object-fit`, `object-position`, `outline-color`, `outline-style`, `outline-width`, `overflow-x`, `overflow-y`, `overscroll-behavior`, `overscroll-behavior-x`, `overscroll-behavior-y`, `padding-block`, `padding-block-end`, `padding-block-start`, `padding-bottom`, `padding-inline`, `padding-inline-end`, `padding-right`, `padding-top`, `place-items`, `place-self`, `pointer-events`, `scroll-margin`, `scroll-margin-block`, `scroll-margin-block-end`, `scroll-margin-block-start`, `scroll-margin-bottom`, `scroll-margin-inline`, `scroll-margin-inline-end`, `scroll-margin-inline-start`, `scroll-margin-left`, `scroll-margin-right`, `scroll-margin-top`, `scroll-padding`, `scroll-padding-block`, `scroll-padding-block-end`, `scroll-padding-block-start`, `scroll-padding-bottom`, `scroll-padding-inline`, `scroll-padding-inline-end`, `scroll-padding-inline-start`, `scroll-padding-left`, `scroll-padding-right`, `scroll-padding-top`, `scroll-snap-align`, `scroll-snap-type`, `scrollbar-color`, `scrollbar-width`, `table-layout`, `text-decoration-color`, `text-decoration-style`, `text-wrap-mode`, `text-wrap-style`, `touch-action`, `transition`, `transition-delay`, `transition-duration`, `transition-property`, `transition-timing-function`, `white-space-collapse`, `word-wrap`.
 
-<details><summary>As 315 propriedades do Chrome que o motor ainda não lê</summary>
+<details><summary>As 301 propriedades do Chrome que o motor ainda não lê</summary>
 
-`alignment-baseline`, `anchor-name`, `anchor-scope`, `animation-composition`, `animation-range`, `animation-range-end`, `animation-range-start`, `animation-timeline`, `animation-trigger`, `app-region`, `backface-visibility`, `background-attachment`, `background-blend-mode`, `background-position-x`, `background-position-y`, `baseline-shift`, `baseline-source`, `border-collapse`, `border-image`, `border-image-outset`, `border-image-repeat`, `border-image-slice`, `border-image-source`, `border-image-width`, `border-shape`, `border-spacing`, `box-decoration-break`, `break-after`, `break-before`, `break-inside`, `buffered-rendering`, `caption-side`, `caret-animation`, `caret-shape`, `clear`, `clip-rule`, `color-interpolation`, `color-interpolation-filters`, `color-rendering`, `color-scheme`, `column-count`, `column-fill`, `column-height`, `column-rule`, `column-rule-break`, `column-rule-color`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-style`, `column-rule-visibility-items`, `column-rule-width`, `column-span`, `column-width`, `column-wrap`, `columns`, `contain`, `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`, `container`, `container-name`, `container-type`, `content-visibility`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `counter-increment`, `counter-reset`, `counter-set`, `cursor`, `cx`, `cy`, `d`, `direction`, `dominant-baseline`, `dynamic-range-limit`, `empty-cells`, `fill`, `fill-opacity`, `fill-rule`, `flex-line-count`, `float`, `flood-color`, `flood-opacity`, `font-feature-settings`, `font-kerning`, `font-language-override`, `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variant-alternates`, `font-variant-caps`, `font-variant-east-asian`, `font-variant-emoji`, `font-variant-ligatures`, `font-variant-position`, `font-variation-settings`, `forced-color-adjust`, `frame-sizing`, `hyphenate-character`, `hyphenate-limit-chars`, `hyphens`, `image-orientation`, `image-rendering`, `initial-letter`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `interpolate-size`, `isolation`, `lighting-color`, `line-break`, `list-style-image`, `list-style-position`, `margin-trim`, `marker`, `marker-end`, `marker-mid`, `marker-start`, `mask`, `mask-clip`, `mask-composite`, `mask-image`, `mask-mode`, `mask-origin`, `mask-position`, `mask-repeat`, `mask-size`, `mask-type`, `math-depth`, `math-shift`, `math-style`, `mix-blend-mode`, `object-view-box`, `offset`, `offset-anchor`, `offset-distance`, `offset-path`, `offset-position`, `offset-rotate`, `orphans`, `overflow-anchor`, `overflow-block`, `overflow-clip-margin`, `overflow-inline`, `overlay`, `overscroll-behavior`, `overscroll-behavior-block`, `overscroll-behavior-inline`, `overscroll-behavior-x`, `overscroll-behavior-y`, `page`, `page-break-after`, `page-break-before`, `page-break-inside`, `page-margin-safety`, `page-orientation`, `paint-order`, `perspective`, `perspective-origin`, `position-anchor`, `position-area`, `position-try`, `position-try-fallbacks`, `position-try-order`, `position-visibility`, `print-color-adjust`, `quotes`, `r`, `reading-flow`, `reading-order`, `resize`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `ruby-align`, `ruby-overhang`, `ruby-position`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`, `rx`, `ry`, `scroll-axis-lock`, `scroll-behavior`, `scroll-initial-target`, `scroll-marker-group`, `scroll-snap-stop`, `scroll-target-group`, `scroll-timeline`, `scroll-timeline-axis`, `scroll-timeline-name`, `scrollbar-gutter`, `shape-image-threshold`, `shape-margin`, `shape-outside`, `shape-rendering`, `size`, `speak`, `stop-color`, `stop-opacity`, `stroke`, `stroke-dasharray`, `stroke-dashoffset`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-opacity`, `stroke-width`, `tab-size`, `table-layout`, `text-align-last`, `text-anchor`, `text-autospace`, `text-box`, `text-box-edge`, `text-box-trim`, `text-combine-upright`, `text-decoration-inset`, `text-decoration-skip-ink`, `text-emphasis`, `text-emphasis-color`, `text-emphasis-position`, `text-emphasis-style`, `text-fit`, `text-justify`, `text-orientation`, `text-rendering`, `text-size-adjust`, `text-spacing-trim`, `text-underline-position`, `text-wrap`, `timeline-scope`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `transform-box`, `transform-style`, `transition-behavior`, `trigger-scope`, `unicode-bidi`, `user-select`, `vector-effect`, `view-timeline`, `view-timeline-axis`, `view-timeline-inset`, `view-timeline-name`, `view-transition-class`, `view-transition-group`, `view-transition-name`, `view-transition-scope`, `widows`, `will-change`, `window-drag`, `word-spacing`, `writing-mode`, `x`, `y`, `zoom`.
+`alignment-baseline`, `anchor-name`, `anchor-scope`, `animation-composition`, `animation-range`, `animation-range-end`, `animation-range-start`, `animation-timeline`, `animation-trigger`, `app-region`, `backface-visibility`, `background-attachment`, `background-blend-mode`, `baseline-shift`, `baseline-source`, `border-image`, `border-image-outset`, `border-image-repeat`, `border-image-slice`, `border-image-source`, `border-image-width`, `border-shape`, `box-decoration-break`, `break-after`, `break-before`, `break-inside`, `buffered-rendering`, `caret-animation`, `caret-shape`, `clear`, `clip-rule`, `color-interpolation`, `color-interpolation-filters`, `color-rendering`, `color-scheme`, `column-count`, `column-fill`, `column-height`, `column-rule`, `column-rule-break`, `column-rule-color`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-style`, `column-rule-visibility-items`, `column-rule-width`, `column-span`, `column-width`, `column-wrap`, `columns`, `contain`, `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`, `container`, `container-name`, `container-type`, `content-visibility`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `counter-increment`, `counter-reset`, `counter-set`, `cursor`, `cx`, `cy`, `d`, `direction`, `dominant-baseline`, `dynamic-range-limit`, `fill`, `fill-opacity`, `fill-rule`, `flex-line-count`, `float`, `flood-color`, `flood-opacity`, `font-kerning`, `font-language-override`, `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variant-alternates`, `font-variant-caps`, `font-variant-east-asian`, `font-variant-emoji`, `font-variant-position`, `font-variation-settings`, `forced-color-adjust`, `frame-sizing`, `hyphenate-character`, `hyphenate-limit-chars`, `hyphens`, `image-orientation`, `image-rendering`, `initial-letter`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `interpolate-size`, `isolation`, `lighting-color`, `line-break`, `list-style-image`, `margin-trim`, `marker`, `marker-end`, `marker-mid`, `marker-start`, `mask`, `mask-clip`, `mask-composite`, `mask-image`, `mask-mode`, `mask-origin`, `mask-position`, `mask-repeat`, `mask-size`, `mask-type`, `math-depth`, `math-shift`, `math-style`, `mix-blend-mode`, `object-view-box`, `offset`, `offset-anchor`, `offset-distance`, `offset-path`, `offset-position`, `offset-rotate`, `orphans`, `overflow-anchor`, `overflow-block`, `overflow-clip-margin`, `overflow-inline`, `overlay`, `overscroll-behavior-block`, `overscroll-behavior-inline`, `page`, `page-break-after`, `page-break-before`, `page-break-inside`, `page-margin-safety`, `page-orientation`, `paint-order`, `perspective`, `perspective-origin`, `position-anchor`, `position-area`, `position-try`, `position-try-fallbacks`, `position-try-order`, `position-visibility`, `print-color-adjust`, `quotes`, `r`, `reading-flow`, `reading-order`, `resize`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `ruby-align`, `ruby-overhang`, `ruby-position`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`, `rx`, `ry`, `scroll-axis-lock`, `scroll-behavior`, `scroll-initial-target`, `scroll-marker-group`, `scroll-snap-stop`, `scroll-target-group`, `scroll-timeline`, `scroll-timeline-axis`, `scroll-timeline-name`, `scrollbar-gutter`, `shape-image-threshold`, `shape-margin`, `shape-outside`, `shape-rendering`, `size`, `speak`, `stop-color`, `stop-opacity`, `stroke`, `stroke-dasharray`, `stroke-dashoffset`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-opacity`, `stroke-width`, `tab-size`, `text-anchor`, `text-autospace`, `text-box`, `text-box-edge`, `text-box-trim`, `text-combine-upright`, `text-decoration-inset`, `text-decoration-skip-ink`, `text-emphasis`, `text-emphasis-color`, `text-emphasis-position`, `text-emphasis-style`, `text-fit`, `text-justify`, `text-orientation`, `text-rendering`, `text-size-adjust`, `text-spacing-trim`, `text-underline-position`, `text-wrap`, `timeline-scope`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `transform-box`, `transform-style`, `transition-behavior`, `trigger-scope`, `unicode-bidi`, `user-select`, `vector-effect`, `view-timeline`, `view-timeline-axis`, `view-timeline-inset`, `view-timeline-name`, `view-transition-class`, `view-transition-group`, `view-transition-name`, `view-transition-scope`, `widows`, `will-change`, `window-drag`, `word-spacing`, `writing-mode`, `x`, `y`, `zoom`.
 
 As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 
@@ -333,15 +337,15 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 
 <!-- map:elements -->
 
-**Com o estilo de nascença igual ao do Chrome:** `a`, `address`, `article`, `aside`, `b`, `blockquote`, `br`, `cite`, `dd`, `del`, `dfn`, `dialog`, `div`, `dl`, `dt`, `em`, `figcaption`, `figure`, `footer`, `form`, `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `header`, `hr`, `i`, `img`, `input`, `ins`, `label`, `li`, `main`, `mark`, `meter`, `nav`, `p`, `picture`, `s`, `section`, `small`, `source`, `span`, `strong`, `sub`, `summary`, `sup`, `u`, `var`.
+**Com o estilo de nascença igual ao do Chrome:** `a`, `abbr`, `address`, `article`, `aside`, `b`, `bdi`, `blockquote`, `br`, `cite`, `data`, `datalist`, `dd`, `del`, `dfn`, `dialog`, `div`, `dl`, `dt`, `em`, `fieldset`, `figcaption`, `figure`, `footer`, `form`, `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `header`, `hgroup`, `hr`, `i`, `img`, `input`, `ins`, `label`, `legend`, `main`, `mark`, `menu`, `meter`, `nav`, `ol`, `output`, `p`, `picture`, `q`, `s`, `search`, `section`, `small`, `source`, `span`, `strong`, `sub`, `summary`, `sup`, `table`, `tbody`, `tfoot`, `thead`, `time`, `tr`, `u`, `var`, `wbr`.
 
-**Aceitos, com outro estilo de nascença** (o CSS da página vale do mesmo jeito): `button`, `code`, `details`, `fieldset`, `kbd`, `ol`, `pre`, `progress`, `samp`, `select`, `textarea`, `ul`.
+**Aceitos, com outro estilo de nascença** (o CSS da página vale do mesmo jeito): `button`, `caption`, `code`, `col`, `colgroup`, `details`, `kbd`, `li`, `optgroup`, `option`, `pre`, `progress`, `samp`, `select`, `td`, `textarea`, `th`, `ul`.
 
 <!-- /map:elements -->
 
 <!-- map:attributes -->
 
-**Elementos que ainda não existem:** `abbr`, `area`, `audio`, `base`, `bdi`, `bdo`, `body`, `canvas`, `caption`, `col`, `colgroup`, `data`, `datalist`, `embed`, `head`, `hgroup`, `html`, `iframe`, `legend`, `link`, `map`, `menu`, `meta`, `noscript`, `object`, `optgroup`, `option`, `output`, `q`, `rp`, `rt`, `ruby`, `script`, `search`, `slot`, `style`, `table`, `tbody`, `td`, `template`, `tfoot`, `th`, `thead`, `time`, `title`, `tr`, `track`, `video`, `wbr`. Um link é o componente `Link` de `ts-native-ui`.
+**Elementos que ainda não existem:** `area`, `audio`, `base`, `bdo`, `canvas`, `embed`, `head`, `iframe`, `link`, `map`, `meta`, `noscript`, `object`, `rp`, `rt`, `ruby`, `script`, `slot`, `style`, `template`, `title`, `track`, `video`. Um link é o componente `Link` de `ts-native-ui`.
 
 **Desenho (`<svg>`):** `a`, `circle`, `ellipse`, `g`, `line`, `path`, `polygon`, `polyline`, `rect`, `svg`. Ainda não: `animate`, `animateMotion`, `animateTransform`, `clipPath`, `defs`, `desc`, `feBlend`, `feColorMatrix`, `feComponentTransfer`, `feComposite`, `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`, `feDistantLight`, `feDropShadow`, `feFlood`, `feFuncA`, `feFuncB`, `feFuncG`, `feFuncR`, `feGaussianBlur`, `feImage`, `feMerge`, `feMergeNode`, `feMorphology`, `feOffset`, `fePointLight`, `feSpecularLighting`, `feSpotLight`, `feTile`, `feTurbulence`, `filter`, `foreignObject`, `image`, `linearGradient`, `marker`, `mask`, `metadata`, `mpath`, `pattern`, `radialGradient`, `set`, `stop`, `switch`, `symbol`, `text`, `textPath`, `tspan`, `use`, `view`.
 
@@ -352,8 +356,11 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 | Elemento | Atributos próprios | Ainda não |
 |---|---|---|
 | `<a>` | `href` | `charset`, `coords`, `download`, `hash`, `host`, `hostname`, `hreflang`, `password`, `pathname`, `ping`, `port`, `protocol`, `referrerpolicy`, `rel`, `rellist`, `rev`, `search`, `shape`, `target`, `type`, `username` |
+| `<abbr>` | `title` | nada |
 | `<blockquote>` | nenhum | `cite` |
 | `<button>` | `disabled`, `type` | `command`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `popovertargetaction` |
+| `<col>` | `span` | `ch`, `choff`, `valign`, `width` |
+| `<colgroup>` | `span` | `ch`, `choff`, `valign`, `width` |
 | `<del>` | nenhum | `cite`, `datetime` |
 | `<details>` | `open` | nada |
 | `<dialog>` | `closedby`, `modal`, `open` | nada |
@@ -361,17 +368,29 @@ As de desenho (`fill`, `stroke`, `cx`…) valem como atributo dentro de `<svg>`.
 | `<form>` | nenhum | `acceptcharset`, `action`, `autocomplete`, `encoding`, `enctype`, `method`, `novalidate`, `rel`, `rellist`, `target` |
 | `<hr>` | nenhum | `color`, `size`, `width` |
 | `<img>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | `ismap` |
-| `<input>` | `autocapitalize`, `autocomplete`, `autocorrect`, `checked`, `defaultchecked`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `name`, `placeholder`, `readonly`, `spellcheck`, `type` | `accept`, `alt`, `capture`, `dirname`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `height`, `max`, `min`, `minlength`, `multiple`, `pattern`, `popovertargetaction`, `required`, `size`, `src`, `step`, `webkitdirectory`, `width` |
+| `<input>` | `autocapitalize`, `autocomplete`, `autocorrect`, `checked`, `defaultchecked`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `list`, `max`, `maxlength`, `min`, `name`, `placeholder`, `readonly`, `spellcheck`, `step`, `type` | `accept`, `alt`, `capture`, `dirname`, `formaction`, `formenctype`, `formmethod`, `formnovalidate`, `formtarget`, `height`, `minlength`, `multiple`, `pattern`, `popovertargetaction`, `required`, `size`, `src`, `webkitdirectory`, `width` |
 | `<ins>` | nenhum | `cite`, `datetime` |
 | `<label>` | `for` | nada |
-| `<li>` | nenhum | `type` |
+| `<li>` | `type` | nada |
 | `<meter>` | `high`, `low`, `max`, `min`, `optimum` | nada |
-| `<ol>` | nenhum | `reversed`, `start`, `type` |
+| `<ol>` | `reversed`, `start`, `type` | nada |
+| `<optgroup>` | `disabled`, `label` | nada |
+| `<option>` | `disabled`, `label`, `selected` | `defaultselected` |
+| `<output>` | nenhum | `for` |
 | `<pre>` | nenhum | `width` |
 | `<progress>` | `max` | nada |
-| `<select>` | nenhum | `autocomplete`, `disabled`, `multiple`, `required`, `size` |
+| `<q>` | nenhum | `cite` |
+| `<select>` | `defaultvalue`, `disabled` | `autocomplete`, `multiple`, `required`, `size` |
 | `<source>` | `alt`, `crossorigin`, `decoding`, `fetchpriority`, `height`, `loading`, `media`, `referrerpolicy`, `sizes`, `src`, `srcset`, `type`, `width` | nada |
+| `<table>` | nenhum | `bgcolor`, `caption`, `cellpadding`, `cellspacing`, `frame`, `rules`, `summary`, `tfoot`, `thead`, `width` |
+| `<tbody>` | nenhum | `ch`, `choff`, `valign` |
+| `<td>` | `colspan`, `rowspan` | `abbr`, `axis`, `bgcolor`, `ch`, `choff`, `headers`, `height`, `nowrap`, `scope`, `valign`, `width` |
 | `<textarea>` | `autocapitalize`, `autocomplete`, `autocorrect`, `cols`, `defaultvalue`, `disabled`, `enterkeyhint`, `inputmode`, `maxlength`, `placeholder`, `readonly`, `rows`, `spellcheck` | `dirname`, `minlength`, `required`, `wrap` |
+| `<tfoot>` | nenhum | `ch`, `choff`, `valign` |
+| `<th>` | `colspan`, `rowspan` | `abbr`, `axis`, `bgcolor`, `ch`, `choff`, `headers`, `height`, `nowrap`, `scope`, `valign`, `width` |
+| `<thead>` | nenhum | `ch`, `choff`, `valign` |
+| `<time>` | `datetime` | nada |
+| `<tr>` | nenhum | `bgcolor`, `ch`, `choff`, `valign` |
 | `<ul>` | nenhum | `type` |
 
 <!-- /map:attributes -->

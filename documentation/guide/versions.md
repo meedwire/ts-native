@@ -1,12 +1,52 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.7-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.8-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.7-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.8-beta init meu-app --template app
 ```
+
+## 0.0.8-beta · 2026-12-31
+
+- **Na UI:** `<input type="date">` e `<input type="time">`: o valor no formato do idioma, `value`, `min` e `max` como na norma HTML, calendário e lista de horas do próprio
+  motor, teclado, e `onInput`/`onChange`. Só paga quem usa.
+- **Na UI:** `<legend>` como primeiro filho de um `<fieldset>` fica na borda de cima, que se abre atrás dele, como no navegador.
+- **Na UI:** `<wbr>` diz onde uma linha pode quebrar.
+- **Na UI:** `ul`, `menu` e `ol` mostram marcador ou número, como no navegador (`list-style`, `start`, `reversed`, `type`, `value`). **Muda a aparência** de quem já usava `<ul>` ou `<ol>`: uma lista que não os quer diz `list-style: none`.
+- **Na UI:** `<input list>` mostra as sugestões de um `<datalist>` sob o campo, filtradas pelo que se escreve.
+- **Corrigido na UI:** no celular, tocar fora de um campo tira o foco dele e fecha o teclado, também sobre um texto ou uma caixa sem clique.
+- **Corrigido no Android:** um link, uma notificação ou outro app que chamava um app já aberto criava uma segunda tela por cima, e o app congelava. Agora a que está aberta recebe o endereço.
+- **Corrigido na UI:** um filho que virava `position: absolute` por um `:hover` do pai ficava no lugar em que nasceu.
+- **O que ainda não é suportado diz o que usar no lugar.** Um nome ou membro do JavaScript, do navegador ou do Node que não existe aqui (`Temporal`, `localStorage`, `require`, `Atomics`) para a
+  compilação com a linha e a alternativa, em português. Antes alguns saíam como `Unresolved identifier`.
+- **Linguagem e biblioteca:** `Promise.any`, `Promise.withResolvers`, `Map.groupBy` e grupos com nome em expressões regulares (`m.groups?.ano`). Só paga quem usa.
+- **`Intl`:** `Intl.NumberFormat` em português, espanhol e inglês, com moeda, porcentagem e `notation: "compact"` (`R$ 1,2 mi`). O programa leva só os idiomas que cita.
+- **Datas no idioma e no fuso:** `Intl.DateTimeFormat` e `data.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })`, com o horário de verão das regras do sistema. Fuso que não existe dá `RangeError`.
+- **Plural, tempo relativo e listas no idioma:** `Intl.PluralRules`, `Intl.RelativeTimeFormat` (`há 3 dias`, `ontem`) e `Intl.ListFormat` (`Ana, Bia e Caio`).
+- **Ordem e nomes no idioma:** `nomes.sort(new Intl.Collator("pt-BR", { numeric: true }).compare)`, com o ñ do espanhol, e `Intl.DisplayNames` para o nome de países, moedas e línguas.
+- **Corrigido:** `new Error("…", { cause: erro })` compilava e perdia a causa. Agora `erro.cause` a devolve.
+- **Corrigido:** chamar do próprio programa uma função marcada com `@abi("value")` trocava os argumentos de lugar: vinha o número errado, ou o programa fechava.
+- **Binário menor:** só entra do sistema o que o programa usa, também no Windows e no Android. Um programa que calcula um hash foi de 2,4 para 1,3 MB no Windows e de 2,0 para 1,0 MB no Android.
+  `import fs from "native:fs"` (e `crypto`, `util`, `* as`) passou a pesar o mesmo que o import por nome. Num app com tela a diferença é de uns 2 %.
+- **Um ícone por sistema:** `icon` no `ts-native.json` aceita `{ "default": "icon.png", "windows": "outro.png" }`, com `windows`, `macos`, `android` e `ios`. O texto único continua valendo.
+- **Mais HTML:** `abbr`, `bdi`, `data`, `time`, `output`, `q`, `hgroup`, `menu` e `search`, com o estilo de nascença do Chrome; setas do teclado em `<input type="number">`.
+- **`<select>` abre a lista,** com `<option>` e `<optgroup>`, por clique e por teclado, com `onChange`.
+- **Tabelas:** `table`, `thead`, `tbody`, `tfoot`, `tr`, `th` e `td`, e `display: table` no CSS, com o layout do Chrome: colunas pelo conteúdo ou por `table-layout: fixed`, `border-spacing`, `border-collapse`, `vertical-align`, `colSpan`, `rowSpan`, `caption`, `colgroup` e `col`.
+- **Mais CSS:** `text-align: justify` e `text-align-last`, `ex`, `sqrt()`, `sin()` e as outras em `calc()`, `:dir()`, `background-position-x` e `-y`, `overscroll-behavior: contain` e `none`.
+- **Ícones de fonte:** `@font-face` lê TTF, WOFF e WOFF2, e `content: "\e900"` mostra o ícone. O CSS do FontAwesome, do Material Icons ou do iconfont entra como está, e vão no programa só os
+  ícones que o app cita. O nome também serve: `<i class="material-icons">home</i>`.
+- **`<AppBar system title="Pedidos" className="topo" />`:** a barra original da janela fica, pintada com o `background` da classe e com o texto claro ou escuro pelo contraste, no Windows e no Mac.
+  No celular pinta só atrás do relógio.
+- **`unicode-range`:** uma família em vários arquivos, como no CSS do Google Fonts, funciona como no navegador.
+- **CSS que o motor não sabe desenhar para a compilação,** com arquivo, linha e o que usar. Antes era ignorado calado: um app que tinha uma dessas linhas agora precisa tirá-la.
+- **Corrigido na UI:** a lista de um `<select>` mais longa que a janela rola, com o dedo, a roda e o teclado.
+
+### Quebra
+
+- `<ul>`, `<menu>` e `<ol>` mostram marcador ou número. Para a lista como era: `list-style: none`.
+- Uma linha de CSS que o motor não sabe desenhar para a compilação. Tire a linha, ou use o que a mensagem diz.
 
 ## 0.0.7-beta · 2026-12-30
 

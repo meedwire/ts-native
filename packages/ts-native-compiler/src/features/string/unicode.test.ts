@@ -43,11 +43,11 @@ for (const body of accepted) test(`accepted: ${body}`, () => expect(compile(body
 function tables(body: string): string[] {
   const { messages, assembly } = compile(body, false);
   expect(messages).toEqual([]);
-  return ["CASE_LOWER", "UNICODE_CANONICAL", "UNICODE_COMPAT", "COLLATION_WEIGHTS"].filter((name) => assembly.includes(name));
+  return ["CASE_UPPER", "CASE_LOWER", "UNICODE_CANONICAL", "UNICODE_COMPAT", "COLLATION_WEIGHTS"].filter((name) => assembly.includes(name));
 }
 test("a program has only the tables it uses", () => {
   expect(tables("console.log(a.slice(1), a.split(b).length, a.trim());")).toEqual([]);
-  expect(tables("console.log(a.toUpperCase());")).toEqual(["CASE_LOWER"]);
+  expect(tables("console.log(a.toUpperCase());")).toEqual(["CASE_UPPER"]);
   expect(tables("console.log(a.toLocaleLowerCase(\"pt-BR\"));")).toEqual(["CASE_LOWER"]);
   expect(tables("console.log(a.normalize(), a.normalize(\"NFD\"));")).toEqual(["UNICODE_CANONICAL"]);
   expect(tables("console.log(a.normalize(\"NFKD\"));")).toEqual(["UNICODE_CANONICAL", "UNICODE_COMPAT"]);

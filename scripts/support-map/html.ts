@@ -20,11 +20,15 @@ export function htmlSupport(): HtmlSupport {
     if (one.name.startsWith("on") || one.name.startsWith("aria") || ONLY_DOM.has(one.name.toLowerCase()) || (ts.getCheckFlags(one) & ts.CheckFlags.Readonly) !== 0) return false;
     return (ts.getCombinedModifierFlags(one.valueDeclaration!) & ts.ModifierFlags.Readonly) === 0 && checker.getSignaturesOfType(typeOf(one), ts.SignatureKind.Call).length === 0;
   }).map((one) => plain(one.name));
-  const ours = new Map(checker.getPropertiesOfType(named("UIIntrinsicElements")).map((one) => [one.name, typeOf(one)]));
-  const tags = (name: string): ts.Symbol[] => checker.getPropertiesOfType(named(name)), html = tags("HTMLElementTagNameMap"), svg = tags("SVGElementTagNameMap").map((one) => one.name), marked = new Set(["a", "script", "style", "title"]);
+  // A tag typed as `UIRefused` is there for the message, and is not built: its type has a property that is a sentence.
+  const refused = (type: ts.Type): boolean => properties(type).some((name) => name.includes(" "));
+  // An attribute refused the same way is not one the element has.
+  const built = (type: ts.Type): string[] => (type.isUnion() ? type.types : [type]).flatMap((one) => checker.getPropertiesOfType(one).filter((x) => !refused(checker.getNonNullableType(typeOf(x)))).map((x) => x.name));
+  const ours = new Map(checker.getPropertiesOfType(named("UIIntrinsicElements")).map((one) => [one.name, typeOf(one)] as const).filter(([, type]) => !refused(type)));
+  const tags = (name: string): ts.Symbol[] => checker.getPropertiesOfType(named(name)), html = tags("HTMLElementTagNameMap").filter((one) => one.name !== "html" && one.name !== "body"), svg = tags("SVGElementTagNameMap").map((one) => one.name), marked = new Set(["a", "script", "style", "title"]);
   const base = new Set(properties(named("UIBaseAttributes"))), all = settable(named("HTMLElement")), onlyShared = new Set(all);
   const elements = html.filter((one) => ours.has(one.name)).map((one) => {
-    const has = [...new Set(properties(ours.get(one.name)!).filter((name) => !base.has(name) && !name.startsWith("on") && name !== "key").map(plain))], known = new Set([...has, ...[...base].map(plain)]);
+    const has = [...new Set(built(ours.get(one.name)!).filter((name) => !base.has(name) && !name.startsWith("on") && name !== "key").map(plain))], known = new Set([...has, ...[...base].map(plain)]);
     return { tag: one.name, has: has.sort(), lacks: [...new Set(settable(typeOf(one)).filter((name) => !onlyShared.has(name) && !known.has(name)))].sort() };
   });
   const events = [...new Set([...ours.values()].flatMap(properties).filter((name) => /^on[A-Z]/.test(name)))].sort(), known = new Set(events.map((name) => name.toLowerCase()));

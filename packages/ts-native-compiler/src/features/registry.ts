@@ -57,6 +57,7 @@ import { nativeDgramFeature } from "./dgram/index.ts";
 import { nativeTypedArrayFeature } from "./typedarray/index.ts";
 import { nativeRegExpFeature } from "./regexp/index.ts";
 import { nativeDateFeature } from "./date/index.ts";
+import { nativeIntlFeature } from "./intl/index.ts";
 
 export {
   nativeAsyncFeature,
@@ -113,7 +114,11 @@ export {
   nativeTypedArrayFeature,
   nativeRegExpFeature,
   nativeDateFeature,
+  nativeIntlFeature,
 };
+
+/** What the hosts of a library look up by name in the runtime of any feature. */
+export const namesCalledByHost = (): ReadonlySet<string> => new Set(featureRegistry.flatMap((feature) => "calledByHost" in feature ? feature.calledByHost ?? [] : []));
 
 // Shared allocator constants must initialize before any feature allocates globals.
 export const featureRegistry = [
@@ -171,5 +176,6 @@ export const featureRegistry = [
   nativeDgramFeature,
   nativeAsyncFeature,   // async transform runs after other intrinsic passes
   nativeProcessFeature, // after async and timers: replaces their end of main with the event loop
+  nativeIntlFeature,
   nativeDateFeature,    // after every feature whose runtime answers with a Date (fs, tls, crypto)
 ] as const;

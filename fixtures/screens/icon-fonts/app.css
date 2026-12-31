@@ -1,0 +1,23 @@
+.page { padding: 12px; font-family: Roboto; font-size: 16px; line-height: 24px; color: #202020; background: #ffffff; }
+.row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.big { font-size: 48px; }
+.small { font-size: 14px; }
+.blue { color: #1565c0; }
+.button { padding: 8px 12px; border-radius: 8px; background: #1565c0; color: #ffffff; }
+.button::before { content: "\e8b8"; font-family: Icons; font-size: 20px; margin-right: 8px; vertical-align: middle; }
+.in-text { font-family: Icons, Roboto; }
+.all { background: #ffffff; }
+.nav { display: block; height: 24px; width: 100%; border: none; background: #eeeeee; }
+.plain { font-family: Roboto; display: inline-flex; align-items: center; gap: 8px; border: none; font-size: 16px; }
+.mi.home::before { content: "home"; }
+.mi.spaced, .mi.none, .mi.refused { font-feature-settings: normal; }
+.mi.spaced { letter-spacing: 2px; }
+.mi.none { font-variant-ligatures: none; }
+.mi.refused { font-feature-settings: "liga" 0; }
+.mi.asked { font-feature-settings: "liga" 1; }
+.mi.ttf { font-family: "Icons Ttf"; }
+.middle { vertical-align: middle; }
+.mi.up { text-transform: lowercase; }
+.ranges { font-family: "Parts"; font-size: 24px; line-height: 32px; }
+.tall { font-size: 40px; line-height: normal; }
+.both { font-family: "Both"; }

@@ -10,7 +10,9 @@
     "runtime/generator.ts",
     "runtime/async-generator.ts",
     "runtime/microtask.ts",
-    "runtime/unsettled.ts"
+    "runtime/unsettled.ts",
+    "runtime/any.ts",
+    "runtime/with-resolvers.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -31,7 +33,8 @@
     "fixtures/checks/language/generator.ts",
     "fixtures/checks/language/generator_types.ts",
     "fixtures/checks/async/async_long_chain.ts",
-    "fixtures/checks/language/async_generator.ts"
+    "fixtures/checks/language/async_generator.ts",
+    "fixtures/checks/async/promise_any.ts"
   ],
   "matrixIds": [
     "async_basic",
@@ -52,7 +55,9 @@
     "async_long_chain",
     "async_long_chain_o2",
     "language_async_generator",
-    "language_async_generator_o2"
+    "language_async_generator_o2",
+    "async_promise_any",
+    "async_promise_any_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

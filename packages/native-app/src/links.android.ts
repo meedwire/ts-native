@@ -1,5 +1,5 @@
 // Android: the Intent of the Activity, read when it is first asked and each time the app comes to the front. An app that is already open gets
-// a new one only if its host keeps it (`setIntent` in `onNewIntent`): see KNOWN_ISSUES.
+// a new one because its host keeps it (`setIntent` in `onNewIntent`).
 import { activity } from "android:app";
 import { Intent } from "android:android.content";
 import { onActiveChange } from "./activity.ts";

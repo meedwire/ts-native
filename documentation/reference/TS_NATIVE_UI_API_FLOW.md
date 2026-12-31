@@ -64,7 +64,7 @@ thread da interface, no começo desse quadro. O host não tem código para isso,
 1. `cli.ts compile <entrada>` descobre o provider pelo `package.json` do `ts-native-ui-engine` (`nativeCompiler.virtualModuleProvider`). O
    compilador não conhece o nome do framework; o contrato está em [ARCHITECTURE.md](ARCHITECTURE.md).
 2. `program.ts` (`ts-native-ui-app`) escreve UM módulo: importa as páginas de `app/` (ou o componente exportado), junta os CSS importados
-   e os LÊ ali mesmo (`write-sheet.ts`: o app leva tabelas, e não o texto; `ready-sheet.ts` as relê), assa as fontes de `@font-face`, embute os SVG citados e gera as funções que o host chama (`nativeRenderFrame` no Android,
+   para no CSS que o motor ignoraria (`check-css.ts`, com arquivo e linha; §695 de KNOWN_ISSUES) e os LÊ ali mesmo (`write-sheet.ts`: o app leva tabelas, e não o texto; `ready-sheet.ts` as relê), assa as fontes de `@font-face`, embute os SVG citados e gera as funções que o host chama (`nativeRenderFrame` no Android,
    `ntui_host_*` no macOS, `runWindow` no Windows e no iOS).
 3. O JSX vira chamada de `jsx`/`jsxs`/`Fragment` de `ts-native-ui/jsx-runtime`, que o arquivo tem de importar. Uma expressão que lê estado e
    está no texto ou em `value` é embrulhada em `reactive(() => ...)`: por isso um sinal lido ali atualiza só aquele texto.
@@ -117,6 +117,8 @@ elemento comum não tem lugar.
 3. **Medir texto** (`text.ts`). Uma vez por conteúdo e fonte, em unidades da fonte. Mudar largura, tamanho ou alinhamento não relê caracteres.
 4. **Layout** (`layout.ts`, `out-of-flow.ts`). Blocos, linhas e flex em uma passada; depois os absolutos e fixos. `F_PLAIN_LINE` e
    `F_PLAIN_ITEM` marcam a linha flex comum e a levam pelo caminho curto (`plainFlex`).
+   Tabela (`F_TABLE`) é de `table-layout.ts`, que só entra no app que mostra uma: `useTables` o liga ao layout (`setTables`) e ao estilo (`setParts`). Do mesmo jeito entram a lista do `<select>` e do `<datalist>` (`useSelects`) e os números das listas (`useLists`): o programa do app os chama conforme o que as páginas citam.
+   Com `border-collapse: collapse`, `table-borders.ts` diz antes das larguras quem vence em cada aresta; a célula veste metade delas enquanto é medida e a tabela as pinta por cima das células.
 
 ## 6. Mudar um estado
 
@@ -297,6 +299,20 @@ ponto da janela ─► barPartAt (ts-native-ui-gpu/bar-part) ─► arrasta | mi
   janela, sem prova em aparelho; a navegação de três botões também não foi vista), só TypeScript, e a página cresce para o lugar livre; no iOS o controlador da janela responde ao sistema, e a linha de gestos é um pedido, não uma ordem. Nos
   computadores não faz nada.
 - Só a primeira janela tem a barra do app; as de `openWindow` têm a do sistema.
+
+**`<AppBar system title className>`** mantém a barra original do sistema e só diz como ela é. Na página vira um `<header>` fixo no topo, sem altura (a classe não muda isso), que leva a cor e o título.
+
+```text
+quadro que desenha ─► watchSystemBar (ts-native-ui-gpu/system-bar) lê a cor já resolvida e o título ─► mudou? ─► system-bar.ts do sistema pinta a janela
+```
+
+- **Quando olha.** Só num quadro que desenha, então a cor segue tema, `@media` e transição; montar, tirar ou trocar o título marca a página para o quadro seguinte. Página parada não faz nada. A barra é procurada só quando uma entra, sai ou muda de título; um quadro comum lê a cor e o lugar dela, sem criar objeto.
+- **Texto.** Claro ou escuro pela mesma conta das pontas do celular (`QuadWindow.light`). Fundo com transparência é somado ao da página; sem fundo, a barra fica como a do sistema e só o título muda.
+- **macOS** (`ts-native-ui-macos/src/system-bar.ts`): barra transparente sobre a cor da janela, e a aparência clara ou escura só na faixa, para os componentes do sistema na página não mudarem.
+- **Windows** (`ts-native-ui-windows/src/system-bar.ts`): `DwmSetWindowAttribute` com a cor da barra e do texto (Windows 11). O 10 recusa as duas e fica com a barra clara ou escura.
+- **Android e iOS:** é a faixa de `barStrips`, com altura zero na página. O título não aparece.
+- Só a primeira janela é pintada: dentro de `openWindow` a barra fica a do sistema (KNOWN_ISSUES §708).
+- Com um `<AppBar>` comum na tela, vale o comum. O código que pinta só entra no app com `AppBar` e a palavra `system` (`paintsSystemBar`). `children` com `system` é erro de tipo.
 
 ## 10. O que o host faz
 

@@ -12,7 +12,17 @@ export interface AppBarProps {
   style?: InlineStyle;
   // "bottom": the one of the tabs of a phone. Only the one at the top is the bar of a window. On a phone the color of each goes on behind what the system writes.
   side?: "top" | "bottom";
+  system?: false;
   children?: UIPropChildren;
+}
+/** The bar of the system stays, with the `background` of this one. It has nothing of the app in it, so it takes no `children`. */
+export interface SystemAppBarProps {
+  system: true;
+  /** What the window is called. Without it, the name of the app. A phone writes none. */
+  title?: string;
+  id?: string;
+  className?: string;
+  style?: InlineStyle;
 }
 export interface WindowControlsProps { className?: string }
 
@@ -33,12 +43,14 @@ export interface BarState {
   right: Signal<number>;
   drawsControls: Signal<boolean>;
   fills: Signal<boolean>;
+  // The bar of the system may have to look otherwise, though the page looks the same.
+  painted: (() => void) | undefined;
 }
 let barOfThisApp: BarState | undefined = undefined;
 export function barOfApp(): BarState {
   let now = barOfThisApp;
   if (now === undefined) {
-    now = { host: undefined, mounted: 0, left: signal(0), right: signal(0), drawsControls: signal(false), fills: signal(false) };
+    now = { host: undefined, mounted: 0, left: signal(0), right: signal(0), drawsControls: signal(false), fills: signal(false), painted: undefined };
     barOfThisApp = now;
   }
   return now;
@@ -60,7 +72,20 @@ function heard(): void {}
 function roomOf(px: number): UINode { return px > 0 ? jsx("div", { className: "ntui-bar-room", style: { width: px, flexShrink: 0 } }) : ""; }
 /** The class of a bar that moves the window. */
 export const BAR_CLASS = "ntui-app-bar", BOTTOM_CLASS = "ntui-bottom-bar";
-export function AppBar(props: AppBarProps): UINode {
+/** The class of what says how the bar of the system looks. */
+export const SYSTEM_CLASS = "ntui-system-bar";
+// At the top of the page and with no height, whatever its class says: on a phone the color goes on behind the clock from there.
+function systemBar(props: SystemAppBarProps): UINode {
+  const { id, className = "", style, title } = props, repaint = (): void => barOfApp().painted?.();
+  repaint();
+  endWithOwner(repaint);
+  return jsx("header", {
+    id, title, className: BAR_CLASS + " " + SYSTEM_CLASS + " " + className, onLayout: heard,
+    style: { ...style, position: "fixed", top: 0, left: 0, width: "100%", height: 0, minWidth: 0, minHeight: 0, margin: 0, padding: 0, border: "0", overflow: "hidden" },
+  });
+}
+export function AppBar(props: AppBarProps | SystemAppBarProps): UINode {
+  if (props.system === true) return systemBar(props);
   const { id, className = "", style, side = "top", children } = props;
   if (side === "bottom") return jsx("nav", { id, className: BOTTOM_CLASS + " " + className, style, onLayout: heard, children });
   const bar = barOfApp();

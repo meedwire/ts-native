@@ -40,6 +40,9 @@ export function tabularFace(face: number): number {
   return fontFaceMetrics(face).tabularAdvances.length > 0 ? face | TABULAR_FACE : face;
 }
 
+// And the one that shows the names of icons as one letter each (`icon-words.ts`).
+export const WORD_FACE = 1024;
+
 // The face that lends the letters FACE does not have: the default one, in the weight nearest to its own.
 export function spareFace(face: number): number {
   const id = face & (TABULAR_FACE - 1);

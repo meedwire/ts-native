@@ -25,7 +25,7 @@ const S_PART = 40, S_BOUNDS = 56, S_ROWS = 72, S_LESS = 120;
 const SIDE = 64;
 // The frames a texture waits for another use.
 const PATIENCE = 30;
-const NOTHING = { r: 0, g: 0, b: 0, a: 0 };
+const CLEAR_COLOR = { r: 0, g: 0, b: 0, a: 0 };
 // WEIGHTS: a deviation, and the thirteen numbers of its blur.
 const WEIGHTS = 64, KNOWN_WEIGHTS = 16;
 
@@ -74,7 +74,7 @@ export class QuadFilters {
   passCount = 0;
   pool: Drawn[] = [];
   made: Made[] = [];
-  page: GPUColor = NOTHING;
+  page: GPUColor = CLEAR_COLOR;
   // How many patches were made again in this frame.
   remade = 0;
 
@@ -219,7 +219,7 @@ export class QuadFilters {
     one.key = key;
     one.by = 1;
     let drawn = this.take(width, height);
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: drawn.picture.view, clearValue: mem.readI32(patch, PT_PAGE) !== 0 ? this.page : NOTHING, loadOp: "clear", storeOp: "store" }] });
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: drawn.picture.view, clearValue: mem.readI32(patch, PT_PAGE) !== 0 ? this.page : CLEAR_COLOR, loadOp: "clear", storeOp: "store" }] });
     pass.setViewport(-left, -top, frame.width, frame.height, 0, 1);
     pass.setScissorRect(0, 0, width, height);
     pass.setBindGroup(0, this.regionGroup(index));
@@ -320,7 +320,7 @@ export class QuadFilters {
     return at;
   }
   private through(encoder: GPUCommandEncoder, program: number, from: Drawn, to: Drawn, across: number, down: number, whole = true): GPURenderPassEncoder {
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: to.picture.view, clearValue: NOTHING, loadOp: "clear", storeOp: "store" }] });
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: to.picture.view, clearValue: CLEAR_COLOR, loadOp: "clear", storeOp: "store" }] });
     pass.setViewport(0, 0, across, down, 0, 1);
     pass.setScissorRect(0, 0, across, down);
     pass.setBindGroup(0, this.renderer.layerTables);

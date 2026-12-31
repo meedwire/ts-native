@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { clearTree } from "./compose";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { signal } from "@meedwire/ts-native-ui";
@@ -8,6 +9,9 @@ import { reserveRegion } from "./memory";
 import { Q_BITS, Q_BOX, Q_EDGES, Q_FILL, Q_GLYPH, Q_LINE, Q_RECT, Q_SHAPE, QUAD, groupCount } from "./paint";
 import { fillSheet, rasterize, type Coverage } from "./raster";
 import { Screen } from "./screen";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 const W = 240, H = 260, quads = reserveRegion(100 * QUAD), one = reserveRegion(QUAD);
 const sheet = { width: SHEET_WIDTH, height: sheetHeight, data: new Uint8Array(SHEET_WIDTH * sheetHeight) };

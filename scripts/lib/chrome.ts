@@ -72,6 +72,8 @@ export async function openTab(address: string): Promise<Tab> {
     return got.result.value as T;
   };
   await send("Page.enable");
+  // Chrome hides a tab when another opens, and a hidden one draws no frame: a picture of it might never come.
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   return {
     send, value,
     async show(file, width, height, scale = 1) {

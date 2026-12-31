@@ -93,10 +93,10 @@ function cutPointer(call: ts.CallExpression, checker: ts.TypeChecker): string | 
 }
 
 function isCollection(type: ts.Type): boolean {
-  return isNativeModuleType(type, ["Map", "NativeMapIterator"], "native:map") || isNativeModuleType(type, ["Set", "NativeSetIterator"], "native:set");
+  return isNativeModuleType(type, ["Map", "NativeMapIterator"], "native:map") || isNativeModuleType(type, ["Set", "NativeSetIterator"], "native:set") || isNativeModuleType(type, ["Date"], "native:date");
 }
 
-/** A method of a `Map`, of a `Set` or of an iterator of one is a function of the runtime that its call names: there is no such property to read. */
+/** A method of a `Map`, of a `Set`, of an iterator of one or of a `Date` is a function of the runtime that its call names: there is no such property to read. */
 function readsCollectionMethod(node: ts.Node, checker: ts.TypeChecker): boolean {
   if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
     return isCollection(checker.getTypeAtLocation(node.parent)) && checker.getTypeAtLocation(node.name).getCallSignatures().length > 0;
@@ -108,11 +108,11 @@ function readsCollectionMethod(node: ts.Node, checker: ts.TypeChecker): boolean 
 
 const ITERABLES: ReadonlySet<string> = new Set(["Iterable", "IterableIterator", "Iterator", "IteratorObject"]);
 
-/** `Array.from(x)` and `Object.groupBy(x, f)`: the lowering lists what they are given. */
+/** `Array.from(x)`, `Object.groupBy(x, f)` and `Map.groupBy(x, f)`: the lowering lists what they are given. */
 function listsItsArgument(node: ts.Node): boolean {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || !ts.isIdentifier(node.expression.expression)) return false;
   const { name, expression: owner } = node.expression;
-  return owner.text === "Array" && name.text === "from" || owner.text === "Object" && name.text === "groupBy";
+  return owner.text === "Array" && name.text === "from" || name.text === "groupBy";
 }
 
 /** `new Uint8Array(x)`, `Uint8Array.from(x)`. */
@@ -271,9 +271,6 @@ export function unfaithfulSyntax(node: ts.Node, checker: ts.TypeChecker): string
     return "`for await` de uma string ainda não é suportado no modo TS Native Strong; escreva `for await (const letra of [...texto])`";
   }
   if (ts.isExpression(node) && !isTagName(node) && entersDisposable(node, checker)) return FREED_BY_SYSTEM;
-  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && /^(Async)?DisposableStack$/.test(node.expression.text) && checker.getSymbolAtLocation(node.expression)?.declarations?.every((one) => one.getSourceFile().isDeclarationFile) === true) {
-    return `\`${node.expression.text}\` ainda não é suportado; declare um \`using\` para cada recurso`;
-  }
   if (losesOwnSymbol(node, checker)) {
     return "a cópia de um objeto com `[Symbol.iterator]` ou `[Symbol.dispose]` ainda não leva esse método; copie os campos pelo nome e escreva o método no objeto novo";
   }
@@ -292,13 +289,13 @@ export function unfaithfulSyntax(node: ts.Node, checker: ts.TypeChecker): string
     return "chave calculada em object literal só com uma constante no modo TS Native Strong; para chave que muda, use Map";
   }
   if (readsCollectionMethod(node, checker)) {
-    return "um método de `Map`, `Set` ou de um iterador deles só pode ser chamado direto no valor (`mapa.get(chave)`), não lido como função; use uma arrow";
+    return "um método de `Map`, `Set`, de um iterador deles ou de `Date` só pode ser chamado direto no valor (`mapa.get(chave)`), não lido como função; use uma arrow";
   }
   if (ts.isExpression(node) && entersIterable(node, checker)) {
     return "um `Iterable` é percorrido por índice no modo TS Native Strong, e este valor não é um array; passe `[...valor]` ou declare o tipo dele";
   }
   if (ts.isExpression(node) && usesTemplateStringsAsArray(node, checker)) {
-    return "as strings de um tagged template só têm índice, `length` e `raw` no modo TS Native Strong; métodos de array e iteração não são suportados";
+    return "as strings de um tagged template só têm índice, `length` e `raw` no modo TS Native Strong; métodos de array e iteração não são suportados; use `for (let i = 0; i < strings.length; i++)`";
   }
   return null;
 }

@@ -25,7 +25,8 @@ Quando os filhos vêm um abaixo do outro (`goesDown`), a pintura vai direto ao p
 | Momento | O que acontece |
 | --- | --- |
 | Toca | O elemento fica pressionado depois de 80 ms (`PRESS_AFTER`), para não piscar em quem só quer rolar. Se a caixa tocada voava, para ali, e esse toque não clica. O mouse, e o dedo fora dela, clicam enquanto ela segue |
-| Anda mais de 8 px (`SLOP`) | Deixa de ser toque (`strayed`), mesmo que nada role e que o dedo volte. `scrollerFrom` procura, do ponto para cima, a primeira caixa que pode andar naquele sentido; sem nenhuma, a página. O eixo é o de maior movimento |
+| Anda mais de 8 px (`SLOP`) | Deixa de ser toque (`strayed`), mesmo que nada role e que o dedo volte. `scrollerFrom` procura, do ponto para cima, a primeira caixa que pode andar naquele sentido, também uma que o elemento faz para si (a lista de um `<select>`, as colunas da hora); sem nenhuma, a página. O eixo é o de maior movimento |
+| `overscroll-behavior` | Uma caixa que rola (`auto`, `scroll` ou `hidden`) com `contain` ou `none` naquele eixo segura o gesto e a roda no fim dela: `scrollerFrom` não sobe dela, nem vai à página, mesmo sem ter o que rolar. Como no Chrome, `clip` e `visible` não seguram. As caixas de dentro continuam passando para ela |
 | `touch-action` | O eixo que o CSS não deixa não rola, e aquele gesto não passa a rolar depois ([TS_NATIVE_UI_INPUT_FLOW.md](TS_NATIVE_UI_INPUT_FLOW.md) §7). Quem ouve `onPointer*` recebe `pointercancel` quando a rolagem leva o dedo |
 | Segura e arrasta | A posição segue o dedo, descontados os 8 px |
 | Solta | `glide`: a velocidade vem da reta que melhor passa pelos últimos 100 ms. Abaixo de 50 px/s não há arremesso |

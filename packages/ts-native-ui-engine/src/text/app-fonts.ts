@@ -102,6 +102,12 @@ export function appFaceMetrics(faceId: number): BundledFaceMetrics | undefined {
   return entry === undefined ? undefined : entry.bake.metrics;
 }
 
+const NO_POINTS: readonly number[] = [];
+export function appFacePoints(faceId: number): readonly number[] {
+  const entry = __ntui_app_faces[faceId - APP_FACE_FIRST_ID];
+  return entry === undefined ? NO_POINTS : entry.bake.points;
+}
+
 export function hasAppFontFamilyKey(key: string): boolean {
   let i = 0;
   while (i < __ntui_app_faces.length) {

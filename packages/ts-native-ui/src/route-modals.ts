@@ -1,4 +1,5 @@
 // `presentation: "modal"`: the screen opens over the page, that stays as it is behind it, and has a history of its own.
+import type { InlineStyle } from "./inline-style.ts";
 import { jsx } from "./jsx.ts";
 import { oneNode, type UINode } from "./nodes.ts";
 import { opensApart, routeTo } from "./route-apart.ts";
@@ -55,7 +56,7 @@ function ModalPage({ modal }: { modal: Modal }): UINode {
   const { route, stack } = modal, page = jsx("div", { className: "ntui-stack-page", style: { flex: 1, minHeight: 0, overflow: "auto" }, children: route.line?.outlet() ?? "" });
   return jsx(RouteScope, { route, children: oneNode([jsx(StackHeader, { stack }), page]) });
 }
-const WHOLE = { display: "flex", flexDirection: "column", overflow: "hidden", width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%", margin: 0, padding: 0, borderWidth: 0 };
+const WHOLE = { display: "flex", flexDirection: "column", overflow: "hidden", width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%", margin: 0, padding: 0, borderWidth: 0 } satisfies InlineStyle;
 const THROUGH = { ...WHOLE, backgroundColor: "transparent" };
 function ModalsShown(): UINode {
   return oneNode(modals.get().map((modal) => {

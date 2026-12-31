@@ -1,5 +1,5 @@
 // Random trees in which texts change one at a time: laying out the change has to give what laying out everything gives.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import type { UIElement } from "@meedwire/ts-native-ui";
@@ -12,6 +12,9 @@ import { StyleBook } from "./styles";
 import { AUTO, B_STALE, F_NONE, N_AUTO, N_BITS, N_CONTAINER, N_H, N_SPAN, N_TEXT, N_W, N_X, N_Y, NODE, PX, S_FLAGS, styleOf } from "./tables";
 import { measureText } from "./text";
 import { layoutChange } from "./update";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 let seed = 1;
 function random(n: number): number { seed = (seed * 48271) % 2147483647; return seed % n; }

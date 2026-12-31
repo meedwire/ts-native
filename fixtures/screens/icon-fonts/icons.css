@@ -1,0 +1,35 @@
+/* As the stylesheet of a library of icons: one `src` for old browsers and another after it, and a class for each icon. */
+@font-face {
+  font-family: "Icons";
+  src: url("./assets/fonts/icons.eot?v=1");
+  src: url("./assets/fonts/icons.eot?#iefix&v=1") format("embedded-opentype"), url("./assets/fonts/icons.woff2?v=1") format("woff2"), url("./assets/fonts/icons.woff?v=1") format("woff"), url("./assets/fonts/icons.ttf?v=1") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face { font-family: "Icons Woff"; src: url("./assets/fonts/icons.woff") format("woff"); }
+@font-face { font-family: "Icons Ttf"; src: url("./assets/fonts/icons.ttf") format("truetype"); }
+.icon, [class^="ic-"], [class*=" ic-"] {
+  display: inline-block; font: normal normal normal 24px/1 Icons; speak: none; font-variant: normal; text-transform: none; text-rendering: auto;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+.ic-home::before { content: "\e88a"; }
+.ic-search:before { content: "\e8b6"; }
+.ic-star::after { content: "\e838"; }
+.ic-half { --ic: "\e839"; }
+.ic-half::before { content: var(--ic); }
+.ic-work:before { content: "\ea09"; }
+.ic-menu:before { content: "\e5d2"; }
+.woff { font-family: "Icons Woff"; }
+.ttf { font-family: "Icons Ttf"; }
+/* As the one of Material Icons. */
+.mi {
+  font-family: "Icons"; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block;
+  white-space: nowrap; word-wrap: normal; direction: ltr; -webkit-font-feature-settings: "liga"; -webkit-font-smoothing: antialiased;
+}
+/* As the stylesheet of Google Fonts, with the icons in the same family. */
+@font-face { font-family: "Parts"; src: url("./assets/fonts/text-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: "Parts"; src: url("./assets/fonts/text-latin.ttf") format("truetype"); unicode-range: U+0000-00FF, U+0131; }
+@font-face { font-family: "Parts"; src: url("./assets/fonts/icons.woff2") format("woff2"); unicode-range: U+E000-F8FF; }
+@font-face { font-family: "Both"; src: url("./assets/fonts/text-latin.ttf"); }
+@font-face { font-family: "Both"; src: url("./assets/fonts/text-latin-ext.woff2"); }

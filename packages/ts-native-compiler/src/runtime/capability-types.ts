@@ -37,6 +37,8 @@ export interface NativeMapRuntimeCapabilities {
   forEach: boolean;
   iterator: boolean;
   fullObject: boolean;
+  /** The program calls `Map.groupBy` (runtime/group-by.ts). */
+  groupBy: boolean;
 }
 
 export interface NativeSetRuntimeCapabilities {
@@ -104,7 +106,15 @@ export interface NativeArrayRuntimeCapabilities {
 }
 
 /** The file of each, in `features/globals/runtime`. */
-export type LibraryRuntime = "clone" | "frozen" | "group-by" | "number-locale" | "own-property" | "prototype" | "string-concat";
+export type LibraryRuntime = "clone" | "error-cause" | "frozen" | "group-by" | "own-property" | "prototype" | "string-concat";
+
+/** The file of each, in `features/intl/runtime`. */
+export type IntlRuntime = "collator" | "collator-spanish" | "date" | "instant" | "language-names" | "list" | "locale" | "names" | "number" | "plural" | "relative" | "spanish" | "zone";
+
+export interface NativeIntlRuntimeCapabilities {
+  /** The pieces of `Intl` that a source of the program uses. */
+  used: IntlRuntime[];
+}
 
 export interface NativeGlobalsRuntimeCapabilities {
   /** A source calls Number(), parseInt, parseFloat, isNaN, isFinite, Number.*, Math.abs/round/trunc/sign/sqrt/log/exp/log2/log10/pow or uses `**`. */
@@ -232,6 +242,8 @@ export interface NativeRegExpRuntimeCapabilities {
   used: boolean;
   /** One of them has a `\p{…}`, or a pattern that can have one. */
   properties: boolean;
+  /** The program reads `m.groups`. */
+  groups: boolean;
 }
 
 export interface NativeTypedArrayRuntimeCapabilities {
@@ -259,6 +271,10 @@ export interface NativeAsyncRuntimeCapabilities {
   generators: boolean;
   /** Or an `async function*`, or a `for await` over what may not be async (runtime/async-generator.ts). */
   asyncGenerators: boolean;
+  /** A source calls `Promise.any` (runtime/any.ts). */
+  any: boolean;
+  /** The program calls `Promise.withResolvers` (runtime/with-resolvers.ts). */
+  withResolvers: boolean;
 }
 
 export interface NativeThreadsRuntimeCapabilities {
@@ -355,6 +371,7 @@ export interface RuntimeCapabilityManifest {
   nativeDgram: NativeDgramRuntimeCapabilities;
   nativeTypedArray: NativeTypedArrayRuntimeCapabilities;
   nativeRegExp: NativeRegExpRuntimeCapabilities;
+  nativeIntl: NativeIntlRuntimeCapabilities;
   nativeThreads: NativeThreadsRuntimeCapabilities;
   nativeTimers: NativeTimersRuntimeCapabilities;
   nativeGc: NativeGcRuntimeCapabilities;
@@ -400,6 +417,7 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       forEach: false,
       iterator: false,
       fullObject: false,
+      groupBy: false,
     },
     nativeSet: {
       constructor: false,
@@ -533,9 +551,10 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
     nativeTypedArray: {
       used: false,
     },
+    nativeIntl: { used: [] },
     nativeRegExp: {
       used: false,
-      properties: false,
+      groups: false, properties: false,
     },
     nativeAsync: {
       hasAsync: false,
@@ -543,6 +562,8 @@ export function createEmptyRuntimeCapabilityManifest(): RuntimeCapabilityManifes
       moduleAwait: false,
       generators: false,
       asyncGenerators: false,
+      any: false,
+      withResolvers: false,
     },
     nativeThreads: {
       used: false,

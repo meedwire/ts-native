@@ -1,6 +1,7 @@
 /**
  * Feature module contracts for compile pipeline composition.
  */
+import type { MembersOf } from "./module-members.ts";
 import ts from "typescript";
 import type { TopLevelStmt } from "../ir/nodes.ts";
 import type { RuntimeCapabilityManifest } from "../runtime/capability-types.ts";
@@ -128,8 +129,14 @@ export interface FeatureModule<TBindings, TCapabilities> {
    * `const` alias for it, since no runtime value carries that name.
    */
   importsLoweredBySymbol?: readonly string[];
+  /**
+   * Functions of the runtime of this feature that the host of a library looks up by name (`dlsym`, `GetProcAddress`) and that are not `abi.c`. Nothing in the
+   * program names them, so `pipeline/unreached-declarations.ts` keeps what is here; `pipeline/host-names.test.ts` tells of one that is missing.
+   */
+  calledByHost?: readonly string[];
   systemModules?: SystemModules;
-  collectBindings(program: ts.Program): TBindings;
+  /** `membersOf`: what the program takes of the object that `import x from` or `import * as x from` binds. */
+  collectBindings(program: ts.Program, membersOf: MembersOf): TBindings;
   /** The permissions that Android asks of an app for what the program does with this feature. */
   androidPermissions?(bindings: TBindings): readonly string[];
   collectRuntimeCapabilities(

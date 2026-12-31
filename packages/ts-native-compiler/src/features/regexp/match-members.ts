@@ -1,11 +1,13 @@
 /**
- * `index` and `indices` of what `exec`, `match` and `matchAll` give: a list
+ * `index`, `indices` and `groups` of what `exec`, `match` and `matchAll` give: a list
  * carries no other property, so the lowering sends the read to the runtime,
- * which kept both with the list (`runtime/index.ts`).
+ * which kept them with the list (`runtime/index.ts`, `runtime/groups.ts`).
  */
 import ts from "typescript";
 
-const READERS = new Map([["index", "__ntsc_regexp_match_index"], ["indices", "__ntsc_regexp_match_indices"]]);
+/** Kept only in a program that reads it. */
+export const GROUPS = "groups";
+const READERS = new Map([["index", "__ntsc_regexp_match_index"], ["indices", "__ntsc_regexp_match_indices"], [GROUPS, "__ntsc_regexp_match_groups"]]);
 export const MATCH_TYPES: readonly string[] = ["RegExpExecArray", "RegExpMatchArray"];
 
 function isOfMatch(declaration: ts.Declaration): boolean {
@@ -31,7 +33,7 @@ export function memberOf(expression: ts.Node, key: string, checker: ts.TypeCheck
 }
 
 /** The runtime function that `m.index` or `m["index"]` reads with, or null when it is not a read of a match. */
-export function matchReaderAt(node: ts.PropertyAccessExpression | ts.ElementAccessExpression, checker: ts.TypeChecker): string | null {
+export function matchReaderAt(node: ts.PropertyAccessExpression | ts.ElementAccessExpression, checker: ts.TypeChecker, only?: string): string | null {
   const key = ts.isPropertyAccessExpression(node) ? node.name.text : ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : "";
-  return READERS.has(key) ? matchReader(memberOf(node.expression, key, checker)) : null;
+  return READERS.has(key) && (only === undefined || key === only) ? matchReader(memberOf(node.expression, key, checker)) : null;
 }

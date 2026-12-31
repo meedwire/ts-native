@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { openFont } from "./font-file.ts";
 import { packOutline } from "./outlines";
 import { readTtf } from "./ttf-reader";
 import type { TtfFont } from "./ttf-reader";
@@ -64,6 +65,10 @@ export type BakeOptions = {
   readonly fallbackTtf?: Uint8Array;
   /** o fallback so cobre codepoints <= este valor (fixtures pequenas: 126 = so ASCII); padrao: todos */
   readonly fallbackMaxCodepoint?: number;
+  /** What else the app shows of this font, besides the letters of every face: the ones that the font has come in `points`. */
+  readonly points?: Iterable<number>;
+  /** The names that the font shows as one drawing each (`iconNames`). */
+  readonly words?: readonly string[];
   /** nome curto da face, so para diagnostico */
   readonly label?: string;
 };
@@ -73,12 +78,49 @@ function glyphForCodepoint(font: TtfFont, cp: number): number | undefined {
   return id === undefined || id === 0 ? undefined : id;
 }
 
+// The place of a word among the letters: a point of plane 16, that no text has. A word has the same one in every font.
+const WORD_POINTS = 0x100000, wordPoints = new Map<string, number>();
+function pointOfWord(word: string): number {
+  const known = wordPoints.get(word) ?? WORD_POINTS + wordPoints.size;
+  wordPoints.set(word, known);
+  return known;
+}
+/**
+ * The words that a font of icons shows as one drawing each, of those that the app has. A text goes from its start by the longest ligature; only one with nothing
+ * left over is the name of an icon, or of some. A font of text has ligatures too (`ffi`): it is one of icons when it has a longer one.
+ */
+export function iconNames(font: TtfFont, said: () => ReadonlySet<string>): string[] {
+  const { words } = font.ligatures(), out = new Set<string>();
+  let longest = 0;
+  for (const word of words.keys()) longest = Math.max(longest, word.length);
+  if (longest <= 4) return [];
+  for (const text of [...said()].sort()) {
+    const found: string[] = [];
+    let i = 0;
+    while (i < text.length) {
+      let n = Math.min(longest, text.length - i);
+      while (n > 0 && !words.has(text.slice(i, i + n))) n -= 1;
+      if (n === 0) break;
+      found.push(text.slice(i, i + n));
+      i += n;
+    }
+    if (i === text.length) for (const word of found) out.add(word);
+  }
+  return [...out];
+}
+
 export function bakeAppFont(ttf: Uint8Array, options: BakeOptions = {}): AppFontBake {
-  const font = readTtf(ttf), fallback = options.fallbackTtf === undefined ? null : readTtf(options.fallbackTtf), upem = font.unitsPerEm;
+  return bakeFont(readTtf(ttf), createHash("sha1").update(ttf).digest("hex"), options);
+}
+/** DIGEST: of the files of the font. */
+export function bakeFont(font: TtfFont, digest: string, options: BakeOptions = {}): AppFontBake {
+  const fallback = options.fallbackTtf === undefined ? null : readTtf(options.fallbackTtf), upem = font.unitsPerEm;
   // ASCII, and then the others that the engine knows, in the order of `fontExtraAdvanceCodepoints`.
-  const points = [...Array.from({ length: 95 }, (_, i) => 32 + i), ...fontExtraAdvanceCodepoints()], advances: number[] = [];
+  const listed = [...Array.from({ length: 95 }, (_, i) => 32 + i), ...fontExtraAdvanceCodepoints()], known = new Set(listed), advances: number[] = [];
+  const extra = [...new Set(options.points ?? [])].filter((point) => point > 126 && !known.has(point) && glyphForCodepoint(font, point) !== undefined).sort((a, b) => a - b);
+  const icons = font.ligatures(), words = (options.words ?? []).map((word) => ({ word, point: pointOfWord(word), glyph: icons.words.get(word)! })).sort((a, b) => a.point - b.point);
   let outlines = "", fallbackCount = 0, missingCount = 0;
-  for (const point of points) {
+  for (const point of [...listed, ...extra]) {
     const own = glyphForCodepoint(font, point), allowed = options.fallbackMaxCodepoint === undefined || point <= options.fallbackMaxCodepoint;
     const theirs = own === undefined && fallback !== null && allowed ? glyphForCodepoint(fallback, point) : undefined;
     if (own !== undefined) {
@@ -95,6 +137,10 @@ export function bakeAppFont(ttf: Uint8Array, options: BakeOptions = {}): AppFont
       outlines += packOutline(null);
       missingCount += 1;
     }
+  }
+  for (const { glyph } of words) {
+    advances.push(font.advances[glyph]!);
+    outlines += packOutline(font.glyphOutline(glyph));
   }
   // The digits of equal width (`tabular-nums`), when the font has them and the plain ones are not so already.
   const digits = Array.from({ length: 10 }, (_, d) => glyphForCodepoint(font, 48 + d) ?? 0), tabularAdvances: number[] = [];
@@ -113,11 +159,10 @@ export function bakeAppFont(ttf: Uint8Array, options: BakeOptions = {}): AppFont
     const gb = glyphForCodepoint(font, b);
     return ga === undefined || gb === undefined ? 0 : font.pairKern(ga, gb);
   });
-  const digest = createHash("sha1").update(ttf).digest("hex").slice(0, 8);
   const label = (options.label ?? "font").toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return {
     metrics: {
-      family: `app-${label}-${digest}`,
+      family: `app-${label}-${digest.slice(0, 8)}`,
       baseSize: upem,
       ascent: font.ascender,
       descent: -font.descender,
@@ -131,6 +176,9 @@ export function bakeAppFont(ttf: Uint8Array, options: BakeOptions = {}): AppFont
       tabularAdvances,
       outlines,
     },
+    points: [...extra, ...words.map(({ point }) => point)],
+    words: words.map(({ word }) => word),
+    wordsAlways: words.length > 0 && icons.required,
     fallbackGlyphCount: fallbackCount,
     missingGlyphCount: missingCount,
   };
@@ -138,7 +186,7 @@ export function bakeAppFont(ttf: Uint8Array, options: BakeOptions = {}): AppFont
 
 export function bakeAppFontFile(ttfPath: string, options: BakeOptions & { fallbackPath?: string } = {}): AppFontBake {
   const fallbackTtf = options.fallbackTtf ?? (options.fallbackPath === undefined ? undefined : new Uint8Array(readFileSync(options.fallbackPath)));
-  return bakeAppFont(new Uint8Array(readFileSync(ttfPath)), { ...options, fallbackTtf });
+  return bakeAppFont(openFont(new Uint8Array(readFileSync(ttfPath)), ttfPath), { ...options, fallbackTtf });
 }
 
 function appFontLiteral(values: readonly number[]): string {
@@ -164,6 +212,9 @@ export function emitAppFontBakeModule(exportName: string, bake: AppFontBake, typ
   lines.push("  metrics: {");
   lines.push(...metricLines(bake.metrics).map((line) => `    ${line}`));
   lines.push("  },");
+  lines.push(`  points: ${appFontLiteral(bake.points)},`);
+  lines.push(`  words: ${JSON.stringify(bake.words)},`);
+  lines.push(`  wordsAlways: ${bake.wordsAlways},`);
   lines.push(`  fallbackGlyphCount: ${bake.fallbackGlyphCount},`);
   lines.push(`  missingGlyphCount: ${bake.missingGlyphCount},`);
   lines.push("};");

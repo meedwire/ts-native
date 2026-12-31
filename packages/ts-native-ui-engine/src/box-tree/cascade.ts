@@ -8,7 +8,7 @@ import { INHERITED, UNSET, readEntries } from "./ready-sheet";
 import type { Declaration, ParsedScalarValue, ParsedSelector, ParsedValue, SelectorComponent, SelectorNode, SelectorPart, StyleRule, Stylesheet } from "@meedwire/ts-native-ui-css";
 import {
   SELECTOR_STATE_ACTIVE, SELECTOR_STATE_TAKES_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_INTERACTION_MASK, VAR_PENDING_VALUE, boxItemsFromValue, evaluateMediaSignature, gapItemsFromValue, isCustomPropertyName, matchesSelector,
-  mediaSignatureActive, matchesSelectorParts, parse, parseBorderComponents, parseClipPath, parseContent, parseDeclarationSet, resolveVarText, stateBitOf, tagStyle,
+  mediaSignatureActive, matchesSelectorParts, parse, parseBorderComponents, parseClipPath, parseContent, parseDeclarationSet, resolveVarText, stateBitOf, tagStyle, TAG_STYLES,
   splitGrid, splitGridLines, splitGridTemplate,
 } from "@meedwire/ts-native-ui-css";
 
@@ -43,9 +43,15 @@ export const C_DECORATION_STYLE = 137, C_DECORATION_THICK = 138, C_UNDERLINE_OFF
 // Of `::before` and `::after`.
 export const C_CONTENT = 140;
 export const C_CLIP_PATH = 141;
-// Only whether it is `none`: what has a marker is a <summary>.
+// The type of the marker of a list item and, further on, whether it is inside the line. A <summary> only reads whether it is `none`.
 export const C_LIST_STYLE = 142, C_FIELD_SIZING = 143, C_TOUCH_ACTION = 144;
-export const C_COUNT = 145;
+export const C_BACKGROUND_X = 145, C_BACKGROUND_Y = 146, C_TEXT_ALIGN_LAST = 147;
+export const C_OVERSCROLL_X = 148, C_OVERSCROLL_Y = 149;
+export const C_FONT_LIGATURES = 150, C_FONT_FEATURES = 151;
+// Of a table, all inherited but the layout.
+export const C_SPACING = 152, C_COLLAPSE = 153, C_TABLE_LAYOUT = 154, C_CAPTION_SIDE = 155, C_EMPTY_CELLS = 156;
+export const C_LIST_POSITION = 157;
+export const C_COUNT = 158;
 
 const cascadeNames: string[] = [
   "display", "position", "box-sizing", "width", "height", "min-width", "min-height", "max-width", "max-height",
@@ -69,11 +75,13 @@ const cascadeNames: string[] = [
   "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end", "justify-items", "justify-self",
   "translate", "rotate", "scale", "text-overflow", "-webkit-line-clamp", "font-variant-numeric",
   "background-position", "background-size", "background-repeat", "background-origin", "background-clip", "text-shadow", "overflow-wrap", "word-break", "-hint-color", "filter", "backdrop-filter",
-  "text-decoration-style", "text-decoration-thickness", "text-underline-offset", "content", "clip-path", "list-style-type", "field-sizing", "touch-action",
+  "text-decoration-style", "text-decoration-thickness", "text-underline-offset", "content", "clip-path", "list-style-type", "field-sizing", "touch-action", "background-position-x", "background-position-y", "text-align-last", "overscroll-behavior-x", "overscroll-behavior-y", "font-variant-ligatures", "font-feature-settings",
+  "border-spacing", "border-collapse", "table-layout", "caption-side", "empty-cells", "list-style-position",
 ];
 const cascadeIds = new Map<string, number>();
 for (let i = 0; i < cascadeNames.length; i++) cascadeIds.set(cascadeNames[i]!, i);
 cascadeIds.set("word-wrap", C_OVERFLOW_WRAP);
+cascadeIds.set("-webkit-font-feature-settings", C_FONT_FEATURES);
 
 // A value of one longhand, or a declaration that still has `var()` (id -1), or a custom property (id -2).
 export interface CascadeEntry {
@@ -153,6 +161,10 @@ startValues.set(C_TEXT_TRANSFORM, { kind: "keyword", value: "none" });
 startValues.set(C_VISIBILITY, { kind: "keyword", value: "visible" });
 startValues.set(C_POINTER_EVENTS, { kind: "keyword", value: "auto" });
 startValues.set(C_CARET, { kind: "keyword", value: "auto" });
+startValues.set(C_SPACING, zeroPixels);
+startValues.set(C_COLLAPSE, { kind: "keyword", value: "separate" });
+startValues.set(C_CAPTION_SIDE, { kind: "keyword", value: "top" });
+startValues.set(C_EMPTY_CELLS, { kind: "keyword", value: "show" });
 
 // What is inherited has one here; with UNSET, what `initial` says is what there is with no rule at all.
 for (const id of [C_FONT_FAMILY, C_TEXT_SHADOW, C_OVERFLOW_WRAP, C_WORD_BREAK, C_BAR_COLOR, C_UNDERLINE_OFFSET]) startValues.set(id, UNSET);
@@ -207,6 +219,16 @@ function splitHere(name: string): boolean {
 }
 
 function pushWord(out: CascadeEntry[], id: number, value: string, important: boolean): void { pushEntry(out, id, { kind: "string", value }, important); }
+// `list-style`: the type and the position, in any order; what it does not say is what there is without it.
+function pushListStyle(out: CascadeEntry[], words: string, important: boolean): void {
+  let type = "disc", position = "outside";
+  for (const word of words.split(" ")) {
+    if (word === "inside" || word === "outside") position = word;
+    else if (word.length > 0) type = word;
+  }
+  pushWord(out, C_LIST_STYLE, type, important);
+  pushWord(out, C_LIST_POSITION, position, important);
+}
 function pushLines(out: CascadeEntry[], name: string, raw: string, important: boolean): void {
   const lines = splitGridLines(raw, name === "grid-area" ? 4 : 2);
   if (lines === undefined) return;
@@ -215,7 +237,7 @@ function pushLines(out: CascadeEntry[], name: string, raw: string, important: bo
 }
 // The longhands of a shorthand, found by name: `border-color` has the sides in the middle, the others begin with the name.
 const otherParts = new Map<string, string[]>();
-otherParts.set("font", ["font-size", "font-family", "font-weight", "font-style", "line-height", "font-variant-numeric"]);
+otherParts.set("font", ["font-size", "font-family", "font-weight", "font-style", "line-height", "font-variant-numeric", "font-variant-ligatures", "font-feature-settings"]);
 otherParts.set("gap", ["row-gap", "column-gap"]);
 otherParts.set("flex", ["flex-grow", "flex-shrink", "flex-basis"]);
 otherParts.set("flex-flow", ["flex-direction", "flex-wrap"]);
@@ -231,7 +253,7 @@ function partsOf(name: string): number[] {
   const out: number[] = [];
   for (let i = 0; i < cascadeNames.length; i++) {
     const one = cascadeNames[i]!;
-    if (list !== undefined ? list.includes(one) : sided ? one.startsWith("border-") && one.endsWith(end) : one.startsWith(name + "-")) out.push(i);
+    if (list !== undefined ? list.includes(one) : sided ? one.startsWith("border-") && one.endsWith(end) : one.startsWith(name + "-") && i < C_SPACING) out.push(i);
   }
   foundParts.set(name, out);
   return out;
@@ -264,14 +286,19 @@ function pushDeclaration(out: CascadeEntry[], d: Declaration, derived: boolean):
   // One that is not understood says nothing, and the one before it stays.
   if (id === C_FILTER || id === C_BACKDROP) { if (generalWord(value) !== "") pushEntry(out, id, value, d.important); else if (ntuiWebFilterList(d.rawValue) !== undefined) pushWord(out, id, d.rawValue, d.important); return; }
   if (id === C_CLIP_PATH) { if (generalWord(value) !== "" || (value.kind === "keyword" && value.value === "none")) pushEntry(out, id, value, d.important); else if (parseClipPath(d.rawValue) !== undefined) pushWord(out, id, d.rawValue, d.important); return; }
-  if (id === C_CONTENT || id === C_BACKGROUND_IMAGE || id === C_BOX_SHADOW || id === C_TRANSFORM || id === C_TRANSFORM_ORIGIN || id === C_OBJECT_POSITION || (id !== undefined && ((id >= C_TRANSITION && id < C_TEXT_OVERFLOW) || (id >= C_BACKGROUND_POSITION && id <= C_TEXT_SHADOW)))) { pushEntry(out, id, { kind: "string", value: d.rawValue }, d.important); return; }
+  if (id === C_CONTENT || id === C_BACKGROUND_IMAGE || id === C_BOX_SHADOW || id === C_TRANSFORM || id === C_TRANSFORM_ORIGIN || id === C_OBJECT_POSITION || (id !== undefined && ((id >= C_TRANSITION && id < C_TEXT_OVERFLOW) || (id >= C_BACKGROUND_POSITION && id <= C_TEXT_SHADOW) || id === C_BACKGROUND_X || id === C_BACKGROUND_Y))) {
+    pushEntry(out, id, { kind: "string", value: d.rawValue }, d.important);
+    // The position of both axes says each of them again.
+    if (id === C_BACKGROUND_POSITION) { pushEntry(out, C_BACKGROUND_X, { kind: "string", value: "" }, d.important); pushEntry(out, C_BACKGROUND_Y, { kind: "string", value: "" }, d.important); }
+    return;
+  }
   if (id !== undefined) { pushEntry(out, id, value, d.important); return; }
   const word = d.rawValue.trim().toLowerCase();
   if (word === "unset" || word === "initial" || word === "revert" || word === "revert-layer" || word === "inherit") {
     for (const part of partsOf(name)) pushEntry(out, part, { kind: "keyword", value: word }, d.important);
     return;
   }
-  if (name === "list-style") pushWord(out, C_LIST_STYLE, ` ${word} `.includes(" none ") ? "none" : word, d.important);
+  if (name === "list-style") pushListStyle(out, word, d.important);
   else if (name === "margin") pushSides(out, C_MARGIN, value, d.important);
   else if (name === "padding") pushSides(out, C_PADDING, value, d.important);
   else if (name === "border-width") pushSides(out, C_BORDER_WIDTH, value, d.important);
@@ -587,6 +614,12 @@ export function sameAround(sheet: CascadeSheet, a: SelectorNode, b: SelectorNode
 }
 
 const uaEntries = new Map<string, CascadeEntry[]>();
+// Puts in the sheet of the browser the rules that only some apps need, once.
+export function addDefaults(styles: readonly string[]): void {
+  if (TAG_STYLES.includes(styles[0]!)) return;
+  for (const said of styles) TAG_STYLES.push(said);
+  uaEntries.clear();
+}
 export function uaRules(name: string): CascadeEntry[] {
   let entries = uaEntries.get(name);
   if (entries === undefined) { entries = declarationEntries(tagStyle(name)); uaEntries.set(name, entries); }
@@ -631,7 +664,7 @@ export class CascadeValues {
   put(entries: CascadeEntry[], important: boolean, env: number): void {
     for (const entry of entries) {
       if (entry.important !== important || entry.id === -2) continue;
-      if ((entry.id >= C_OUTLINE_WIDTH && entry.id < C_DECORATION_STYLE) || entry.id === C_CLIP_PATH || entry.id === C_TOUCH_ACTION) this.rare = true;
+      if ((entry.id >= C_OUTLINE_WIDTH && entry.id < C_DECORATION_STYLE) || entry.id === C_CLIP_PATH || entry.id === C_TOUCH_ACTION || entry.id === C_OVERSCROLL_X || entry.id === C_OVERSCROLL_Y) this.rare = true;
       if (entry.id >= 0) { this.say(entry.id, entry.value); continue; }
       if (entry.id === C_ALL) {
         const word = generalWord(entry.value);

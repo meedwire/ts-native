@@ -107,6 +107,7 @@ function sceneHtmlIsVoidTag(raw: string): boolean {
   return name === "img" ||
     name === "source" ||
     name === "br" ||
+    name === "col" ||
     name === "hr" ||
     name === "input" ||
     name === "meta" ||
@@ -272,6 +273,11 @@ function sceneHtmlNodeToUi(node: SceneHtmlNode | undefined): UINode | string {
     props.crossorigin = node.crossorigin;
     props.media = node.media;
     props.type = node.mimeType;
+  } else if (tag === "td" || tag === "th") {
+    props.colSpan = sceneReadAttr(node.source, "colspan");
+    props.rowSpan = sceneReadAttr(node.source, "rowspan");
+  } else if (tag === "col" || tag === "colgroup") {
+    props.span = sceneReadAttr(node.source, "span");
   } else if (tag === "svg") {
     props.width = node.width;
     props.height = node.height;

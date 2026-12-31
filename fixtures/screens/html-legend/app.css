@@ -1,0 +1,12 @@
+body { margin: 0; font-family: Roboto; }
+.page { display: flex; flex-direction: column; gap: 8px; padding: 8px; font-size: 16px; }
+fieldset { margin: 0; }
+.thick { border: 10px solid #24c; }
+.tiny { font-size: 8px; }
+.big { border: 6px solid #c22; padding: 12px; }
+.huge { font-size: 32px; }
+.center { text-align: center; }
+.auto { margin-left: auto; margin-right: auto; }
+.row { display: flex; gap: 10px; height: 80px; }
+.wrap { align-self: flex-start; }
+.tint { background: #cde; border-radius: 10px; border: 2px solid #567; }

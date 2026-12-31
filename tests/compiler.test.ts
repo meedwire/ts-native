@@ -1194,15 +1194,14 @@ test("identificador nao resolvido aponta o MODULO onde esta, nao a entrada", () 
   try {
     const compileResult = compileWithCli(entry, join(dir, "out"));
     expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("TS2304: Cannot find name 'performance'.");
-    expect(compileResult.output).toMatch(/Cannot find name 'performance'\. at \S*modulo\.ts:2:\d+/);
-    expect(compileResult.output).not.toMatch(/Cannot find name 'performance'\. at \S*main\.ts/);
+    expect(compileResult.output).toMatch(/`performance` exige import explícito de native:performance .* at \S*modulo\.ts:2:\d+/);
+    expect(compileResult.output).not.toMatch(/`performance` exige import .* at \S*main\.ts/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("uso de performance sem import falha com diagnóstico de TypeScript", () => {
+test("uso de performance sem import falha dizendo o import", () => {
   const { dir, entry } = createTempEntry(`
     const start = performance.now();
     console.log(start);
@@ -1211,7 +1210,7 @@ test("uso de performance sem import falha com diagnóstico de TypeScript", () =>
     const output = join(dir, "out");
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("TS2304: Cannot find name 'performance'.");
+    expect(compileResult.output).toContain("`performance` exige import explícito de native:performance");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2295,7 +2294,7 @@ test("Java_* raw JNI export não pode ser chamado de ts-native", () => {
     expect(compileResult.status).not.toBe(0);
     const diagnostic = stripAnsi(compileResult.output);
     expect(diagnostic).toMatch(
-      /Class 'MainActivityBindings' \(with JNI exports\) cannot be called from ts-native|Unresolved identifier: MainActivityBindings/,
+      /`MainActivityBindings` é uma @jni\.class: só o Java a chama.*entry\.ts:12:16/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -2707,8 +2706,8 @@ test("TS Native Strong: Map<any, V> e Map<K, unknown> falham compilação", () =
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
     expect(compileResult.output).toContain("[strict]");
-    expect(compileResult.output).toContain("não permite K = any/unknown");
-    expect(compileResult.output).toContain("não permite V = any/unknown");
+    expect(compileResult.output).toContain("não permite K com `any`");
+    expect(compileResult.output).toContain("não permite V com `unknown`");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2726,7 +2725,8 @@ test("TS Native Strong: Set<any> e Set<unknown> falham compilação", () => {
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
     expect(compileResult.output).toContain("[strict]");
-    expect(compileResult.output).toContain("não permite T = any/unknown");
+    expect(compileResult.output).toContain("não permite T com `any`");
+    expect(compileResult.output).toContain("não permite T com `unknown`");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -4531,7 +4531,7 @@ test("P2: export * from falha com diagnóstico explícito", () => {
     const output = join(dir, "out");
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("export * from não suportado no P2");
+    expect(compileResult.output).toContain("[module] export * from não suportado no ts-native");
     expect(compileResult.output).toContain("[compile]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -4557,7 +4557,7 @@ test("P2: export default de função anônima falha com diagnóstico explícito"
     const output = join(dir, "out");
     const compileResult = compileWithCli(entry, output);
     expect(compileResult.status).not.toBe(0);
-    expect(compileResult.output).toContain("default export suporta");
+    expect(compileResult.output).toContain("a função do `export default` precisa de um nome; escreva `export default function nome() { … }`");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

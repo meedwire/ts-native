@@ -9,11 +9,11 @@ const lengths = "top right bottom left inset width height min-width outline-widt
   "font-stretch font-width font-size-adjust letter-spacing word-spacing tab-size text-indent vertical-align " +
   "text-decoration-thickness text-underline-offset gap row-gap column-gap margin padding border border-width border-radius " +
   "border-image-slice border-image-width border-image-outset flex-basis overflow-clip-margin scroll-padding scroll-margin " +
-  "margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left scroll-padding-top " +
+  "border-spacing margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left scroll-padding-top " +
   "scroll-padding-right scroll-padding-bottom scroll-padding-left scroll-margin-top scroll-margin-right scroll-margin-bottom " +
   "scroll-margin-left border-top-width border-right-width border-bottom-width border-left-width border-top border-right " +
   "border-bottom border-left border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius";
-const lists = "margin inset padding gap flex-flow border border-color border-width border-style border-radius border-image border-image-slice " +
+const lists = "border-spacing margin inset padding gap flex-flow border border-color border-width border-style border-radius border-image border-image-slice " +
   "border-image-width border-image-outset border-image-repeat font-family font font-style font-variant font-variant-ligatures " +
   "font-variant-numeric font-variant-east-asian font-variant-alternates font-size-adjust font-feature-settings " +
   "font-variation-settings font-synthesis overflow overscroll-behavior scrollbar-color scrollbar-gutter scroll-snap-type " +
@@ -31,7 +31,7 @@ const keywords = "display position box-sizing overflow overflow-x overflow-y scr
   "font-variant-caps font-variant-numeric font-variant-east-asian font-variant-position font-variant-alternates " +
   "font-synthesis-weight font-synthesis-style font-synthesis-small-caps font-synthesis-position font-feature-settings " +
   "font-variation-settings font-synthesis font-optical-sizing border-style outline-style border-image-source border-image-repeat " +
-  "border-top-style border-right-style border-bottom-style border-left-style field-sizing";
+  "border-top-style border-right-style border-bottom-style border-left-style field-sizing border-collapse table-layout caption-side empty-cells";
 const numbers = "opacity flex-grow flex-shrink order z-index -webkit-line-clamp line-height";
 const readings = new Map<string, number>();
 function note(names: string, kind: number): void {

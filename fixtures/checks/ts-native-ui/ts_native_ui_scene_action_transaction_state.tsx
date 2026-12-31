@@ -56,7 +56,7 @@ describeScene("SceneActionTransactionState", scene => {
     backgroundColor: "#1d4ed8",
     color: "#ffffff",
   });
-  scene.expectText("#button").toHaveLines([{ text: "Txn 0", x: 0, y: 12, height: 20 }]);
+  scene.expectText("#button").toHaveLines([{ text: "Txn 0", x: 40.547, y: 12, height: 20 }]);
   scene.expectHitTest({ x: 20, y: 20 }).toBe("#button");
   scene.expectHitTest({ x: 150, y: 20 }).toBe("#root");
 
@@ -73,7 +73,7 @@ describeScene("SceneActionTransactionState", scene => {
     });
     if (intermediateNotifications !== 0) throw new Error("transaction published intermediate state");
     action.expectComputedStyle("#button").toMatch({ backgroundColor: "#1d4ed8", color: "#ffffff" });
-    action.expectText("#button").toHaveLines([{ text: "Txn 1", x: 0, y: 12, height: 20 }]);
+    action.expectText("#button").toHaveLines([{ text: "Txn 1", x: 40.547, y: 12, height: 20 }]);
     action.expectPaint().toContainCommands([
       { op: "drawText", selector: "#button", text: "Txn 1" },
     ]);

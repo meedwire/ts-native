@@ -911,6 +911,41 @@
       "quick": true
     },
     {
+      "id": "module_native_object_members",
+      "feature": "Objeto de um módulo native: lido só por membro, em dois arquivos (import x from, import * as x, desestruturado): entram só os membros lidos",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/modules/native_object_members.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "one,two,three 14 1",
+          "true true",
+          "false false",
+          "a-2 0cc175b9c0f1b6a831c399e269772661"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "module_native_object_members_o2",
+      "feature": "Objeto de um módulo native: lido só por membro, em dois arquivos (import x from, import * as x, desestruturado): entram só os membros lidos (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/modules/native_object_members.ts",
+      "optLevel": "O2",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "one,two,three 14 1",
+          "true true",
+          "false false",
+          "a-2 0cc175b9c0f1b6a831c399e269772661"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "module_type_only_graph",
       "feature": "Import e re-export named exclusivamente de tipo entram na checagem TS, sem criar dependencia runtime",
       "status": "supported",
@@ -3874,6 +3909,62 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_scene_html_text_elements",
+      "feature": "@meedwire/ts-native-ui/html e css: fieldset e menu com o estilo de nascença do Chrome; q põe as aspas; a unidade ex pela fonte; sqrt() e sin() em calc(); translate3d sem profundidade; :dir(); background-position-x; o custo de um bloco text-align: justify; as setas em input number com min, max e step; ul, menu e ol com marcador ou número (list-style, start, reversed, type, value); a quebra de linha no wbr.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_html_text_elements.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_HTML_TEXT_ELEMENTS_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_select",
+      "feature": "@meedwire/ts-native-ui/html: <select> com <option> e <optgroup> abre a lista por cima da página (vira para cima quando não cabe), por clique e por teclado; value, defaultValue, selected, disabled, onInput e onChange. O <legend> que começa um <fieldset> fica na borda de cima. Um <input list> mostra as sugestões do <datalist> na mesma lista, filtradas pelo que se escreve.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_select.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_SELECT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_date",
+      "feature": "@meedwire/ts-native-ui/html: <input type=\"date\"> e type=\"time\" mostram o valor por partes no formato do idioma, com value, min e max; clique ou Enter abre o calendário ou as colunas de hora e minuto; setas andam, Enter escolhe, Esc fecha, e cada parte se escreve pelo teclado.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_date.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_DATE_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_table",
+      "feature": "@meedwire/ts-native-ui/html e css: table, thead, tbody, tfoot, tr, th e td com o layout do Chrome (largura automática das colunas, px e % por coluna, border-spacing, altura e vertical-align das células, colSpan, rowSpan, caption, caption-side, colgroup, col, table-layout: fixed e border-collapse: collapse); trocar o texto de uma célula arruma só a célula, a linha, o grupo e a tabela.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_table.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_TABLE_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_scene_css_values_contract",
       "feature": "@meedwire/ts-native-ui/css: resolvedor de valores W3C: calc()/min()/max()/clamp()/round()/abs() (px/%/em/vw/vh/vmin/vmax, aninhado, invalido descartado), var()/--x (heranca, fallback, cadeia, ciclo invalido, atalho, case-sensitive), aspect-ratio (box-sizing, min-height, item flex), inset e !important (inclusive `! important`), com valores medidos no Chrome, pela Scene API sem stub.",
       "status": "supported",
@@ -4294,6 +4385,20 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_scene_icon_font",
+      "feature": "@meedwire/ts-native-ui/texto: icone de fonte pelo content de ::before (texto, var()) e pela propria letra, de um WOFF2 com os icones citados, e pelo nome (ligadura), que segue letter-spacing e as propriedades da fonte: medida e pixels. A familia em varios arquivos (unicode-range) se junta na compilacao: tela ranges de fixtures/screens/icon-fonts.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_icon_font.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_ICON_FONT_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_scene_describe_api_image_paint_hit",
       "feature": "@meedwire/ts-native-ui/test: API final declarativa de cena valida asset sintetico de imagem no paint e no hit-test.",
       "status": "supported",
@@ -4469,6 +4574,20 @@
         "exitCode": 0,
         "stdoutIncludes": [
           "TS_NATIVE_UI_POSITION_FIXED_CONTAINING_BLOCK_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_overscroll_behavior",
+      "feature": "@meedwire/ts-native-ui/CSS: `overscroll-behavior` `contain` e `none` seguram a roda e o gesto no fim da caixa que rola (`auto`, `scroll`, `hidden`); sem ela a rolagem passa para a de fora (W3C CSS Overscroll Behavior 1).",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_overscroll_behavior.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_OVERSCROLL_BEHAVIOR_DONE"
         ]
       },
       "quick": true
@@ -4774,6 +4893,27 @@
         "stdoutIncludes": [
           "told on minimize off full true",
           "TS_NATIVE_UI_APP_BAR_DONE"
+        ],
+        "stdoutExcludes": [
+          "divergente",
+          "FALHA",
+          "[runtime] uncaught exception"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_system_bar",
+      "feature": "@meedwire/ts-native-ui/barra do sistema: `<AppBar system title className>` mantem a barra original da janela no Windows e no macOS, com a cor do `background` e o texto claro ou escuro pelo contraste (Windows 10: so clara ou escura); no celular pinta so a faixa atras do relogio, sem altura na pagina; `children` com `system` e erro de tipo",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_system_bar.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "phone 40 0 253",
+          "told 4c1d95 light Orders, 4c1d95 light Kitchen, fde68a dark Kitchen, -1 dark none",
+          "TS_NATIVE_UI_SYSTEM_BAR_DONE"
         ],
         "stdoutExcludes": [
           "divergente",
@@ -7105,6 +7245,37 @@
         "stdoutIncludes": [
           "failures=0",
           "ABI_C_WORD_PARAMS_PASS"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "abi_value_program_call",
+      "feature": "The program calls and keeps as a value a function with @abi(\"value\"), from the same module and from an abi.c export (every argument arrived one place later: 703 was 1007)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-abi/abi_value_program_call.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "join=703 sum=408",
+          "plain=703 held=804"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "abi_value_program_call_o2",
+      "feature": "The program calls and keeps as a value a function with @abi(\"value\"), from the same module and from an abi.c export (every argument arrived one place later: 703 was 1007) (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-abi/abi_value_program_call.ts",
+      "optLevel": "O2",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "join=703 sum=408",
+          "plain=703 held=804"
         ]
       },
       "quick": true
@@ -13893,6 +14064,65 @@
       "quick": true
     },
     {
+      "id": "async_promise_any",
+      "feature": "Promise.any and Promise.withResolvers: first value, AggregateError with the reasons in order",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/async/promise_any.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "fast",
+          "7 1",
+          "text",
+          "AggregateError: All promises were rejected [first,second,third] true",
+          "AggregateError: All promises were rejected []",
+          "AggregateError: All promises were rejected [] AggregateError: All promises were rejected [z]",
+          "5",
+          "5",
+          "no",
+          "from another",
+          "one,any,two,three",
+          "4498500",
+          "PROMISE_ANY_DONE"
+        ],
+        "stdoutIncludes": [
+          "PROMISE_ANY_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "async_promise_any_o2",
+      "feature": "Promise.any and Promise.withResolvers: first value, AggregateError with the reasons in order (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/async/promise_any.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "fast",
+          "7 1",
+          "text",
+          "AggregateError: All promises were rejected [first,second,third] true",
+          "AggregateError: All promises were rejected []",
+          "AggregateError: All promises were rejected [] AggregateError: All promises were rejected [z]",
+          "5",
+          "5",
+          "no",
+          "from another",
+          "one,any,two,three",
+          "4498500",
+          "PROMISE_ANY_DONE"
+        ],
+        "stdoutIncludes": [
+          "PROMISE_ANY_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
       "id": "native_http_client_unique_headers",
       "feature": "client uniqueHeaders joins a repeated header with '; ' (setHeader/appendHeader too); Agent maxTotalSockets validated as Node (TypeError with the received value, RangeError for -1/0/NaN)",
       "status": "supported",
@@ -14549,6 +14779,47 @@
           "sub code=E_S in=true extra=true",
           "overwrite code=SECOND keys=code in=true",
           "[Error: x] { code: 'E_X', errno: -2 }"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_error_cause",
+      "feature": "new Error(message, { cause }) keeps the cause, in every built-in error",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/error_cause.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "could not load true no a.txt",
+          "Error:e:object:true TypeError:t:string:true RangeError:r:undefined:true AggregateError:a:number:true Error:called:number:true Error:none:undefined:false",
+          "true 2 4",
+          "{} true false",
+          "2000",
+          "1 2 2",
+          "ERROR_CAUSE_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_error_cause_o2",
+      "feature": "new Error(message, { cause }) keeps the cause, in every built-in error (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/error_cause.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "could not load true no a.txt",
+          "Error:e:object:true TypeError:t:string:true RangeError:r:undefined:true AggregateError:a:number:true Error:called:number:true Error:none:undefined:false",
+          "true 2 4",
+          "{} true false",
+          "2000",
+          "1 2 2",
+          "ERROR_CAUSE_DONE"
         ]
       },
       "optLevel": "O2",
@@ -22133,6 +22404,65 @@
         ],
         "stdoutIncludes": [
           "again 1"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_map_group_by",
+      "feature": "Map.groupBy: groups in insertion order, keys by SameValueZero",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-map/map_group_by.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "m2:1+3 m1:2+4 2 true",
+          "2 3 true",
+          "1,2 50,70 true",
+          "2 1,2 3,4,5 false,false",
+          "3 1 2",
+          "b<1 a<1 n<1 a2 n1",
+          "1=35,0=4",
+          "0,3,6,9 0",
+          "a/b",
+          "m1,m7 3",
+          "two",
+          "700 28 199990000",
+          "MAP_GROUP_BY_DONE"
+        ],
+        "stdoutIncludes": [
+          "MAP_GROUP_BY_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_map_group_by_o2",
+      "feature": "Map.groupBy: groups in insertion order, keys by SameValueZero (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-map/map_group_by.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "m2:1+3 m1:2+4 2 true",
+          "2 3 true",
+          "1,2 50,70 true",
+          "2 1,2 3,4,5 false,false",
+          "3 1 2",
+          "b<1 a<1 n<1 a2 n1",
+          "1=35,0=4",
+          "0,3,6,9 0",
+          "a/b",
+          "m1,m7 3",
+          "two",
+          "700 28 199990000",
+          "MAP_GROUP_BY_DONE"
+        ],
+        "stdoutIncludes": [
+          "MAP_GROUP_BY_DONE"
         ]
       },
       "optLevel": "O2",
@@ -33989,6 +34319,106 @@
       "quick": true
     },
     {
+      "id": "language_unsupported_library",
+      "feature": "a name or a member that the library of TypeScript declares and the runtime does not have is refused with what to use instead",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unsupported_library.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "`Intl.Segmenter` não é suportado",
+          "unsupported_library.ts:3:19",
+          "`SharedArrayBuffer` não é suportado",
+          "`Atomics` não é suportado",
+          "de native:threads",
+          "instanceof Map exige import explícito de native:map",
+          "use uma arrow que a chame: `(x) => first<number>(x)`",
+          "`Object(…)` não é suportado",
+          "`new Error(mensagem, { cause: erro })`",
+          "use `m.indices[n]`"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_unsupported_library_o2",
+      "feature": "a name or a member that the library of TypeScript declares and the runtime does not have is refused with what to use instead, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unsupported_library.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "`Intl.Segmenter` não é suportado",
+          "unsupported_library.ts:3:19",
+          "`SharedArrayBuffer` não é suportado",
+          "`Atomics` não é suportado",
+          "de native:threads",
+          "instanceof Map exige import explícito de native:map",
+          "use uma arrow que a chame: `(x) => first<number>(x)`",
+          "`Object(…)` não é suportado",
+          "`new Error(mensagem, { cause: erro })`",
+          "use `m.indices[n]`"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_unknown_library_names",
+      "feature": "a name of the browser, of Node or of a newer JavaScript is answered with what to use here, and a typo stays with the text of TypeScript",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unknown_library_names.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "`Temporal` não é suportado",
+          "unknown_library_names.ts:4:13",
+          "Date.toJSON com argumentos ainda não é suportado",
+          "`atob` exige import explícito de native:buffer",
+          "`btoa` exige import explícito de native:buffer",
+          "`crypto` exige import explícito de native:crypto",
+          "`WebAssembly` não é suportado",
+          "`localStorage` não é suportado",
+          "guarde num arquivo com native:fs",
+          "`require` não é suportado",
+          "`import.meta.url` não é suportado",
+          "`process.execPath`",
+          "Cannot find name 'consolee'"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_unknown_library_names_o2",
+      "feature": "a name of the browser, of Node or of a newer JavaScript is answered with what to use here, and a typo stays with the text of TypeScript, -O2",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unknown_library_names.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "`Temporal` não é suportado",
+          "unknown_library_names.ts:4:13",
+          "Date.toJSON com argumentos ainda não é suportado",
+          "`atob` exige import explícito de native:buffer",
+          "`btoa` exige import explícito de native:buffer",
+          "`crypto` exige import explícito de native:crypto",
+          "`WebAssembly` não é suportado",
+          "`localStorage` não é suportado",
+          "guarde num arquivo com native:fs",
+          "`require` não é suportado",
+          "`import.meta.url` não é suportado",
+          "`process.execPath`",
+          "Cannot find name 'consolee'"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
       "id": "language_instanceof_not_imported",
       "feature": "instanceof Map, Set and Date with no import say which import is missing",
       "status": "supported",
@@ -36234,6 +36664,65 @@
         ],
         "stdoutIncludes": [
           "LANGUAGE_REGEXP_MATCH_INDEX_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_regexp_groups",
+      "feature": "m.groups of exec, match and matchAll: named groups, undefined for one that did not match, no prototype",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_regexp_groups.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "2024 05 17 3",
+          "2023 true true year,month,day",
+          "true 1 3 true",
+          "o 10 3 3-4 5-7",
+          "b 2 8 8-9 10-11",
+          "true true",
+          "a1@0 b2@5 c3@10",
+          "1,2 true",
+          "05 11 nada nada 17",
+          "a b true",
+          "oi sem tchau",
+          "199990000 0 tail/0 tail/0|2000 tail/2000 tail/0|4000 tail/4000 tail/0|6000 tail/6000 tail/0|8000 tail/8000 tail/0|10000 tail/10000 tail/0|12000 tail/12000 tail/0|14000 tail/14000 tail/0|16000 tail/16000 tail/0|18000 tail/18000 tail/0",
+          "LANGUAGE_REGEXP_GROUPS_DONE"
+        ],
+        "stdoutIncludes": [
+          "LANGUAGE_REGEXP_GROUPS_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_regexp_groups_o2",
+      "feature": "m.groups of exec, match and matchAll: named groups, undefined for one that did not match, no prototype (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_regexp_groups.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "2024 05 17 3",
+          "2023 true true year,month,day",
+          "true 1 3 true",
+          "o 10 3 3-4 5-7",
+          "b 2 8 8-9 10-11",
+          "true true",
+          "a1@0 b2@5 c3@10",
+          "1,2 true",
+          "05 11 nada nada 17",
+          "a b true",
+          "oi sem tchau",
+          "199990000 0 tail/0 tail/0|2000 tail/2000 tail/0|4000 tail/4000 tail/0|6000 tail/6000 tail/0|8000 tail/8000 tail/0|10000 tail/10000 tail/0|12000 tail/12000 tail/0|14000 tail/14000 tail/0|16000 tail/16000 tail/0|18000 tail/18000 tail/0",
+          "LANGUAGE_REGEXP_GROUPS_DONE"
+        ],
+        "stdoutIncludes": [
+          "LANGUAGE_REGEXP_GROUPS_DONE"
         ]
       },
       "optLevel": "O2",
@@ -41466,6 +41955,644 @@
       },
       "optLevel": "O2",
       "quick": false
+    },
+    {
+      "id": "language_intl_number",
+      "feature": "Intl.NumberFormat against Node: pt-BR, pt-PT, es, en-US, en-GB, currencies, percent, compact, sign, grouping, digits, parts",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_number.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1.000 | -1.234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "pt-PT: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1000 | -1234,568 | 12 345,679 | 99 950 | 999 500 | 999 999 | -1 234 567,891 | 995 000 000 | 1 000 000 000 000 | 1 000 000 000 000 000 | 10 000 000 000 000 000 | 1 000 000 000 000 000 000 000 | 123 456 789 012 345 680 000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group= ;integer=234;group= ;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "es: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1000 | -1234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "en-US: 0 | -0 | 0.5 | -0 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1,000 | -1,234.568 | 12,345.679 | 99,950 | 999,500 | 999,999 | -1,234,567.891 | 995,000,000 | 1,000,000,000,000 | 1,000,000,000,000,000 | 10,000,000,000,000,000 | 1,000,000,000,000,000,000,000 | 123,456,789,012,345,680,000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "en-GB: 0 | -0 | 0.5 | -0 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1,000 | -1,234.568 | 12,345.679 | 99,950 | 999,500 | 999,999 | -1,234,567.891 | 995,000,000 | 1,000,000,000,000 | 1,000,000,000,000,000 | 10,000,000,000,000,000 | 1,000,000,000,000,000,000,000 | 123,456,789,012,345,680,000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "BRL: R$ 0,00 | -R$ 0,00 | R$ 0,50 | -R$ 0,00 | R$ 0,01 | R$ 1,01 | R$ 2,50 | -R$ 2,50 | R$ 1.000,00 | R$ 999,00 | R$ 1.000,00 | -R$ 1.234,57 | R$ 12.345,68 | R$ 99.950,00 | R$ 999.500,00 | R$ 999.999,00 | -R$ 1.234.567,89 | R$ 995.000.000,00 | R$ 1.000.000.000.000,00 | R$ 1.000.000.000.000.000,00 | R$ 10.000.000.000.000.000,00 | R$ 1.000.000.000.000.000.000.000,00 | R$ 123.456.789.012.345.680.000,00 | R$ 0,00 | R$ NaN | R$ ∞ | -R$ ∞",
+          "minusSign=-;currency=R$;literal= ;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=89 | currency=R$;literal= ;integer=0;decimal=,;fraction=00 | minusSign=-;currency=R$;literal= ;infinity=∞ | currency=R$;literal= ;nan=NaN",
+          "EUR: 0,00 € | -0,00 € | 0,50 € | -0,00 € | 0,01 € | 1,01 € | 2,50 € | -2,50 € | 1000,00 € | 999,00 € | 1000,00 € | -1234,57 € | 12 345,68 € | 99 950,00 € | 999 500,00 € | 999 999,00 € | -1 234 567,89 € | 995 000 000,00 € | 1 000 000 000 000,00 € | 1 000 000 000 000 000,00 € | 10 000 000 000 000 000,00 € | 1 000 000 000 000 000 000 000,00 € | 123 456 789 012 345 680 000,00 € | 0,00 € | NaN € | ∞ € | -∞ €",
+          "minusSign=-;integer=1;group= ;integer=234;group= ;integer=567;decimal=,;fraction=89;literal= ;currency=€ | integer=0;decimal=,;fraction=00;literal= ;currency=€ | minusSign=-;infinity=∞;literal= ;currency=€ | nan=NaN;literal= ;currency=€",
+          "USD always: +0,00 US$ | -0,00 US$ | +0,50 US$ | -0,00 US$ | +0,01 US$ | +1,01 US$ | +2,50 US$ | -2,50 US$ | +1000,00 US$ | +999,00 US$ | +1000,00 US$ | -1234,57 US$ | +12.345,68 US$ | +99.950,00 US$ | +999.500,00 US$ | +999.999,00 US$ | -1.234.567,89 US$ | +995.000.000,00 US$ | +1.000.000.000.000,00 US$ | +1.000.000.000.000.000,00 US$ | +10.000.000.000.000.000,00 US$ | +1.000.000.000.000.000.000.000,00 US$ | +123.456.789.012.345.680.000,00 US$ | +0,00 US$ | +NaN US$ | +∞ US$ | -∞ US$",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=89;literal= ;currency=US$ | plusSign=+;integer=0;decimal=,;fraction=00;literal= ;currency=US$ | minusSign=-;infinity=∞;literal= ;currency=US$ | plusSign=+;nan=NaN;literal= ;currency=US$",
+          "CHF exceptZero: CHF 0.00 | CHF 0.00 | +CHF 0.50 | CHF 0.00 | +CHF 0.01 | +CHF 1.01 | +CHF 2.50 | -CHF 2.50 | +CHF 1,000.00 | +CHF 999.00 | +CHF 1,000.00 | -CHF 1,234.57 | +CHF 12,345.68 | +CHF 99,950.00 | +CHF 999,500.00 | +CHF 999,999.00 | -CHF 1,234,567.89 | +CHF 995,000,000.00 | +CHF 1,000,000,000,000.00 | +CHF 1,000,000,000,000,000.00 | +CHF 10,000,000,000,000,000.00 | +CHF 1,000,000,000,000,000,000,000.00 | +CHF 123,456,789,012,345,680,000.00 | CHF 0.00 | CHFNaN | +CHF∞ | -CHF∞",
+          "minusSign=-;currency=CHF;literal= ;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=89 | currency=CHF;literal= ;integer=0;decimal=.;fraction=00 | minusSign=-;currency=CHF;infinity=∞ | currency=CHF;nan=NaN",
+          "JPY: ¥0 | -¥0 | ¥1 | -¥0 | ¥0 | ¥1 | ¥3 | -¥3 | ¥1,000 | ¥999 | ¥1,000 | -¥1,235 | ¥12,346 | ¥99,950 | ¥999,500 | ¥999,999 | -¥1,234,568 | ¥995,000,000 | ¥1,000,000,000,000 | ¥1,000,000,000,000,000 | ¥10,000,000,000,000,000 | ¥1,000,000,000,000,000,000,000 | ¥123,456,789,012,345,680,000 | ¥0 | ¥NaN | ¥∞ | -¥∞",
+          "minusSign=-;currency=¥;integer=1;group=,;integer=234;group=,;integer=568 | currency=¥;integer=0 | minusSign=-;currency=¥;infinity=∞ | currency=¥;nan=NaN",
+          "KWD: 0,000 KWD | -0,000 KWD | 0,500 KWD | -0,000 KWD | 0,005 KWD | 1,005 KWD | 2,500 KWD | -2,500 KWD | 999,995 KWD | 999,000 KWD | 1000,000 KWD | -1234,568 KWD | 12.345,679 KWD | 99.950,000 KWD | 999.500,000 KWD | 999.999,000 KWD | -1.234.567,891 KWD | 995.000.000,000 KWD | 1.000.000.000.000,000 KWD | 1.000.000.000.000.000,000 KWD | 10.000.000.000.000.000,000 KWD | 1.000.000.000.000.000.000.000,000 KWD | 123.456.789.012.345.680.000,000 KWD | 0,000 KWD | NaN KWD | ∞ KWD | -∞ KWD",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891;literal= ;currency=KWD | integer=0;decimal=,;fraction=000;literal= ;currency=KWD | minusSign=-;infinity=∞;literal= ;currency=KWD | nan=NaN;literal= ;currency=KWD",
+          "percent: 0% | -0% | 50% | -0% | 1% | 101% | 250% | -250% | 100.000% | 99.900% | 100.000% | -123.457% | 1.234.568% | 9.995.000% | 99.950.000% | 99.999.900% | -123.456.789% | 99.500.000.000% | 100.000.000.000.000% | 100.000.000.000.000.000% | 1.000.000.000.000.000.000% | 100.000.000.000.000.000.000.000% | 12.345.678.901.234.568.000.000% | 0% | NaN% | ∞% | -∞%",
+          "minusSign=-;integer=123;group=.;integer=456;group=.;integer=789;percentSign=% | integer=0;percentSign=% | minusSign=-;infinity=∞;percentSign=% | nan=NaN;percentSign=%",
+          "percent negative: 0 % | 0 % | 50 % | -0,01 % | 0,5 % | 100,5 % | 250 % | -250 % | 99.999,5 % | 99.900 % | 100.000 % | -123.456,78 % | 1.234.567,85 % | 9.995.000 % | 99.950.000 % | 99.999.900 % | -123.456.789,1 % | 99.500.000.000 % | 100.000.000.000.000 % | 100.000.000.000.000.000 % | 1.000.000.000.000.000.000 % | 100.000.000.000.000.000.000.000 % | 12.345.678.901.234.568.000.000 % | 0 % | NaN % | ∞ % | -∞ %",
+          "minusSign=-;integer=123;group=.;integer=456;group=.;integer=789;decimal=,;fraction=1;literal= ;percentSign=% | integer=0;literal= ;percentSign=% | minusSign=-;infinity=∞;literal= ;percentSign=% | nan=NaN;literal= ;percentSign=%",
+          "compact pt-BR: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 mi | 1 mi | -1,2 mi | 995 mi | 1 tri | 1000 tri | 10.000 tri | 1.000.000.000 tri | 123.456.789 tri | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=mi | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact pt-PT: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 M | 1 M | -1,2 M | 995 M | 1 Bi | 1000 Bi | 10 000 Bi | 1 000 000 000 Bi | 123 456 789 Bi | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact es: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 M | 1 M | -1,2 M | 995 M | 1 B | 1000 B | 10.000 B | 1.000.000.000 B | 123.456.789 B | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact en-US: 0 | -0 | 0.5 | -0 | 0 | 1 | 2.5 | -2.5 | 1K | 999 | 1K | -1.2K | 12.3K | 100K | 999.5K | 1M | -1.2M | 995M | 1T | 1000T | 10,000T | 1,000,000,000T | 123,456,789T | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=.;fraction=2;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact BRL: R$ 0 | -R$ 0 | R$ 0,5 | -R$ 0,0001 | R$ 0,005 | R$ 1 | R$ 2,5 | -R$ 2,5 | R$ 1 mil | R$ 999 | R$ 1 mil | -R$ 1,2 mil | R$ 12 mil | R$ 100 mil | R$ 1 mi | R$ 1 mi | -R$ 1,2 mi | R$ 995 mi | R$ 1 tri | R$ 1000 tri | R$ 10.000 tri | R$ 1.000.000.000 tri | R$ 123.456.789 tri | R$ 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | R$ NaN | R$ ∞ | -R$ ∞",
+          "minusSign=-;currency=R$;literal= ;integer=1;decimal=,;fraction=2;literal= ;compact=mi | currency=R$;literal= ;integer=0 | minusSign=-;currency=R$;literal= ;infinity=∞ | currency=R$;literal= ;nan=NaN",
+          "digits: 00 | 00 | 01 | 00 | 00 | 01 | 03 | 03 | 1.000 | 999 | 1.000 | 1.235 | 12.346 | 99.950 | 999.500 | 999.999 | 1.234.568 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 00 | NaN | ∞ | ∞",
+          "integer=1;group=.;integer=234;group=.;integer=568 | integer=00 | infinity=∞ | nan=NaN",
+          "always: 00.000 | -00.000 | 00.000,5 | -00.000 | 00.000,005 | 00.001,005 | 00.002,5 | -00.002,5 | 00.999,995 | 00.999 | 01.000 | -01.234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 00.000 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=00;group=.;integer=000 | minusSign=-;infinity=∞ | nan=NaN",
+          "min2: 0.00 | -0.00 | 0.50 | -0.0001 | 0.005 | 1.005 | 2.50 | -2.50 | 999.995 | 999.00 | 1000.00 | -1234.5678 | 12,345.6785 | 99,950.00 | 999,500.00 | 999,999.00 | -1,234,567.891 | 995,000,000.00 | 1,000,000,000,000.00 | 1,000,000,000,000,000.00 | 10,000,000,000,000,000.00 | 1,000,000,000,000,000,000,000.00 | 123,456,789,012,345,680,000.00 | 0.00 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0;decimal=.;fraction=00 | minusSign=-;infinity=∞ | nan=NaN",
+          "no grouping: 0 | -0 | 0.5 | -0.0001 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1000 | -1234.5678 | 12345.6785 | 99950 | 999500 | 999999 | -1234567.891 | 995000000 | 1000000000000 | 1000000000000000 | 10000000000000000 | 1000000000000000000000 | 123456789012345680000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1234567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "-R$ 12,50 none 12 US$ 1,50 R$1.50",
+          "true",
+          "1.23 1.23456 RangeError RangeError RangeError RangeError",
+          "currency"
+        ],
+        "stdoutIncludes": [
+          "currency"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_intl_number_o2",
+      "feature": "Intl.NumberFormat against Node: pt-BR, pt-PT, es, en-US, en-GB, currencies, percent, compact, sign, grouping, digits, parts (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_number.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1.000 | -1.234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "pt-PT: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1000 | -1234,568 | 12 345,679 | 99 950 | 999 500 | 999 999 | -1 234 567,891 | 995 000 000 | 1 000 000 000 000 | 1 000 000 000 000 000 | 10 000 000 000 000 000 | 1 000 000 000 000 000 000 000 | 123 456 789 012 345 680 000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group= ;integer=234;group= ;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "es: 0 | -0 | 0,5 | -0 | 0,005 | 1,005 | 2,5 | -2,5 | 999,995 | 999 | 1000 | -1234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "en-US: 0 | -0 | 0.5 | -0 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1,000 | -1,234.568 | 12,345.679 | 99,950 | 999,500 | 999,999 | -1,234,567.891 | 995,000,000 | 1,000,000,000,000 | 1,000,000,000,000,000 | 10,000,000,000,000,000 | 1,000,000,000,000,000,000,000 | 123,456,789,012,345,680,000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "en-GB: 0 | -0 | 0.5 | -0 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1,000 | -1,234.568 | 12,345.679 | 99,950 | 999,500 | 999,999 | -1,234,567.891 | 995,000,000 | 1,000,000,000,000 | 1,000,000,000,000,000 | 10,000,000,000,000,000 | 1,000,000,000,000,000,000,000 | 123,456,789,012,345,680,000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "BRL: R$ 0,00 | -R$ 0,00 | R$ 0,50 | -R$ 0,00 | R$ 0,01 | R$ 1,01 | R$ 2,50 | -R$ 2,50 | R$ 1.000,00 | R$ 999,00 | R$ 1.000,00 | -R$ 1.234,57 | R$ 12.345,68 | R$ 99.950,00 | R$ 999.500,00 | R$ 999.999,00 | -R$ 1.234.567,89 | R$ 995.000.000,00 | R$ 1.000.000.000.000,00 | R$ 1.000.000.000.000.000,00 | R$ 10.000.000.000.000.000,00 | R$ 1.000.000.000.000.000.000.000,00 | R$ 123.456.789.012.345.680.000,00 | R$ 0,00 | R$ NaN | R$ ∞ | -R$ ∞",
+          "minusSign=-;currency=R$;literal= ;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=89 | currency=R$;literal= ;integer=0;decimal=,;fraction=00 | minusSign=-;currency=R$;literal= ;infinity=∞ | currency=R$;literal= ;nan=NaN",
+          "EUR: 0,00 € | -0,00 € | 0,50 € | -0,00 € | 0,01 € | 1,01 € | 2,50 € | -2,50 € | 1000,00 € | 999,00 € | 1000,00 € | -1234,57 € | 12 345,68 € | 99 950,00 € | 999 500,00 € | 999 999,00 € | -1 234 567,89 € | 995 000 000,00 € | 1 000 000 000 000,00 € | 1 000 000 000 000 000,00 € | 10 000 000 000 000 000,00 € | 1 000 000 000 000 000 000 000,00 € | 123 456 789 012 345 680 000,00 € | 0,00 € | NaN € | ∞ € | -∞ €",
+          "minusSign=-;integer=1;group= ;integer=234;group= ;integer=567;decimal=,;fraction=89;literal= ;currency=€ | integer=0;decimal=,;fraction=00;literal= ;currency=€ | minusSign=-;infinity=∞;literal= ;currency=€ | nan=NaN;literal= ;currency=€",
+          "USD always: +0,00 US$ | -0,00 US$ | +0,50 US$ | -0,00 US$ | +0,01 US$ | +1,01 US$ | +2,50 US$ | -2,50 US$ | +1000,00 US$ | +999,00 US$ | +1000,00 US$ | -1234,57 US$ | +12.345,68 US$ | +99.950,00 US$ | +999.500,00 US$ | +999.999,00 US$ | -1.234.567,89 US$ | +995.000.000,00 US$ | +1.000.000.000.000,00 US$ | +1.000.000.000.000.000,00 US$ | +10.000.000.000.000.000,00 US$ | +1.000.000.000.000.000.000.000,00 US$ | +123.456.789.012.345.680.000,00 US$ | +0,00 US$ | +NaN US$ | +∞ US$ | -∞ US$",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=89;literal= ;currency=US$ | plusSign=+;integer=0;decimal=,;fraction=00;literal= ;currency=US$ | minusSign=-;infinity=∞;literal= ;currency=US$ | plusSign=+;nan=NaN;literal= ;currency=US$",
+          "CHF exceptZero: CHF 0.00 | CHF 0.00 | +CHF 0.50 | CHF 0.00 | +CHF 0.01 | +CHF 1.01 | +CHF 2.50 | -CHF 2.50 | +CHF 1,000.00 | +CHF 999.00 | +CHF 1,000.00 | -CHF 1,234.57 | +CHF 12,345.68 | +CHF 99,950.00 | +CHF 999,500.00 | +CHF 999,999.00 | -CHF 1,234,567.89 | +CHF 995,000,000.00 | +CHF 1,000,000,000,000.00 | +CHF 1,000,000,000,000,000.00 | +CHF 10,000,000,000,000,000.00 | +CHF 1,000,000,000,000,000,000,000.00 | +CHF 123,456,789,012,345,680,000.00 | CHF 0.00 | CHFNaN | +CHF∞ | -CHF∞",
+          "minusSign=-;currency=CHF;literal= ;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=89 | currency=CHF;literal= ;integer=0;decimal=.;fraction=00 | minusSign=-;currency=CHF;infinity=∞ | currency=CHF;nan=NaN",
+          "JPY: ¥0 | -¥0 | ¥1 | -¥0 | ¥0 | ¥1 | ¥3 | -¥3 | ¥1,000 | ¥999 | ¥1,000 | -¥1,235 | ¥12,346 | ¥99,950 | ¥999,500 | ¥999,999 | -¥1,234,568 | ¥995,000,000 | ¥1,000,000,000,000 | ¥1,000,000,000,000,000 | ¥10,000,000,000,000,000 | ¥1,000,000,000,000,000,000,000 | ¥123,456,789,012,345,680,000 | ¥0 | ¥NaN | ¥∞ | -¥∞",
+          "minusSign=-;currency=¥;integer=1;group=,;integer=234;group=,;integer=568 | currency=¥;integer=0 | minusSign=-;currency=¥;infinity=∞ | currency=¥;nan=NaN",
+          "KWD: 0,000 KWD | -0,000 KWD | 0,500 KWD | -0,000 KWD | 0,005 KWD | 1,005 KWD | 2,500 KWD | -2,500 KWD | 999,995 KWD | 999,000 KWD | 1000,000 KWD | -1234,568 KWD | 12.345,679 KWD | 99.950,000 KWD | 999.500,000 KWD | 999.999,000 KWD | -1.234.567,891 KWD | 995.000.000,000 KWD | 1.000.000.000.000,000 KWD | 1.000.000.000.000.000,000 KWD | 10.000.000.000.000.000,000 KWD | 1.000.000.000.000.000.000.000,000 KWD | 123.456.789.012.345.680.000,000 KWD | 0,000 KWD | NaN KWD | ∞ KWD | -∞ KWD",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891;literal= ;currency=KWD | integer=0;decimal=,;fraction=000;literal= ;currency=KWD | minusSign=-;infinity=∞;literal= ;currency=KWD | nan=NaN;literal= ;currency=KWD",
+          "percent: 0% | -0% | 50% | -0% | 1% | 101% | 250% | -250% | 100.000% | 99.900% | 100.000% | -123.457% | 1.234.568% | 9.995.000% | 99.950.000% | 99.999.900% | -123.456.789% | 99.500.000.000% | 100.000.000.000.000% | 100.000.000.000.000.000% | 1.000.000.000.000.000.000% | 100.000.000.000.000.000.000.000% | 12.345.678.901.234.568.000.000% | 0% | NaN% | ∞% | -∞%",
+          "minusSign=-;integer=123;group=.;integer=456;group=.;integer=789;percentSign=% | integer=0;percentSign=% | minusSign=-;infinity=∞;percentSign=% | nan=NaN;percentSign=%",
+          "percent negative: 0 % | 0 % | 50 % | -0,01 % | 0,5 % | 100,5 % | 250 % | -250 % | 99.999,5 % | 99.900 % | 100.000 % | -123.456,78 % | 1.234.567,85 % | 9.995.000 % | 99.950.000 % | 99.999.900 % | -123.456.789,1 % | 99.500.000.000 % | 100.000.000.000.000 % | 100.000.000.000.000.000 % | 1.000.000.000.000.000.000 % | 100.000.000.000.000.000.000.000 % | 12.345.678.901.234.568.000.000 % | 0 % | NaN % | ∞ % | -∞ %",
+          "minusSign=-;integer=123;group=.;integer=456;group=.;integer=789;decimal=,;fraction=1;literal= ;percentSign=% | integer=0;literal= ;percentSign=% | minusSign=-;infinity=∞;literal= ;percentSign=% | nan=NaN;literal= ;percentSign=%",
+          "compact pt-BR: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 mi | 1 mi | -1,2 mi | 995 mi | 1 tri | 1000 tri | 10.000 tri | 1.000.000.000 tri | 123.456.789 tri | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=mi | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact pt-PT: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 M | 1 M | -1,2 M | 995 M | 1 Bi | 1000 Bi | 10 000 Bi | 1 000 000 000 Bi | 123 456 789 Bi | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact es: 0 | -0 | 0,5 | -0,0001 | 0,005 | 1 | 2,5 | -2,5 | 1 mil | 999 | 1 mil | -1,2 mil | 12 mil | 100 mil | 1 M | 1 M | -1,2 M | 995 M | 1 B | 1000 B | 10.000 B | 1.000.000.000 B | 123.456.789 B | 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=,;fraction=2;literal= ;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact en-US: 0 | -0 | 0.5 | -0 | 0 | 1 | 2.5 | -2.5 | 1K | 999 | 1K | -1.2K | 12.3K | 100K | 999.5K | 1M | -1.2M | 995M | 1T | 1000T | 10,000T | 1,000,000,000T | 123,456,789T | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;decimal=.;fraction=2;compact=M | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "compact BRL: R$ 0 | -R$ 0 | R$ 0,5 | -R$ 0,0001 | R$ 0,005 | R$ 1 | R$ 2,5 | -R$ 2,5 | R$ 1 mil | R$ 999 | R$ 1 mil | -R$ 1,2 mil | R$ 12 mil | R$ 100 mil | R$ 1 mi | R$ 1 mi | -R$ 1,2 mi | R$ 995 mi | R$ 1 tri | R$ 1000 tri | R$ 10.000 tri | R$ 1.000.000.000 tri | R$ 123.456.789 tri | R$ 0,000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005 | R$ NaN | R$ ∞ | -R$ ∞",
+          "minusSign=-;currency=R$;literal= ;integer=1;decimal=,;fraction=2;literal= ;compact=mi | currency=R$;literal= ;integer=0 | minusSign=-;currency=R$;literal= ;infinity=∞ | currency=R$;literal= ;nan=NaN",
+          "digits: 00 | 00 | 01 | 00 | 00 | 01 | 03 | 03 | 1.000 | 999 | 1.000 | 1.235 | 12.346 | 99.950 | 999.500 | 999.999 | 1.234.568 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 00 | NaN | ∞ | ∞",
+          "integer=1;group=.;integer=234;group=.;integer=568 | integer=00 | infinity=∞ | nan=NaN",
+          "always: 00.000 | -00.000 | 00.000,5 | -00.000 | 00.000,005 | 00.001,005 | 00.002,5 | -00.002,5 | 00.999,995 | 00.999 | 01.000 | -01.234,568 | 12.345,679 | 99.950 | 999.500 | 999.999 | -1.234.567,891 | 995.000.000 | 1.000.000.000.000 | 1.000.000.000.000.000 | 10.000.000.000.000.000 | 1.000.000.000.000.000.000.000 | 123.456.789.012.345.680.000 | 00.000 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=.;integer=234;group=.;integer=567;decimal=,;fraction=891 | integer=00;group=.;integer=000 | minusSign=-;infinity=∞ | nan=NaN",
+          "min2: 0.00 | -0.00 | 0.50 | -0.0001 | 0.005 | 1.005 | 2.50 | -2.50 | 999.995 | 999.00 | 1000.00 | -1234.5678 | 12,345.6785 | 99,950.00 | 999,500.00 | 999,999.00 | -1,234,567.891 | 995,000,000.00 | 1,000,000,000,000.00 | 1,000,000,000,000,000.00 | 10,000,000,000,000,000.00 | 1,000,000,000,000,000,000,000.00 | 123,456,789,012,345,680,000.00 | 0.00 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1;group=,;integer=234;group=,;integer=567;decimal=.;fraction=891 | integer=0;decimal=.;fraction=00 | minusSign=-;infinity=∞ | nan=NaN",
+          "no grouping: 0 | -0 | 0.5 | -0.0001 | 0.005 | 1.005 | 2.5 | -2.5 | 999.995 | 999 | 1000 | -1234.5678 | 12345.6785 | 99950 | 999500 | 999999 | -1234567.891 | 995000000 | 1000000000000 | 1000000000000000 | 10000000000000000 | 1000000000000000000000 | 123456789012345680000 | 0 | NaN | ∞ | -∞",
+          "minusSign=-;integer=1234567;decimal=.;fraction=891 | integer=0 | minusSign=-;infinity=∞ | nan=NaN",
+          "-R$ 12,50 none 12 US$ 1,50 R$1.50",
+          "true",
+          "1.23 1.23456 RangeError RangeError RangeError RangeError",
+          "currency"
+        ],
+        "stdoutIncludes": [
+          "currency"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_intl_date",
+      "feature": "`Intl.DateTimeFormat` e os `toLocale…String` de `Date` iguais ao Node: estilos, campos, `formatToParts`, `hour12` e fuso por nome",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_date.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: 31/12/2023 | 01/01/2024 | 29/02/2024 | 10/03/2024 | 10/03/2024 | 03/11/2024 | 03/11/2024 | 04/11/2018 | 04/11/2018 | 17/02/2019 | 17/02/2019 | 01/01/1970 | 31/12/1969 | 29/02/2000 | 01/01/3001",
+          "day=31;literal=/;month=12;literal=/;year=2023 | day=29;literal=/;month=02;literal=/;year=2024",
+          "full short, Sao_Paulo: domingo, 31 de dezembro de 2023 às 20:59 | domingo, 31 de dezembro de 2023 às 21:00 | quinta-feira, 29 de fevereiro de 2024 às 09:00 | domingo, 10 de março de 2024 às 03:59 | domingo, 10 de março de 2024 às 04:00 | domingo, 3 de novembro de 2024 às 02:59 | domingo, 3 de novembro de 2024 às 03:00 | sábado, 3 de novembro de 2018 às 23:59 | domingo, 4 de novembro de 2018 às 01:00 | sábado, 16 de fevereiro de 2019 às 23:59 | sábado, 16 de fevereiro de 2019 às 23:00 | quarta-feira, 31 de dezembro de 1969 às 21:00 | quarta-feira, 31 de dezembro de 1969 às 20:59 | terça-feira, 29 de fevereiro de 2000 às 09:00 | quarta-feira, 31 de dezembro de 3000 às 21:00",
+          "weekday=domingo;literal=, ;day=31;literal= de ;month=dezembro;literal= de ;year=2023;literal= às ;hour=20;literal=:;minute=59 | weekday=quinta-feira;literal=, ;day=29;literal= de ;month=fevereiro;literal= de ;year=2024;literal= às ;hour=09;literal=:;minute=00",
+          "short medium, Sao_Paulo: 31/12/2023, 20:59:59 | 31/12/2023, 21:00:00 | 29/02/2024, 09:00:00 | 10/03/2024, 03:59:59 | 10/03/2024, 04:00:00 | 03/11/2024, 02:59:59 | 03/11/2024, 03:00:00 | 03/11/2018, 23:59:59 | 04/11/2018, 01:00:00 | 16/02/2019, 23:59:59 | 16/02/2019, 23:00:00 | 31/12/1969, 21:00:00 | 31/12/1969, 20:59:59 | 29/02/2000, 09:00:00 | 31/12/3000, 21:00:00",
+          "day=31;literal=/;month=12;literal=/;year=2023;literal=, ;hour=20;literal=:;minute=59;literal=:;second=59 | day=29;literal=/;month=02;literal=/;year=2024;literal=, ;hour=09;literal=:;minute=00;literal=:;second=00",
+          "medium, New_York: Dec 31, 2023, 6:59:59 PM | Dec 31, 2023, 7:00:00 PM | Feb 29, 2024, 7:00:00 AM | Mar 10, 2024, 1:59:59 AM | Mar 10, 2024, 3:00:00 AM | Nov 3, 2024, 1:59:59 AM | Nov 3, 2024, 1:00:00 AM | Nov 3, 2018, 10:59:59 PM | Nov 3, 2018, 11:00:00 PM | Feb 16, 2019, 8:59:59 PM | Feb 16, 2019, 9:00:00 PM | Dec 31, 1969, 7:00:00 PM | Dec 31, 1969, 6:59:59 PM | Feb 29, 2000, 7:00:00 AM | Dec 31, 3000, 7:00:00 PM",
+          "month=Dec;literal= ;day=31;literal=, ;year=2023;literal=, ;hour=6;literal=:;minute=59;literal=:;second=59;literal= ;dayPeriod=PM | month=Feb;literal= ;day=29;literal=, ;year=2024;literal=, ;hour=7;literal=:;minute=00;literal=:;second=00;literal= ;dayPeriod=AM",
+          "long pt-PT: 31 de dezembro de 2023 às 23:59 | 1 de janeiro de 2024 às 00:00 | 29 de fevereiro de 2024 às 12:00 | 10 de março de 2024 às 06:59 | 10 de março de 2024 às 07:00 | 3 de novembro de 2024 às 05:59 | 3 de novembro de 2024 às 06:00 | 4 de novembro de 2018 às 02:59 | 4 de novembro de 2018 às 03:00 | 17 de fevereiro de 2019 às 01:59 | 17 de fevereiro de 2019 às 02:00 | 1 de janeiro de 1970 às 00:00 | 31 de dezembro de 1969 às 23:59 | 29 de fevereiro de 2000 às 12:00 | 1 de janeiro de 3001 às 00:00",
+          "day=31;literal= de ;month=dezembro;literal= de ;year=2023;literal= às ;hour=23;literal=:;minute=59 | day=29;literal= de ;month=fevereiro;literal= de ;year=2024;literal= às ;hour=12;literal=:;minute=00",
+          "full es: domingo, 31 de diciembre de 2023, 6:59:59 p. m. | domingo, 31 de diciembre de 2023, 7:00:00 p. m. | jueves, 29 de febrero de 2024, 7:00:00 a. m. | domingo, 10 de marzo de 2024, 1:59:59 a. m. | domingo, 10 de marzo de 2024, 3:00:00 a. m. | domingo, 3 de noviembre de 2024, 1:59:59 a. m. | domingo, 3 de noviembre de 2024, 1:00:00 a. m. | sábado, 3 de noviembre de 2018, 10:59:59 p. m. | sábado, 3 de noviembre de 2018, 11:00:00 p. m. | sábado, 16 de febrero de 2019, 8:59:59 p. m. | sábado, 16 de febrero de 2019, 9:00:00 p. m. | miércoles, 31 de diciembre de 1969, 7:00:00 p. m. | miércoles, 31 de diciembre de 1969, 6:59:59 p. m. | martes, 29 de febrero de 2000, 7:00:00 a. m. | miércoles, 31 de diciembre de 3000, 7:00:00 p. m.",
+          "weekday=domingo;literal=, ;day=31;literal= de ;month=diciembre;literal= de ;year=2023;literal=, ;hour=6;literal=:;minute=59;literal=:;second=59;literal= ;dayPeriod=p. m. | weekday=jueves;literal=, ;day=29;literal= de ;month=febrero;literal= de ;year=2024;literal=, ;hour=7;literal=:;minute=00;literal=:;second=00;literal= ;dayPeriod=a. m.",
+          "short en-GB: 31/12/2023 | 01/01/2024 | 29/02/2024 | 10/03/2024 | 10/03/2024 | 03/11/2024 | 03/11/2024 | 04/11/2018 | 04/11/2018 | 17/02/2019 | 17/02/2019 | 01/01/1970 | 31/12/1969 | 29/02/2000 | 01/01/3001",
+          "day=31;literal=/;month=12;literal=/;year=2023 | day=29;literal=/;month=02;literal=/;year=2024",
+          "month year: dezembro de 2023 | janeiro de 2024 | fevereiro de 2024 | março de 2024 | março de 2024 | novembro de 2024 | novembro de 2024 | novembro de 2018 | novembro de 2018 | fevereiro de 2019 | fevereiro de 2019 | janeiro de 1970 | dezembro de 1969 | fevereiro de 2000 | janeiro de 3001",
+          "month=dezembro;literal= de ;year=2023 | month=fevereiro;literal= de ;year=2024",
+          "day month: 31 de dez., 23:59 | 01 de jan., 00:00 | 29 de fev., 12:00 | 10 de mar., 06:59 | 10 de mar., 07:00 | 03 de nov., 05:59 | 03 de nov., 06:00 | 04 de nov., 02:59 | 04 de nov., 03:00 | 17 de fev., 01:59 | 17 de fev., 02:00 | 01 de jan., 00:00 | 31 de dez., 23:59 | 29 de fev., 12:00 | 01 de jan., 00:00",
+          "day=31;literal= de ;month=dez.;literal=, ;hour=23;literal=:;minute=59 | day=29;literal= de ;month=fev.;literal=, ;hour=12;literal=:;minute=00",
+          "weekday: domingo | segunda-feira | quinta-feira | domingo | domingo | domingo | domingo | domingo | domingo | domingo | domingo | quinta-feira | quarta-feira | terça-feira | quinta-feira",
+          "weekday=domingo | weekday=quinta-feira",
+          "all fields: Sun, D 31, 23, 23:59:59 | Mon, J 1, 24, 00:00:00 | Thu, F 29, 24, 12:00:00 | Sun, M 10, 24, 06:59:59 | Sun, M 10, 24, 07:00:00 | Sun, N 3, 24, 05:59:59 | Sun, N 3, 24, 06:00:00 | Sun, N 4, 18, 02:59:59 | Sun, N 4, 18, 03:00:00 | Sun, F 17, 19, 01:59:59 | Sun, F 17, 19, 02:00:00 | Thu, J 1, 70, 00:00:00 | Wed, D 31, 69, 23:59:59 | Tue, F 29, 00, 12:00:00 | Thu, J 1, 01, 00:00:00",
+          "weekday=Sun;literal=, ;month=D;literal= ;day=31;literal=, ;year=23;literal=, ;hour=23;literal=:;minute=59;literal=:;second=59 | weekday=Thu;literal=, ;month=F;literal= ;day=29;literal=, ;year=24;literal=, ;hour=12;literal=:;minute=00;literal=:;second=00",
+          "hour12 pt-BR: 11:59 PM | 12:00 AM | 12:00 PM | 6:59 AM | 7:00 AM | 5:59 AM | 6:00 AM | 2:59 AM | 3:00 AM | 1:59 AM | 2:00 AM | 12:00 AM | 11:59 PM | 12:00 PM | 12:00 AM",
+          "hour=11;literal=:;minute=59;literal= ;dayPeriod=PM | hour=12;literal=:;minute=00;literal= ;dayPeriod=PM",
+          "hour en-US: 6 PM | 7 PM | 7 AM | 1 AM | 3 AM | 1 AM | 1 AM | 10 PM | 11 PM | 8 PM | 9 PM | 7 PM | 6 PM | 7 AM | 7 PM",
+          "hour=6;literal= ;dayPeriod=PM | hour=7;literal= ;dayPeriod=AM",
+          "distance: 01/01/2024, 05:29 | 01/01/2024, 05:30 | 29/02/2024, 17:30 | 10/03/2024, 12:29 | 10/03/2024, 12:30 | 03/11/2024, 11:29 | 03/11/2024, 11:30 | 04/11/2018, 08:29 | 04/11/2018, 08:30 | 17/02/2019, 07:29 | 17/02/2019, 07:30 | 01/01/1970, 05:30 | 01/01/1970, 05:29 | 29/02/2000, 17:30 | 01/01/3001, 05:30",
+          "day=01;literal=/;month=01;literal=/;year=2024;literal=, ;hour=05;literal=:;minute=29 | day=29;literal=/;month=02;literal=/;year=2024;literal=, ;hour=17;literal=:;minute=30",
+          "01/01/1 | 31/12/1 | 20/04/271822 | 13/09/275760",
+          "09/07/2024 12:04:05 09/07/2024, 12:04:05 7/9/2024, 3:04:05 PM",
+          "9/7/2024, 15 Jul, 3:04:05 PM 15:04 Invalid Date",
+          "true",
+          "09/07/2024, 12:04:05 09/07/2024, 12:04:05 31/12/1969, 21:00:00 09/07/2024, 12:04:05,31/12/1969, 21:00:00 true 11 true",
+          "11:04 20:34 15:04 11:34 Invalid time zone specified: America/Nowhere Invalid time zone specified: ../../etc/passwd Invalid time zone specified:  Invalid time zone specified: America true",
+          "true"
+        ],
+        "stdoutIncludes": [
+          "true"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_intl_date_o2",
+      "feature": "`Intl.DateTimeFormat` e os `toLocale…String` de `Date` iguais ao Node: estilos, campos, `formatToParts`, `hour12` e fuso por nome (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_date.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: 31/12/2023 | 01/01/2024 | 29/02/2024 | 10/03/2024 | 10/03/2024 | 03/11/2024 | 03/11/2024 | 04/11/2018 | 04/11/2018 | 17/02/2019 | 17/02/2019 | 01/01/1970 | 31/12/1969 | 29/02/2000 | 01/01/3001",
+          "day=31;literal=/;month=12;literal=/;year=2023 | day=29;literal=/;month=02;literal=/;year=2024",
+          "full short, Sao_Paulo: domingo, 31 de dezembro de 2023 às 20:59 | domingo, 31 de dezembro de 2023 às 21:00 | quinta-feira, 29 de fevereiro de 2024 às 09:00 | domingo, 10 de março de 2024 às 03:59 | domingo, 10 de março de 2024 às 04:00 | domingo, 3 de novembro de 2024 às 02:59 | domingo, 3 de novembro de 2024 às 03:00 | sábado, 3 de novembro de 2018 às 23:59 | domingo, 4 de novembro de 2018 às 01:00 | sábado, 16 de fevereiro de 2019 às 23:59 | sábado, 16 de fevereiro de 2019 às 23:00 | quarta-feira, 31 de dezembro de 1969 às 21:00 | quarta-feira, 31 de dezembro de 1969 às 20:59 | terça-feira, 29 de fevereiro de 2000 às 09:00 | quarta-feira, 31 de dezembro de 3000 às 21:00",
+          "weekday=domingo;literal=, ;day=31;literal= de ;month=dezembro;literal= de ;year=2023;literal= às ;hour=20;literal=:;minute=59 | weekday=quinta-feira;literal=, ;day=29;literal= de ;month=fevereiro;literal= de ;year=2024;literal= às ;hour=09;literal=:;minute=00",
+          "short medium, Sao_Paulo: 31/12/2023, 20:59:59 | 31/12/2023, 21:00:00 | 29/02/2024, 09:00:00 | 10/03/2024, 03:59:59 | 10/03/2024, 04:00:00 | 03/11/2024, 02:59:59 | 03/11/2024, 03:00:00 | 03/11/2018, 23:59:59 | 04/11/2018, 01:00:00 | 16/02/2019, 23:59:59 | 16/02/2019, 23:00:00 | 31/12/1969, 21:00:00 | 31/12/1969, 20:59:59 | 29/02/2000, 09:00:00 | 31/12/3000, 21:00:00",
+          "day=31;literal=/;month=12;literal=/;year=2023;literal=, ;hour=20;literal=:;minute=59;literal=:;second=59 | day=29;literal=/;month=02;literal=/;year=2024;literal=, ;hour=09;literal=:;minute=00;literal=:;second=00",
+          "medium, New_York: Dec 31, 2023, 6:59:59 PM | Dec 31, 2023, 7:00:00 PM | Feb 29, 2024, 7:00:00 AM | Mar 10, 2024, 1:59:59 AM | Mar 10, 2024, 3:00:00 AM | Nov 3, 2024, 1:59:59 AM | Nov 3, 2024, 1:00:00 AM | Nov 3, 2018, 10:59:59 PM | Nov 3, 2018, 11:00:00 PM | Feb 16, 2019, 8:59:59 PM | Feb 16, 2019, 9:00:00 PM | Dec 31, 1969, 7:00:00 PM | Dec 31, 1969, 6:59:59 PM | Feb 29, 2000, 7:00:00 AM | Dec 31, 3000, 7:00:00 PM",
+          "month=Dec;literal= ;day=31;literal=, ;year=2023;literal=, ;hour=6;literal=:;minute=59;literal=:;second=59;literal= ;dayPeriod=PM | month=Feb;literal= ;day=29;literal=, ;year=2024;literal=, ;hour=7;literal=:;minute=00;literal=:;second=00;literal= ;dayPeriod=AM",
+          "long pt-PT: 31 de dezembro de 2023 às 23:59 | 1 de janeiro de 2024 às 00:00 | 29 de fevereiro de 2024 às 12:00 | 10 de março de 2024 às 06:59 | 10 de março de 2024 às 07:00 | 3 de novembro de 2024 às 05:59 | 3 de novembro de 2024 às 06:00 | 4 de novembro de 2018 às 02:59 | 4 de novembro de 2018 às 03:00 | 17 de fevereiro de 2019 às 01:59 | 17 de fevereiro de 2019 às 02:00 | 1 de janeiro de 1970 às 00:00 | 31 de dezembro de 1969 às 23:59 | 29 de fevereiro de 2000 às 12:00 | 1 de janeiro de 3001 às 00:00",
+          "day=31;literal= de ;month=dezembro;literal= de ;year=2023;literal= às ;hour=23;literal=:;minute=59 | day=29;literal= de ;month=fevereiro;literal= de ;year=2024;literal= às ;hour=12;literal=:;minute=00",
+          "full es: domingo, 31 de diciembre de 2023, 6:59:59 p. m. | domingo, 31 de diciembre de 2023, 7:00:00 p. m. | jueves, 29 de febrero de 2024, 7:00:00 a. m. | domingo, 10 de marzo de 2024, 1:59:59 a. m. | domingo, 10 de marzo de 2024, 3:00:00 a. m. | domingo, 3 de noviembre de 2024, 1:59:59 a. m. | domingo, 3 de noviembre de 2024, 1:00:00 a. m. | sábado, 3 de noviembre de 2018, 10:59:59 p. m. | sábado, 3 de noviembre de 2018, 11:00:00 p. m. | sábado, 16 de febrero de 2019, 8:59:59 p. m. | sábado, 16 de febrero de 2019, 9:00:00 p. m. | miércoles, 31 de diciembre de 1969, 7:00:00 p. m. | miércoles, 31 de diciembre de 1969, 6:59:59 p. m. | martes, 29 de febrero de 2000, 7:00:00 a. m. | miércoles, 31 de diciembre de 3000, 7:00:00 p. m.",
+          "weekday=domingo;literal=, ;day=31;literal= de ;month=diciembre;literal= de ;year=2023;literal=, ;hour=6;literal=:;minute=59;literal=:;second=59;literal= ;dayPeriod=p. m. | weekday=jueves;literal=, ;day=29;literal= de ;month=febrero;literal= de ;year=2024;literal=, ;hour=7;literal=:;minute=00;literal=:;second=00;literal= ;dayPeriod=a. m.",
+          "short en-GB: 31/12/2023 | 01/01/2024 | 29/02/2024 | 10/03/2024 | 10/03/2024 | 03/11/2024 | 03/11/2024 | 04/11/2018 | 04/11/2018 | 17/02/2019 | 17/02/2019 | 01/01/1970 | 31/12/1969 | 29/02/2000 | 01/01/3001",
+          "day=31;literal=/;month=12;literal=/;year=2023 | day=29;literal=/;month=02;literal=/;year=2024",
+          "month year: dezembro de 2023 | janeiro de 2024 | fevereiro de 2024 | março de 2024 | março de 2024 | novembro de 2024 | novembro de 2024 | novembro de 2018 | novembro de 2018 | fevereiro de 2019 | fevereiro de 2019 | janeiro de 1970 | dezembro de 1969 | fevereiro de 2000 | janeiro de 3001",
+          "month=dezembro;literal= de ;year=2023 | month=fevereiro;literal= de ;year=2024",
+          "day month: 31 de dez., 23:59 | 01 de jan., 00:00 | 29 de fev., 12:00 | 10 de mar., 06:59 | 10 de mar., 07:00 | 03 de nov., 05:59 | 03 de nov., 06:00 | 04 de nov., 02:59 | 04 de nov., 03:00 | 17 de fev., 01:59 | 17 de fev., 02:00 | 01 de jan., 00:00 | 31 de dez., 23:59 | 29 de fev., 12:00 | 01 de jan., 00:00",
+          "day=31;literal= de ;month=dez.;literal=, ;hour=23;literal=:;minute=59 | day=29;literal= de ;month=fev.;literal=, ;hour=12;literal=:;minute=00",
+          "weekday: domingo | segunda-feira | quinta-feira | domingo | domingo | domingo | domingo | domingo | domingo | domingo | domingo | quinta-feira | quarta-feira | terça-feira | quinta-feira",
+          "weekday=domingo | weekday=quinta-feira",
+          "all fields: Sun, D 31, 23, 23:59:59 | Mon, J 1, 24, 00:00:00 | Thu, F 29, 24, 12:00:00 | Sun, M 10, 24, 06:59:59 | Sun, M 10, 24, 07:00:00 | Sun, N 3, 24, 05:59:59 | Sun, N 3, 24, 06:00:00 | Sun, N 4, 18, 02:59:59 | Sun, N 4, 18, 03:00:00 | Sun, F 17, 19, 01:59:59 | Sun, F 17, 19, 02:00:00 | Thu, J 1, 70, 00:00:00 | Wed, D 31, 69, 23:59:59 | Tue, F 29, 00, 12:00:00 | Thu, J 1, 01, 00:00:00",
+          "weekday=Sun;literal=, ;month=D;literal= ;day=31;literal=, ;year=23;literal=, ;hour=23;literal=:;minute=59;literal=:;second=59 | weekday=Thu;literal=, ;month=F;literal= ;day=29;literal=, ;year=24;literal=, ;hour=12;literal=:;minute=00;literal=:;second=00",
+          "hour12 pt-BR: 11:59 PM | 12:00 AM | 12:00 PM | 6:59 AM | 7:00 AM | 5:59 AM | 6:00 AM | 2:59 AM | 3:00 AM | 1:59 AM | 2:00 AM | 12:00 AM | 11:59 PM | 12:00 PM | 12:00 AM",
+          "hour=11;literal=:;minute=59;literal= ;dayPeriod=PM | hour=12;literal=:;minute=00;literal= ;dayPeriod=PM",
+          "hour en-US: 6 PM | 7 PM | 7 AM | 1 AM | 3 AM | 1 AM | 1 AM | 10 PM | 11 PM | 8 PM | 9 PM | 7 PM | 6 PM | 7 AM | 7 PM",
+          "hour=6;literal= ;dayPeriod=PM | hour=7;literal= ;dayPeriod=AM",
+          "distance: 01/01/2024, 05:29 | 01/01/2024, 05:30 | 29/02/2024, 17:30 | 10/03/2024, 12:29 | 10/03/2024, 12:30 | 03/11/2024, 11:29 | 03/11/2024, 11:30 | 04/11/2018, 08:29 | 04/11/2018, 08:30 | 17/02/2019, 07:29 | 17/02/2019, 07:30 | 01/01/1970, 05:30 | 01/01/1970, 05:29 | 29/02/2000, 17:30 | 01/01/3001, 05:30",
+          "day=01;literal=/;month=01;literal=/;year=2024;literal=, ;hour=05;literal=:;minute=29 | day=29;literal=/;month=02;literal=/;year=2024;literal=, ;hour=17;literal=:;minute=30",
+          "01/01/1 | 31/12/1 | 20/04/271822 | 13/09/275760",
+          "09/07/2024 12:04:05 09/07/2024, 12:04:05 7/9/2024, 3:04:05 PM",
+          "9/7/2024, 15 Jul, 3:04:05 PM 15:04 Invalid Date",
+          "true",
+          "09/07/2024, 12:04:05 09/07/2024, 12:04:05 31/12/1969, 21:00:00 09/07/2024, 12:04:05,31/12/1969, 21:00:00 true 11 true",
+          "11:04 20:34 15:04 11:34 Invalid time zone specified: America/Nowhere Invalid time zone specified: ../../etc/passwd Invalid time zone specified:  Invalid time zone specified: America true",
+          "true"
+        ],
+        "stdoutIncludes": [
+          "true"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_intl_words",
+      "feature": "`Intl.PluralRules`, `Intl.RelativeTimeFormat` e `Intl.ListFormat` iguais ao Node: plural, ordinal, unidades, `numeric: \"auto\"`, partes e a troca de `y` e `o` do espanhol",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_words.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: one one one one other other other other other other other other other other other other other other other other many many other one one other one one one one other other other other",
+          "pt-PT: other other one one other other other other other other other other other other other other other other other other many many other other other other one other one other other other other other",
+          "es: other other one one other other other other other other other other other other other other other other other other many many other other other other one other one other other other other other",
+          "en: other other one one other other other other other other other other other other other other other other other other other other other other other other one other one other other other other other",
+          "en ordinal: other other one one two few other other other other other one two few other one other other other one other other one other other other one other one other two other other other",
+          "pt ordinal: other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other",
+          "pt-BR second: em 0 segundo | há 0 segundo | em 1 segundo | há 1 segundo | em 2 segundos | há 2 segundos | em 3 segundos | em 1,004 segundo | em 0,004 segundo | em 1,5 segundo | há 10 segundos | em 1.000 segundos | há 1.234,568 segundos | em 1.000.000 segundos | em 1.000.000.000.000.000 segundos",
+          "pt-BR minutes: em 0 minuto | há 0 minuto | em 1 minuto | há 1 minuto | em 2 minutos | há 2 minutos | em 3 minutos | em 1,004 minuto | em 0,004 minuto | em 1,5 minuto | há 10 minutos | em 1.000 minutos | há 1.234,568 minutos | em 1.000.000 minutos | em 1.000.000.000.000.000 minutos",
+          "pt-BR hour: em 0 hora | há 0 hora | em 1 hora | há 1 hora | em 2 horas | há 2 horas | em 3 horas | em 1,004 hora | em 0,004 hora | em 1,5 hora | há 10 horas | em 1.000 horas | há 1.234,568 horas | em 1.000.000 horas | em 1.000.000.000.000.000 horas",
+          "pt-BR days: em 0 dia | há 0 dia | em 1 dia | há 1 dia | em 2 dias | há 2 dias | em 3 dias | em 1,004 dia | em 0,004 dia | em 1,5 dia | há 10 dias | em 1.000 dias | há 1.234,568 dias | em 1.000.000 dias | em 1.000.000.000.000.000 dias",
+          "pt-BR week: em 0 semana | há 0 semana | em 1 semana | há 1 semana | em 2 semanas | há 2 semanas | em 3 semanas | em 1,004 semana | em 0,004 semana | em 1,5 semana | há 10 semanas | em 1.000 semanas | há 1.234,568 semanas | em 1.000.000 semanas | em 1.000.000.000.000.000 semanas",
+          "pt-BR months: em 0 mês | há 0 mês | em 1 mês | há 1 mês | em 2 meses | há 2 meses | em 3 meses | em 1,004 mês | em 0,004 mês | em 1,5 mês | há 10 meses | em 1.000 meses | há 1.234,568 meses | em 1.000.000 meses | em 1.000.000.000.000.000 meses",
+          "pt-BR quarter: em 0 trimestre | há 0 trimestre | em 1 trimestre | há 1 trimestre | em 2 trimestres | há 2 trimestres | em 3 trimestres | em 1,004 trimestre | em 0,004 trimestre | em 1,5 trimestre | há 10 trimestres | em 1.000 trimestres | há 1.234,568 trimestres | em 1.000.000 trimestres | em 1.000.000.000.000.000 trimestres",
+          "pt-BR years: em 0 ano | há 0 ano | em 1 ano | há 1 ano | em 2 anos | há 2 anos | em 3 anos | em 1,004 ano | em 0,004 ano | em 1,5 ano | há 10 anos | em 1.000 anos | há 1.234,568 anos | em 1.000.000 anos | em 1.000.000.000.000.000 anos",
+          "literal=em ;integer=1/day;literal= dia | literal=há ;integer=1/day;group=./day;integer=234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "pt-BR auto second: agora | agora | em 1 segundo | há 1 segundo | em 2 segundos | há 2 segundos | em 3 segundos | em 1,004 segundo | agora | em 1,5 segundo | há 10 segundos | em 1.000 segundos | há 1.234,568 segundos | em 1.000.000 segundos | em 1.000.000.000.000.000 segundos",
+          "pt-BR auto minutes: este minuto | este minuto | em 1 minuto | há 1 minuto | em 2 minutos | há 2 minutos | em 3 minutos | em 1,004 minuto | este minuto | em 1,5 minuto | há 10 minutos | em 1.000 minutos | há 1.234,568 minutos | em 1.000.000 minutos | em 1.000.000.000.000.000 minutos",
+          "pt-BR auto hour: esta hora | esta hora | em 1 hora | há 1 hora | em 2 horas | há 2 horas | em 3 horas | em 1,004 hora | esta hora | em 1,5 hora | há 10 horas | em 1.000 horas | há 1.234,568 horas | em 1.000.000 horas | em 1.000.000.000.000.000 horas",
+          "pt-BR auto days: hoje | hoje | amanhã | ontem | depois de amanhã | anteontem | em 3 dias | amanhã | hoje | em 1,5 dia | há 10 dias | em 1.000 dias | há 1.234,568 dias | em 1.000.000 dias | em 1.000.000.000.000.000 dias",
+          "pt-BR auto week: esta semana | esta semana | próxima semana | semana passada | em 2 semanas | há 2 semanas | em 3 semanas | próxima semana | esta semana | em 1,5 semana | há 10 semanas | em 1.000 semanas | há 1.234,568 semanas | em 1.000.000 semanas | em 1.000.000.000.000.000 semanas",
+          "pt-BR auto months: este mês | este mês | próximo mês | mês passado | em 2 meses | há 2 meses | em 3 meses | próximo mês | este mês | em 1,5 mês | há 10 meses | em 1.000 meses | há 1.234,568 meses | em 1.000.000 meses | em 1.000.000.000.000.000 meses",
+          "pt-BR auto quarter: este trimestre | este trimestre | próximo trimestre | último trimestre | em 2 trimestres | há 2 trimestres | em 3 trimestres | próximo trimestre | este trimestre | em 1,5 trimestre | há 10 trimestres | em 1.000 trimestres | há 1.234,568 trimestres | em 1.000.000 trimestres | em 1.000.000.000.000.000 trimestres",
+          "pt-BR auto years: este ano | este ano | próximo ano | ano passado | em 2 anos | há 2 anos | em 3 anos | próximo ano | este ano | em 1,5 ano | há 10 anos | em 1.000 anos | há 1.234,568 anos | em 1.000.000 anos | em 1.000.000.000.000.000 anos",
+          "literal=amanhã | literal=há ;integer=1/day;group=./day;integer=234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "pt-PT narrow auto second: agora | agora | +1 s | -1 s | +2 s | -2 s | +3 s | +1,004 s | agora | +1,5 s | -10 s | +1000 s | -1234,568 s | +1 000 000 s | +1 000 000 000 000 000 s",
+          "pt-PT narrow auto minutes: este minuto | este minuto | +1 min | -1 min | +2 min | -2 min | +3 min | +1,004 min | este minuto | +1,5 min | -10 min | +1000 min | -1234,568 min | +1 000 000 min | +1 000 000 000 000 000 min",
+          "pt-PT narrow auto hour: esta hora | esta hora | +1 h | -1 h | +2 h | -2 h | +3 h | +1,004 h | esta hora | +1,5 h | -10 h | +1000 h | -1234,568 h | +1 000 000 h | +1 000 000 000 000 000 h",
+          "pt-PT narrow auto days: hoje | hoje | amanhã | ontem | depois de amanhã | anteontem | +3 dias | amanhã | hoje | +1,5 dias | -10 dias | +1000 dias | -1234,568 dias | +1 000 000 dias | +1 000 000 000 000 000 dias",
+          "pt-PT narrow auto week: esta semana | esta semana | próxima semana | semana passada | +2 sem. | -2 sem. | +3 sem. | próxima semana | esta semana | +1,5 sem. | -10 sem. | +1000 sem. | -1234,568 sem. | +1 000 000 sem. | +1 000 000 000 000 000 sem.",
+          "pt-PT narrow auto months: este mês | este mês | próximo mês | mês passado | +2 meses | -2 meses | +3 meses | próximo mês | este mês | +1,5 meses | -10 meses | +1000 meses | -1234,568 meses | +1 000 000 meses | +1 000 000 000 000 000 meses",
+          "pt-PT narrow auto quarter: este trim. | este trim. | próximo trim. | trim. passado | +2 trim. | -2 trim. | +3 trim. | próximo trim. | este trim. | +1,5 trim. | -10 trim. | +1000 trim. | -1234,568 trim. | +1 000 000 trim. | +1 000 000 000 000 000 trim.",
+          "pt-PT narrow auto years: este ano | este ano | próximo ano | ano passado | +2 anos | -2 anos | +3 anos | próximo ano | este ano | +1,5 anos | -10 anos | +1000 anos | -1234,568 anos | +1 000 000 anos | +1 000 000 000 000 000 anos",
+          "literal=amanhã | literal=-;integer=1234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "es short auto second: ahora | ahora | dentro de 1 s | hace 1 s | dentro de 2 s | hace 2 s | dentro de 3 s | dentro de 1,004 s | ahora | dentro de 1,5 s | hace 10 s | dentro de 1000 s | hace 1234,568 s | dentro de 1.000.000 s | dentro de 1.000.000.000.000.000 s",
+          "es short auto minutes: este minuto | este minuto | dentro de 1 min | hace 1 min | dentro de 2 min | hace 2 min | dentro de 3 min | dentro de 1,004 min | este minuto | dentro de 1,5 min | hace 10 min | dentro de 1000 min | hace 1234,568 min | dentro de 1.000.000 min | dentro de 1.000.000.000.000.000 min",
+          "es short auto hour: esta hora | esta hora | dentro de 1 h | hace 1 h | dentro de 2 h | hace 2 h | dentro de 3 h | dentro de 1,004 h | esta hora | dentro de 1,5 h | hace 10 h | dentro de 1000 h | hace 1234,568 h | dentro de 1.000.000 h | dentro de 1.000.000.000.000.000 h",
+          "es short auto days: hoy | hoy | mañana | ayer | pasado mañana | anteayer | dentro de 3 d | mañana | hoy | dentro de 1,5 d | hace 10 d | dentro de 1000 d | hace 1234,568 d | dentro de 1.000.000 d | dentro de 1.000.000.000.000.000 d",
+          "es short auto week: esta sem. | esta sem. | próx. sem. | sem. ant. | dentro de 2 sem. | hace 2 sem. | dentro de 3 sem. | próx. sem. | esta sem. | dentro de 1,5 sem. | hace 10 sem. | dentro de 1000 sem. | hace 1234,568 sem. | dentro de 1.000.000 sem. | dentro de 1.000.000.000.000.000 sem.",
+          "es short auto months: este mes | este mes | el próximo mes | el mes pasado | dentro de 2 m | hace 2 m | dentro de 3 m | el próximo mes | este mes | dentro de 1,5 m | hace 10 m | dentro de 1000 m | hace 1234,568 m | dentro de 1.000.000 m | dentro de 1.000.000.000.000.000 m",
+          "es short auto quarter: este trimestre | este trimestre | el próximo trimestre | el trimestre pasado | dentro de 2 trim. | hace 2 trim. | dentro de 3 trim. | el próximo trimestre | este trimestre | dentro de 1,5 trim. | hace 10 trim. | dentro de 1000 trim. | hace 1234,568 trim. | dentro de 1.000.000 trim. | dentro de 1.000.000.000.000.000 trim.",
+          "es short auto years: este año | este año | el próximo año | el año pasado | dentro de 2 a | hace 2 a | dentro de 3 a | el próximo año | este año | dentro de 1,5 a | hace 10 a | dentro de 1000 a | hace 1234,568 a | dentro de 1.000.000 a | dentro de 1.000.000.000.000.000 a",
+          "literal=mañana | literal=hace ;integer=1234/day;decimal=,/day;fraction=5/day;literal= d",
+          "en second: in 0 seconds | 0 seconds ago | in 1 second | 1 second ago | in 2 seconds | 2 seconds ago | in 3 seconds | in 1.004 seconds | in 0.004 seconds | in 1.5 seconds | 10 seconds ago | in 1,000 seconds | 1,234.568 seconds ago | in 1,000,000 seconds | in 1,000,000,000,000,000 seconds",
+          "en minutes: in 0 minutes | 0 minutes ago | in 1 minute | 1 minute ago | in 2 minutes | 2 minutes ago | in 3 minutes | in 1.004 minutes | in 0.004 minutes | in 1.5 minutes | 10 minutes ago | in 1,000 minutes | 1,234.568 minutes ago | in 1,000,000 minutes | in 1,000,000,000,000,000 minutes",
+          "en hour: in 0 hours | 0 hours ago | in 1 hour | 1 hour ago | in 2 hours | 2 hours ago | in 3 hours | in 1.004 hours | in 0.004 hours | in 1.5 hours | 10 hours ago | in 1,000 hours | 1,234.568 hours ago | in 1,000,000 hours | in 1,000,000,000,000,000 hours",
+          "en days: in 0 days | 0 days ago | in 1 day | 1 day ago | in 2 days | 2 days ago | in 3 days | in 1.004 days | in 0.004 days | in 1.5 days | 10 days ago | in 1,000 days | 1,234.568 days ago | in 1,000,000 days | in 1,000,000,000,000,000 days",
+          "en week: in 0 weeks | 0 weeks ago | in 1 week | 1 week ago | in 2 weeks | 2 weeks ago | in 3 weeks | in 1.004 weeks | in 0.004 weeks | in 1.5 weeks | 10 weeks ago | in 1,000 weeks | 1,234.568 weeks ago | in 1,000,000 weeks | in 1,000,000,000,000,000 weeks",
+          "en months: in 0 months | 0 months ago | in 1 month | 1 month ago | in 2 months | 2 months ago | in 3 months | in 1.004 months | in 0.004 months | in 1.5 months | 10 months ago | in 1,000 months | 1,234.568 months ago | in 1,000,000 months | in 1,000,000,000,000,000 months",
+          "en quarter: in 0 quarters | 0 quarters ago | in 1 quarter | 1 quarter ago | in 2 quarters | 2 quarters ago | in 3 quarters | in 1.004 quarters | in 0.004 quarters | in 1.5 quarters | 10 quarters ago | in 1,000 quarters | 1,234.568 quarters ago | in 1,000,000 quarters | in 1,000,000,000,000,000 quarters",
+          "en years: in 0 years | 0 years ago | in 1 year | 1 year ago | in 2 years | 2 years ago | in 3 years | in 1.004 years | in 0.004 years | in 1.5 years | 10 years ago | in 1,000 years | 1,234.568 years ago | in 1,000,000 years | in 1,000,000,000,000,000 years",
+          "literal=in ;integer=1/day;literal= day | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal= days ago",
+          "en-US narrow auto second: now | now | in 1s | 1s ago | in 2s | 2s ago | in 3s | in 1.004s | now | in 1.5s | 10s ago | in 1,000s | 1,234.568s ago | in 1,000,000s | in 1,000,000,000,000,000s",
+          "en-US narrow auto minutes: this minute | this minute | in 1m | 1m ago | in 2m | 2m ago | in 3m | in 1.004m | this minute | in 1.5m | 10m ago | in 1,000m | 1,234.568m ago | in 1,000,000m | in 1,000,000,000,000,000m",
+          "en-US narrow auto hour: this hour | this hour | in 1h | 1h ago | in 2h | 2h ago | in 3h | in 1.004h | this hour | in 1.5h | 10h ago | in 1,000h | 1,234.568h ago | in 1,000,000h | in 1,000,000,000,000,000h",
+          "en-US narrow auto days: today | today | tomorrow | yesterday | in 2d | 2d ago | in 3d | tomorrow | today | in 1.5d | 10d ago | in 1,000d | 1,234.568d ago | in 1,000,000d | in 1,000,000,000,000,000d",
+          "en-US narrow auto week: this wk. | this wk. | next wk. | last wk. | in 2w | 2w ago | in 3w | next wk. | this wk. | in 1.5w | 10w ago | in 1,000w | 1,234.568w ago | in 1,000,000w | in 1,000,000,000,000,000w",
+          "en-US narrow auto months: this mo. | this mo. | next mo. | last mo. | in 2mo | 2mo ago | in 3mo | next mo. | this mo. | in 1.5mo | 10mo ago | in 1,000mo | 1,234.568mo ago | in 1,000,000mo | in 1,000,000,000,000,000mo",
+          "en-US narrow auto quarter: this qtr. | this qtr. | next qtr. | last qtr. | in 2q | 2q ago | in 3q | next qtr. | this qtr. | in 1.5q | 10q ago | in 1,000q | 1,234.568q ago | in 1,000,000q | in 1,000,000,000,000,000q",
+          "en-US narrow auto years: this yr. | this yr. | next yr. | last yr. | in 2y | 2y ago | in 3y | next yr. | this yr. | in 1.5y | 10y ago | in 1,000y | 1,234.568y ago | in 1,000,000y | in 1,000,000,000,000,000y",
+          "literal=tomorrow | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal=d ago",
+          "en-GB short second: in 0 sec | 0 sec ago | in 1 sec | 1 sec ago | in 2 sec | 2 sec ago | in 3 sec | in 1.004 sec | in 0.004 sec | in 1.5 sec | 10 sec ago | in 1,000 sec | 1,234.568 sec ago | in 1,000,000 sec | in 1,000,000,000,000,000 sec",
+          "en-GB short minutes: in 0 min | 0 min ago | in 1 min | 1 min ago | in 2 min | 2 min ago | in 3 min | in 1.004 min | in 0.004 min | in 1.5 min | 10 min ago | in 1,000 min | 1,234.568 min ago | in 1,000,000 min | in 1,000,000,000,000,000 min",
+          "en-GB short hour: in 0 hr | 0 hr ago | in 1 hr | 1 hr ago | in 2 hr | 2 hr ago | in 3 hr | in 1.004 hr | in 0.004 hr | in 1.5 hr | 10 hr ago | in 1,000 hr | 1,234.568 hr ago | in 1,000,000 hr | in 1,000,000,000,000,000 hr",
+          "en-GB short days: in 0 days | 0 days ago | in 1 day | 1 day ago | in 2 days | 2 days ago | in 3 days | in 1.004 days | in 0.004 days | in 1.5 days | 10 days ago | in 1,000 days | 1,234.568 days ago | in 1,000,000 days | in 1,000,000,000,000,000 days",
+          "en-GB short week: in 0 wk | 0 wk ago | in 1 wk | 1 wk ago | in 2 wk | 2 wk ago | in 3 wk | in 1.004 wk | in 0.004 wk | in 1.5 wk | 10 wk ago | in 1,000 wk | 1,234.568 wk ago | in 1,000,000 wk | in 1,000,000,000,000,000 wk",
+          "en-GB short months: in 0 mo | 0 mo ago | in 1 mo | 1 mo ago | in 2 mo | 2 mo ago | in 3 mo | in 1.004 mo | in 0.004 mo | in 1.5 mo | 10 mo ago | in 1,000 mo | 1,234.568 mo ago | in 1,000,000 mo | in 1,000,000,000,000,000 mo",
+          "en-GB short quarter: in 0 qtr | 0 qtr ago | in 1 qtr | 1 qtr ago | in 2 qtr | 2 qtr ago | in 3 qtr | in 1.004 qtr | in 0.004 qtr | in 1.5 qtr | 10 qtr ago | in 1,000 qtr | 1,234.568 qtr ago | in 1,000,000 qtr | in 1,000,000,000,000,000 qtr",
+          "en-GB short years: in 0 yr | 0 yr ago | in 1 yr | 1 yr ago | in 2 yr | 2 yr ago | in 3 yr | in 1.004 yr | in 0.004 yr | in 1.5 yr | 10 yr ago | in 1,000 yr | 1,234.568 yr ago | in 1,000,000 yr | in 1,000,000,000,000,000 yr",
+          "literal=in ;integer=1/day;literal= day | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal= days ago",
+          "Value need to be finite number for Intl.RelativeTimeFormat.prototype.format()",
+          "Value need to be finite number for Intl.RelativeTimeFormat.prototype.format()",
+          "pt-BR:  | Ana | Ana e Bia | Ana, Bia e Caio | Ana, Bia, Caio e Davi | padre e hijo | cobre e hielo | Ana, Luis e Inés | siete e ocho | 7, 8 e 11 | a e 11 b | a e 110 | a e HOLA |  e  | ação, coração e 日本",
+          "element=Ana;literal=, ;element=Bia;literal= e ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-BR ou:  | Ana | Ana ou Bia | Ana, Bia ou Caio | Ana, Bia, Caio ou Davi | padre ou hijo | cobre ou hielo | Ana, Luis ou Inés | siete ou ocho | 7, 8 ou 11 | a ou 11 b | a ou 110 | a ou HOLA |  ou  | ação, coração ou 日本",
+          "element=Ana;literal=, ;element=Bia;literal= ou ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-BR unit:  | Ana | Ana Bia | Ana Bia Caio | Ana Bia Caio Davi | padre hijo | cobre hielo | Ana Luis Inés | siete ocho | 7 8 11 | a 11 b | a 110 | a HOLA |   | ação coração 日本",
+          "element=Ana;literal= ;element=Bia;literal= ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-PT:  | Ana | Ana, Bia | Ana, Bia, Caio | Ana, Bia, Caio, Davi | padre, hijo | cobre, hielo | Ana, Luis, Inés | siete, ocho | 7, 8, 11 | a, 11 b | a, 110 | a, HOLA | ,  | ação, coração, 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es:  | Ana | Ana y Bia | Ana, Bia y Caio | Ana, Bia, Caio y Davi | padre e hijo | cobre y hielo | Ana, Luis e Inés | siete y ocho | 7, 8 y 11 | a y 11 b | a y 110 | a y HOLA |  y  | ação, coração y 日本",
+          "element=Ana;literal=, ;element=Bia;literal= y ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es o:  | Ana | Ana o Bia | Ana, Bia o Caio | Ana, Bia, Caio o Davi | padre o hijo | cobre o hielo | Ana, Luis o Inés | siete u ocho | 7, 8 u 11 | a u 11 b | a o 110 | a u HOLA |  o  | ação, coração o 日本",
+          "element=Ana;literal=, ;element=Bia;literal= o ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es unit:  | Ana | Ana y Bia | Ana, Bia, Caio | Ana, Bia, Caio, Davi | padre e hijo | cobre y hielo | Ana, Luis, Inés | siete y ocho | 7, 8, 11 | a y 11 b | a y 110 | a y HOLA |  y  | ação, coração, 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-US:  | Ana | Ana and Bia | Ana, Bia, and Caio | Ana, Bia, Caio, and Davi | padre and hijo | cobre and hielo | Ana, Luis, and Inés | siete and ocho | 7, 8, and 11 | a and 11 b | a and 110 | a and HOLA |  and  | ação, coração, and 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, and ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-US short:  | Ana | Ana & Bia | Ana, Bia, & Caio | Ana, Bia, Caio, & Davi | padre & hijo | cobre & hielo | Ana, Luis, & Inés | siete & ocho | 7, 8, & 11 | a & 11 b | a & 110 | a & HOLA |  &  | ação, coração, & 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, & ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-GB:  | Ana | Ana or Bia | Ana, Bia or Caio | Ana, Bia, Caio or Davi | padre or hijo | cobre or hielo | Ana, Luis or Inés | siete or ocho | 7, 8 or 11 | a or 11 b | a or 110 | a or HOLA |  or  | ação, coração or 日本",
+          "element=Ana;literal=, ;element=Bia;literal= or ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "0 pessoa, hoje 0 pessoas, today 1 pessoa, yesterday 2 pessoas, anteontem",
+          "[{\"type\":\"literal\",\"value\":\"em \"},{\"type\":\"integer\",\"value\":\"2\",\"unit\":\"day\"},{\"type\":\"literal\",\"value\":\" dias\"}]"
+        ],
+        "stdoutIncludes": [
+          "[{\"type\":\"literal\",\"value\":\"em \"},{\"type\":\"integer\",\"value\":\"2\",\"unit\":\"day\"},{\"type\":\"literal\",\"value\":\" dias\"}]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_intl_words_o2",
+      "feature": "`Intl.PluralRules`, `Intl.RelativeTimeFormat` e `Intl.ListFormat` iguais ao Node: plural, ordinal, unidades, `numeric: \"auto\"`, partes e a troca de `y` e `o` do espanhol (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_words.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR: one one one one other other other other other other other other other other other other other other other other many many other one one other one one one one other other other other",
+          "pt-PT: other other one one other other other other other other other other other other other other other other other other many many other other other other one other one other other other other other",
+          "es: other other one one other other other other other other other other other other other other other other other other many many other other other other one other one other other other other other",
+          "en: other other one one other other other other other other other other other other other other other other other other other other other other other other one other one other other other other other",
+          "en ordinal: other other one one two few other other other other other one two few other one other other other one other other one other other other one other one other two other other other",
+          "pt ordinal: other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other other",
+          "pt-BR second: em 0 segundo | há 0 segundo | em 1 segundo | há 1 segundo | em 2 segundos | há 2 segundos | em 3 segundos | em 1,004 segundo | em 0,004 segundo | em 1,5 segundo | há 10 segundos | em 1.000 segundos | há 1.234,568 segundos | em 1.000.000 segundos | em 1.000.000.000.000.000 segundos",
+          "pt-BR minutes: em 0 minuto | há 0 minuto | em 1 minuto | há 1 minuto | em 2 minutos | há 2 minutos | em 3 minutos | em 1,004 minuto | em 0,004 minuto | em 1,5 minuto | há 10 minutos | em 1.000 minutos | há 1.234,568 minutos | em 1.000.000 minutos | em 1.000.000.000.000.000 minutos",
+          "pt-BR hour: em 0 hora | há 0 hora | em 1 hora | há 1 hora | em 2 horas | há 2 horas | em 3 horas | em 1,004 hora | em 0,004 hora | em 1,5 hora | há 10 horas | em 1.000 horas | há 1.234,568 horas | em 1.000.000 horas | em 1.000.000.000.000.000 horas",
+          "pt-BR days: em 0 dia | há 0 dia | em 1 dia | há 1 dia | em 2 dias | há 2 dias | em 3 dias | em 1,004 dia | em 0,004 dia | em 1,5 dia | há 10 dias | em 1.000 dias | há 1.234,568 dias | em 1.000.000 dias | em 1.000.000.000.000.000 dias",
+          "pt-BR week: em 0 semana | há 0 semana | em 1 semana | há 1 semana | em 2 semanas | há 2 semanas | em 3 semanas | em 1,004 semana | em 0,004 semana | em 1,5 semana | há 10 semanas | em 1.000 semanas | há 1.234,568 semanas | em 1.000.000 semanas | em 1.000.000.000.000.000 semanas",
+          "pt-BR months: em 0 mês | há 0 mês | em 1 mês | há 1 mês | em 2 meses | há 2 meses | em 3 meses | em 1,004 mês | em 0,004 mês | em 1,5 mês | há 10 meses | em 1.000 meses | há 1.234,568 meses | em 1.000.000 meses | em 1.000.000.000.000.000 meses",
+          "pt-BR quarter: em 0 trimestre | há 0 trimestre | em 1 trimestre | há 1 trimestre | em 2 trimestres | há 2 trimestres | em 3 trimestres | em 1,004 trimestre | em 0,004 trimestre | em 1,5 trimestre | há 10 trimestres | em 1.000 trimestres | há 1.234,568 trimestres | em 1.000.000 trimestres | em 1.000.000.000.000.000 trimestres",
+          "pt-BR years: em 0 ano | há 0 ano | em 1 ano | há 1 ano | em 2 anos | há 2 anos | em 3 anos | em 1,004 ano | em 0,004 ano | em 1,5 ano | há 10 anos | em 1.000 anos | há 1.234,568 anos | em 1.000.000 anos | em 1.000.000.000.000.000 anos",
+          "literal=em ;integer=1/day;literal= dia | literal=há ;integer=1/day;group=./day;integer=234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "pt-BR auto second: agora | agora | em 1 segundo | há 1 segundo | em 2 segundos | há 2 segundos | em 3 segundos | em 1,004 segundo | agora | em 1,5 segundo | há 10 segundos | em 1.000 segundos | há 1.234,568 segundos | em 1.000.000 segundos | em 1.000.000.000.000.000 segundos",
+          "pt-BR auto minutes: este minuto | este minuto | em 1 minuto | há 1 minuto | em 2 minutos | há 2 minutos | em 3 minutos | em 1,004 minuto | este minuto | em 1,5 minuto | há 10 minutos | em 1.000 minutos | há 1.234,568 minutos | em 1.000.000 minutos | em 1.000.000.000.000.000 minutos",
+          "pt-BR auto hour: esta hora | esta hora | em 1 hora | há 1 hora | em 2 horas | há 2 horas | em 3 horas | em 1,004 hora | esta hora | em 1,5 hora | há 10 horas | em 1.000 horas | há 1.234,568 horas | em 1.000.000 horas | em 1.000.000.000.000.000 horas",
+          "pt-BR auto days: hoje | hoje | amanhã | ontem | depois de amanhã | anteontem | em 3 dias | amanhã | hoje | em 1,5 dia | há 10 dias | em 1.000 dias | há 1.234,568 dias | em 1.000.000 dias | em 1.000.000.000.000.000 dias",
+          "pt-BR auto week: esta semana | esta semana | próxima semana | semana passada | em 2 semanas | há 2 semanas | em 3 semanas | próxima semana | esta semana | em 1,5 semana | há 10 semanas | em 1.000 semanas | há 1.234,568 semanas | em 1.000.000 semanas | em 1.000.000.000.000.000 semanas",
+          "pt-BR auto months: este mês | este mês | próximo mês | mês passado | em 2 meses | há 2 meses | em 3 meses | próximo mês | este mês | em 1,5 mês | há 10 meses | em 1.000 meses | há 1.234,568 meses | em 1.000.000 meses | em 1.000.000.000.000.000 meses",
+          "pt-BR auto quarter: este trimestre | este trimestre | próximo trimestre | último trimestre | em 2 trimestres | há 2 trimestres | em 3 trimestres | próximo trimestre | este trimestre | em 1,5 trimestre | há 10 trimestres | em 1.000 trimestres | há 1.234,568 trimestres | em 1.000.000 trimestres | em 1.000.000.000.000.000 trimestres",
+          "pt-BR auto years: este ano | este ano | próximo ano | ano passado | em 2 anos | há 2 anos | em 3 anos | próximo ano | este ano | em 1,5 ano | há 10 anos | em 1.000 anos | há 1.234,568 anos | em 1.000.000 anos | em 1.000.000.000.000.000 anos",
+          "literal=amanhã | literal=há ;integer=1/day;group=./day;integer=234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "pt-PT narrow auto second: agora | agora | +1 s | -1 s | +2 s | -2 s | +3 s | +1,004 s | agora | +1,5 s | -10 s | +1000 s | -1234,568 s | +1 000 000 s | +1 000 000 000 000 000 s",
+          "pt-PT narrow auto minutes: este minuto | este minuto | +1 min | -1 min | +2 min | -2 min | +3 min | +1,004 min | este minuto | +1,5 min | -10 min | +1000 min | -1234,568 min | +1 000 000 min | +1 000 000 000 000 000 min",
+          "pt-PT narrow auto hour: esta hora | esta hora | +1 h | -1 h | +2 h | -2 h | +3 h | +1,004 h | esta hora | +1,5 h | -10 h | +1000 h | -1234,568 h | +1 000 000 h | +1 000 000 000 000 000 h",
+          "pt-PT narrow auto days: hoje | hoje | amanhã | ontem | depois de amanhã | anteontem | +3 dias | amanhã | hoje | +1,5 dias | -10 dias | +1000 dias | -1234,568 dias | +1 000 000 dias | +1 000 000 000 000 000 dias",
+          "pt-PT narrow auto week: esta semana | esta semana | próxima semana | semana passada | +2 sem. | -2 sem. | +3 sem. | próxima semana | esta semana | +1,5 sem. | -10 sem. | +1000 sem. | -1234,568 sem. | +1 000 000 sem. | +1 000 000 000 000 000 sem.",
+          "pt-PT narrow auto months: este mês | este mês | próximo mês | mês passado | +2 meses | -2 meses | +3 meses | próximo mês | este mês | +1,5 meses | -10 meses | +1000 meses | -1234,568 meses | +1 000 000 meses | +1 000 000 000 000 000 meses",
+          "pt-PT narrow auto quarter: este trim. | este trim. | próximo trim. | trim. passado | +2 trim. | -2 trim. | +3 trim. | próximo trim. | este trim. | +1,5 trim. | -10 trim. | +1000 trim. | -1234,568 trim. | +1 000 000 trim. | +1 000 000 000 000 000 trim.",
+          "pt-PT narrow auto years: este ano | este ano | próximo ano | ano passado | +2 anos | -2 anos | +3 anos | próximo ano | este ano | +1,5 anos | -10 anos | +1000 anos | -1234,568 anos | +1 000 000 anos | +1 000 000 000 000 000 anos",
+          "literal=amanhã | literal=-;integer=1234/day;decimal=,/day;fraction=5/day;literal= dias",
+          "es short auto second: ahora | ahora | dentro de 1 s | hace 1 s | dentro de 2 s | hace 2 s | dentro de 3 s | dentro de 1,004 s | ahora | dentro de 1,5 s | hace 10 s | dentro de 1000 s | hace 1234,568 s | dentro de 1.000.000 s | dentro de 1.000.000.000.000.000 s",
+          "es short auto minutes: este minuto | este minuto | dentro de 1 min | hace 1 min | dentro de 2 min | hace 2 min | dentro de 3 min | dentro de 1,004 min | este minuto | dentro de 1,5 min | hace 10 min | dentro de 1000 min | hace 1234,568 min | dentro de 1.000.000 min | dentro de 1.000.000.000.000.000 min",
+          "es short auto hour: esta hora | esta hora | dentro de 1 h | hace 1 h | dentro de 2 h | hace 2 h | dentro de 3 h | dentro de 1,004 h | esta hora | dentro de 1,5 h | hace 10 h | dentro de 1000 h | hace 1234,568 h | dentro de 1.000.000 h | dentro de 1.000.000.000.000.000 h",
+          "es short auto days: hoy | hoy | mañana | ayer | pasado mañana | anteayer | dentro de 3 d | mañana | hoy | dentro de 1,5 d | hace 10 d | dentro de 1000 d | hace 1234,568 d | dentro de 1.000.000 d | dentro de 1.000.000.000.000.000 d",
+          "es short auto week: esta sem. | esta sem. | próx. sem. | sem. ant. | dentro de 2 sem. | hace 2 sem. | dentro de 3 sem. | próx. sem. | esta sem. | dentro de 1,5 sem. | hace 10 sem. | dentro de 1000 sem. | hace 1234,568 sem. | dentro de 1.000.000 sem. | dentro de 1.000.000.000.000.000 sem.",
+          "es short auto months: este mes | este mes | el próximo mes | el mes pasado | dentro de 2 m | hace 2 m | dentro de 3 m | el próximo mes | este mes | dentro de 1,5 m | hace 10 m | dentro de 1000 m | hace 1234,568 m | dentro de 1.000.000 m | dentro de 1.000.000.000.000.000 m",
+          "es short auto quarter: este trimestre | este trimestre | el próximo trimestre | el trimestre pasado | dentro de 2 trim. | hace 2 trim. | dentro de 3 trim. | el próximo trimestre | este trimestre | dentro de 1,5 trim. | hace 10 trim. | dentro de 1000 trim. | hace 1234,568 trim. | dentro de 1.000.000 trim. | dentro de 1.000.000.000.000.000 trim.",
+          "es short auto years: este año | este año | el próximo año | el año pasado | dentro de 2 a | hace 2 a | dentro de 3 a | el próximo año | este año | dentro de 1,5 a | hace 10 a | dentro de 1000 a | hace 1234,568 a | dentro de 1.000.000 a | dentro de 1.000.000.000.000.000 a",
+          "literal=mañana | literal=hace ;integer=1234/day;decimal=,/day;fraction=5/day;literal= d",
+          "en second: in 0 seconds | 0 seconds ago | in 1 second | 1 second ago | in 2 seconds | 2 seconds ago | in 3 seconds | in 1.004 seconds | in 0.004 seconds | in 1.5 seconds | 10 seconds ago | in 1,000 seconds | 1,234.568 seconds ago | in 1,000,000 seconds | in 1,000,000,000,000,000 seconds",
+          "en minutes: in 0 minutes | 0 minutes ago | in 1 minute | 1 minute ago | in 2 minutes | 2 minutes ago | in 3 minutes | in 1.004 minutes | in 0.004 minutes | in 1.5 minutes | 10 minutes ago | in 1,000 minutes | 1,234.568 minutes ago | in 1,000,000 minutes | in 1,000,000,000,000,000 minutes",
+          "en hour: in 0 hours | 0 hours ago | in 1 hour | 1 hour ago | in 2 hours | 2 hours ago | in 3 hours | in 1.004 hours | in 0.004 hours | in 1.5 hours | 10 hours ago | in 1,000 hours | 1,234.568 hours ago | in 1,000,000 hours | in 1,000,000,000,000,000 hours",
+          "en days: in 0 days | 0 days ago | in 1 day | 1 day ago | in 2 days | 2 days ago | in 3 days | in 1.004 days | in 0.004 days | in 1.5 days | 10 days ago | in 1,000 days | 1,234.568 days ago | in 1,000,000 days | in 1,000,000,000,000,000 days",
+          "en week: in 0 weeks | 0 weeks ago | in 1 week | 1 week ago | in 2 weeks | 2 weeks ago | in 3 weeks | in 1.004 weeks | in 0.004 weeks | in 1.5 weeks | 10 weeks ago | in 1,000 weeks | 1,234.568 weeks ago | in 1,000,000 weeks | in 1,000,000,000,000,000 weeks",
+          "en months: in 0 months | 0 months ago | in 1 month | 1 month ago | in 2 months | 2 months ago | in 3 months | in 1.004 months | in 0.004 months | in 1.5 months | 10 months ago | in 1,000 months | 1,234.568 months ago | in 1,000,000 months | in 1,000,000,000,000,000 months",
+          "en quarter: in 0 quarters | 0 quarters ago | in 1 quarter | 1 quarter ago | in 2 quarters | 2 quarters ago | in 3 quarters | in 1.004 quarters | in 0.004 quarters | in 1.5 quarters | 10 quarters ago | in 1,000 quarters | 1,234.568 quarters ago | in 1,000,000 quarters | in 1,000,000,000,000,000 quarters",
+          "en years: in 0 years | 0 years ago | in 1 year | 1 year ago | in 2 years | 2 years ago | in 3 years | in 1.004 years | in 0.004 years | in 1.5 years | 10 years ago | in 1,000 years | 1,234.568 years ago | in 1,000,000 years | in 1,000,000,000,000,000 years",
+          "literal=in ;integer=1/day;literal= day | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal= days ago",
+          "en-US narrow auto second: now | now | in 1s | 1s ago | in 2s | 2s ago | in 3s | in 1.004s | now | in 1.5s | 10s ago | in 1,000s | 1,234.568s ago | in 1,000,000s | in 1,000,000,000,000,000s",
+          "en-US narrow auto minutes: this minute | this minute | in 1m | 1m ago | in 2m | 2m ago | in 3m | in 1.004m | this minute | in 1.5m | 10m ago | in 1,000m | 1,234.568m ago | in 1,000,000m | in 1,000,000,000,000,000m",
+          "en-US narrow auto hour: this hour | this hour | in 1h | 1h ago | in 2h | 2h ago | in 3h | in 1.004h | this hour | in 1.5h | 10h ago | in 1,000h | 1,234.568h ago | in 1,000,000h | in 1,000,000,000,000,000h",
+          "en-US narrow auto days: today | today | tomorrow | yesterday | in 2d | 2d ago | in 3d | tomorrow | today | in 1.5d | 10d ago | in 1,000d | 1,234.568d ago | in 1,000,000d | in 1,000,000,000,000,000d",
+          "en-US narrow auto week: this wk. | this wk. | next wk. | last wk. | in 2w | 2w ago | in 3w | next wk. | this wk. | in 1.5w | 10w ago | in 1,000w | 1,234.568w ago | in 1,000,000w | in 1,000,000,000,000,000w",
+          "en-US narrow auto months: this mo. | this mo. | next mo. | last mo. | in 2mo | 2mo ago | in 3mo | next mo. | this mo. | in 1.5mo | 10mo ago | in 1,000mo | 1,234.568mo ago | in 1,000,000mo | in 1,000,000,000,000,000mo",
+          "en-US narrow auto quarter: this qtr. | this qtr. | next qtr. | last qtr. | in 2q | 2q ago | in 3q | next qtr. | this qtr. | in 1.5q | 10q ago | in 1,000q | 1,234.568q ago | in 1,000,000q | in 1,000,000,000,000,000q",
+          "en-US narrow auto years: this yr. | this yr. | next yr. | last yr. | in 2y | 2y ago | in 3y | next yr. | this yr. | in 1.5y | 10y ago | in 1,000y | 1,234.568y ago | in 1,000,000y | in 1,000,000,000,000,000y",
+          "literal=tomorrow | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal=d ago",
+          "en-GB short second: in 0 sec | 0 sec ago | in 1 sec | 1 sec ago | in 2 sec | 2 sec ago | in 3 sec | in 1.004 sec | in 0.004 sec | in 1.5 sec | 10 sec ago | in 1,000 sec | 1,234.568 sec ago | in 1,000,000 sec | in 1,000,000,000,000,000 sec",
+          "en-GB short minutes: in 0 min | 0 min ago | in 1 min | 1 min ago | in 2 min | 2 min ago | in 3 min | in 1.004 min | in 0.004 min | in 1.5 min | 10 min ago | in 1,000 min | 1,234.568 min ago | in 1,000,000 min | in 1,000,000,000,000,000 min",
+          "en-GB short hour: in 0 hr | 0 hr ago | in 1 hr | 1 hr ago | in 2 hr | 2 hr ago | in 3 hr | in 1.004 hr | in 0.004 hr | in 1.5 hr | 10 hr ago | in 1,000 hr | 1,234.568 hr ago | in 1,000,000 hr | in 1,000,000,000,000,000 hr",
+          "en-GB short days: in 0 days | 0 days ago | in 1 day | 1 day ago | in 2 days | 2 days ago | in 3 days | in 1.004 days | in 0.004 days | in 1.5 days | 10 days ago | in 1,000 days | 1,234.568 days ago | in 1,000,000 days | in 1,000,000,000,000,000 days",
+          "en-GB short week: in 0 wk | 0 wk ago | in 1 wk | 1 wk ago | in 2 wk | 2 wk ago | in 3 wk | in 1.004 wk | in 0.004 wk | in 1.5 wk | 10 wk ago | in 1,000 wk | 1,234.568 wk ago | in 1,000,000 wk | in 1,000,000,000,000,000 wk",
+          "en-GB short months: in 0 mo | 0 mo ago | in 1 mo | 1 mo ago | in 2 mo | 2 mo ago | in 3 mo | in 1.004 mo | in 0.004 mo | in 1.5 mo | 10 mo ago | in 1,000 mo | 1,234.568 mo ago | in 1,000,000 mo | in 1,000,000,000,000,000 mo",
+          "en-GB short quarter: in 0 qtr | 0 qtr ago | in 1 qtr | 1 qtr ago | in 2 qtr | 2 qtr ago | in 3 qtr | in 1.004 qtr | in 0.004 qtr | in 1.5 qtr | 10 qtr ago | in 1,000 qtr | 1,234.568 qtr ago | in 1,000,000 qtr | in 1,000,000,000,000,000 qtr",
+          "en-GB short years: in 0 yr | 0 yr ago | in 1 yr | 1 yr ago | in 2 yr | 2 yr ago | in 3 yr | in 1.004 yr | in 0.004 yr | in 1.5 yr | 10 yr ago | in 1,000 yr | 1,234.568 yr ago | in 1,000,000 yr | in 1,000,000,000,000,000 yr",
+          "literal=in ;integer=1/day;literal= day | integer=1/day;group=,/day;integer=234/day;decimal=./day;fraction=5/day;literal= days ago",
+          "Value need to be finite number for Intl.RelativeTimeFormat.prototype.format()",
+          "Value need to be finite number for Intl.RelativeTimeFormat.prototype.format()",
+          "pt-BR:  | Ana | Ana e Bia | Ana, Bia e Caio | Ana, Bia, Caio e Davi | padre e hijo | cobre e hielo | Ana, Luis e Inés | siete e ocho | 7, 8 e 11 | a e 11 b | a e 110 | a e HOLA |  e  | ação, coração e 日本",
+          "element=Ana;literal=, ;element=Bia;literal= e ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-BR ou:  | Ana | Ana ou Bia | Ana, Bia ou Caio | Ana, Bia, Caio ou Davi | padre ou hijo | cobre ou hielo | Ana, Luis ou Inés | siete ou ocho | 7, 8 ou 11 | a ou 11 b | a ou 110 | a ou HOLA |  ou  | ação, coração ou 日本",
+          "element=Ana;literal=, ;element=Bia;literal= ou ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-BR unit:  | Ana | Ana Bia | Ana Bia Caio | Ana Bia Caio Davi | padre hijo | cobre hielo | Ana Luis Inés | siete ocho | 7 8 11 | a 11 b | a 110 | a HOLA |   | ação coração 日本",
+          "element=Ana;literal= ;element=Bia;literal= ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "pt-PT:  | Ana | Ana, Bia | Ana, Bia, Caio | Ana, Bia, Caio, Davi | padre, hijo | cobre, hielo | Ana, Luis, Inés | siete, ocho | 7, 8, 11 | a, 11 b | a, 110 | a, HOLA | ,  | ação, coração, 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es:  | Ana | Ana y Bia | Ana, Bia y Caio | Ana, Bia, Caio y Davi | padre e hijo | cobre y hielo | Ana, Luis e Inés | siete y ocho | 7, 8 y 11 | a y 11 b | a y 110 | a y HOLA |  y  | ação, coração y 日本",
+          "element=Ana;literal=, ;element=Bia;literal= y ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es o:  | Ana | Ana o Bia | Ana, Bia o Caio | Ana, Bia, Caio o Davi | padre o hijo | cobre o hielo | Ana, Luis o Inés | siete u ocho | 7, 8 u 11 | a u 11 b | a o 110 | a u HOLA |  o  | ação, coração o 日本",
+          "element=Ana;literal=, ;element=Bia;literal= o ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "es unit:  | Ana | Ana y Bia | Ana, Bia, Caio | Ana, Bia, Caio, Davi | padre e hijo | cobre y hielo | Ana, Luis, Inés | siete y ocho | 7, 8, 11 | a y 11 b | a y 110 | a y HOLA |  y  | ação, coração, 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-US:  | Ana | Ana and Bia | Ana, Bia, and Caio | Ana, Bia, Caio, and Davi | padre and hijo | cobre and hielo | Ana, Luis, and Inés | siete and ocho | 7, 8, and 11 | a and 11 b | a and 110 | a and HOLA |  and  | ação, coração, and 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, and ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-US short:  | Ana | Ana & Bia | Ana, Bia, & Caio | Ana, Bia, Caio, & Davi | padre & hijo | cobre & hielo | Ana, Luis, & Inés | siete & ocho | 7, 8, & 11 | a & 11 b | a & 110 | a & HOLA |  &  | ação, coração, & 日本",
+          "element=Ana;literal=, ;element=Bia;literal=, & ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "en-GB:  | Ana | Ana or Bia | Ana, Bia or Caio | Ana, Bia, Caio or Davi | padre or hijo | cobre or hielo | Ana, Luis or Inés | siete or ocho | 7, 8 or 11 | a or 11 b | a or 110 | a or HOLA |  or  | ação, coração or 日本",
+          "element=Ana;literal=, ;element=Bia;literal= or ;element=Caio [{\"type\":\"element\",\"value\":\"Ana\"}] 0",
+          "0 pessoa, hoje 0 pessoas, today 1 pessoa, yesterday 2 pessoas, anteontem",
+          "[{\"type\":\"literal\",\"value\":\"em \"},{\"type\":\"integer\",\"value\":\"2\",\"unit\":\"day\"},{\"type\":\"literal\",\"value\":\" dias\"}]"
+        ],
+        "stdoutIncludes": [
+          "[{\"type\":\"literal\",\"value\":\"em \"},{\"type\":\"integer\",\"value\":\"2\",\"unit\":\"day\"},{\"type\":\"literal\",\"value\":\" dias\"}]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_intl_names",
+      "feature": "Intl.Collator e Intl.DisplayNames iguais ao Node: ordem em português, inglês e espanhol, e nomes de países, moedas e línguas",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_names.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; nube ; Nunez ; Núñez ; Nz ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>=>>><<>>><>>>>>>>>><>><>>>>><=>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><>>>>>>>>><=>>><>>>>>>>>><>><<>>><<<<<<<=<><>>>>>>>>><>><<>>><<<<<<<>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "pt-BR base numeric:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ñ́ ; ṇ̃ ; ń ; ña ; Ñandú ; ñu ; nube ; Núñez ; Nunez ; ñz ; Nz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>==>><<>>><>>>>>>>>><>><>>>>>==>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>==>>><>>>>>>>>><>><>>>>>>>>>==>>><>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=>><>><<>>><<<<<<<<<<<>>>>>><==<>><<>>><<<<<<<<<<<>>>>>><==<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "en-US accent:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; nube ; Nunez ; Núñez ; Nz ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>=>>><<>>><>>>>>>>>><>><>>>>><=>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><>>>>>>>>><=>>><>>>>>>>>><>><<>>><<<<<<<=<><>>>>>>>>><>><<>>><<<<<<<>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>=<><>>>>>>>>><>><<>>>>>><<<>>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es base:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es case numeric:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=>><>><<>>><<<<<<<<<<<>>>>>><=<<>><<>>><<<<<<<<<<<>>>>>><>=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          " ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本",
+          "nz ; ño ; o | ño ; nz ; o",
+          "region BR: Brasil; Brasil; Brasil; Brazil;",
+          "region US: Estados Unidos; Estados Unidos; Estados Unidos; United States;",
+          "region PT: Portugal; Portugal; Portugal; Portugal;",
+          "region MM: Mianmar (Birmânia); Mianmar (Birmânia); Myanmar (Birmania); Myanmar (Burma);",
+          "region CI: Costa do Marfim; Côte d’Ivoire (Costa do Marfim); Côte d’Ivoire; Côte d’Ivoire;",
+          "region 419: América Latina; América Latina; Latinoamérica; Latin America;",
+          "region 001: Mundo; Mundo; Mundo; world;",
+          "region UK: Reino Unido; Reino Unido; Reino Unido; United Kingdom;",
+          "region XY: XY; XY; undefined; XY;",
+          "region 999: 999; 999; undefined; 999;",
+          "region : RangeError; RangeError; RangeError; RangeError;",
+          "region B: RangeError; RangeError; RangeError; RangeError;",
+          "region BRA: RangeError; RangeError; RangeError; RangeError;",
+          "region 1: RangeError; RangeError; RangeError; RangeError;",
+          "region B1: RangeError; RangeError; RangeError; RangeError;",
+          "currency BRL: Real brasileiro; real brasileño; Brazilian Real;",
+          "currency brl: Real brasileiro; real brasileño; Brazilian Real;",
+          "currency USD: Dólar americano; dólar estadounidense; US Dollar;",
+          "currency EUR: Euro; euro; Euro;",
+          "currency XXX: Moeda desconhecida; moneda desconocida; Unknown Currency;",
+          "currency ABC: ABC; undefined; ABC;",
+          "currency : RangeError; RangeError; RangeError;",
+          "currency BR: RangeError; RangeError; RangeError;",
+          "currency R$1: RangeError; RangeError; RangeError;",
+          "currency BRLX: RangeError; RangeError; RangeError;",
+          "language pt: português; português; portugués; Portuguese;",
+          "language PT: português; português; portugués; Portuguese;",
+          "language pt-BR: português (Brasil); português do Brasil; portugués de Brasil; Brazilian Portuguese;",
+          "language pt-br: português (Brasil); português do Brasil; portugués de Brasil; Brazilian Portuguese;",
+          "language pt-PT: português (Portugal); português europeu; portugués de Portugal; European Portuguese;",
+          "language en-US: inglês (Estados Unidos); inglês americano; inglés estadounidense; American English;",
+          "language en-GB: inglês (Reino Unido); inglês britânico; inglés británico; British English;",
+          "language es-419: espanhol (América Latina); espanhol latino-americano; español latinoamericano; Latin American Spanish;",
+          "language es-MX: espanhol (México); espanhol mexicano; español de México; Mexican Spanish;",
+          "language zh: chinês; chinês; chino; Chinese;",
+          "language zh-Hans: chinês simplificado; chinês simplificado; chino simplificado; Simplified Chinese;",
+          "language zh-hant: chinês tradicional; chinês tradicional; chino tradicional; Traditional Chinese;",
+          "language zh-Hant-TW: chinês (tradicional, Taiwan); chinês (tradicional, Taiwan); chino (tradicional, Taiwán); Chinese (Traditional, Taiwan);",
+          "language zh-TW: chinês (Taiwan); chinês (Taiwan); chino (Taiwán); Chinese (Taiwan);",
+          "language sr-Latn: sérvio (latim); sérvio (latim); serbio (latino); Serbian (Latin);",
+          "language sr-Latn-RS: sérvio (latim, Sérvia); sérvio (latim, Sérvia); serbio (latino, Serbia); Serbian (Latin, Serbia);",
+          "language my-MM: birmanês (Mianmar [Birmânia]); birmanês (Mianmar [Birmânia]); birmano (Myanmar [Birmania]); Burmese (Myanmar [Burma]);",
+          "language por: português; português; portugués; Portuguese;",
+          "language eng-US: inglês (Estados Unidos); inglês americano; inglés estadounidense; American English;",
+          "language iw-IL: hebraico (Israel); hebraico (Israel); hebreo (Israel); Hebrew (Israel);",
+          "language sh: sérvio (latim); sérvio (latim); serbio (latino); Serbian (Latin);",
+          "language sh-RS: sérvio (latim, Sérvia); sérvio (latim, Sérvia); serbio (latino, Serbia); Serbian (Latin, Serbia);",
+          "language sh-Cyrl: sérvio (cirílico); sérvio (cirílico); serbio (cirílico); Serbian (Cyrillic);",
+          "language prs: dari; dari; darí; Dari;",
+          "language prs-IR: persa (Irã); persa (Irão); persa (Irán); Persian (Iran);",
+          "language swc: suaíli do Congo; suaíli do Congo; suajili del Congo; Congo Swahili;",
+          "language gsw-CH: alemão (Suíça) (Suíça); alemão suíço (Suíça); alemán suizo (Suiza); Swiss German (Switzerland);",
+          "language fa-AF: dari; dari; darí; Dari;",
+          "language xx: xx; xx; undefined; xx;",
+          "language xx-BR: xx (Brasil); xx (Brasil); undefined; xx (Brazil);",
+          "language pt-XY: português (XY); português (XY); undefined; Portuguese (XY);",
+          "language pt-Xyzw: português (Xyzw); português (Xyzw); undefined; Portuguese (Xyzw);",
+          "language pt-Latn-XY: português (latim, XY); português (latim, XY); undefined; Portuguese (Latin, XY);",
+          "language abcde: abcde; abcde; undefined; abcde;",
+          "language : RangeError; RangeError; RangeError; RangeError;",
+          "language p: RangeError; RangeError; RangeError; RangeError;",
+          "language abcd: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-1: RangeError; RangeError; RangeError; RangeError;",
+          "language pt_BR: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-BR-: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-BR-Latn: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-é: RangeError; RangeError; RangeError; RangeError;",
+          "language abcdefghi: RangeError; RangeError; RangeError; RangeError;"
+        ],
+        "stdoutIncludes": [
+          "language abcdefghi: RangeError; RangeError; RangeError; RangeError;"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_intl_names_o2",
+      "feature": "Intl.Collator e Intl.DisplayNames iguais ao Node: ordem em português, inglês e espanhol, e nomes de países, moedas e línguas (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/language_intl_names.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "pt-BR:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; nube ; Nunez ; Núñez ; Nz ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>=>>><<>>><>>>>>>>>><>><>>>>><=>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><>>>>>>>>><=>>><>>>>>>>>><>><<>>><<<<<<<=<><>>>>>>>>><>><<>>><<<<<<<>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "pt-BR base numeric:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ñ́ ; ṇ̃ ; ń ; ña ; Ñandú ; ñu ; nube ; Núñez ; Nunez ; ñz ; Nz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>==>><<>>><>>>>>>>>><>><>>>>>==>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>==>>><>>>>>>>>><>><>>>>>>>>>==>>><>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><<>>><<<<<<<===<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=>><>><<>>><<<<<<<<<<<>>>>>><==<>><<>>><<<<<<<<<<<>>>>>><==<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "en-US accent:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; nube ; Nunez ; Núñez ; Nz ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>><<<<><<>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><>>>>=<<>><<>>><>>>>>>>>><>><>>>>>=>>><<>>><>>>>>>>>><>><>>>>><=>><<>>><>>>>>>>>><>><>>>><<<=><<>>><>>>>>>>>><>><<>>><<<<=<<>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><>>>>>>>>><=>>><>>>>>>>>><>><<>>><<<<<<<=<><>>>>>>>>><>><<>>><<<<<<<>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>=<><>>>>>>>>><>><<>>>>>><<<>>=><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es base:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; Mesa 02 ; mesa 10 ; mesa 2 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<==><<<<<<<<<<<<<<<<<<<<<>><<==><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=<><>><<>>><<<<<<<<<<<>>>>>>>=><>><<>>><<<<<<<<<<<>>>>>><<=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          "es case numeric:  ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本 =>>>>>>>>>>>>>>>>>>>>>>>><>><=>>>>>><><>>>><>>>>>>>>><>><<=<><<<<<<<<<<<<<<<<<<<<<>><<>=><<<<<<<<<<<<<<<<<<<<<>><<<<=<<<<<<<<<<<<<<<<<<<<<>><<>>>=<<<<<<<<><>>>>>>>>><>><<>>>>=><<<<<<><>>>>>>>>><>><<>>>><=<<<<<<><>>>>>>>>><>><>>>>>>>=><>>>><>>>>>>>>><>><<>>>>>><=<>>>><>>>>>>>>><>><>>>>>>>>>=>>>><>>>>>>>>><>><<>>>>>><<<=<<><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>>>>><<<>==><>>>>>>>>><>><<>>><<<<<<<<<=<>>>>>>>>><>><>>>>>>>>>>>>>>=>>>>>>>>><>><<>>><<<<<<<<<<<=<<<<<<<<<>><<>>><<<<<<<<<<<>=<<<<<<<<>><<>>><<<<<<<<<<<>>=<<<<<<<>><<>>><<<<<<<<<<<>>>=<<<<<<>><<>>><<<<<<<<<<<>>>>=<<<<<>><<>>><<<<<<<<<<<>>>>>=<<<<>><<>>><<<<<<<<<<<>>>>>>=>><>><<>>><<<<<<<<<<<>>>>>><=<<>><<>>><<<<<<<<<<<>>>>>><>=<>>>>>>>>>>>>>>>>>>>>>>>>>>>=>><<<<<<<<<<<<<<<<<<<<<<<<<<=><<<<<<<<<<<<<<<<<<<<<<<<<<<= true",
+          " ; 🍺 ; Ágata ; ana ; Ana ; Ç ; ce ; chá ; cz ; llama ; luz ; mesa 2 ; Mesa 02 ; mesa 10 ; ń ; nube ; Nunez ; Núñez ; Nz ; ñ́ ; ṇ̃ ; ña ; Ñandú ; ñu ; ñz ; oso ; Zé ; 日本",
+          "nz ; ño ; o | ño ; nz ; o",
+          "region BR: Brasil; Brasil; Brasil; Brazil;",
+          "region US: Estados Unidos; Estados Unidos; Estados Unidos; United States;",
+          "region PT: Portugal; Portugal; Portugal; Portugal;",
+          "region MM: Mianmar (Birmânia); Mianmar (Birmânia); Myanmar (Birmania); Myanmar (Burma);",
+          "region CI: Costa do Marfim; Côte d’Ivoire (Costa do Marfim); Côte d’Ivoire; Côte d’Ivoire;",
+          "region 419: América Latina; América Latina; Latinoamérica; Latin America;",
+          "region 001: Mundo; Mundo; Mundo; world;",
+          "region UK: Reino Unido; Reino Unido; Reino Unido; United Kingdom;",
+          "region XY: XY; XY; undefined; XY;",
+          "region 999: 999; 999; undefined; 999;",
+          "region : RangeError; RangeError; RangeError; RangeError;",
+          "region B: RangeError; RangeError; RangeError; RangeError;",
+          "region BRA: RangeError; RangeError; RangeError; RangeError;",
+          "region 1: RangeError; RangeError; RangeError; RangeError;",
+          "region B1: RangeError; RangeError; RangeError; RangeError;",
+          "currency BRL: Real brasileiro; real brasileño; Brazilian Real;",
+          "currency brl: Real brasileiro; real brasileño; Brazilian Real;",
+          "currency USD: Dólar americano; dólar estadounidense; US Dollar;",
+          "currency EUR: Euro; euro; Euro;",
+          "currency XXX: Moeda desconhecida; moneda desconocida; Unknown Currency;",
+          "currency ABC: ABC; undefined; ABC;",
+          "currency : RangeError; RangeError; RangeError;",
+          "currency BR: RangeError; RangeError; RangeError;",
+          "currency R$1: RangeError; RangeError; RangeError;",
+          "currency BRLX: RangeError; RangeError; RangeError;",
+          "language pt: português; português; portugués; Portuguese;",
+          "language PT: português; português; portugués; Portuguese;",
+          "language pt-BR: português (Brasil); português do Brasil; portugués de Brasil; Brazilian Portuguese;",
+          "language pt-br: português (Brasil); português do Brasil; portugués de Brasil; Brazilian Portuguese;",
+          "language pt-PT: português (Portugal); português europeu; portugués de Portugal; European Portuguese;",
+          "language en-US: inglês (Estados Unidos); inglês americano; inglés estadounidense; American English;",
+          "language en-GB: inglês (Reino Unido); inglês britânico; inglés británico; British English;",
+          "language es-419: espanhol (América Latina); espanhol latino-americano; español latinoamericano; Latin American Spanish;",
+          "language es-MX: espanhol (México); espanhol mexicano; español de México; Mexican Spanish;",
+          "language zh: chinês; chinês; chino; Chinese;",
+          "language zh-Hans: chinês simplificado; chinês simplificado; chino simplificado; Simplified Chinese;",
+          "language zh-hant: chinês tradicional; chinês tradicional; chino tradicional; Traditional Chinese;",
+          "language zh-Hant-TW: chinês (tradicional, Taiwan); chinês (tradicional, Taiwan); chino (tradicional, Taiwán); Chinese (Traditional, Taiwan);",
+          "language zh-TW: chinês (Taiwan); chinês (Taiwan); chino (Taiwán); Chinese (Taiwan);",
+          "language sr-Latn: sérvio (latim); sérvio (latim); serbio (latino); Serbian (Latin);",
+          "language sr-Latn-RS: sérvio (latim, Sérvia); sérvio (latim, Sérvia); serbio (latino, Serbia); Serbian (Latin, Serbia);",
+          "language my-MM: birmanês (Mianmar [Birmânia]); birmanês (Mianmar [Birmânia]); birmano (Myanmar [Birmania]); Burmese (Myanmar [Burma]);",
+          "language por: português; português; portugués; Portuguese;",
+          "language eng-US: inglês (Estados Unidos); inglês americano; inglés estadounidense; American English;",
+          "language iw-IL: hebraico (Israel); hebraico (Israel); hebreo (Israel); Hebrew (Israel);",
+          "language sh: sérvio (latim); sérvio (latim); serbio (latino); Serbian (Latin);",
+          "language sh-RS: sérvio (latim, Sérvia); sérvio (latim, Sérvia); serbio (latino, Serbia); Serbian (Latin, Serbia);",
+          "language sh-Cyrl: sérvio (cirílico); sérvio (cirílico); serbio (cirílico); Serbian (Cyrillic);",
+          "language prs: dari; dari; darí; Dari;",
+          "language prs-IR: persa (Irã); persa (Irão); persa (Irán); Persian (Iran);",
+          "language swc: suaíli do Congo; suaíli do Congo; suajili del Congo; Congo Swahili;",
+          "language gsw-CH: alemão (Suíça) (Suíça); alemão suíço (Suíça); alemán suizo (Suiza); Swiss German (Switzerland);",
+          "language fa-AF: dari; dari; darí; Dari;",
+          "language xx: xx; xx; undefined; xx;",
+          "language xx-BR: xx (Brasil); xx (Brasil); undefined; xx (Brazil);",
+          "language pt-XY: português (XY); português (XY); undefined; Portuguese (XY);",
+          "language pt-Xyzw: português (Xyzw); português (Xyzw); undefined; Portuguese (Xyzw);",
+          "language pt-Latn-XY: português (latim, XY); português (latim, XY); undefined; Portuguese (Latin, XY);",
+          "language abcde: abcde; abcde; undefined; abcde;",
+          "language : RangeError; RangeError; RangeError; RangeError;",
+          "language p: RangeError; RangeError; RangeError; RangeError;",
+          "language abcd: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-1: RangeError; RangeError; RangeError; RangeError;",
+          "language pt_BR: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-BR-: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-BR-Latn: RangeError; RangeError; RangeError; RangeError;",
+          "language pt-é: RangeError; RangeError; RangeError; RangeError;",
+          "language abcdefghi: RangeError; RangeError; RangeError; RangeError;"
+        ],
+        "stdoutIncludes": [
+          "language abcdefghi: RangeError; RangeError; RangeError; RangeError;"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
     }
   ]
 }

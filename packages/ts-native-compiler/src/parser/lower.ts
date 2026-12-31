@@ -65,7 +65,8 @@ import {
 import type { WaitingModule } from "../pipeline/module-await.ts";
 import { isObjectPrototypeValue, mayBeInstance, readDefineProperty, readSetPrototype } from "../features/globals/object-forms.ts";
 import { isStructuredClone, mayHoldObjectKeys } from "../features/globals/structured-clone.ts";
-import { isNumberLocaleCall, readNumberLocale } from "../features/globals/number-locale.ts";
+import { intlPlan } from "../features/intl/calls.ts";
+import { isPlan, type IntlPlan } from "../features/intl/plan.ts";
 import { frozenWrite, lowerFrozenWrite } from "./frozen-writes.ts";
 import { builtinErrorBaseClass, builtinErrorIndex, NATIVE_ARRAY_APPEND, NATIVE_ARRAY_FILLED, NATIVE_ARRAY_SLICE, NATIVE_MATH_MAX_LIST, NATIVE_MATH_MIN_LIST, NATIVE_CALL_THIS_INTRINSIC, NATIVE_SEQUENCE_INTRINSIC, NATIVE_STRING_CODE_POINTS, NATIVE_TEXT_POINTS, NATIVE_TS_ASYNC_INTRINSICS, NATIVE_TS_MAP_INTRINSICS, NATIVE_TS_ERROR_INTRINSICS, NATIVE_TS_SET_INTRINSICS, NATIVE_TS_STRING_INTRINSICS, NATIVE_POW_RUNTIME, NATIVE_LOGICAL_MEMBER_INTRINSIC } from "../features/ts/catalog.ts";
 import {
@@ -116,8 +117,10 @@ function unsupportedLoweringError(
   node: ts.Node,
   ctx: Pick<LoweringContext, "sourceFile">,
 ): Error {
+  const written = node.getText().replace(/\s+/g, " ");
+  const what = kind === "statement" ? "este comando" : "esta expressão";
   return new Error(
-    `[lower] Unsupported ${kind}: ${ts.SyntaxKind[node.kind]} at ${getErrorLoc(node, ctx)}`,
+    `${what} ainda não é suportad${kind === "statement" ? "o" : "a"} no ts-native: \`${written.length > 60 ? `${written.slice(0, 60)}…` : written}\` (${ts.SyntaxKind[node.kind]}); escreva em passos menores, cada valor na sua \`const\` at ${getErrorLoc(node, ctx)}`,
   );
 }
 
@@ -1453,6 +1456,26 @@ function getJniClassDecoratorFqcn(node: ts.ClassDeclaration): string | null {
   return null;
 }
 
+/** `Name` in `Name.member`, `Name[key]`, `new Name()` and `Name()`. */
+function isReceiver(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  return (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent) || ts.isNewExpression(parent) || ts.isCallExpression(parent)) && parent.expression === node;
+}
+
+/** Java makes the objects of a `@jni.class` and calls its methods: the program has no value with its name. */
+function refuseUseOfJniClass(node: ts.ClassDeclaration, ctx: LoweringContext): void {
+  const name = node.name, checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName);
+  if (name === undefined || checker === undefined) return;
+  const own = checker.getSymbolAtLocation(name);
+  const visit = (at: ts.Node): void => {
+    if (ts.isIdentifier(at) && at.text === name.text && isReceiver(at) && checker.getSymbolAtLocation(at) === own) {
+      throw new Error(`\`${name.text}\` é uma @jni.class: só o Java a chama; ponha o que os dois usam numa função e chame a função at ${getErrorLoc(at, ctx)}`);
+    }
+    ts.forEachChild(at, visit);
+  };
+  visit(ctx.sourceFile);
+}
+
 function getJniMethodArgsMode(member: ts.MethodDeclaration): "implicit" | "explicit" | null {
   if (!ts.canHaveDecorators(member)) return null;
   for (const decorator of ts.getDecorators(member) ?? []) {
@@ -2202,6 +2225,26 @@ function lowerBuiltinError(
   ctx: LoweringContext,
   loc: ReturnType<typeof getLoc>,
 ): IRNode {
+  const error = lowerErrorWithMessage(name, args, ctx, loc), cause = errorCause(name, args);
+  return cause === null ? error : typedCall("__ntsc_error_with_cause", [error, lowerExpression(cause, ctx)], loc);
+}
+
+/** `value` of `new Error(message, { cause: value })`, or null when there is none. */
+export function errorCause(name: string, args: readonly ts.Expression[]): ts.Expression | null {
+  const options = args[name === "AggregateError" ? 2 : 1];
+  const written = options !== undefined && ts.isObjectLiteralExpression(options) ? options.properties : [];
+  const property = written.length === 1 ? written[0]! : undefined;
+  if (property === undefined || property.name === undefined || !ts.isIdentifier(property.name) || property.name.text !== "cause") return null;
+  if (ts.isPropertyAssignment(property)) return property.initializer;
+  return ts.isShorthandPropertyAssignment(property) ? property.name : null;
+}
+
+function lowerErrorWithMessage(
+  name: string,
+  args: readonly ts.Expression[],
+  ctx: LoweringContext,
+  loc: ReturnType<typeof getLoc>,
+): IRNode {
   // `new AggregateError(errors, message)`: errors is evaluated first (argument
   // order), then the native error with the second argument as its message gets
   // `errors`, the iterable's values (native:globals).
@@ -2329,6 +2372,15 @@ function isLibGlobal(identifier: ts.Identifier, ctx: LoweringContext): boolean {
   return declaration === undefined || declaration.getSourceFile().hasNoDefaultLib;
 }
 
+/** `Map.groupBy(…)`, of the class of native:map, however the program imported it. */
+export function isMapGroupBy(node: ts.Node, checker: ts.TypeChecker | undefined): node is ts.CallExpression {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "groupBy" || !ts.isIdentifier(node.expression.expression)) return false;
+  const written = checker?.getSymbolAtLocation(node.expression.expression);
+  const symbol = written !== undefined && (written.flags & ts.SymbolFlags.Alias) !== 0 ? checker?.getAliasedSymbol(written) : written;
+  const owner = symbol?.declarations?.[0]?.parent.parent;
+  return symbol?.name === "Map" && owner !== undefined && ts.isModuleDeclaration(owner) && owner.name.text === "native:map";
+}
+
 /** The method name an accessor lowers to: `__ntsc_get_<name>` / `__ntsc_set_<name>`. */
 function accessorMethodKey(member: ts.AccessorDeclaration, ctx: LoweringContext): string {
   return (ts.isGetAccessorDeclaration(member) ? "__ntsc_get_" : "__ntsc_set_") + memberKey(member, ctx);
@@ -2437,7 +2489,7 @@ function lowerAccessorWrite(node: ts.Expression, ctx: LoweringContext): IRNode |
   const read = (): IRNode => lowerAccessorCall(access, "get", [], ctx);
   const compound = !(ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken);
   if (compound && !isRepeatableReceiver(access.expression)) {
-    throw new Error(`[lower] Unsupported expression: compound assignment through an accessor of a computed receiver at ${getErrorLoc(node, ctx)}`);
+    throw new Error(`\`${node.getText()}\` escreve por um get/set de um valor que é calculado na hora, e ele seria calculado duas vezes; ponha o objeto numa \`const\` antes at ${getErrorLoc(node, ctx)}`);
   }
   const set = lowerAccessorCall(access, "set", [valueOf(read)], ctx);
   const parent = node.parent;
@@ -2663,6 +2715,18 @@ const TYPED_ARRAY_UPDATE_OPS: Partial<Record<ts.SyntaxKind, number>> = {
   [ts.SyntaxKind.AmpersandAmpersandEqualsToken]: 14,
 };
 
+/** A use of `Intl`, or null: the plan of `features/intl` with the expressions of the program in it. */
+function lowerIntl(node: ts.Node, ctx: LoweringContext): IRNode | null {
+  const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), plan = checker === undefined || node.pos < 0 ? null : intlPlan(node, checker), loc = getLoc(node);
+  const callOf = ({ runtime, args }: IntlPlan): IRNode => typedCall(runtime, args.map((one): IRNode => {
+    if (one === undefined) return { kind: "UndefinedLiteral", loc };
+    if (typeof one === "string") return { kind: "StringLiteral", value: one, loc };
+    if (typeof one === "number") return { kind: "Literal", value: one, loc };
+    return isPlan(one) ? callOf(one) : lowerExpression(one, ctx);
+  }), loc);
+  return plan === null ? null : callOf(plan);
+}
+
 function typedCall(name: string, args: IRNode[], loc: SourceLoc | undefined): IRNode {
   return { kind: "Call", callee: { kind: "Identifier", name, loc }, args, loc };
 }
@@ -2795,14 +2859,16 @@ export const OBJECT_STATIC_CALLS: Record<string, string> = {
   fromEntries: "__ntsc_object_from_entries",
 };
 /** The Promise object API of the async runtime (a promise is an async task). */
-const PROMISE_STATIC_CALLS: Record<string, string> = {
+export const PROMISE_STATIC_CALLS: Record<string, string> = {
   resolve: "__ntsc_promise_resolve",
   reject: "__ntsc_promise_reject",
   all: "__ntsc_promise_all",
   allSettled: "__ntsc_promise_all_settled",
   race: "__ntsc_promise_race",
+  any: "__ntsc_promise_any",
+  withResolvers: "__ntsc_promise_with_resolvers",
 };
-const PROMISE_METHOD_CALLS: Record<string, string> = {
+export const PROMISE_METHOD_CALLS: Record<string, string> = {
   then: "__ntsc_promise_then",
   catch: "__ntsc_promise_catch",
   finally: "__ntsc_promise_finally",
@@ -2812,6 +2878,8 @@ export const PROMISE_NEW_CALL = "__ntsc_promise_new";
 const PROMISE_PLACE_INDEX: Record<string, number> = {
   __ntsc_promise_new: 1,
   __ntsc_promise_reject: 1,
+  __ntsc_promise_any: 1,
+  __ntsc_promise_with_resolvers: 0,
   __ntsc_promise_then: 3,
   __ntsc_promise_catch: 2,
   __ntsc_promise_finally: 2,
@@ -2885,7 +2953,7 @@ export const STRING_STATIC_CALLS: Record<string, string> = {
   fromCharCode: "__ntsc_string_from_char_code",
   fromCodePoint: "__ntsc_string_from_code_point",
 };
-const NUMBER_STATIC_CALLS: Record<string, string> = {
+export const NUMBER_STATIC_CALLS: Record<string, string> = {
   isNaN: "__ntsc_number_is_nan",
   isFinite: "__ntsc_number_is_finite",
   isInteger: "__ntsc_number_is_integer",
@@ -3080,14 +3148,14 @@ export const MATH_CONSTANTS: Record<string, number> = {
 };
 
 /** `Number.MAX_SAFE_INTEGER`, `Number.EPSILON`...: literals (the infinities and NaN are their globals). */
-const NUMBER_CONSTANTS: Record<string, number> = {
+export const NUMBER_CONSTANTS: Record<string, number> = {
   MAX_SAFE_INTEGER: Number.MAX_SAFE_INTEGER,
   MIN_SAFE_INTEGER: Number.MIN_SAFE_INTEGER,
   EPSILON: Number.EPSILON,
   MAX_VALUE: Number.MAX_VALUE,
   MIN_VALUE: Number.MIN_VALUE,
 };
-const NUMBER_CONSTANT_GLOBALS: Record<string, string> = {
+export const NUMBER_CONSTANT_GLOBALS: Record<string, string> = {
   POSITIVE_INFINITY: "Infinity",
   NEGATIVE_INFINITY: "-Infinity",
   NaN: "NaN",
@@ -3245,16 +3313,10 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
       loc,
     };
   }
+  const intl = lowerIntl(node, ctx);
+  if (intl !== null) return intl;
   // n.toString(radix), n.toFixed(d), n.toPrecision(p), n.toExponential(d) on a number.
   if (ts.isPropertyAccessExpression(callee)) {
-    const checker = ctx.checkerByFile?.get(ctx.sourceFile.fileName), written = checker !== undefined && isNumberLocaleCall(node, checker) ? readNumberLocale(node, checker) : null;
-    if (written !== null && typeof written !== "string") {
-      const text = (value: string): IRNode => ({ kind: "StringLiteral", value, loc }), number = (value: ts.Expression | null): IRNode => (value === null ? { kind: "UndefinedLiteral", loc } : lowerExpression(value, ctx));
-      return typedCall("__ntsc_number_to_locale_string", [
-        lowerExpression(callee.expression, ctx), lowerExpression(written.locale, ctx), text(written.style), written.currency === null ? text("") : lowerExpression(written.currency, ctx),
-        number(written.least), number(written.most), { kind: "Literal", value: written.grouping, loc },
-      ], loc);
-    }
     const method = ownEntry(NUMBER_METHOD_CALLS, callee.name.text);
     if (method && expressionIsNumber(callee.expression, ctx)) {
       const receiver = lowerExpression(callee.expression, ctx);
@@ -3262,6 +3324,13 @@ function lowerGlobalCall(node: ts.CallExpression, ctx: LoweringContext): IRNode 
         return { kind: "Binary", op: "add", left: { kind: "StringLiteral", value: "", loc }, right: receiver, loc };
       }
       return { kind: "Call", callee: { kind: "Identifier", name: method, loc }, args: [receiver, ...args()], loc };
+    }
+  }
+  // Map.groupBy(items, keyOf), of native:map.
+  if (isMapGroupBy(node, ctx.checkerByFile?.get(ctx.sourceFile.fileName))) {
+    const [items, keyOf] = node.arguments;
+    if (items !== undefined && keyOf !== undefined) {
+      return typedCall(NATIVE_TS_MAP_INTRINSICS.groupBy, [listedValues(items, lowerIterationSource(items, ctx), ctx), lowerArgument(keyOf, ctx)], loc);
     }
   }
   if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && isLibGlobal(callee.expression, ctx)) {
@@ -4024,6 +4093,8 @@ export function lowerExpression(
     const obj = lowerExpression(node.expression, ctx);
     const reader = checker === undefined || node.pos < 0 ? null : matchReaderAt(node, checker);
     if (reader !== null) return typedCall(reader, [obj], getLoc(node));
+    const intl = lowerIntl(node, ctx);
+    if (intl !== null) return intl;
     const prop = memberNameKey(node.name);
     return {
       kind: "MemberAccess",
@@ -4208,6 +4279,8 @@ export function lowerExpression(
     } satisfies IRCall;
   }
   if (ts.isNewExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const intl = lowerIntl(node, ctx);
+    if (intl !== null) return intl;
     // `new http.Agent(...)`: a class exported by a native module, through its
     // default or namespace import, is constructed by its runtime name.
     const runtimeClass = nativeModuleMemberRuntimeName(node.expression, ctx);
@@ -5008,7 +5081,7 @@ function lowerStatementInner(
     if (node.body === undefined && !hasModifier(node, ts.SyntaxKind.DeclareKeyword)) return [];
     const declaredName = node.name?.getText(ctx.sourceFile);
     if (!declaredName)
-      throw new Error("Anonymous function declarations are not supported");
+      throw new Error(`uma função declarada precisa de um nome at ${getErrorLoc(node, ctx)}`);
     const name = node.name ? renamedText(node.name, declaredName, ctx) : declaredName;
     // Dentro de outra funcao, uma declaracao e um BINDING LOCAL, nao uma funcao
     // de modulo: e assim que o valor-funcao chega ao escopo que o usa (mesmo
@@ -5127,11 +5200,12 @@ function lowerStatementInner(
   if (ts.isClassDeclaration(node)) {
     const jniFqcn = getJniClassDecoratorFqcn(node);
     if (jniFqcn) {
+      refuseUseOfJniClass(node, ctx);
       return lowerJniDecoratorClass(node, jniFqcn, ctx);
     }
     const declaredName = node.name?.getText(ctx.sourceFile);
     if (!declaredName || !node.name) {
-      throw new Error("Anonymous class declarations are not supported");
+      throw new Error(`uma classe declarada precisa de um nome at ${getErrorLoc(node, ctx)}`);
     }
     const name = renamedText(node.name, declaredName, ctx);
     const classValue = lowerClassLike(node, ctx);

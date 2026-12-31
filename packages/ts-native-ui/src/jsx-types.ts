@@ -91,8 +91,17 @@ export interface UIInputAttributes extends UIBaseAttributes, UIKeyboardAttribute
   placeholder?: UIScalarProp;
   /** O texto com que o campo começa, quando não há `value`. */
   defaultValue?: UIScalarProp;
+  /** O id de um `<datalist>`: as `<option>` dele aparecem sob o campo, filtradas pelo que se escreve. */
+  list?: string;
   type?: UITextInputType;
   maxLength?: number;
+  /** No `type="number"`: as setas para cima e para baixo do teclado andam de `step` em `step` (1), entre `min` e `max`. Nada mais os lê: o que se digita não é conferido. */
+  min?: UIScalarProp;
+  max?: UIScalarProp;
+  step?: UIScalarProp;
+  minLength?: UIRefused<"minLength is not checked: test value.length in onInput or onChange">;
+  required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
+  pattern?: UIRefused<"pattern is not checked: test the value with a RegExp in onInput or onChange">;
   readOnly?: boolean;
   disabled?: boolean;
   onInput?: UIEventHandler;
@@ -111,10 +120,39 @@ export interface UITextAreaAttributes extends UIBaseAttributes, UIKeyboardAttrib
   rows?: number;
   cols?: number;
   maxLength?: number;
+  minLength?: UIRefused<"minLength is not checked: test value.length in onInput or onChange">;
+  required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
   readOnly?: boolean;
   disabled?: boolean;
   onInput?: UIEventHandler;
   onChange?: UIEventHandler;
+}
+
+/**
+ * `<select>`: mostra a opcao escolhida e abre a lista das `<option>`, por cima da pagina. `value` e controlado como o do `<input>`; sem ele a
+ * escolha comeca em `defaultValue`, na `<option selected>` ou na primeira. `onInput` e `onChange` quando a pessoa escolhe outra, com `event.value`.
+ */
+export interface UISelectAttributes extends UIBaseAttributes {
+  defaultValue?: UIScalarProp;
+  disabled?: boolean;
+  onInput?: UIEventHandler;
+  onChange?: UIEventHandler;
+  multiple?: UIRefused<"one option is chosen at a time: use a list of checkboxes">;
+  size?: UIRefused<"a <select> is one line: use a list of buttons for a list that stays open">;
+  required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
+}
+
+/** `<option>` de um `<select>`. O valor e o `value` ou, sem ele, o texto; o texto mostrado e o `label` ou o que esta escrito dentro. */
+export interface UIOptionAttributes extends UIBaseAttributes {
+  label?: UIScalarProp;
+  selected?: boolean;
+  disabled?: boolean;
+}
+
+/** `<optgroup>`: um titulo sobre um grupo de opcoes; `disabled` desliga todas. */
+export interface UIOptGroupAttributes extends UIBaseAttributes {
+  label: UIScalarProp;
+  disabled?: boolean;
 }
 
 /**
@@ -134,6 +172,24 @@ export interface UICheckableAttributes extends UIBaseAttributes {
   disabled?: boolean;
   onInput?: UICheckedEventHandler;
   onChange?: UICheckedEventHandler;
+}
+
+/**
+ * `<input type="date">` e `type="time"`: escreve-se parte por parte, no formato do idioma, ou escolhe-se no calendário e na lista de horas. O valor,
+ * `min` e `max` são os da norma: `AAAA-MM-DD` e `HH:MM`. `onInput` e `onChange` quando o valor muda, com `event.value`.
+ */
+export interface UIDateInputAttributes extends UIBaseAttributes {
+  type: "date" | "time";
+  defaultValue?: UIScalarProp;
+  min?: UIScalarProp;
+  max?: UIScalarProp;
+  name?: string;
+  step?: UIRefused<"step is not read on a date or time field: the keyboard walks one by one">;
+  required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
+  readOnly?: boolean;
+  disabled?: boolean;
+  onInput?: UIEventHandler;
+  onChange?: UIEventHandler;
 }
 
 /** `<label>`: encaminha o clique ao controle de `htmlFor` (um id) ou ao primeiro controle aninhado. */
@@ -315,11 +371,45 @@ export interface UIModalDialogAttributes extends UIBaseAttributes {
 }
 export type UIDialogAttributes = UIPlainDialogAttributes | UIModalDialogAttributes;
 
+/** `<abbr>`. The `title` draws the dotted underline and is read by `[title]` and `attr(title)`: there is no tooltip. */
+export interface UIAbbrAttributes extends UIBaseAttributes {
+  title?: string;
+}
+/** `<time>`. The `dateTime` is read by `[datetime]` and `attr(datetime)`, and shows nothing by itself. */
+export interface UITimeAttributes extends UIBaseAttributes {
+  dateTime?: string;
+}
+/** `<ol>`: numbers its items from `start`, backwards with `reversed`, with what `type` asks for. CSS `list-style-type` wins over `type`. */
+export interface UIOrderedListAttributes extends UIBaseAttributes {
+  start?: number;
+  reversed?: boolean;
+  type?: "1" | "a" | "A" | "i" | "I";
+}
+/** `<li>`: in an `<ol>`, `value` is its number, and the next ones go on from it. It is not text that shows. */
+export type UIListItemAttributes = Omit<UIBaseAttributes, "value"> & {
+  value?: number | Signal<number>;
+  type?: "1" | "a" | "A" | "i" | "I" | "disc" | "circle" | "square";
+};
+/** `<td>` and `<th>`. */
+export interface UITableCellAttributes extends UIBaseAttributes {
+  // How many columns and rows it goes over. 0 rows: all those left in its group.
+  colSpan?: number;
+  rowSpan?: number;
+}
+export interface UITableColumnAttributes extends UIBaseAttributes {
+  // How many columns it is about.
+  span?: number;
+}
+/** What is not built. The name of the property is what the compiler says when a page writes the element: what to use in its place. */
+export type UIRefused<Instead extends string> = { children?: UIChildren } & { [K in Instead]: never };
+
 export interface UIIntrinsicElements {
   div: UIBaseAttributes;
   span: UIBaseAttributes;
   // Quebra de linha forcada dentro de uma corrida inline.
   br: UIBaseAttributes;
+  // Lugar onde a linha pode quebrar, sem mostrar nada.
+  wbr: UIBaseAttributes;
   section: UIBaseAttributes;
   // Sem entrada em tag-defaults.ts: o runtime as trata como caixa generica (baseDefaultValues),
   // igual a `section`. Props de contêiner = as de `div`.
@@ -332,7 +422,7 @@ export interface UIIntrinsicElements {
   h4: UIBaseAttributes;
   h5: UIBaseAttributes;
   h6: UIBaseAttributes;
-  input: UIInputAttributes | UICheckableAttributes;
+  input: UIInputAttributes | UICheckableAttributes | UIDateInputAttributes;
   label: UILabelAttributes;
   img: UIImageAttributes;
   source: UIImageAttributes;
@@ -366,8 +456,8 @@ export interface UIIntrinsicElements {
   form: UIFormAttributes;
   fieldset: UIFieldsetAttributes;
   ul: UIBaseAttributes;
-  ol: UIBaseAttributes;
-  li: UIBaseAttributes;
+  ol: UIOrderedListAttributes;
+  li: UIListItemAttributes;
   dl: UIBaseAttributes;
   dt: UIBaseAttributes;
   dd: UIBaseAttributes;
@@ -392,5 +482,37 @@ export interface UIIntrinsicElements {
   var: UIBaseAttributes;
   dfn: UIBaseAttributes;
   textarea: UITextAreaAttributes;
-  select: UIBaseAttributes;
+  select: UISelectAttributes;
+  abbr: UIAbbrAttributes;
+  bdi: UIBaseAttributes;
+  data: UIBaseAttributes;
+  time: UITimeAttributes;
+  q: UIBaseAttributes;
+  output: UIBaseAttributes;
+  hgroup: UIBaseAttributes;
+  menu: UIBaseAttributes;
+  search: UIBaseAttributes;
+  // Tables.
+  table: UIBaseAttributes;
+  caption: UIBaseAttributes;
+  colgroup: UITableColumnAttributes;
+  col: UITableColumnAttributes;
+  thead: UIBaseAttributes;
+  tbody: UIBaseAttributes;
+  tfoot: UIBaseAttributes;
+  tr: UIBaseAttributes;
+  th: UITableCellAttributes;
+  td: UITableCellAttributes;
+  // Not built. A page that writes one does not compile, and the message says what to use.
+  ruby: UIRefused<"<ruby> is not built: write the reading in a <span> beside the text, or above it in a flex column">;
+  canvas: UIRefused<"<canvas> is not built: use <svg>, or <NativeView> for what the system draws">;
+  audio: UIRefused<"<audio> is not built: use <NativeView> with the player of the system">;
+  video: UIRefused<"<video> is not built: use <NativeView> with the player of the system">;
+  /** The title of a `<fieldset>`: as its first child, it sits on the top border, which opens behind it. */
+  legend: UIBaseAttributes;
+  // Da lista de um <select>.
+  optgroup: UIOptGroupAttributes;
+  /** `<datalist>`: as sugestões do `<input>` que o nomeia em `list`; não aparece na página. */
+  datalist: UIBaseAttributes;
+  option: UIOptionAttributes;
 }

@@ -24,7 +24,7 @@ import { Tree } from "@meedwire/ts-native-ui-engine/box-tree/tree";
 afterAll(clearTree);
 test("the first family of the list that exists", () => {
   const face = registerAppFontFace("My Font", 400, "normal", {
-    metrics: fontFaceMetrics(FONT_FACE_SANS_SERIF), fallbackGlyphCount: 0, missingGlyphCount: 0,
+    metrics: fontFaceMetrics(FONT_FACE_SANS_SERIF), points: [], fallbackGlyphCount: 0, missingGlyphCount: 0,
   });
   const faceOf = (css: string): number => {
     clearTree();

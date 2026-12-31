@@ -16,7 +16,7 @@ test("timers feature contract scaffold", () => {
   expect(contract.registrySymbol).toBe("nativeTimersFeature");
 });
 
-test("native:timers requires explicit imports; globals remain unresolved", () => {
+test("native:timers requires explicit imports; a global says which", () => {
   const dir = mkdtempSync(join(tmpdir(), "ntsc-timers-global-"));
   try {
     const entry = join(dir, "entry.ts");
@@ -24,7 +24,7 @@ test("native:timers requires explicit imports; globals remain unresolved", () =>
     const result = compileToAssembly({ entry });
     expect(result.success).toBe(false);
     expect(result.diagnostics.map((diag) => diag.formatted).join("\n")).toContain(
-      "Cannot find name 'setTimeout'",
+      "`setTimeout` exige import explícito de native:timers",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

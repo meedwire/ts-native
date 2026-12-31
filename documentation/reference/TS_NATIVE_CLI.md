@@ -138,7 +138,7 @@ projeto.
 | `title` | só `app` | o nome sob o ícone; sem ele, `name` |
 | `id` | só `app` | como os sistemas conhecem o app (`com.empresa.app`); sem ele, `dev.tsnative.<nome>`. Trocar o `id` de um app já instalado faz dele outro app |
 | `version` | só `app` | `1.2.3` (default `1.0.0`): vai para o Info.plist, para `versionName`/`versionCode` (1.2.3 → 1002003) e para as propriedades do `.exe` |
-| `icon` | só `app` | um PNG quadrado (1024 px): `packages/ts-native-ui-app/src/icon.ts` faz dele o `.icns`, os recursos do `.exe`, os `mipmap` do Android e os PNG do iOS |
+| `icon` | só `app` | um PNG quadrado (1024 px): `packages/ts-native-ui-app/src/icon.ts` faz dele o `.icns`, os recursos do `.exe`, os `mipmap` do Android e os PNG do iOS. Ou um por sistema: `{ "default": "icon.png", "windows": "icon-windows.png" }`, com `windows`, `macos`, `android` e `ios`; quem não está escrito usa o `default`, e sem ele o build daquele sistema para com erro |
 | `scheme` | só `app` | `meuapp`: os endereços `meuapp://...` abrem o app; quem os ouve é `native-app/links` |
 | `android` | só `app` | `permissions`: o que o app pede ao Android, com o nome inteiro (`["android.permission.CAMERA"]`). Ver [Permissões do Android](#permissões-do-android) |
 | `macos` | só `app` | `menuBar: { symbol, width, height }`: o app vira um ícone da barra de menus (nome do SF Symbols) com a página num painel, sem janela nem ícone no Dock. `sign`: identidade do `codesign --sign`; sem ela a assinatura é avulsa, e o sistema volta a perguntar pelo Chaveiro a cada build |

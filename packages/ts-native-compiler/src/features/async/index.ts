@@ -75,8 +75,16 @@ function sourceDeclaresAsync(source: ts.SourceFile): boolean {
   return found;
 }
 
-const PROMISE_STATICS = new Set(["resolve", "reject", "all", "allSettled", "race"]);
+const PROMISE_STATICS = new Set(["resolve", "reject", "all", "allSettled", "race", "any", "withResolvers"]);
 const PROMISE_METHODS = new Set(["then", "catch", "finally"]);
+
+/** Whether a source calls `Promise.<name>`. */
+function callsPromiseStatic(source: ts.SourceFile, name: string): boolean {
+  if (!source.text.includes(name)) return false;
+  const visit = (node: ts.Node): boolean => ts.isPropertyAccessExpression(node) && node.name.text === name && ts.isIdentifier(node.expression) && node.expression.text === "Promise" ||
+    ts.forEachChild(node, (child) => visit(child) || undefined) === true;
+  return visit(source);
+}
 
 /** `new Promise`, `Promise.resolve(...)`... or `then`/`catch`/`finally` on a Promise of the standard library. */
 function sourceUsesPromiseApi(source: ts.SourceFile, checker: ts.TypeChecker | undefined): boolean {
@@ -201,6 +209,9 @@ export const nativeAsyncFeature: FeatureModule<
   collectRuntimeCapabilities(params): void {
     params.manifest.nativeAsync.generators = params.orderedSources.some(writesGenerator);
     params.manifest.nativeAsync.asyncGenerators = params.bindings.asksForValues;
+    const calls = (name: string): boolean => params.bindings.usesPromiseApi && params.orderedSources.some((source) => !source.isDeclarationFile && callsPromiseStatic(source, name));
+    params.manifest.nativeAsync.any = calls("any");
+    params.manifest.nativeAsync.withResolvers = calls("withResolvers");
     if (params.orderedSources.some(awaitsOutsideFunctions)) {
       params.manifest.nativeAsync.hasAsync = true;
       params.manifest.nativeAsync.moduleAwait = true;
@@ -227,6 +238,8 @@ export const nativeAsyncFeature: FeatureModule<
       ...generators,
       ...(params.capabilities.asyncGenerators ? [{ entryPath: resolve(import.meta.dir, "runtime/async-generator.ts") }] : []),
       { entryPath: resolve(import.meta.dir, params.capabilities.microtask ? "runtime/microtask.ts" : "runtime/index.ts") },
+      ...(params.capabilities.any ? [{ entryPath: resolve(import.meta.dir, "runtime/any.ts") }] : []),
+      ...(params.capabilities.withResolvers ? [{ entryPath: resolve(import.meta.dir, "runtime/with-resolvers.ts") }] : []),
       ...(params.capabilities.moduleAwait ? [{ entryPath: resolve(import.meta.dir, "runtime/unsettled.ts") }] : []),
     ];
   },

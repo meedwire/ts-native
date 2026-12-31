@@ -51,7 +51,12 @@ export interface UIProps {
   type?: UITextValue;
   name?: UITextValue;
   htmlFor?: UITextValue;
+  list?: UITextValue;
+  start?: UITextValue;
+  reversed?: UITextValue;
   href?: UITextValue;
+  title?: UITextValue;
+  dateTime?: UITextValue;
   checked?: UITextValue;
   defaultChecked?: UITextValue;
   disabled?: UITextValue;
@@ -64,6 +69,7 @@ export interface UIProps {
   onToggle?: UIToggleHandler;
   onClose?: UICloseHandler;
   min?: UITextValue;
+  step?: UITextValue;
   max?: UITextValue;
   low?: UITextValue;
   high?: UITextValue;
@@ -78,6 +84,9 @@ export interface UIProps {
   spellCheck?: UITextValue;
   defaultValue?: UITextValue;
   rows?: UITextValue;
+  colSpan?: UITextValue;
+  rowSpan?: UITextValue;
+  span?: UITextValue;
   cols?: UITextValue;
   src?: UITextValue;
   srcSet?: UITextValue;
@@ -95,6 +104,9 @@ export interface UIProps {
   referrerpolicy?: UITextValue;
   fetchPriority?: UITextValue;
   fetchpriority?: UITextValue;
+  // De <option> e <optgroup>.
+  label?: UITextValue;
+  selected?: UITextValue;
   xmlns?: UITextValue;
   d?: UITextValue;
   x?: UITextValue;

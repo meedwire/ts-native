@@ -1,11 +1,15 @@
 // What a filter leaves for the GPU: nothing where the color of a quad is enough, and only the part of the screen it covers where it is not.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { clearTree } from "./compose";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { reserveRegion } from "./memory";
 import { PATCH, PATCH_BEHIND, PATCH_FILTERED, PT_BOX, PT_KIND, QUAD, cutCount, groupCount, layerCount, patchCount, patchTable } from "./paint";
 import { Screen } from "./screen";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 const quads = reserveRegion(200 * QUAD);
 function painted(css: string, scale = 1): { quads: number; groups: number; layers: number; cuts: number; patches: { kind: number; box: number[] }[] } {

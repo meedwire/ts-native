@@ -48,6 +48,10 @@ export function unsupportedSyntax(node: ts.Node, checker: ts.TypeChecker): strin
     const name = node.right.text;
     return `instanceof ${name} exige import explícito de native:${name.toLowerCase()} (ex.: import { ${name} } from "native:${name.toLowerCase()}")`;
   }
+  if (ts.isExpressionWithTypeArguments(node) && !ts.isHeritageClause(node.parent)) {
+    const made = node.getText();
+    return `\`${made}\`, uma função genérica com o tipo já escolhido, não é um valor no ts-native; use uma arrow que a chame: \`(x) => ${made}(x)\``;
+  }
   if (arrayMade(node, checker)?.kind === "holes") {
     return "`new Array(n)` faz uma lista com posições vazias, que são `undefined` com o tipo dizendo outra coisa; use `new Array<T>(n).fill(valor)`, `Array.from({ length: n }, () => valor)` ou `[]` e `push`";
   }

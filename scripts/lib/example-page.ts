@@ -10,10 +10,14 @@ import { type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { attributeOn, childrenOf, isElement, isFragment, isListContent, textOf, valueNow, type UIElement, type UIPropChildren } from "../../packages/ts-native-ui/src/nodes.ts";
 import { inlineStyleCss } from "../../packages/ts-native-ui/src/inline-style.ts";
+import { SELECTOR_STATE_CHECKED } from "../../packages/ts-native-ui-css/src/index.ts";
 import { sceneFrame, ScenePage, type SceneBox } from "../../packages/ts-native-ui-test/src/scene-page.ts";
-import { fontDeclarations, readEntry, readStylesheets, rootRedirect } from "../../packages/ts-native-ui-app/src/entry.ts";
-import { sourcesOf } from "../../packages/ts-native-ui-app/src/app-sources.ts";
-import { bakeAppFont, defaultFallbackFontPath } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
+import { readEntry, readStylesheets, rootRedirect } from "../../packages/ts-native-ui-app/src/entry.ts";
+import { showsDates, sourcesOf } from "../../packages/ts-native-ui-app/src/app-sources.ts";
+import { useDates } from "../../packages/ts-native-ui-engine/src/box-tree/dates.ts";
+import { bakeFont, defaultFallbackFontPath, iconNames } from "../../packages/ts-native-ui-app/src/font-bake/bake.ts";
+import { openFace, rangePoints } from "../../packages/ts-native-ui-app/src/app-font-module.ts";
+import { fontDeclarations, fontFileIn, namedPoints, namedWords } from "../../packages/ts-native-ui-app/src/font-faces.ts";
 import { routeCss } from "../../packages/ts-native-ui-app/src/route-css.ts";
 import { gradientCount, gradientTable, GRADIENT } from "../../packages/ts-native-ui-engine/src/box-tree/looks.ts";
 import { reserveRegion } from "../../packages/ts-native-ui-engine/src/box-tree/memory.ts";
@@ -26,6 +30,7 @@ import { textures } from "../../packages/ts-native-ui-engine/src/box-tree/raster
 import { NODE, N_H, PX } from "../../packages/ts-native-ui-engine/src/box-tree/tables.ts";
 import { P_ELEMENT, P_LIST, P_SIGNAL, addressOf, type Place } from "../../packages/ts-native-ui-engine/src/box-tree/tree.ts";
 import { ntuiSvgAssetRegister } from "../../packages/ts-native-ui-engine/src/svg/svg-registry.ts";
+import { showIconWords } from "../../packages/ts-native-ui-engine/src/box-tree/icon-words.ts";
 import { registerAppFontFace } from "../../packages/ts-native-ui-engine/src/text/app-fonts.ts";
 import { removeScratch, scratchFolder } from "../../packages/ts-native-compiler/src/pipeline/cache-root.ts";
 import { readPng, type Picture } from "./chrome.ts";
@@ -36,12 +41,15 @@ const ROOT = resolve(import.meta.dir, "../.."), FONTS = resolve(ROOT, "packages/
 // How far a channel on the GPU may be from the software model of its program.
 const LEVELS = 3;
 
-function loadFonts(css: string, dirs: string[]): void {
-  for (const font of fontDeclarations(css)) {
-    const file = dirs.map((dir) => resolve(dir, font.assetPath)).find((one) => existsSync(one));
-    if (file === undefined) continue;
-    const spare = new Uint8Array(readFileSync(defaultFallbackFontPath(font.weight)));
-    registerAppFontFace(font.family, font.weight, font.style, bakeAppFont(new Uint8Array(readFileSync(file)), { fallbackTtf: spare, fallbackMaxCodepoint: 126, label: font.family }));
+function loadFonts(css: string, dirs: string[], sources: readonly string[]): void {
+  const points = namedPoints(css, sources);
+  let said: Set<string> | undefined;
+  for (const face of fontDeclarations(css, dirs)) {
+    const { font, digest } = openFace(face, dirs);
+    if (font === undefined) continue;
+    const spare = new Uint8Array(readFileSync(defaultFallbackFontPath(face.weight))), words = iconNames(font, () => said ??= namedWords(css, sources));
+    if (words.length > 0) showIconWords();
+    registerAppFontFace(face.family, face.weight, face.style, bakeFont(font, digest, { fallbackTtf: spare, fallbackMaxCodepoint: 126, points: [...points, ...rangePoints(face, font)], words, label: face.family }));
   }
 }
 
@@ -103,6 +111,16 @@ async function page({ copy, focus, scrolled, moving, rules, pointer }) {
   return boxes;
 }`;
 
+// The words of the date fields, as the program of the app takes them from its `Intl` (`program.ts`), in the language of the Chrome to compare with.
+function sayDates(language: string | undefined): void {
+  const form = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options });
+  const month = form({ month: "long" }), week = form({ weekday: "narrow" });
+  useDates(form({ day: "2-digit", month: "2-digit", year: "numeric" }).format(1700611200000), form({ hour: "2-digit", minute: "2-digit" }).format(1672614000000),
+    Array.from({ length: 12 }, (_, i) => month.format(1672531200000 + i * 2678400000)).join(","), Array.from({ length: 7 }, (_, i) => week.format(1672531200000 + i * 86400000)).join(","));
+}
+
+function inList(place: Place): boolean { const tag = place.element?.tagName; return tag === "option" || tag === "optgroup"; }
+
 export class ExamplePage extends ScenePage {
   folder = "";
   css = "";
@@ -110,10 +128,11 @@ export class ExamplePage extends ScenePage {
   brought = new Set<string>(["baloo2", "baloo 2", "quicksand"]);
   elementsNow: Place[] = [];
 
-  static async open(entry: string, width: number, height: number, route: string | undefined, density = 1): Promise<ExamplePage> {
-    const about = readEntry(entry, readFileSync(entry, "utf8")), { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }, ROOT);
-    const folder = dirname(entry), css = routeCss(sourcesOf(folder)) + written, all = [...dirs, folder];
-    loadFonts(css, all);
+  static async open(entry: string, width: number, height: number, route: string | undefined, density = 1, refuses = true, language?: string): Promise<ExamplePage> {
+    const about = readEntry(entry, readFileSync(entry, "utf8")), { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }, ROOT, refuses);
+    const folder = dirname(entry), sources = sourcesOf(folder), css = routeCss(sources) + written, all = [...dirs, folder];
+    loadFonts(css, all, sources);
+    if (showsDates(sources)) sayDates(language);
     for (const file of new Bun.Glob("**/*.svg").scanSync(folder)) ntuiSvgAssetRegister(file, readFileSync(resolve(folder, file), "utf8"));
     let app: UINode;
     if (route === undefined) app = jsx((await import(entry)).default, {});
@@ -131,9 +150,9 @@ export class ExamplePage extends ScenePage {
     const page = new ExamplePage(app, parse(`${css}\n.ntui-kept:first-child { order: 0; } * { scrollbar-width: none !important; }`), width, height, density, {});
     page.folder = folder;
     page.behind = [255, 255, 255];
-    for (const font of fontDeclarations(css)) page.brought.add(font.family.toLowerCase());
+    for (const font of fontDeclarations(css, all)) page.brought.add(font.family.toLowerCase());
     page.css = withOwnFonts(css.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (whole, path: string) => {
-      const file = /^\w+:/.test(path) ? undefined : all.map((dir) => resolve(dir, path)).find((one) => existsSync(one));
+      const file = /^\w+:/.test(path) ? undefined : fontFileIn(all, path.replace(/[?#].*$/, ""));
       return file === undefined ? whole : `url("file://${file}")`;
     }), page.brought);
     page.frames();
@@ -185,7 +204,9 @@ export class ExamplePage extends ScenePage {
 
   boxes(): (SceneBox & { name: string })[] {
     this.collect();
-    return this.elementsNow.map((place) => ({ name: nameOf(place), ...this.boxOf(place) }));
+    // Chrome gives no box to what is in a shut <select>, nor to a <wbr>.
+    const none = (place: Place): boolean => place.element?.tagName === "wbr" || (inList(place) && this.screen.selects?.open === undefined);
+    return this.elementsNow.map((place) => ({ name: nameOf(place), ...this.boxOf(place), ...(none(place) ? { x: 0, y: 0, width: 0, height: 0 } : {}) }));
   }
   private copies: Copy[] = [];
   private rules = "";
@@ -220,7 +241,7 @@ export class ExamplePage extends ScenePage {
   private within(e: UIElement, outer: Place): Copy[] {
     if (isListContent(e)) return this.rows(this.take(e, outer));
     if (e.tagName === "svg") return this.drawing(e);
-    if (e.children.length === 0 && e.tagName !== "input" && e.tagName !== "img") { const text = textOf(e.props.value); return text === "" ? [] : [text]; }
+    if (e.children.length === 0 && !["input", "img", "data", "li"].includes(e.tagName)) { const text = textOf(e.props.value); return text === "" ? [] : [text]; }
     return e.children.flatMap((one) => this.copy(one, outer));
   }
   private drawing(e: UIElement): Copy[] {
@@ -230,7 +251,7 @@ export class ExamplePage extends ScenePage {
   private attributes(e: UIElement): Record<string, string> {
     const attributes: Record<string, string> = {};
     for (const [name, given] of Object.entries(e.props)) {
-      if (SKIPPED.has(name) || /^on[A-Z]/.test(name) || (name === "value" && !["input", "progress", "meter"].includes(e.tagName))) continue;
+      if (SKIPPED.has(name) || /^on[A-Z]/.test(name) || (name === "value" && !["input", "progress", "meter", "data", "li"].includes(e.tagName))) continue;
       const value = valueNow(given), to = NAMES[name] ?? name;
       if (SWITCHES.has(name)) { if (name !== "checked" && attributeOn(e, name as "disabled")) attributes[to] = ""; }
       else if (typeof value === "string" || typeof value === "number") attributes[to] = String(value);
@@ -240,6 +261,8 @@ export class ExamplePage extends ScenePage {
   private element(e: UIElement, place: Place, outer: Place): Copy {
     const number = this.elementsNow.push(place) - 1, attributes = this.attributes(e);
     if (e.tagName === "input" && (place.checked ?? (attributeOn(e, "checked") || attributeOn(e, "defaultChecked")))) attributes["checked"] = "";
+    // What the engine chose is what Chrome has to show.
+    if (e.tagName === "option") { if (((place.inside.node.stateBits ?? 0) & SELECTOR_STATE_CHECKED) !== 0) attributes["selected"] = ""; else delete attributes["selected"]; }
     if (e.tagName === "details") { if (place.checked ?? attributeOn(e, "open")) attributes["open"] = ""; else delete attributes["open"]; }
     if (e.props.style !== undefined) {
       const css = inlineStyleCss(e.props.style, `.ntui-${number}`), end = css.indexOf("}");

@@ -15,8 +15,11 @@ import { typeIsString } from "../parser/string-iterable.ts";
 import { typeIs } from "../parser/type-is.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { unsupportedLibMember } from "./lib-members.ts";
-import { refusedBigInt, refusedLibraryForm, refusedLibraryValue } from "./library-forms.ts";
-import { MATCH_TYPES, matchReaderAt, memberOf } from "../features/regexp/match-members.ts";
+import { refusedBigInt, refusedErrorOptions, refusedLibraryForm, refusedLibraryValue } from "./library-forms.ts";
+import { unsupportedLibraryValue } from "./library-values.ts";
+import { refusedIntl } from "../features/intl/calls.ts";
+import { citedLocales } from "../features/intl/locales.ts";
+import { matchReaderAt, memberOf } from "../features/regexp/match-members.ts";
 import { isOpenType, missingReader, namesJsonReader, readsAnything, readsNothing } from "../features/json/reader.ts";
 import { unknownProcessEvent } from "./process-events.ts";
 import { unfaithfulSyntax } from "./unfaithful-syntax.ts";
@@ -181,18 +184,13 @@ function typeIsUnknown(t: ts.Type): boolean {
   return (t.flags & ts.TypeFlags.Unknown) !== 0;
 }
 
-function typeNodeContainsAnyOrUnknown(node: ts.TypeNode): boolean {
-  let found = false;
-  const visit = (n: ts.Node): void => {
-    if (found) return;
-    if (n.kind === ts.SyntaxKind.AnyKeyword || n.kind === ts.SyntaxKind.UnknownKeyword) {
-      found = true;
-      return;
-    }
-    ts.forEachChild(n, visit);
-  };
-  visit(node);
-  return found;
+/** The `any` or `unknown` written in the type, at any depth: `unknown`, or `unknown` em `{ a: unknown }`. */
+function openPartOf(node: ts.TypeNode): string | null {
+  const find = (inner: ts.Node): ts.Node | undefined =>
+    inner.kind === ts.SyntaxKind.AnyKeyword || inner.kind === ts.SyntaxKind.UnknownKeyword ? inner : ts.forEachChild(inner, find);
+  const open = find(node);
+  if (open === undefined) return null;
+  return `\`${open.getText()}\`${open === node ? "" : ` em \`${node.getText().replace(/\s+/g, " ")}\``}`;
 }
 
 function moduleSpecifierFromImportSpecifier(
@@ -562,12 +560,8 @@ function classHasExtendsClause(node: ClassLikeNode): boolean {
   );
 }
 
-/** The `X` of `class C extends X`, not the one of `implements X` or of an interface. */
-function isBaseClass(node: ts.ExpressionWithTypeArguments): boolean {
-  return ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(node.parent.parent);
-}
-
-const UNSUPPORTED_LIB_GLOBALS: ReadonlySet<string> = new Set(["Proxy", "Reflect", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry"]);
+/** What to write in place of the old members of a string. */
+const STRING_INSTEAD: ReadonlyMap<string, string> = new Map([["substr", "slice"], ["trimLeft", "trimStart"], ["trimRight", "trimEnd"]]);
 
 export function collectTsNativeStrongDiagnostics(params: Parameters<typeof collectTsNativeStrongViolations>[0]): string[] {
   return [...new Set(collectTsNativeStrongViolations(params).map(formatViolation))];
@@ -583,6 +577,8 @@ export function collectTsNativeStrongViolations(params: {
   const checker = params.program.getTypeChecker();
   const jsonReaders = namesJsonReader(params.all ?? params.sources);
   const violations: StrictViolation[] = [];
+  // Of the whole program, before the first call without a language is looked at.
+  citedLocales(params.program);
   const supportedNativeStringMembers = new Set([
     "codePointAt",
     "concat",
@@ -688,7 +684,7 @@ export function collectTsNativeStrongViolations(params: {
       const prop = expr.name.text;
       const symbol = getPropertySymbol(checker, expr.expression, prop);
       if (!symbol) {
-        push(expr, `delete em propriedade não declarada "${prop}" é proibido`);
+        push(expr, `delete em propriedade não declarada "${prop}" é proibido; para chaves que entram e saem use \`Map\` e \`mapa.delete(chave)\``);
         return;
       }
       if (!symbolIsOptional(symbol)) {
@@ -709,7 +705,7 @@ export function collectTsNativeStrongViolations(params: {
       const prop = ts.isStringLiteralLike(arg) ? arg.text : String(Number(arg.text));
       const symbol = getPropertySymbol(checker, expr.expression, prop);
       if (!symbol) {
-        push(expr, `delete em propriedade não declarada "${prop}" é proibido`);
+        push(expr, `delete em propriedade não declarada "${prop}" é proibido; para chaves que entram e saem use \`Map\` e \`mapa.delete(chave)\``);
         return;
       }
       if (!symbolIsOptional(symbol)) {
@@ -729,14 +725,14 @@ export function collectTsNativeStrongViolations(params: {
     if (typeIsAny(sourceType) || typeIsAny(targetType)) {
       push(
         node,
-        "type assertion inseguro para/desde `any` é proibido no modo TS Native Strong",
+        "type assertion inseguro para/desde `any` é proibido no modo TS Native Strong; escreva o tipo de onde o valor vem",
       );
       return;
     }
     if (typeIsUnknown(sourceType) || typeIsUnknown(targetType)) {
       push(
         node,
-        "type assertion para/desde `unknown` é proibido no modo TS Native Strong",
+        "type assertion para/desde `unknown` é proibido no modo TS Native Strong; estreite o valor com `typeof`, `instanceof` ou `in`, ou leia o JSON já com o tipo: `JSON.parse<T>(texto)`",
       );
       return;
     }
@@ -750,7 +746,7 @@ export function collectTsNativeStrongViolations(params: {
 
   const validateTypedPropertyWrite = (target: ts.Expression): void => {
     if ((ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) && matchReaderAt(target, checker) !== null) {
-      push(target, `"index" e "indices" do resultado de uma RegExp só podem ser lidos no modo TS Native Strong`);
+      push(target, `"index", "indices" e "groups" do resultado de uma RegExp só podem ser lidos no modo TS Native Strong; copie para uma variável`);
       return;
     }
     if (ts.isPropertyAccessExpression(target)) {
@@ -762,8 +758,9 @@ export function collectTsNativeStrongViolations(params: {
       }
       const prop = target.name.text;
       const symbol = checker.getPropertyOfType(objType, prop);
-      if (!symbol) {
-        push(target, `escrita em propriedade não declarada "${prop}" é proibida`);
+      // A name that was not found has no type to declare it: the type checker says so.
+      if (!symbol && (objType.flags & ts.TypeFlags.Any) === 0) {
+        push(target, `escrita em propriedade não declarada "${prop}" é proibida; declare-a no tipo (\`${prop}?: tipo\`), ou use \`Map\` para chaves que o programa cria`);
       }
       return;
     }
@@ -778,10 +775,15 @@ export function collectTsNativeStrongViolations(params: {
       for (const key of keys) {
         const symbol = checker.getPropertyOfType(objType, key);
         if (!symbol) {
-          push(target, `escrita em propriedade não declarada "${key}" é proibida`);
+          push(target, `escrita em propriedade não declarada "${key}" é proibida; declare-a no tipo (\`${key}?: tipo\`), ou use \`Map\` para chaves que o programa cria`);
         }
       }
     }
+  };
+
+  const refuseOpen = (node: ts.Node, contextLabel: string, letter: string, type: ts.TypeNode): void => {
+    const open = openPartOf(type);
+    if (open !== null) push(node, `${contextLabel} não permite ${letter} com ${open}; escreva o tipo do que ele guarda: uma união (\`string | number\`), uma \`interface\` ou um tipo genérico`);
   };
 
   const validateMapTypeArguments = (
@@ -794,12 +796,8 @@ export function collectTsNativeStrongViolations(params: {
       return;
     }
     const [keyType, valueType] = typeArguments;
-    if (typeNodeContainsAnyOrUnknown(keyType!)) {
-      push(node, `${contextLabel} não permite K = any/unknown`);
-    }
-    if (typeNodeContainsAnyOrUnknown(valueType!)) {
-      push(node, `${contextLabel} não permite V = any/unknown`);
-    }
+    refuseOpen(node, contextLabel, "K", keyType!);
+    refuseOpen(node, contextLabel, "V", valueType!);
   };
 
   const validateSetTypeArguments = (
@@ -812,9 +810,7 @@ export function collectTsNativeStrongViolations(params: {
       return;
     }
     const [valueType] = typeArguments;
-    if (typeNodeContainsAnyOrUnknown(valueType!)) {
-      push(node, `${contextLabel} não permite T = any/unknown`);
-    }
+    refuseOpen(node, contextLabel, "T", valueType!);
   };
 
   const validateConstructorThisBeforeSuper = (
@@ -837,7 +833,7 @@ export function collectTsNativeStrongViolations(params: {
       if (node.kind === ts.SyntaxKind.ThisKeyword && !sawSuper) {
         push(
           node,
-          "constructor de classe derivada exige `super(...)` antes do primeiro uso de `this`",
+          "constructor de classe derivada exige `super(...)` antes do primeiro uso de `this`; passe a chamada para o começo do constructor",
         );
       }
       ts.forEachChild(node, scan);
@@ -850,7 +846,7 @@ export function collectTsNativeStrongViolations(params: {
       if (!isAllowedNativeJniDecorator(checker, decorator, "class")) {
         push(
           decorator,
-          "decorators fora de native:jni ainda não são suportados no modo TS Native Strong",
+          "decorators fora de native:jni ainda não são suportados no modo TS Native Strong; escreva uma função que receba o valor e chame-a",
         );
       }
     }
@@ -876,7 +872,7 @@ export function collectTsNativeStrongViolations(params: {
         if (!allowed) {
           push(
             decorator,
-            "decorators fora de native:jni ainda não são suportados no modo TS Native Strong",
+            "decorators fora de native:jni ainda não são suportados no modo TS Native Strong; escreva uma função que receba o valor e chame-a",
           );
         }
       }
@@ -938,11 +934,11 @@ export function collectTsNativeStrongViolations(params: {
     if (unfaithful !== null) push(node, unfaithful);
 
     if (node.kind === ts.SyntaxKind.AnyKeyword) {
-      push(node, "uso de `any` é proibido no modo TS Native Strong");
+      push(node, "uso de `any` é proibido no modo TS Native Strong; escreva o tipo, um tipo genérico, ou `unknown` e estreite com `typeof`, `instanceof` ou `in`");
     }
 
     if (ts.isIndexSignatureDeclaration(node)) {
-      push(node, "index signature aberta é proibida no modo TS Native Strong");
+      push(node, "index signature aberta é proibida no modo TS Native Strong; escreva o tipo dos valores (`Record<string, number>`) ou use `Map`");
     }
 
     if (ts.isImportDeclaration(node)) {
@@ -972,7 +968,7 @@ export function collectTsNativeStrongViolations(params: {
     }
 
     if (ts.isWithStatement(node)) {
-      push(node, "`with` é proibido no modo TS Native Strong");
+      push(node, "`with` é proibido no modo TS Native Strong; escreva `objeto.campo`");
     }
 
     if (ts.isDeleteExpression(node)) {
@@ -1023,14 +1019,8 @@ export function collectTsNativeStrongViolations(params: {
     const refusedValue = ts.isIdentifier(node) ? refusedLibraryValue(node, checker) ?? refusedBigInt(node, checker) : refusedBigInt(node, checker);
     if (refusedValue !== null) push(node, refusedValue);
 
-    // Standard-library globals the runtime has no implementation for: a clear error here instead of
-    // `Unresolved identifier` at emit. Only the lib's own declaration counts (a user `Proxy` is a user symbol).
-    if (ts.isIdentifier(node) && UNSUPPORTED_LIB_GLOBALS.has(node.text) &&
-      !ts.isTypeReferenceNode(node.parent) && !ts.isTypeQueryNode(node.parent) && !ts.isQualifiedName(node.parent) &&
-      !(ts.isExpressionWithTypeArguments(node.parent) && !isBaseClass(node.parent)) &&
-      checker.getSymbolAtLocation(node)?.declarations?.[0]?.getSourceFile().hasNoDefaultLib === true) {
-      push(node, `\`${node.text}\` não é suportado no ts-native (sem Proxy, Reflect nem referências fracas: WeakMap, WeakSet, WeakRef, FinalizationRegistry)`);
-    }
+    const refusedGlobal = ts.isIdentifier(node) && refusedValue === null ? unsupportedLibraryValue(node, checker) : null;
+    if (refusedGlobal !== null) push(node, refusedGlobal);
 
     if (jsonReaders && ts.isNewExpression(node) && missingReader(checker, node) !== null) {
       push(node, "em `new` o JsonReader<T> é passado à mão: `jsonReader<Tipo>()`, de native:json");
@@ -1172,7 +1162,7 @@ export function collectTsNativeStrongViolations(params: {
             if (node.arguments.length > 1) {
               push(
                 node,
-                "JSON.parse<T>(text, reviver) ainda não é suportado no modo TS Native Strong",
+                "JSON.parse<T>(text, reviver) ainda não é suportado no modo TS Native Strong; leia com `JSON.parse<T>(text)` e mude os campos depois",
               );
             }
             const parsedType = checker.getTypeFromTypeNode(node.typeArguments[0]!);
@@ -1185,7 +1175,7 @@ export function collectTsNativeStrongViolations(params: {
             } else if (!isJsonCompatibleType(checker, parsedType, "read")) {
               push(
                 node,
-                "JSON.parse<T> no modo TS Native Strong exige T dentro do subset canônico de native:json",
+                "JSON.parse<T> no modo TS Native Strong exige T dentro do subset canônico de native:json; use em T só texto, número, booleano, `null`, listas, objetos e uniões deles",
               );
             }
           }
@@ -1202,11 +1192,15 @@ export function collectTsNativeStrongViolations(params: {
         }
       }
       if (ts.isIdentifier(node.expression) && node.expression.text === "eval") {
-        push(node, "`eval` é proibido no modo TS Native Strong");
+        push(node, "`eval` é proibido no modo TS Native Strong; um programa nativo não compila texto: escreva a função no programa");
       }
       const refusedForm = refusedLibraryForm(node, checker);
       if (refusedForm !== null) push(node, refusedForm);
     }
+    const refusedLocale = refusedIntl(node, checker);
+    if (refusedLocale !== null) push(node, refusedLocale);
+    const refusedCause = refusedErrorOptions(node, checker);
+    if (refusedCause !== null) push(node, refusedCause);
 
     if (ts.isCallExpression(node)) {
       const why = unicodeStringProblem(node, checker);
@@ -1214,7 +1208,7 @@ export function collectTsNativeStrongViolations(params: {
     }
 
     if (ts.isPropertyAccessExpression(node) && node.name.text === "__proto__") {
-      push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong");
+      push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong; use `Object.getPrototypeOf(x)` para ler e `class … extends` para herdar");
     }
 
     if (node.kind === ts.SyntaxKind.SuperKeyword) {
@@ -1233,11 +1227,11 @@ export function collectTsNativeStrongViolations(params: {
       if (typeIsString(receiverType)) {
         const member = node.name.text;
         if (member === "__proto__") {
-          push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong");
-        } else if (!supportedNativeStringMembers.has(member)) {
+          push(node, "acesso/mutação de __proto__ é proibido no modo TS Native Strong; use `Object.getPrototypeOf(x)` para ler e `class … extends` para herdar");
+        } else if (!supportedNativeStringMembers.has(member) && checker.getSymbolAtLocation(node.name) !== undefined) {
           push(
             node,
-            `native:string ainda não suporta string.${member}() no modo TS Native Strong`,
+            `native:string ainda não suporta string.${member}() no modo TS Native Strong; use ${STRING_INSTEAD.get(member) ?? "um template com o texto que você quer"}`,
           );
         } else if (!programHasNativeStringImport) {
           push(
@@ -1251,7 +1245,7 @@ export function collectTsNativeStrongViolations(params: {
         ) {
           push(
             node,
-            `native:string só suporta chamada direta de string.${member}(...)`,
+            `native:string só suporta chamada direta de string.${member}(...); como função, use uma arrow: \`(texto) => texto.${member}(…)\``,
           );
         }
       }
@@ -1274,13 +1268,11 @@ export function collectTsNativeStrongViolations(params: {
       if (why !== null) push(node, why);
     }
 
-    // `m["groups"]`: as `m.groups`.
+    // `m["groups"]`, `RegExp["$1"]`: as `m.groups`. Of a dictionary it is its own key, whatever its name is.
     if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
       const from = checker.getTypeAtLocation(node.expression);
-      if (MATCH_TYPES.includes(checker.getNonNullableType(from).symbol?.name)) {
-        const why = unsupportedLibMember(params.program, from, memberOf(node.expression, node.argumentExpression.text, checker), false, null);
-        if (why !== null) push(node, why);
-      }
+      const why = typeIsString(from) || checker.getNonNullableType(from).getStringIndexType() !== undefined ? null : unsupportedLibMember(params.program, from, memberOf(node.expression, node.argumentExpression.text, checker), false, null);
+      if (why !== null) push(node, why);
     }
 
     if (ts.isElementAccessExpression(node) && node.argumentExpression) {
@@ -1292,7 +1284,7 @@ export function collectTsNativeStrongViolations(params: {
       if (typeIsString(objType)) {
         push(
           node,
-          "acesso indexado/dinâmico em string é proibido; use métodos canônicos de native:string",
+          "acesso indexado/dinâmico em string é proibido; use métodos canônicos de native:string: `texto.charAt(i)`, `texto.charCodeAt(i)`",
         );
       } else if (isNumberLikeType(checker.getTypeAtLocation(arg)) && indexesMixedKinds(checker, objType)) {
         push(node, "índice num valor de mais de um tipo não é suportado no modo TS Native Strong; separe antes com `typeof v === \"string\"`, `Array.isArray(v)` ou `v instanceof Uint8Array`");
@@ -1302,7 +1294,7 @@ export function collectTsNativeStrongViolations(params: {
         if (!isStaticLength && !isNumberLikeType(argType)) {
           push(
             node,
-            "indexação de array exige chave numérica no modo TS Native Strong",
+            "indexação de array exige chave numérica no modo TS Native Strong; para chave de texto use um objeto ou `Map`",
           );
         }
       } else if (isTypedArrayLikeType(checker, objType) && isNumberLikeType(checker.getTypeAtLocation(arg))) {
@@ -1312,7 +1304,7 @@ export function collectTsNativeStrongViolations(params: {
         if (!isLiteralKeyExpression(arg) && !literalUnion) {
           push(
             node,
-            "acesso dinâmico por chave só é permitido com chave literal (ou união literal fechada)",
+            "acesso dinâmico por chave só é permitido com chave literal (ou união literal fechada); escreva o tipo da chave (`keyof typeof objeto`, `\"a\" | \"b\"`), ou use `Map` para chaves que só se sabem em execução",
           );
         } else {
           const apparent = checker.getApparentType(objType);

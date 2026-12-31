@@ -4,10 +4,11 @@ import { dirname, isAbsolute, relative, resolve } from "path";
 import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
-import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, showsFarPictures, sourcesOf, writesLinks } from "./app-sources.ts";
+import { fontDeclarations, namedPoints, namedWords } from "./font-faces.ts";
+import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
-import { refuseEntry, fontDeclarations, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
+import { refuseEntry, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
 import type { VirtualModule, VirtualModuleContext } from "./index.ts";
 import { fileOf } from "./packages.ts";
 import { routeTypesOf } from "./route-types.ts";
@@ -51,6 +52,21 @@ function onePage(entry: string, from: string): PageParts {
 }
 
 // The class whose methods the program is: the Activity of the host.
+// The words a date field says, from the `Intl` of the program: 22 November 2023, 23:00 and the names, in a language of the system among those
+// that the app names, or among all that there are when it names none.
+function dateWords(named: boolean): string {
+  const form = (options: string): string => `new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ${options} })`;
+  const cited = named ? "" : `    if (months.length === 0) { new Intl.DateTimeFormat("pt-BR"); new Intl.DateTimeFormat("pt-PT"); new Intl.DateTimeFormat("es"); new Intl.DateTimeFormat("en-US"); new Intl.DateTimeFormat("en-GB"); }\n`;
+  return `  {
+    const date = ${form('day: "2-digit", month: "2-digit", year: "numeric"')}, time = ${form('hour: "2-digit", minute: "2-digit"')};
+    const month = ${form('month: "long"')}, week = ${form('weekday: "narrow"')};
+    const months: string[] = [], days: string[] = [];
+    for (let i = 0; i < 12; i++) months.push(month.format(1672531200000 + i * 2678400000));
+    for (let i = 0; i < 7; i++) days.push(week.format(1672531200000 + i * 86400000));
+${cited}    useDates(date.format(1700611200000), time.format(1672614000000), months.join(","), days.join(","));
+  }
+`;
+}
 function activityIn(javaRoot: string): string | undefined {
   for (const file of ts.sys.readDirectory(javaRoot, [".kt"])) {
     const text = ts.sys.readFile(file) ?? "", owner = /\bclass\s+(\w+)[\s\S]*?\bexternal fun nativeRenderFrame\b/.exec(text), folder = /^\s*package\s+([\w.]+)/m.exec(text);
@@ -307,8 +323,9 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   const { css: written, dirs } = readStylesheets(entry, about.cssSpecifiers, context.compilerOptions as ts.CompilerOptions, context.projectRoot);
   const sources = sourcesOf(appDirOf(entry)), modals = opensRoutesInModals(sources), cards = opensRoutesInCards(sources), drawer = hasDrawer(sources), bar = hasBar(sources);
   const css = routeCss(sources) + written;
-  const fonts = fontDeclarations(css), baked = createAppFontParts(fonts, from, [...dirs, appDirOf(entry)]), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
-  let setup = baked.registerCalls + icons.registerCalls;
+  let said: Set<string> | undefined;
+  const fontDirs = [...dirs, appDirOf(entry)], fonts = fontDeclarations(css, fontDirs), baked = createAppFontParts(fonts, from, fontDirs, fonts.length > 0 ? namedPoints(css, sources) : undefined, () => said ??= namedWords(css, sources)), icons = createSvgAssetParts(appDirOf(entry), from, css, sources);
+  let setup = (baked.words ? "  showIconWords();\n" : "") + baked.registerCalls + icons.registerCalls;
   for (const font of baked.registerCalls === "" ? [] : fonts) setup += `  __ntui_app_face(${JSON.stringify(font.family)}, ${font.weight}, ${JSON.stringify(font.style)}, ${JSON.stringify(font.assetPath)});\n`;
   setup += pages.setup;
 
@@ -319,6 +336,19 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   // What opens a link goes in only for an app that has one.
   const links = writesLinks(sources);
   if (links) setup += "  setLinks((address: string): void => { if (isInternalHref(address)) openPath(address); else openLink(address); });\n";
+
+  // The layout of a table, only for an app that has one, in its pages or in a component it brings.
+  const brought = packageSources(appDirOf(entry), sources);
+  const tables = showsTables(css, sources) || showsTables("", brought);
+  if (tables) setup += "  useTables();\n";
+  const selects = showsSelects(sources) || showsSelects(brought), lists = showsLists(css, sources) || showsLists("", brought);
+  const dates = showsDates(sources) || showsDates(brought);
+  // A date field takes what a <select> takes, for its calendar, and asks `useDates` for both.
+  if (dates) setup += dateWords(namesLanguage(sources) || namesLanguage(brought));
+  else if (selects) setup += "  useSelects();\n";
+  if (lists) setup += "  useLists();\n";
+  const legends = showsLegends(sources) || showsLegends(brought);
+  if (legends) setup += "  useLegends();\n";
 
   const android = context.platform === "android", owner = android ? activityIn(env.NTUI_ANDROID_JAVA_ROOT ?? resolve(dirname(entry), "android/app/src/main/java")) : undefined;
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
@@ -333,8 +363,14 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     ...pages.imports, baked.importLines, icons.importLines,
   ];
   if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, openPath } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
+  if (tables) imports.push(`import { useTables } from ${engine("box-tree/table-layout.ts")};`);
+  if (dates) imports.push(`import { useDates } from ${engine("box-tree/dates.ts")};`);
+  else if (selects) imports.push(`import { useSelects } from ${engine("box-tree/select.ts")};`);
+  if (lists) imports.push(`import { useLists } from ${engine("box-tree/ordinals.ts")};`);
+  if (legends) imports.push(`import { useLegends } from ${engine("box-tree/legend.ts")};`);
   if (far) imports.push(`import { farPictures } from ${gpu("far-pictures.ts")};`);
   if (baked.registerCalls !== "") imports.push(`import { appFontBakeForPath, registerAppFontFace } from ${engine("text/app-fonts.ts")};`);
+  if (baked.words) imports.push(`import { showIconWords } from ${engine("box-tree/icon-words.ts")};`);
   if (android) {
     imports.push(
       `import { setErrorLog } from ${engine("box-tree/screen.ts")};`,
@@ -367,6 +403,10 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   if (bar && (macos || windows)) {
     imports.push(`import { startBar } from ${of(macos ? "@meedwire/ts-native-ui-macos" : "@meedwire/ts-native-ui-windows", "title-bar.ts")};`);
     first += "  startBar(shown);\n";
+    if (paintsSystemBar(sources)) {
+      imports.push(`import { startSystemBar } from ${of(macos ? "@meedwire/ts-native-ui-macos" : "@meedwire/ts-native-ui-windows", "system-bar.ts")};`);
+      first += "  startSystemBar(shown);\n";
+    }
   }
   // On a phone the system writes over the ends of the window, and the bars go on behind it.
   if (bar && !macos && !windows) {

@@ -1,0 +1,135 @@
+.page { width: 400px; font-family: sans-serif; font-size: 13px; line-height: 16px; display: flow-root; }
+.page > * { margin-bottom: 4px; }
+table { border-collapse: collapse; }
+td, caption { padding: 0; }
+.box { background-color: #22c55e80; }
+/* Chrome centers a narrower block in a caption by itself (KNOWN_ISSUES 731). */
+.middle { width: 30px; height: 10px; margin: 0 auto; }
+.c-border-1px-solid-red { border: 1px solid red; }
+.c-border-3px-solid-red { border: 3px solid red; }
+.c-border-2px-solid-red { border: 2px solid red; }
+.c-border-4px-solid-blue { border: 4px solid blue; }
+.c-border-5px-solid-blue { border: 5px solid blue; }
+.c-border-2px-solid-blue { border: 2px solid blue; }
+.c-border-6px-solid-green { border: 6px solid green; }
+.c-border-5px-solid-green { border: 5px solid green; }
+.c-border-2px-solid-green { border: 2px solid green; }
+.c-border-8px-solid-red { border: 8px solid red; }
+.c-border-left-2px-solid-red { border-left: 2px solid red; }
+.c-border-left-10px-solid-red { border-left: 10px solid red; }
+.c-border-top-2px-solid-red { border-top: 2px solid red; }
+.c-border-top-10px-solid-red { border-top: 10px solid red; }
+.c-border-4px-solid-red { border: 4px solid red; }
+.c-border-4px-hidden-blue { border: 4px hidden blue; }
+.c-border-4px-double-blue { border: 4px double blue; }
+.c-border-4px-dashed-red { border: 4px dashed red; }
+.c-border-4px-dotted-blue { border: 4px dotted blue; }
+.c-border-4px-solid-green { border: 4px solid green; }
+.c-border-4px-solid-black { border: 4px solid black; }
+.c-border-left-6px-solid-red { border-left: 6px solid red; }
+.c-border-top-8px-solid-blue { border-top: 8px solid blue; }
+.c-border-left-8px-solid-blue { border-left: 8px solid blue; }
+.c-padding-10px { padding: 10px; }
+.c-border-spacing-9px { border-spacing: 9px; }
+.c-width-50px { width: 50px; }
+.c-padding-3px { padding: 3px; }
+.c-width-200px { width: 200px; }
+.c-width-50 { width: 50%; }
+.c-height-100px { height: 100px; }
+.c-table-layout-fixed { table-layout: fixed; }
+.c-border-10px-solid-red { border: 10px solid red; }
+.c-border-8px-solid-blue { border: 8px solid blue; }
+.c-box-sizing-border-box { box-sizing: border-box; }
+.c-height-30px { height: 30px; }
+.c-margin-5px-0-0-5px { margin: 5px 0 0 5px; }
+.c-border-1px-solid-2563eb { border: 1px solid #2563eb; }
+.c-border-1px-dashed-2563eb { border: 1px dashed #2563eb; }
+.c-border-1px-dotted-2563eb { border: 1px dotted #2563eb; }
+.c-border-1px-double-2563eb { border: 1px double #2563eb; }
+.c-border-1px-groove-2563eb { border: 1px groove #2563eb; }
+.c-border-1px-ridge-2563eb { border: 1px ridge #2563eb; }
+.c-border-1px-inset-2563eb { border: 1px inset #2563eb; }
+.c-border-1px-outset-2563eb { border: 1px outset #2563eb; }
+.c-border-2px-solid-2563eb { border: 2px solid #2563eb; }
+.c-border-2px-dashed-2563eb { border: 2px dashed #2563eb; }
+.c-border-2px-dotted-2563eb { border: 2px dotted #2563eb; }
+.c-border-2px-double-2563eb { border: 2px double #2563eb; }
+.c-border-2px-groove-2563eb { border: 2px groove #2563eb; }
+.c-border-2px-ridge-2563eb { border: 2px ridge #2563eb; }
+.c-border-2px-inset-2563eb { border: 2px inset #2563eb; }
+.c-border-2px-outset-2563eb { border: 2px outset #2563eb; }
+.c-border-3px-solid-2563eb { border: 3px solid #2563eb; }
+.c-border-3px-dashed-2563eb { border: 3px dashed #2563eb; }
+.c-border-3px-dotted-2563eb { border: 3px dotted #2563eb; }
+.c-border-3px-double-2563eb { border: 3px double #2563eb; }
+.c-border-3px-groove-2563eb { border: 3px groove #2563eb; }
+.c-border-3px-ridge-2563eb { border: 3px ridge #2563eb; }
+.c-border-3px-inset-2563eb { border: 3px inset #2563eb; }
+.c-border-3px-outset-2563eb { border: 3px outset #2563eb; }
+.c-border-5px-solid-2563eb { border: 5px solid #2563eb; }
+.c-border-5px-dashed-2563eb { border: 5px dashed #2563eb; }
+.c-border-5px-dotted-2563eb { border: 5px dotted #2563eb; }
+.c-border-5px-double-2563eb { border: 5px double #2563eb; }
+.c-border-5px-groove-2563eb { border: 5px groove #2563eb; }
+.c-border-5px-ridge-2563eb { border: 5px ridge #2563eb; }
+.c-border-5px-inset-2563eb { border: 5px inset #2563eb; }
+.c-border-5px-outset-2563eb { border: 5px outset #2563eb; }
+.c-border-8px-solid-2563eb { border: 8px solid #2563eb; }
+.c-border-8px-dashed-2563eb { border: 8px dashed #2563eb; }
+.c-border-8px-dotted-2563eb { border: 8px dotted #2563eb; }
+.c-border-8px-double-2563eb { border: 8px double #2563eb; }
+.c-border-8px-groove-2563eb { border: 8px groove #2563eb; }
+.c-border-8px-ridge-2563eb { border: 8px ridge #2563eb; }
+.c-border-8px-inset-2563eb { border: 8px inset #2563eb; }
+.c-border-8px-outset-2563eb { border: 8px outset #2563eb; }
+.c-border-5px-ridge-c80 { border: 5px ridge #c80; }
+.c-border-3px-double-red { border: 3px double red; }
+.c-border-3px-groove-888 { border: 3px groove #888; }
+.c-border-3px-dashed-blue { border: 3px dashed blue; }
+.c-border-3px-dotted-green { border: 3px dotted green; }
+.c-border-8px-ridge-c80 { border: 8px ridge #c80; }
+.c-border-6px-double-red { border: 6px double red; }
+.c-border-6px-groove-888 { border: 6px groove #888; }
+.c-border-6px-dashed-blue { border: 6px dashed blue; }
+.c-border-6px-dotted-green { border: 6px dotted green; }
+.c-border-6px-solid-ff000080 { border: 6px solid #ff000080; }
+.c-border-6px-solid-0000ff80 { border: 6px solid #0000ff80; }
+.c-border-4px-solid-00800080 { border: 4px solid #00800080; }
+.c-border-10px-solid-00000040 { border: 10px solid #00000040; }
+.c-border-9px-solid-green { border: 9px solid green; }
+.c-border-1px-solid-blue { border: 1px solid blue; }
+.c-border-3px-solid-black { border: 3px solid black; }
+.c-border-7px-solid-orange { border: 7px solid orange; }
+.c-border-9px-solid-teal { border: 9px solid teal; }
+.c-border-4px-solid-purple { border: 4px solid purple; }
+.c-border-bottom-6px-solid-red { border-bottom: 6px solid red; }
+.c-border-right-2px-solid-blue { border-right: 2px solid blue; }
+.c-border-right-8px-solid-green { border-right: 8px solid green; }
+.c-border-bottom-2px-solid-red { border-bottom: 2px solid red; }
+.c-border-right-8px-solid-blue { border-right: 8px solid blue; }
+.c-border-right-2px-solid-green { border-right: 2px solid green; }
+.c-background-color-eee { background-color: #eee; }
+.c-border-9px-solid-c08 { border: 9px solid #c08; }
+.c-background-color-fde68a { background-color: #fde68a; }
+.c-border-5px-solid-0008 { border: 5px solid #0008; }
+.c-background-color-86efac { background-color: #86efac; }
+.c-border-5px-dashed-333 { border: 5px dashed #333; }
+.c-background-color-bfdbfe { background-color: #bfdbfe; }
+.c-border-7px-dotted-333 { border: 7px dotted #333; }
+.c-border-6px-solid-red { border: 6px solid red; }
+.c-border-3px-solid-blue { border: 3px solid blue; }
+.c-border-8px-solid-black { border: 8px solid black; }
+.c-border-hidden { border: hidden; }
+.c-border-left-hidden { border-left: hidden; }
+.c-border-top-4px-solid-red { border-top: 4px solid red; }
+.c-border-3px-solid-black { border: 3px solid black; }
+.c-border-9px-solid-red { border: 9px solid red; }
+.c-display-table { display: table; border-collapse: collapse; }
+.c-display-table-cell { display: table-cell; }
+.c-display-flex { display: flex; align-items: flex-start; }
+.c-content-box { box-sizing: content-box; }
+.c-width-100px { width: 100px; }
+.c-height-60px { height: 60px; }
+.c-flex-basis-80px { flex: 0 0 80px; }
+.c-min-width-70px { min-width: 70px; }
+.c-min-height-40px { min-height: 40px; }

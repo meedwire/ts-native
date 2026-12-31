@@ -159,7 +159,8 @@ Um objeto alterado no lugar e o mesmo objeto, e a tela nao fica sabendo.
 
 O \`ts-native.json\` diz como cada sistema apresenta o app: \`title\` (o nome sob o
 icone), \`id\` (\`com.empresa.app\`), \`version\` e \`icon\` (um PNG quadrado, de 1024
-pixels). Area de transferencia: \`native-clipboard\`. Segredos:
+pixels, ou um por sistema: \`{ "default": "icon.png", "windows": "outro.png" }\`).
+Area de transferencia: \`native-clipboard\`. Segredos:
 \`native-secrets\`. Escolher arquivos: \`native-file-picker\`. Links e sair do
 app: \`native-app\`.
 

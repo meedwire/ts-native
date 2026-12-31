@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { clearTree } from "./compose";
 import { mem } from "native:mem";
 import { back, canGoBack, push, replace, signal, useParams, type UINode, type UIScrollEvent } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
@@ -11,6 +12,9 @@ import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "./screen";
 import { N_TEXT, PX } from "./tables";
 import { textContent } from "./text";
 import { P_ELEMENT, Tree, addressOf } from "./tree";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 test("the page follows the address and a shared layout stays", () => {
   // Other tests of the same process may have moved.

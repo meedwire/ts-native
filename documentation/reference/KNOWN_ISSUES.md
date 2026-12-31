@@ -746,13 +746,12 @@ one. This was reproduced in the compiled Windows vault before the correction.
   `date_parse_contract`, `date_time_value_contract`, `date_string_output_contract`,
   `date_coercion_contract`, `date_local_contract`.
 - Divergência remanescente 2 (deliberada):
-  - `toLocaleString`/`toLocaleDateString`/`toLocaleTimeString` respondem sempre no
+  - Sem argumentos (com idioma, §741), `toLocaleString`/`toLocaleDateString`/`toLocaleTimeString` respondem sempre no
     formato en-US (`3/10/2024`, `9:34:56 AM`), em qualquer host e sob qualquer `LANG`.
     O formato exato de outro locale é tabela CLDR (ICU, não linkada); ler o locale do
     processo exigiria nomear as constantes `LC_*`, que diferem entre macOS, glibc e
     bionic — resposta errada em silêncio no device é pior que resposta documentada.
-    Build small-icu do node faz a mesma troca. Para recibo em pt-BR, formatar a partir
-    dos getters, que são exatos em qualquer zona.
+    Build small-icu do node faz a mesma troca.
 - armv7: passou a compilar. Antes nenhum programa com `native:date` construía para
   armeabi-v7a — o caminho de date pedia um quinto registrador de argumento e AAPCS32
   tem quatro (`argFallback`). `tm_gmtoff` lá fica no byte 36 e tem 4 bytes, e `time_t`
@@ -1206,7 +1205,7 @@ Object` testam o tipo de heap. `__class`/`__super` não aparecem no
 
 **Limitações.** Instância de subclasse de erro é instância de classe (não erro
 nativo): `console.log` a imprime como objeto, e o Node imprime a pilha;
-`new Error(m, { cause })` ainda ignora `cause`; não há `stack`.
+`cause`: §679.
 
 ## 77) Desestruturação (2026-10-01)
 
@@ -1947,7 +1946,7 @@ Fixture `language_string_nul_equality` (+`_o2`).
 **Ordem.** O laço simples de timers (sem `native:process`) passou a esvaziar as microtasks depois de cada callback, como o Node. Antes ele rodava todos os timers prontos antes da fila, e uma promise adotada resolvia fora de ordem.
 
 Fica aberto:
-- `Promise.any` (falta `AggregateError`);
+- `Promise.any`: feito no §679;
 - (thenable que não é promise: feito no §443);
 - rejeição não tratada só é detectada no fim do programa (o Node acusa depois de cada macrotask).
 
@@ -5415,12 +5414,12 @@ O motor em tabelas (`packages/ts-native-ui-engine/src/box-tree/`) é o único. A
 
 **Texto e imagem**
 - Emoji, latim estendido e escritas fora do latim: no macOS e no Android vêm do sistema (§432); no Windows são desenhados como `?`. `monospace` desenha Roboto.
-- Sem ligaduras: o Chrome junta `fi` do Roboto e a palavra fica 0,1 px mais estreita.
+- Ligaduras, só as das fontes de ícones (§703): o Chrome junta `fi` do Roboto e a palavra fica 0,1 px mais estreita.
 - `<img>` de SVG com `currentColor` devia ser preto. `<img>` quebrada com `alt` e só altura mede errado.
 - O limite de 64 MP na decodificação e a orientação EXIF variam por sistema: o limite só existe no Android, e o Windows ignora a orientação.
 
 **Interação**
-- Não há `<select>` (`<textarea>`: §566).
+- Não há `<select>` (`<textarea>`: §566). O `<select>` com lista veio depois: §710.
 - Página nova abre na rolagem da anterior; Voltar não devolve a posição, nem fecha um menu aberto.
 - Dado alterado no lugar (sem `set`) não atualiza a tela e não avisa. Proposta no §417.
 - Android: exceção não capturada encerra o app em arrastes de 60 ms; a barra de status ficava branca sobre tela escura (corrigido em 2026-12-24: `Screen.backdrop`).
@@ -6110,7 +6109,7 @@ Achados ao procurar irmãos dos §§ 410 a 414. Do mais arriscado ao menos. O qu
 3. Corrigido no §453: `utf8` devolvido por C podia ser `null` com o tipo dizendo `string`.
 4. Corrigido no §452: `process.on("nome-errado", f)` era aceito e nunca chamava.
 5. Corrigido no §454: `for...of` sobre `Set<T> | T[]` percorria uma cópia do momento em que o laço começa (§414).
-6. `new Array<number>(3)` e `x instanceof Map` não compilam, mas a mensagem é a interna (`Unresolved identifier`), não uma que ensine.
+6. Corrigido no §678: `new Array<number>(3)` e `x instanceof Map` paravam com a mensagem interna (`Unresolved identifier`).
 7. Exceção dentro de um callback de timer num app de UI, e o destino de `console.error` no app Windows: não conferidos.
 
 Corrigido depois da lista: `using r = null` compilava e chamava `r.dispose` ao sair do bloco. Passou a não compilar, e desde 2026-12-26 `using` funciona (§472).
@@ -6571,7 +6570,7 @@ GPU já fazia: nenhum sombreador novo, e nada a mais em quem não usa.
 - **`display: contents`.** O elemento some e os filhos passam a ser do avô. Cada laço de layout, pintura, rolagem e toque anda pelos filhos diretos na tabela, e uma mudança
   parcial sobe pelo pai (`N_UP`): seria mais um teste em todos eles, em todos os apps. Saída: `<>…</>` no lugar do elemento, que não cria caixa.
 - **`@container`.** O estilo dependeria do layout: calcular o estilo, dispor, calcular de novo o que está dentro e dispor outra vez. Hoje o layout nunca chama a cascata. O bloco é
-  pulado, como manda o CSS para uma regra desconhecida. Saída: `@media` pela largura da janela, ou uma classe a partir de `onLayout`.
+  recusado ao compilar (§695). Saída: `@media` pela largura da janela, ou uma classe a partir de `onLayout`.
 - **`:has()`.** Vale e nunca casa. Uma mudança num filho teria de reavaliar os de cima, e `body:has(.x)` é uma busca na página inteira a cada mudança. Saída: uma classe no
   elemento de cima, que o app já sabe dar.
 
@@ -6603,7 +6602,7 @@ O tipo os recusa: aceitar e não fazer nada enganaria quem escreve.
   e Narrator, que é uma frente própria.
 - **`inputmode` e `enterkeyhint`**: o teclado do Android abre sempre o de texto (`TYPE_CLASS_TEXT` em `MainActivity.kt`). O host teria de receber o tipo do campo; só se prova num celular.
 - **`min`, `max`, `step`, `pattern`, `required` em `<input>`**: servem à validação e às setas do navegador, que não existem. Saída: conferir em `onInput`, que pode recusar o valor.
-- **`<select>` é uma caixa com texto, e não um campo**: por isso não tem `disabled` nem `multiple`; pede uma lista do sistema. O `<textarea>` virou campo (§566).
+- **`<select>` é uma caixa com texto, e não um campo**: por isso não tem `disabled` nem `multiple`; pede uma lista do sistema. O `<textarea>` virou campo (§566). Virou campo: §710.
 - **`<button>` não entra no Tab sem `tabIndex` ou `autoFocus`**, e o clique não lhe dá o foco: era assim, e mudar daria a linha do foco a todos os botões dos apps que já existem.
 
 ## 492) Texto borrado nos tamanhos grandes · 2026-12-26 (CORRIGIDO)
@@ -6750,7 +6749,7 @@ Hangul. `sensitivity` tem os quatro níveis, e `numeric` compara os números pel
 `Intl.Collator` dos dois; o runtime deu a mesma resposta em 17,8 milhões de comparações de vizinhos, nos oito modos.
 
 - **O que não compila:** idioma fora de `pt-BR`, `pt-PT`, `pt`, `en-US`, `en-GB` e `en`, ou que só se sabe em execução; lista de idiomas; e as demais opções (`caseFirst`,
-  `ignorePunctuation`, `usage`, `localeMatcher`, `collation`). `Intl.Collator` continua fora.
+  `ignorePunctuation`, `usage`, `localeMatcher`, `collation`). O espanhol (`"es"`) e o `Intl.Collator` entraram no §743.
 - **Sem idioma, a ordem é sempre esta**, e não a da máquina: num sistema em sueco, por exemplo, o Node usaria a ordem sueca.
 - **Tamanho.** 157 KB com `localeCompare`, dos quais 97 KB são tabelas; nada sem ele.
 - **Tempo.** Nomes em português: 0,07 µs, sem alocar (Node: 0,28 µs, e 13 µs com opções na chamada). Emoji, frações, texto decomposto e outras escritas: 0,3 a 0,5 µs (Node:
@@ -6948,7 +6947,7 @@ porta, e a porta responde quando um dos dois fecha; se um deles não a pede, `EA
 No macOS o Node recusa a opção (`ENOTSUP`, da libuv, porque lá o sistema não divide as conexões entre os que escutam). Aqui ela funciona, e quem recebe cada conexão é o sistema
 que decide. Por isso as linhas da fixture `native_http_listen_reuse_port` não vieram do Node: foram provadas no macOS, arm64 e x86_64, em O0 e O2. No Linux não foi executada.
 
-## 535) `index` e `indices` do resultado de uma RegExp · 2026-12-27 (FEITO; `input` e `groups` seguem recusados)
+## 535) `index` e `indices` do resultado de uma RegExp · 2026-12-27 (FEITO; `groups`: §679; `input` segue recusado)
 
 `match.index` era erro de compilação. Agora `exec`, `match` e `matchAll` dão `index`, em unidades UTF-16, e, com a flag `d`, `indices`. Servem `m.index`, `m["index"]`, `m?.index` e
 `const { index } = m`. O `match` com a flag `g` dá uma lista comum, e nela `index` é `undefined`, como no Node.
@@ -6962,7 +6961,7 @@ O que fica:
 
 - só se lê: `m.index = 3` é recusado;
 - um resultado visto como outro tipo (`{ index: number }`) não tem as propriedades, e a leitura dá `undefined`; ler `index` de uma união de um resultado com outro tipo é recusado;
-- `input`, `groups` e `indices.groups` são recusados, também como `m["groups"]`;
+- `input` e `indices.groups` são recusados (`groups` entrou no §679), também como `m["groups"]`;
 - numa atribuição com padrão dentro de padrão, a chave entre aspas (`({ m: { "index": i } } = o)`) ainda dá `undefined`; sem aspas funciona, e agora também com um getter.
 
 Fixture `language_regexp_match_index`, em O0 e O2, igual ao Node; e com o coletor a cada 13 alocações.
@@ -7196,12 +7195,15 @@ biblioteca do programa só roda o topo dos módulos nessa chamada, então `nativ
 Os que chegam com o app aberto são entregues. Saída: `application(_:open:)` no `Delegate` de `ts-native-ui-macos/host/main.swift` guardando o endereço para o
 programa; exige Swift novo no host.
 
-## 578) Android: com o app aberto, o endereço novo não chega · 2026-12-27 (ABERTO)
+## 578) Android: com o app aberto, o endereço novo não chega · 2026-12-27 (RESOLVIDO em 2026-12-31)
 
 O link que abre o app é lido de `activity.getIntent()`. Com o app aberto, o sistema entrega o `Intent` a `onNewIntent`, que `MainActivity`
 (`ts-native-ui-android/host/app/src/main/java/dev/nativets/ui/MainActivity.kt`, linha 61) não sobrescreve: `getIntent()` continua o antigo e o app só vem à frente
-(visto no emulador). Saída, uma linha de Kotlin no host: `override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent) }`; o módulo já
-relê o `Intent` a cada volta à frente.
+(visto no emulador). O módulo já relê o `Intent` a cada volta à frente; faltava `MainActivity` guardar o novo em `onNewIntent`.
+
+Havia um caso pior: aberto por outro app, sem o ícone, o sistema criava uma segunda `MainActivity` por cima. O programa é um por processo, e a primeira, ao perder a
+superfície, tirava a da segunda: a tela congelava. Agora a Activity é `singleTask`, e a que está aberta recebe o `Intent`. Conferido num Redmi 14C (Android 16); o manifesto é
+preso por `android-manifest.test.ts`. A entrega do endereço com o app aberto não foi conferida em aparelho.
 
 ## 579) `native-app/storage` grava na thread do programa · 2026-12-29 (ABERTO, muito menor)
 
@@ -7620,7 +7622,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - `structuredClone` copia objetos, listas, `Map`, `Set`, `Date` e primitivos, com ciclos e referências repetidas. É recusado ao compilar para função, `symbol`, instância de classe, erro, `RegExp`, lista de
   bytes (`.slice()`), objeto com `get`, tipo genérico e o segundo argumento. Escondido atrás de `unknown`, lança `TypeError`; no JavaScript, é `DataCloneError`, e uma instância viraria objeto comum.
 - A ordem das chaves da cópia é a de todo objeto do ts-native, original ou cópia: um campo opcional escrito depois aparece no lugar em que o tipo o declara, e uma chave inteira não passa para a frente.
-- `toLocaleString` pede o idioma escrito: sem ele o texto dependeria da máquina. Idiomas: `pt-BR`, `pt-PT`, `pt`, `en-US`, `en-GB`, `en`. Moedas: BRL, USD, EUR, GBP, JPY, ARS, CLP, MXN, CAD, AUD, CNY, CHF, PYG,
+- `toLocaleString` pede o idioma escrito: sem ele o texto dependeria da máquina. (Desde §740 os idiomas, as moedas e as opções são os de `Intl.NumberFormat`.) No começo: `pt-BR`, `pt-PT`, `pt`, `en-US`, `en-GB`, `en`. Moedas: BRL, USD, EUR, GBP, JPY, ARS, CLP, MXN, CAD, AUD, CNY, CHF, PYG,
   UYU, PEN, BOB, INR, KRW, NZD. COP ficou de fora porque Node e Bun discordam das casas. Opções: `style`, `currency`, `minimumFractionDigits`, `maximumFractionDigits`, `useGrouping`.
 - Testes: `language_structured_clone`, `language_number_locale`.
 
@@ -7641,6 +7643,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - O literal `5n`, `BigInt` e as contas e comparações com um `bigint` que veio do código nativo são recusados ao compilar, com a alternativa: `number` até 2^53, texto ou partes para mais, centavos para dinheiro.
 - **Por que não entrou.** Um inteiro de 64 bits estouraria calado. O de tamanho livre existe como desenho, e pede mais que as contas: igualdade por valor onde o tipo não é conhecido (`===` em genérico, `includes`, chave de
   `Map` e `Set`, `switch`), `0n` falso em toda condição, `typeof`, texto, e a troca com os `i64` de C e Java, que hoje são caixas opacas. Pela metade, daria respostas erradas sem aviso.
+- **Desenho final:** [`bigint-desenho.md`](../agents/bigint-desenho.md), com as fixtures que ele terá de passar.
 - **Caminho.** Os dígitos num valor do heap comparado pelo conteúdo, como o texto já é, com um bit que o distingue; operadores escolhidos pelo tipo; conversão nas chamadas nativas.
 
 ## 610) Função perdia, calada, o que se escrevia nela · 2026-12-28 (CORRIGIDO)
@@ -7713,7 +7716,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Defeito corrigido.** `inspect` e `format` de `Map`, `Set`, data, expressão regular, lista de bytes, `Buffer`, `ArrayBuffer`, `DataView` e promessa mostravam os campos internos do ts-native. Agora saem como no Node.
 - **Tamanho.** Cada nome importado leva o seu arquivo e nada mais.
 - **Diferenças.** Instâncias aparecem sem o nome da classe. `values` de `parseArgs` tem protótipo comum, e no Node é nulo. O export padrão continua com cinco membros: importe as APIs pelo nome. `isDeepStrictEqual` não compara
-  `cause`, que o `Error` do ts-native ignora (§76). `styleText` não reconhece os terminais do tipo `con80x25`.
+  `cause` (§679). `styleText` não reconhece os terminais do tipo `con80x25`.
 - **De fora.** `toUSVString` (o texto do ts-native não tem `toWellFormed`), `inspect.custom`, cores no `inspect`, `formatWithOptions`, `types` de `Proxy`, gerador e primitivo embrulhado (não existem aqui), `inherits` e os `isArray`,
   `isString`… que o Node já aposentou, `MIMEType`, `parseEnv` e `diff` (ninguém pediu).
 - Testes: `native_util_deep_equal`, `native_util_parse_args`, `native_util_text_tools`, `native_util_inspect_library`.
@@ -7763,7 +7766,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **O que continua.** Quando a quantidade de lugares muda, a lista é copiada. O layout do pai, que passava pelos irmãos, saiu no §599.
 - Teste: `tree.test.ts` ("one component among many costs that one").
 
-## 597) `f<T>` como valor passa nos tipos e para ao compilar · 2026-12-28 (ABERTO)
+## 597) `f<T>` como valor passa nos tipos e para ao compilar · 2026-12-28 (recusado com mensagem própria: §678)
 
 - `const inteiro = lista<number>;` ou `jsxComponent(Linha<T>, …)` para com "Unsupported expression: ExpressionWithTypeArguments", com arquivo e linha. Deixe a inferência
   achar o tipo (`jsxComponent(Linha, …)`) ou anote quem recebe.
@@ -8159,11 +8162,15 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
   leva de 80 a 146 ms na compilação do `threads`.
 - **Prova.** `unreached-members.test.ts` (o primeiro caso falha sem o passo) e as fixtures `apple` em `-O0` e `-O2`.
 
-## 671) Função com `abi.c` que chama uma `@abi("value", "raw-param", "raw-return")` derruba o programa em `-O2` · 2026-12-29 (ABERTO)
+## 671) O programa chamava uma função `@abi("value")` pela entrada errada · 2026-12-29 (CORRIGIDO 2026-12-31)
 
-- **Sintoma.** `rc=139` no `delete` de `fixtures/checks/language/object_accessors.ts`, macOS arm64 `-O2`, com `ntsc_object_accessor_slots(object: ptr, key: ptr): ptr`
-  chamando direto `ntsc_object_accessor_pair` em `features/objects/runtime/accessor-pair.ts`. A causa não foi investigada.
-- **Hoje.** As duas chamam uma função comum do mesmo arquivo, sem `@abi`, e a fixture passa em `-O0` e `-O2`. Não chame uma da outra no runtime.
+- **Sintoma.** `rc=139` em `fixtures/checks/language/object_accessors.ts` quando `ntsc_object_accessor_slots` (`abi.c`) chama direto `ntsc_object_accessor_pair`. Era em `-O0` também, não só
+  em `-O2`. Num programa pequeno não caía: dava o número errado (`join(7, 3)` = 1007, e não 703).
+- **Causa.** O nome público de uma `@abi("value")` é a entrada para o assembly: os argumentos começam no primeiro registrador. Uma chamada do programa põe o ambiente (nulo) nele e
+  os argumentos depois. A chamada, e o valor de função, iam para o nome público: cada argumento chegava uma posição depois, e o primeiro era a palavra do `null`.
+- **Correção.** Chamada do programa e valor de função usam `programSymbol` (`__ntsc_fn_<nome>`), a mesma função com a convenção do programa, emitida só quando alguém a cita. Quem não chama uma
+  dessas sai com o mesmo `.s`. Chamada entre um módulo `"use raw"` e um comum passa a ser recusada também para `@abi("value")`, como já era para as outras.
+- **Prova.** `abi_value_program_call` em `-O0` e `-O2`: macOS arm64 e x86_64, Linux arm64 e Windows x86_64. O lugar original, com a chamada direta, passa nos dois níveis.
 
 ## 672) Conta com constante importada, `+=` em campo e `.length` de `Uint8Array` saem maiores do que precisam · 2026-12-29 (ABERTO)
 
@@ -8183,12 +8190,12 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Causa.** Importar um nome de um pacote traz todos os módulos da entrada dele. Uma classe se monta quando o programa abre, e montar escreve o endereço de cada método: para o corte por
   alcance, todos estavam em uso.
 - **Correção.** `pipeline/unreached-declarations.ts`, depois que os recursos escreveram as chamadas deles: declaração de topo do programa que nenhum código que fica cita sai antes de gerar
-  assembly. Vale para função, para constante que só guarda um valor e para classe que nada roda ao ser feita. Campo `static`, bloco `static` e constante que chama algo ficam, porque rodam.
+  assembly. Desde o §721 vale também para o que o runtime declara. Vale para função, para constante que só guarda um valor e para classe que nada roda ao ser feita. Campo `static`, bloco `static` e constante que chama algo ficam, porque rodam.
 - **O que uma biblioteca mostra fica:** `Java_*` e os prefixos de `--export-prefix`. `export` num arquivo não torna a função pública.
 - **Na dúvida, fica.** Qualquer texto igual ao nome conta como uso, menos nome de membro, de propriedade e de variável da própria função. Se um passo de depois citasse o que saiu, a compilação
   pararia com `Unresolved identifier`. Com o programa trocado em execução (`live`) o corte não roda.
 - **O que sai não é mais conferido na emissão:** uma recusa que nasce ali, como chamar de ts-native um método `@jni.method`, não aparece se a função que chama não tem uso.
-- **Prova.** `pipeline/unreached-declarations.test.ts`.
+- **Prova.** `pipeline/unreached-declarations.test.ts` e `pipeline/host-names.test.ts`.
 
 ## 674) `Tabs` e `Drawer` sem estilo num app instalado do npm · 2026-12-29 (CORRIGIDO)
 
@@ -8203,15 +8210,112 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Causa.** `features/timers` escrevia a chamada para passar a revisão ao aviso registrado em `registerHostTickFunction`. O único host que a recebia não a usava.
 - **Correção.** O aviso recebe quantos temporizadores rodaram. Prova: `process/host-loop.test.ts`, sem a função falsa que ele declarava.
 
-## 676) Recusas com mensagem que não diz o que fazer · 2026-12-29 (ABERTO)
+## 676) Recusas com mensagem que não diz o que fazer · 2026-12-29 (CORRIGIDO no §678)
 
-- `new Map<string, Promise<unknown>>()` é recusado com `não permite V = any/unknown`: a regra olha dentro do tipo, e a mensagem fala como se o valor fosse `unknown`. Diga o tipo de dentro.
+- `new Map<string, Promise<unknown>>()` é recusado com "não permite V com `unknown`": a regra olha dentro do tipo, e a mensagem fala como se o valor fosse `unknown`. Diga o tipo de dentro.
 - `Object(valor)` dá `Unresolved identifier: Object`, sem dizer que a função não existe aqui.
 
 ## 677) `--keep-dead` não guardava mais o que ninguém usa · 2026-12-30 (CORRIGIDO)
 
 - **Causa.** O corte de declarações sem uso (§673) roda antes do que a opção desligava, o corte por alcance no assembly.
 - **Correção.** A opção desliga os dois. Prova: `shared-symbols.test.ts`.
+
+## 678) Nome ou membro sem suporte saía com a mensagem de dentro do compilador · 2026-12-30 (CORRIGIDO)
+
+- **Sintoma.** `new Intl.NumberFormat()`, `new WeakMap()`, `x instanceof Map`, `f<number>` como valor e `new Array(3)` paravam com `Unresolved identifier` ou `Unsupported expression`; `Temporal`, `localStorage`, `require` e
+  `Map.groupBy` saíam como um nome que não existe nos tipos. Nenhuma dizia o que usar.
+- **Causa.** Havia uma lista do que se recusa, e o que faltava nela seguia até o emissor. TypeScript declara a biblioteca inteira do JavaScript, e só o fim do compilador sabia que o nome não existe.
+- **Correção.** As listas passaram a dizer **o que funciona**, e tudo o mais é recusado antes de baixar a árvore, com a linha e a alternativa:
+  - `strict/library-values.ts`: cada valor global e o que se faz com ele (chamar, `new`, `instanceof`, `extends`, passar adiante);
+  - `strict/lib-members.ts`: cada membro de cada classe da biblioteca. Onde dá, a tabela é a mesma que o lowering usa;
+  - `strict/unknown-names.ts`: o erro de TypeScript sobre um nome que ele não acha, quando é do navegador, do Node, de um JavaScript mais novo ou de um módulo `native:` que não foi importado. Só roda quando há erro.
+  - Um nome que não existe em lugar nenhum continua com o texto do TypeScript, que está certo.
+- As recusas antigas que só diziam "proibido" agora dizem o que escrever.
+- **O que garante por construção.** `strict/library.test.ts` passa pelo compilador todos os valores globais e todos os membros das classes da biblioteca (perto de 400): cada um passa ou diz o que usar. `scripts/support-map.ts` falha se
+  uma peça da página de suporte for recusada com mensagem de dentro do compilador ou só do TypeScript. As mensagens: `strict/unknown-names.test.ts` e `strict/lib-members.test.ts`.
+- **Custo.** Nenhum no programa: é só verificação de tipos.
+- **O que continua.** Erros de tipo do programa saem com o texto do TypeScript, em inglês.
+
+## 679) `Promise.any`, `Promise.withResolvers`, `Map.groupBy`, `m.groups` e `cause` · 2026-12-30 (FEITO)
+
+- `Promise.any` lança `AggregateError` com as razões na ordem da lista; `Promise.withResolvers<T>()` dá a promessa e as duas funções; `Map.groupBy` compara a chave como um `Map` e aceita o que `for...of` percorre.
+- `m.groups` de `exec`, `match` e `matchAll`, com ou sem a flag `d`; sem nome no padrão é `undefined`, e um grupo que não participou também.
+- **`new Error(m, { cause })` era aceito e perdia a causa, calado.** Agora ela fica no erro. `JSON.stringify` não a mostra, como no Node; **Aberto:** `Object.keys`, `values`, `entries`, `for…in`, o espalhamento e `Object.assign` a listam, e no Node não (lá ela não é enumerável). Escondê-la pede uma marca no erro, lida por todo `Object.keys` de quem usa `cause`. A opção tem de estar escrita na chamada: um objeto feito antes, e a classe do programa que estende um
+  erro, são recusados.
+- **Quem não usa não paga.** Cada um é um arquivo de runtime posto só quando o programa o chama. Uma função a mais num arquivo que já entra sai se ninguém a cita (§721).
+- **O que continua fora.** `m.indices.groups`; os grupos como último argumento da função de `replace`; `Object.groupBy` e `Map.groupBy` sobre um `Map` ou `Set` dão o item com `undefined` no tipo (§643); `cause` numa classe do programa que
+  estende um erro: declare um campo.
+- Testes, iguais ao Node em O0 e O2: `language_regexp_groups`, `async_promise_any`, `native_map_group_by`, `language_error_cause`.
+
+## 690) Elementos de texto e de estrutura que faltavam, e o que ficou de fora · 2026-12-30 (CORRIGIDO em parte)
+
+- **Entrou.** `abbr`, `bdi`, `data`, `time`, `output`, `q`, `hgroup`, `menu`, `search`; `fieldset` e `button` nascem como no Chrome; `<q>` põe as aspas (“ ” e, dentro de outro, ‘ ’), que `::before`, `::after` e `content: none`
+  trocam ou tiram. `title` em `abbr` sublinha com pontos; `value` de `data` e `li` é atributo, não texto. Telas: `fixtures/screens/html-elements`, `html-fieldset`, `html-quotes`.
+- **Recusados no tipo, com o que usar no nome da propriedade:** `table`, `tr`, `td`, `th`, `ruby`, `canvas`, `audio`, `video` (`UIRefused` em `jsx-types.ts`).
+- **Diferente do Chrome, e não é a folha de nascença:** `code`, `kbd`, `samp` e `pre` não têm fonte de largura fixa, porque o motor não traz uma. Marcador e número das listas: §713.
+- **Diferença de meio pixel a um pixel e meio nas aspas com letras dentro.** A tela `html-quotes` usa algarismos. Provável: o Chrome aplica o kerning de um lado a outro de uma fronteira de elemento e o motor
+  não; spans escritos à mão, partidos no mesmo lugar, não mostraram a diferença, então a causa não está provada.
+
+## 691) Valores de CSS: o que vale e onde para · 2026-12-30 (CORRIGIDO em parte)
+
+- **Entrou.** `ex` (a altura do `x` da fonte do próprio elemento, também dentro de `calc()`); `sqrt()`, `pow()`, `sin()`, `cos()`, `tan()` em `calc()`; `translate3d(x, y, 0)`; `:dir(ltr)` e `:dir(rtl)`;
+  `background-position-x` e `-y`, também depois do atalho `background`. Tela `fixtures/screens/css-values`, fixture `ts_native_ui_scene_html_text_elements`.
+- **As funções de números são calculadas quando a folha é lida:** dentro delas cabem números e ângulos; uma medida relativa (`sqrt(1em)`) invalida a declaração.
+- **`:dir(ltr)` casa com tudo:** o motor só escreve da esquerda para a direita, e `dir` não é atributo aceito.
+- **`translate3d` e `translateZ` com profundidade** continuam fora.
+- **`border-radius` com `/`:** o que vem depois da barra é ignorado, e os cantos saem circulares com o raio horizontal. Cantos elípticos pedem oito raios e mudança no desenho.
+
+## 692) `text-align: justify` e `text-align-last` · 2026-12-30 (CORRIGIDO)
+
+- **Entrou.** A linha justificada alarga os espaços até a largura do bloco: texto próprio, através de `span` e caixas em linha, com `text-indent` e sublinhado. A última linha e a que um `<br>` ou `\n` encerra
+  seguem `text-align-last` (`auto` = começo). Tela `fixtures/screens/css-justify`.
+- **Custo:** quem não usa paga uma comparação por linha; o que cada espaço ganha fica no registro do fragmento (`G_CUT` menor que -1), sem tabela nova.
+- **Não estica:** campo de texto e `textarea` (o cursor é posto só pelas letras), `white-space: pre` e `pre-wrap` (os espaços são letras), e a linha cortada por reticências.
+- **Também corrigido:** a caixa de um `<br>` é a das letras dele, como no Chrome, e não a da linha inteira.
+
+## 693) Atributos de formulário e de lista: o que tem efeito · 2026-12-30 (CORRIGIDO em parte)
+
+- **Entrou.** `min`, `max` e `step` em `<input type="number">`: as setas para cima e para baixo do teclado andam como o `stepUp()` do HTML e disparam `input` e `change`. Em campo `readOnly` ou desativado não andam.
+- **Só com teclado de teclas:** não há os botõezinhos de subir e descer do navegador, e no celular o teclado do sistema não manda essas setas. O valor digitado não é conferido contra `min` e `max`.
+- **Recusados no tipo, com o que usar:** `minLength`, `required`, `pattern` (não há validação de formulário: `:valid` e `:invalid` nunca casam); `start`, `reversed` e `type` de `<ol>` e `value` de `<li>` (a lista não desenha número).
+
+## 694) CSS que ficou de fora e por quê · 2026-12-30 (ABERTO)
+
+Tudo abaixo, menos `:has()`, é recusado ao compilar, com o arquivo, a linha e o que usar (§695).
+
+- **`word-spacing`:** o avanço do espaço é guardado por texto, em unidades da fonte, e a largura de um texto é pedida em muitos lugares; somar pixels por espaço pede mudar o registro do texto.
+- **`display: contents`:** a árvore de caixas é uma tabela contígua em que o pai de uma caixa é também de quem o filho herda o estilo e para quem o evento sobe; um elemento sem caixa pede separar os dois.
+- **`background-attachment: fixed` e `local`:** o fundo parado em relação à tela pede redesenho a cada quadro de rolagem. `scroll`, o padrão, é o que o motor faz.
+- **Canto elíptico (`border-radius: 10px / 20px`, ou dois raios num canto):** o quadrado arredondado do desenho tem um raio por canto; antes a metade vertical era descartada.
+
+## 695) CSS que o motor aceitava e ignorava passa a parar a compilação · 2026-12-30 (CORRIGIDO em parte)
+
+- **Entrou.** `check-css.ts` (`ts-native-ui-app`) lê cada folha do app em `readStylesheets`, só na compilação (nada entra no binário), e para com `arquivo:linha: declaração - o que usar` para:
+  propriedade que o motor não lê; valor de palavra que o motor não distingue (`display`, `position`, `overflow`, alinhamentos, bordas, texto, flex…); `animation-play-state` diferente de
+  `running`, que era lida e nunca consultada; duas animações num elemento; `background-attachment: fixed`/`local`, também dentro de `background`; canto elíptico; `@import`, `@container`,
+  `@property`, `@page` e outras regras `@` que eram descartadas.
+- **Aceito porque é o que o motor já faz:** `word-spacing: normal`, `float: none`, `resize: none`, `-webkit-font-smoothing: antialiased`, `user-select: none`, `direction: ltr`, palavras
+  globais (`inherit`, `initial`, `unset`, `revert`), prefixos de outros navegadores (`-moz-`, `-ms-`, `-o-`) e um `-webkit-` ao lado da propriedade sem prefixo. `-webkit-box-orient: vertical` vale quando a folha tem `-webkit-line-clamp`.
+- **Sem caso em `feature-matrix.json`:** a recusa só acontece no build de um app (biblioteca, pelo provider), que a matriz não faz; o teste é `check-css.test.ts`.
+- **`style={…}` no TSX:** `display` é recusado no tipo quando não é um valor que o motor distingue (`display: "contents"` aparece no erro como
+  `ElementDisplayUseAFragmentForContents`), o que também recusa um `string` solto: o valor tem de ser dito no lugar ou ter o tipo dos valores. `borderRadius: "10px / 20px"` ainda passa,
+  e a metade vertical é descartada: recusar a barra num texto pede um tipo de modelo por forma (um a quatro valores, cada um com as unidades), que pesa em toda checagem, e recusaria o
+  valor que um tema entrega como `string`. `wordSpacing` e `backgroundAttachment` o tipo já recusava.
+- **Não é conferido:** o que vem de `var()` (só o nome é: `display: var(--x)` com `--x: contents` passa e o elemento fica com a caixa); seletor que não casa (`:has()`, pseudo-classe que
+  não existe, seletor inválido), que descarta a regra em silêncio; CSS entregue como texto a `createScene`; e, dentro de `@keyframes`, uma propriedade que o motor lê mas não anima. A
+  lista de palavras por propriedade foi escrita a partir do passo de estilo: uma propriedade fora dela aceita qualquer valor que gere entrada.
+
+## 696) `overscroll-behavior: contain` e `none` · 2026-12-30 (CORRIGIDO)
+
+- **O que era.** A propriedade não era lida: no fim de uma caixa, a roda e o arrasto passavam para a de fora, e dela para a página.
+- **Entrou.** `overscroll-behavior`, `-x` e `-y`, com `auto`, `contain` e `none`. A caixa que rola (`auto`, `scroll` ou `hidden`) e diz `contain` ou `none` num eixo segura nele o gesto e a
+  roda, mesmo sem ter o que rolar; `visible` e `clip` não seguram. As de dentro continuam passando para ela. Medido no Chrome 159 com a roda. `contain` e `none` são a mesma coisa: o motor
+  não tem o elástico nem o "puxar para atualizar" do navegador, que é o que os separa.
+- **Custo.** Dois bits no registro raro do estilo, lidos quando um gesto passa de uma caixa para a de fora e, na montagem, uma vez em cada elemento que nada mais põe na lista das
+  caixas que o gesto percorre (uma leitura para quem não tem registro raro). Uma caixa `overflow: hidden` que segura a rolagem entra nessa lista. Nada por quadro, nenhum objeto a mais.
+- **Fora:** `overscroll-behavior-block` e `-inline` (recusados ao compilar).
+- **ABERTO, de antes:** a rolagem sobe pelos pais na árvore, e no Chrome pelo bloco que contém: num `position: fixed` dentro de uma caixa que rola, a roda no Chrome rola a página, e aqui a
+  caixa.
 
 ## 700) `[threads] function … is not in the program` com uma tarefa que ninguém usa · 2026-12-30 (CORRIGIDO)
 
@@ -8228,3 +8332,274 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
   `minimize`, `close` e outros, criado quando o módulo abre, ficava sempre (5 KB).
 - **Causa.** O corte de declarações sem uso (§673) compara nomes, não símbolos, e não tira um `const` cujo valor é um objeto com funções.
 - **Por ora.** Os nomes da barra são próprios e `appWindow` é um módulo à parte (`ts-native-ui/app-window`): sobrou 1 KB. A correção é do compilador.
+
+## 710) `<select>` abre a lista · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** O `<select>` era uma caixa com o texto do `value`: não abria, e `<option>` e `<optgroup>` não compilavam.
+- **Entrou.** A lista é uma caixa do motor dentro do `<select>` (fechada tem altura zero, e é dela que sai a largura), aberta por cima de tudo, embaixo ou em cima conforme o espaço, com
+  rolagem. `value`, `defaultValue`, `selected`, `label`, `disabled` (também no `<optgroup>`), `onInput` e `onChange` com `event.value`; setas, Home, End, Enter, Esc, Tab, letra digitada;
+  clique fora fecha e não chega ao que está atrás. O rótulo mostrado, a largura e a altura do fechado foram conferidos no Chrome 159 (`fixtures/screens/html-select`).
+- **Diferente do Chrome.** A lista aberta é desenhada pelo motor (a do Chrome é do sistema). Enter, espaço e setas num `<select>` fechado abrem a lista, como no Chrome do Mac (no do
+  Windows as setas trocam a opção sem abrir). `select > option` e `select > optgroup` não pegam: a lista é uma caixa entre os dois (`select option` pega). O recuo das opções de um grupo é
+  de 1,11em (os quatro espaços da Arial); com outra fonte fica até 2px mais largo. Um `<select>` vazio é 3px mais largo.
+- **Custo.** O programa do app só chama `useSelects()` quando as páginas citam `<select>` ou `<datalist>` (`showsSelects`). Depois de uma mudança, só o `<select>` em que ela caiu é olhado
+  de novo (um teste com 1.000 opções cobra).
+- **O que fica em todo app.** O que é do `<select>`, das listas e do `<legend>` entra por registro (`useSelects`, `useLists`, `useLegends`); no motor fica só a chamada a cada um. Num app sem nenhum
+  deles (`examples/system`, objeto arm64, `-O2`, com o `<wbr>` e o defeito de §710 juntos) são 45 KB a mais que antes destes elementos: cada chamada a um registro custa uns 400 bytes de código.
+- **Junto, um defeito de antes:** um filho que passava a `position: absolute` ou `fixed` por um estado do pai (`.menu:hover .lista`) não saía do lugar em que nasceu, porque o layout não
+  passava pelo pai à procura dele. Agora passa.
+
+## 711) `<legend>` na borda do `<fieldset>` · 2026-12-31 (CORRIGIDO)
+
+`<legend>` era recusado por tipo. Agora o que começa o `<fieldset>` fica na borda de cima, aberta atrás dele, do tamanho do que diz, no lugar que `text-align` ou margens `auto`
+disserem; o conteúdo vai para baixo dele, em bloco, flex ou grid. O que está nele não fica desligado com o `disabled` do `<fieldset>`. Tela: `html-legend`.
+
+Diferenças para o Chrome:
+- Só o primeiro filho vai para a borda (é onde o HTML manda pô-lo). Um `<legend>` em outro lugar é uma caixa comum; o Chrome leva o primeiro que achar.
+- Num `<fieldset>` flex que é item de um flex em coluna e diz a própria altura, o Chrome não estica os itens de dentro; o motor estica, como diz o CSS.
+- `margin-top` do `<legend>` não conta (como no Chrome); `width: 100%` é do conteúdo do `<fieldset>`, e no Chrome passa um pouco dele.
+
+**Custo numa página sem `<fieldset>`** (10.002 caixas, compilado O2 para macOS, menor de 12 rodadas, máquina ocupada): repintar depois de trocar um texto custa de 2% a 4% a
+mais que em `cca8726d` (0,01 a 0,04 ms em 0,75 a 0,88 ms), e não foi criada marca para o `<fieldset>`. Refazer a tela inteira custa 13,1 ms contra 14,9 ms em `cca8726d`; esse ganho
+não é do `<legend>`, é da troca da busca de nomes de tag (`hasPlace`, em `tree.ts`).
+
+## 712. `<datalist>` e `<input list>`
+
+O `<datalist>` não aparece na página; um `<input list="id">` de texto mostra as `<option>` dele na lista do `<select>` (`box-tree/select.ts`): ao clicar no campo, ao escrever e
+pelas setas. Ficam as que têm no `value` ou no rótulo o que está escrito, sem contar maiúsculas; desligada ou sem valor não é sugestão. Enter ou um clique escrevem o valor
+(`onInput` e `onChange`); Esc, Tab, a roda e o toque fora fecham, e o toque fora continua valendo para a página.
+
+Diferenças para o Chrome:
+- A lista do Chrome é do sistema, fora da página: a daqui é desenhada na página e herda a família de letra de onde o `<datalist>` está.
+- O campo não ganha a seta que o Chrome mostra ao passar o mouse.
+- `<input type="range|color|date">` não lê `list`: só os campos de texto.
+
+## 713. Marcadores e números das listas
+
+`ul`, `menu` e `ol` desenham marcador ou número como no Chrome: `list-style-type` (`none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`,
+`lower-roman`, `upper-roman` e os `-latin`), `list-style-position`, o atalho `list-style`, `start`, `reversed` e `type` no `<ol>`, `value` e `type` no `<li>`. Cada `<li>` que é item de lista
+tem uma caixa a mais para o marcador (a do número tem ainda o texto). Com `list-style: none` a caixa não é criada; se um estilo mostrar o marcador depois, ela nasce nessa hora, e daí em
+diante todo `<li>` da tela a tem. Os números saem de `box-tree/ordinals.ts`, que só entra no app com `ul`, `ol`, `li`, `menu` ou `list-item` (`showsLists`, `useLists`) e só roda quando
+itens entram, saem, mudam de ordem ou de estilo. Um `<li>` com outro `display` não tem a caixa. Tela `fixtures/screens/html-lists`.
+
+
+Diferenças para o Chrome:
+- Não há `::marker`, `list-style-image` (só `none`), texto em `list-style-type` nem `counter()`; `<div style="display: list-item">` não ganha marcador, só o `<li>`.
+- `type` no `<ul>` é recusado no tipo (obsoleto no HTML). `start` e `reversed` são valores simples, não `Signal`.
+- O avanço do marcador de dentro (`inside`) usa a subida da Roboto; em outra família pode diferir em 1 px.
+- O número conta só os itens filhos diretos da lista: um `<li>` dentro de um `<div>` dentro do `<ol>` não é numerado.
+
+## 714. `<wbr>`
+
+Um `<wbr>` é um lugar onde a linha pode quebrar: não ocupa nada, e, como no Chrome, vale também dentro de `white-space: nowrap` e `pre` (a especificação do CSS não o pede).
+Tela `fixtures/screens/html-wbr`.
+
+- Um `<wbr>` filho direto de um flex em coluna tem aqui altura zero (o `gap` conta dos dois lados); o Chrome dá a ele a altura de uma linha.
+- **Aberto, achado ao fazer o `<wbr>`:** sem letras do sistema (o caso do motor no Bun e do Windows), o espaço de largura zero (U+200B) escrito no texto ocupa a largura de um `?` (7,6 px em 16 px).
+
+## 702) Ícones de fonte: `@font-face` só lia TTF, e `content: "\e900"` saía `?` · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** WOFF e WOFF2 paravam a compilação, `src` com lista usava o primeiro arquivo, e uma fonte do app só levava os 244 pontos comuns: um ícone nunca chegava ao programa.
+- **Entrou.** TTF, WOFF e WOFF2, a escolha do `src` como no navegador, e os ícones que o app cita, no código ou no CSS (`TS_NATIVE_UI_TEXT_FLOW.md` §5). O CSS das bibliotecas entra como
+  está: `text-rendering`, `speak` e `font-feature-settings: "liga"` são aceitos, e de um CSS em `node_modules` só conta a regra cujas classes o app usa.
+- **Custo** (O2, M1, por letra): medir um texto comum 8,61 -> 8,64 ns e pintar 40,90 -> 40,89 ns; um texto de símbolos (setas, •) ficou mais rápido, 13,5 -> 10,0 e 54,5 -> 46,5 ns, porque
+  a tabela por ponto trocou uma busca.
+- **Limite.** O ícone cujo código só existe em dado, ou só é citado por um pacote de `node_modules`, não é visto na compilação. Uma fonte só de ícones leva junto o ASCII do Roboto que
+  lhe falta (5 KB), como já era.
+- **Prova.** `icon-fonts.test.ts`, `ts_native_ui_scene_icon_font` e a tela `fixtures/screens/icon-fonts` contra o Chrome.
+
+## 703) Ícone de fonte pelo nome (`home` com Material Icons) saía escrito · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** O motor não lia ligaduras: `<i class="material-icons">home</i>` mostrava quatro letras vazias ou do Roboto.
+- **Entrou.** As ligaduras das fontes de ícones, só dos nomes que o app cita, com `letter-spacing`, `font-variant-ligatures`, `font-variant` e `font-feature-settings` como no Chrome
+  (`TS_NATIVE_UI_TEXT_FLOW.md` §5).
+- **Limites.** Nome que só chega por dado não entra. Fonte de texto fica sem ligaduras (`fi`). Num campo de texto o nome aparece letra por letra, e o Chrome mostra o ícone.
+  `text-rendering: optimizeSpeed` é recusado: no Chrome ele também desliga as ligaduras.
+- **Prova.** `icon-fonts.test.ts` (a tabela do Chrome), `ts_native_ui_scene_icon_font` (troca de estilo e de nome com o app aberto) e a tela `names` de `fixtures/screens/icon-fonts`.
+
+## 704) `@font-face` da mesma face em vários arquivos (`unicode-range`) usava só o último · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** Dos blocos de mesma família, peso e estilo valia o último, e `unicode-range` era ignorado: com o CSS do Google Fonts copiado para o app, `ł` ou o latim inteiro saíam em Roboto.
+- **Entrou.** Os arquivos viram uma fonte só na compilação (`TS_NATIVE_UI_TEXT_FLOW.md` §5). Dois blocos sem `unicode-range` também: o segundo vale primeiro, e o que ele não tem vem do
+  primeiro, como no Chrome. No motor nada mudou.
+- **Limites.** Uma linha com `line-height: normal` não cresce pela letra de um arquivo mais alto. Numa cena de teste (`scene.fonts`), que recebe a fonte já gravada, vale o último bloco. A faixa entra inteira no programa, uns 200 bytes por letra: uma de chinês são megabytes.
+- **Prova.** `icon-fonts.test.ts` e a tela `ranges` de `fixtures/screens/icon-fonts`.
+
+## 705) `text-transform` trocado por uma classe em função não refaz o texto · 2026-12-31 (ABERTO)
+
+- **Repetição.** `.up { text-transform: uppercase }` e `<span className={() => up.get() ? "up" : ""}>hello world</span>`: depois de `up.set(true)` o texto segue em minúsculas, com 78,5 px
+  em vez de 107,6. Com a mesma classe escrita por um componente que roda de novo (`className={up.get() ? "up" : ""}`), o texto muda.
+- **Onde.** A troca só da classe refaz o estilo, e não as letras já transformadas do texto.
+- **Por ora.** Ler o sinal no componente.
+
+## 706) `<button>` com `display: flex` ou `block` e largura automática ocupa a linha toda · 2026-12-31 (ABERTO)
+
+- **Repetição.** `<div style={{ width: 336 }}><button style={{ display: "flex" }}>Go</button></div>`: o botão sai com 336 px. No Chrome, um botão de largura automática tem a largura do que
+  há nele, também com esses dois.
+- **Por ora.** `display: inline-flex`, ou `width: fit-content`. A correção pode mudar a aparência de apps prontos: fica para uma versão que diga isso.
+
+## 707) No celular, a barra dentro de um modal de tela cheia sai mais escura atrás do relógio · 2026-12-31 (ABERTO)
+
+- **Repetição.** Num `<dialog>` modal que cobre a tela (ou no `openWindow`, que no celular é um), um `<AppBar>`, com `system` ou sem: a faixa atrás do relógio sai 10% mais escura que a barra
+  (vermelho 227 em vez de 253).
+- **Causa.** `barStrips` acha a barra do modal e depois escurece as duas faixas com o `::backdrop`, que está atrás dela.
+- **Por ora.** `::backdrop { background: transparent }` nesse modal.
+
+## 708) `<AppBar system>`: o que não foi visto em janela, e as janelas de `openWindow` · 2026-12-31 (LIMITE)
+
+- **Visto em janela.** macOS e Windows 11: cor escura, cor clara, título, troca por estado, e ida e volta com o `<AppBar>` comum.
+- **Não visto em janela.** Windows 10, iPhone e Android. No celular há só a faixa conferida no Bun (`system-bar.test.ts`).
+- **Windows 10.** Trocar entre clara e escura com a janela aberta pode só aparecer quando ela for ativada de novo.
+- **`openWindow` no computador.** Vale só a primeira janela. Um `<AppBar system>` dentro de outra não ocupa lugar e não pinta nada: a barra dela é a do sistema, com o `title` das opções.
+  No celular a janela é um modal da página, e a cor vale enquanto ele está aberto.
+
+## 715. `className={() => sinal.get()}` não reage · 2026-12-31 (ABERTO)
+
+Uma função sem componente num atributo comum (`className={() => up.get() ? "up" : ""}`) é lida uma vez: o sinal que ela lê muda e o elemento fica como estava. Contorno: passar o sinal direto
+(`className={classe}`) ou ler o sinal no componente. O defeito é anterior aos elementos de formulário e não foi corrigido.
+
+## 716) `<input type="date">` e `type="time"`: o que difere do navegador · 2026-12-31 (ENTROU)
+
+- **Só o tipo escrito no código é visto.** O que desenha a data entra no app que tem `type="date"` ou `type="time"` escrito. Com `type={tipo}` o campo é um campo de texto comum. A busca é por texto: um `type: "date"` em outra coisa, num arquivo que também diz `input`, traz o código sem precisar.
+- **Sem seletor do sistema:** o calendário e as colunas são do motor, iguais em todas as plataformas. O do Chrome é nativo, e por isso só o campo fechado é comparado com ele.
+- **Idioma:** o do sistema entre os que o app cita em `Intl`/`toLocale…`. Um app que só cita `"en-US"` mostra datas em inglês num aparelho em português.
+- **Escolhas diferentes do Chrome de computador:** o clique em qualquer ponto do campo abre (não só no ícone); Enter abre em vez de enviar o formulário; Tab sai do campo em vez
+  de andar pelas partes; Home e End trocam de mês no calendário; escolher a hora nas colunas preenche o minuto que falta.
+- **Não entrou:** `step` (recusado nos tipos; o teclado anda de um em um), segundos (um `value` com eles é aceito e eles não aparecem), `datetime-local`, `month`, `week` e `required` (recusado
+  nos tipos, como nos outros campos).
+- `ntuiInputSetValue` não escreve num campo destes: o valor é o `value` do app ou o que a pessoa escreveu.
+- Contra o Chrome, um campo com fonte maior fica 1,7 px mais largo (193,7 para 192 na tela `html-date`; registrado em `scripts/ui-chrome.known.json`).
+
+## 720) `import fs from "native:fs"` trazia o módulo inteiro · 2026-12-31 (CORRIGIDO)
+
+- **Sintoma.** `fs.readFileSync` pelo objeto padrão pesava 1,36 MB (macOS arm64, `-O2`); a mesma leitura com `import { readFileSync }`, 0,80 MB.
+- **Causa.** O objeto padrão cita todas as funções do módulo, e o corte por alcance as via em uso.
+- **Correção.** `features/module-members.ts` lê o que o programa inteiro pega de cada objeto. Se todo uso é por membro (`fs.nome`, `fs["nome"]`, desestruturado), o objeto nasce só com esses
+  membros, e os módulos do runtime que os outros pediam não entram. Vale para `import x from` e `import * as x from`. Que o membro é a exportação de mesmo nome quem diz é o tipo do módulo
+  (`readFileSync: typeof readFileSync`): não há lista de nomes.
+- **Fica inteiro**, em todos os arquivos, quando algum o passa adiante, escreve nele, o reexporta ou o pega por outro caminho (`{ default as x }`); e no modo ao vivo, em que a próxima versão
+  de um arquivo pode ler outro membro.
+- **Onde não há ganho.** `path` e `os` já pesavam o mesmo dos dois jeitos. `assert` e `process` ficam como estavam: o tipo deles não diz que o membro é a exportação.
+- **Medido** (antes → depois, KB, `-O2`): `fs` macOS 1.359 → 796, Android 1.955 → 1.409, Windows 2.327 → 1.769; `crypto` 1.557 → 1.491, 2.065 → 2.026, 2.482 → 2.434; `util` 664 → 631,
+  999 → 961, 1.259 → 1.216.
+- **Prova.** `features/module-members.test.ts` e, na matriz, `module_native_object_members` (`-O0` e `-O2`).
+
+## 721) No Windows e no Android ia o runtime inteiro de cada módulo usado · 2026-12-31 (CORRIGIDO)
+
+- **Sintoma.** Um programa que lê um arquivo pesava 1.769 KB no Windows e 1.409 KB no Android; no macOS, 796 KB.
+- **Causa.** O corte de declarações sem uso (§673) só valia para os nomes do programa. O que sobrava do runtime dependia do corte no assembly, que só roda onde o compilador liga o
+  binário: nos outros dois o `.s` sai com tudo.
+- **Correção.** `stripUnreachedDeclarations` olha também o que o runtime declara. Continua fora do corte o que é chamado de fora do TypeScript: função com `@abi` ou `abi.c`, de FFI ou exportada
+  pela biblioteca. O que só o emissor chama está no mesmo arquivo: `CALLED_BY_EMITTER`, `CALLED_FOR` (por uma operação: `x **= 2`, `bytes[i] += 1`, `bytes[i]++`) e `ofSchema` (as duas
+  funções de cada `JSON.parse<T>`).
+- **O que o host de uma biblioteca procura por nome** (`dlsym`, `GetProcAddress`) e não é `abi.c` fica dito em `calledByHost`, na feature dona da função (hoje, só `native:timers`).
+  `pipeline/host-names.test.ts` lê os nomes que o código do repositório procura e falha se um deles puder sair. Host de fora do repositório: `abi.c`.
+- **Se o corte errar, a compilação para** com o nome da função, no produto e não só no teste (`llvm/emitter/program-functions.ts`): quando o emissor cita a função, pergunta se ela existe, a
+  chama pelo símbolo ou pega o endereço dela. `NTSC_KEEP_DEAD=1` desliga o corte.
+- **Medido** (antes → depois, KB, `-O2`): um programa de terminal com arquivo, hash, data, JSON e `Map`: Windows 3.355 → 2.146, Android 2.781 → 1.695, macOS 2.136 → 1.491. `fs.readFileSync`:
+  1.769 → 1.140, 1.409 → 843, 796 → 747. `console.log("ola")` não muda. `examples/threads`, com janela: 12.259 → 11.986, 9.985 → 9.767, 9.813 → 9.585.
+- **ABERTO.** Num app de UI o ganho é pequeno: `_main` e os dados citam quase tudo. Tirar também as constantes que não são só um valor daria no máximo 0,2 % do assembly a mais, e uma delas
+  pode ter efeito ao ser criada: ficou de fora.
+- **Prova.** `pipeline/unreached-declarations.test.ts` e `pipeline/host-names.test.ts`.
+
+## 730) Tabelas: `table`, `thead`, `tbody`, `tfoot`, `tr`, `th` e `td` · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** Os elementos eram recusados pelos tipos e `display: table` parava a compilação.
+- **Entrou.** Os elementos e os `display: table*`, com o layout do Chrome 159: largura automática das colunas (mínimo, `%`, px e o que sobra), `border-spacing`, `vertical-align`, altura de
+  linha, grupo e tabela, linhas e células que ninguém escreveu, tabela em linha e tabela dentro de tabela. `table-layout.ts` e `table-styles.ts`; tela `fixtures/screens/html-table`.
+- **Como.** As caixas são as mesmas das outras (`F_TABLE`, e a parte em `S_PART`); as colunas são números na pilha do layout, refeitas quando a tabela é arrumada. A célula é medida uma vez e o
+  `vertical-align` só a desce, sem arrumar o conteúdo de novo.
+- **Custo.** Quem não tem tabela não leva os dois arquivos: o programa do app só chama `useTables()` quando o CSS ou as páginas citam uma (`showsTables`). Trocar o texto de uma célula sem mudar o
+  que a coluna pede arruma a célula e a linha; se muda, mais a tabela e, só se a largura da coluna mudar, as células dela. A folha padrão das tabelas também só entra com `useTables()`.
+- **Tabela de uma biblioteca do npm.** Saía em blocos, sem aviso: só o texto do app era lido. Agora a compilação lê também os pacotes que o app declara, importa e que dizem no `package.json`
+  usar a UI ou o React (`packageSources`), sem resolver `import`. Basta um arquivo do pacote ter uma tabela, mesmo que o app não use aquele componente. O `<select>`, o `<datalist>`, as listas e o `<fieldset>` são achados pelo mesmo caminho. Prova: `program.test.ts`.
+- **ABERTO:** a tabela que está só numa pasta ao lado do app (`../comum`), ou num pacote que não declara a UI, ainda sai em blocos. Contorno: citar `display: table` no CSS. O mesmo vale para o `<select>`, as listas e o `<fieldset>`: contorno, citá-los numa página.
+- **ABERTO:** com `border-spacing`, o fundo de `tr` e de grupo é pintado nas células, que é onde o Chrome o mostra. Fica diferente quando ele é um gradiente, quando a célula tem `border-radius` e
+  numa célula que ninguém escreveu.
+- **ABERTO:** partes sem uma tabela em volta. Uma linha ou um grupo num bloco comum é uma tabela sozinha, como no Chrome (`display: block` no `<table>`), mas duas linhas vizinhas não dividem as
+  colunas, e uma célula num bloco é um bloco. Contorno: `display: table` na caixa em volta.
+
+## 731) Tabelas: `colSpan`, `rowSpan`, `caption`, `colgroup`, `col` e `table-layout: fixed` · 2026-12-31 (CORRIGIDO)
+
+- **Entrou.** Os atributos e os elementos acima e `caption-side`, medidos no Chrome 159 caso a caso: `fixtures/screens/html-table-spans`, 50 tabelas, cada uma com o nome do que mostra.
+- **Como.** Quantas colunas e linhas uma célula ocupa mora no registro de estilo dela, numa variante como a de `rows` e `cols` do `textarea` (`SPANS`). As colunas perguntam às células de uma, de duas,
+  de três..., e o que falta para uma célula larga se reparte como a largura de uma tabela. A altura das células de várias linhas só entra depois das linhas, das que ocupam menos para as que ocupam mais.
+- **`col`.** Tem caixa, como no Chrome, e o fundo dela é pintado em cada célula que começa nela. A legenda fica fora da borda e do fundo da tabela, e a altura da tabela não a conta.
+- **ABERTO:** no Chrome a legenda também centra um bloco mais estreito que ela (`text-align: -webkit-center`); aqui só o texto e o que está na linha. Contorno: `margin: 0 auto` no bloco.
+
+## 732) Tabelas: `border-collapse: collapse` · 2026-12-31 (CORRIGIDO)
+
+- **O que era.** O valor parava a compilação.
+- **Entrou.** A regra do W3C para a borda que vence (`hidden`, a mais larga, o estilo, e célula, linha, grupo, coluna e tabela, nesta ordem) e a pintura do Chrome 159 nos cantos e nas bordas
+  translúcidas. Como no Chrome, `inset` conta e se pinta como `ridge`, e `outset` como `groove`. Tela `fixtures/screens/html-table-collapse`, 48 tabelas.
+- **`content-box`.** Um `div` com `display: table` e `width: 100px` tem 100 px mais a metade de fora das bordas, como no Chrome (`<table>` nasce `border-box` e não soma). Só a grade
+  sabe quanto é, então `usedWidth` e `resolveTall` perguntam à tabela (`beyond`).
+- **Como.** Uma tabela tem uma grade de arestas no mesmo lugar das grades de `display: grid`. Ela guarda de que veio (as bordas, os vãos e o lugar de
+  cada parte) e só é refeita quando isso muda: trocar um texto não a refaz. O estilo da célula não muda: ela veste metade das bordas vencedoras enquanto é
+  medida, num registro emprestado. Só as linhas com uma largura que mudou são arrumadas de novo.
+- **ABERTO, custo:** alargar uma coluna de 1.000 linhas com `collapse` leva de 15 a 20 ms no programa compilado para o Mac, contra 2 a 3 ms sem `collapse` e 6 ms do mesmo código no Bun. A grade não é refeita; a
+  diferença entre o compilado e o Bun ainda não tem causa medida. Trocar o texto sem alargar leva menos de 0,05 ms.
+- **ABERTO:** as marcas de uma borda `dotted` ou `dashed` entre células ficam a até uma marca das do Chrome (`3px dotted`: 5 pontos lá, 6 aqui).
+- **ABERTO:** o que passa da célula fica por baixo da borda; uma transição de borda pula para o fim; uma tabela só com
+  texto, sem célula, e uma célula dentro de `display: contents` não mostram borda.
+
+## 740) `Intl.NumberFormat`: o que entrou e o que não entra · 2026-12-31 (ENTROU)
+
+- **Entrou, igual ao Node nas fixtures.** `new Intl.NumberFormat(idioma, opções)` com `format`, `formatToParts` e `format` lido como função (`lista.map(moeda.format)`). Idiomas: `pt-BR`,
+  `pt-PT`, `es`, `en-US`, `en-GB`, `pt` e `en`. Opções: `style` (`decimal`, `currency`, `percent`), `currency`, `minimumIntegerDigits`, `minimumFractionDigits`, `maximumFractionDigits`,
+  `useGrouping`, `signDisplay`, `notation: "compact"`. `toLocaleString` de número usa o mesmo formatador e ganhou as mesmas opções, o espanhol e as moedas da ISO 4217 em uso.
+- **Só entra no programa o que ele cita.** Idioma e moeda precisam estar escritos na chamada ou no tipo (`"pt-BR" | "en-US"`), e as opções, na própria chamada. Outro idioma, moeda ou opção é erro ao compilar.
+- **Sem idioma** (`new Intl.NumberFormat()`): vale o do sistema, entre os que o programa cita. Se ele não está entre eles, vale outro da mesma língua (`pt-PT` para `pt-BR`), e depois o primeiro que o
+  programa cita. No Node seria sempre o do sistema. `toLocaleString()` de número continua a exigir o idioma.
+- **Recusado:** `style: "unit"`, `notation: "scientific"` e `"engineering"`, `compactDisplay: "long"`, `percent` junto de `compact`, `maximumSignificantDigits`, `currencyDisplay`, `resolvedOptions`, `formatRange`,
+  `supportedLocalesOf`, e as moedas em que Node e Bun discordam das casas (COP, HUF, IDR).
+- **`format` só recebe `number`.** O do JavaScript aceita texto e `bigint`.
+- Testes: `language_intl_number`, `language_number_locale`; recusas em `features/intl/intl.test.ts`.
+
+## 741) `Intl.DateTimeFormat` e `toLocaleDateString("pt-BR", …)`: o que entrou e o que não entra · 2026-12-31 (ENTROU)
+
+- **Entrou, igual ao Node nas fixtures.** `new Intl.DateTimeFormat(idioma, opções)` com `format`, `formatToParts` e `format` lido como função, e `toLocaleString`, `toLocaleDateString` e
+  `toLocaleTimeString` de `Date` com idioma e opções, pelo mesmo caminho. Opções: `dateStyle`, `timeStyle` (`medium` e `short`), `weekday`, `year`, `month`, `day`, `hour`, `minute`, `second`, `hour12` e
+  `timeZone`. Os idiomas, e o que vale sem idioma, são os do §740.
+- **`timeZone`** é o nome da base IANA (`America/Sao_Paulo`), `UTC` ou uma distância (`-03:00`), e pode ser um valor do programa. As regras são as do sistema, lidas no primeiro uso: `/usr/share/zoneinfo` no
+  Linux, no macOS e no iOS, a base `tzdata` do Android e a ICU do Windows (10, versão 1903, ou mais novo). Nada delas vai no binário. Nome que o sistema não tem dá `RangeError`, como no Node: num Linux
+  sem o pacote `tzdata`, isso é qualquer nome fora `UTC` e as distâncias.
+- **A regra é a da base do sistema, não a do Node.** Onde um país mudou o horário depois da base do Node os dois divergem: medido em `Africa/Casablanca`, com a base 2026f no macOS e 2025c no Node 22.
+- **Recusado ao compilar:** `timeStyle` `full` e `long` e `timeZoneName` (levam o nome do fuso), `hourCycle`, `dayPeriod`, `era`, `fractionalSecondDigits`, `calendar`, `numberingSystem`, `resolvedOptions` e `formatRange`.
+- `toLocaleString()` e os outros dois **sem nenhum argumento** continuam a responder em en-US, em qualquer sistema. Com o idioma escrito, o texto é o dele.
+- Escreva o nome do fuso com as maiúsculas da base: o Node aceita `america/sao_paulo`, e aqui dá `RangeError` (`America/sao_paulo` depende do sistema de arquivos).
+- Testes: `language_intl_date`; recusas em `features/intl/intl.test.ts`.
+
+## 742) `Intl.PluralRules`, `Intl.RelativeTimeFormat` e `Intl.ListFormat`: o que entrou e o que não entra · 2026-12-31 (ENTROU)
+
+- **Entrou, igual ao Node na fixture.** `PluralRules` com `select` e `type` (`cardinal`, `ordinal`); `RelativeTimeFormat` com `format`, `formatToParts`, `numeric` e `style`; `ListFormat` com `format`,
+  `formatToParts`, `type` e `style`, com a troca do espanhol (`padre e hijo`, `siete u ocho`). Os idiomas, e o que vale sem idioma, são os do §740.
+- **Recusado ao compilar:** as opções de casas do `PluralRules` (a categoria é a do número com até três casas), `selectRange`, `resolvedOptions`, `supportedLocalesOf`, ler `format` ou `select` como função, e
+  dar ao `ListFormat` o que não é lista (escreva `[...valores]`).
+- **Meio exato na quarta casa:** `RelativeTimeFormat` arredonda como o `NumberFormat` e como a ECMA-402 (`295.0005` é `295,001`); o Node escreve `295`, porque a ICU ali arredonda o meio para o par.
+- **De 10^18 em diante** a categoria é a do número inteiro. A ICU só olha os últimos 18 algarismos, e o Node escreve `1.000.000.000.000.000.000.000 segundo`; aqui é `segundos`.
+- Testes: `language_intl_words`; recusas em `features/intl/intl.test.ts`.
+
+## 743) `Intl.Collator` e `Intl.DisplayNames`: o que entrou e o que não entra · 2026-12-31 (ENTROU)
+
+- **Entrou, igual ao Node na fixture.** `Collator` com `compare`, também lido como função (`nomes.sort(ordem.compare)`), `sensitivity` e `numeric`: é a ordem do `localeCompare` (§522), e em espanhol o ñ é
+  uma letra entre o n e o o, também em `a.localeCompare(b, "es")`. `DisplayNames` com `of`, `type` `region`, `currency` e `language`, e `fallback`. O programa leva só a lista do idioma e do tipo citados.
+- **Recusado ao compilar:** as outras opções (`usage`, `caseFirst`, `ignorePunctuation`; `style`, `languageDisplay`), os outros `type`, `resolvedOptions`, `supportedLocalesOf`, `of` lido como função,
+  `localeCompare` entre `"es"` e outro idioma escolhido em execução (use `new Intl.Collator(idioma)`), e as classes `Intl.Segmenter`, `Intl.DurationFormat` e `Intl.Locale`.
+- **Código em minúscula:** `of("br")` de região é `Brasil`, e o código sem nome volta em maiúscula, como diz a ECMA-402 e faz o Bun. O Node só acha a região em maiúscula, e devolve o código como veio.
+- **O código de uma língua** é língua, escrita e região: `pt`, `pt-BR`, `zh-Hans`, `zh-Hans-CN`. Com mais do que isso (`ca-valencia`), dá `RangeError`; o Node escreve `catalão (valenciano)`.
+- **Sem nome aqui, com nome ou outro código no Node:** `und` (o Node escreve `root`); região de um país que se dividiu depois da língua (`uz-SU`), que sai como `uzbeque (SU)`; região em número que tem letras
+  (`pt-076`); e o código antigo de uma língua sem nome (`aam`, que o Node troca por `aas`).
+- **Tempo**, ordenando 10.000 nomes (Mac com carga 7, O2, mínimo de 5 rodadas; Node entre parênteses): português 27,7 ms (22,4), espanhol 31,5 (22,9). Só com letras sem acento, 22,3 (12,6) e 30,3 (15,0); em instruções, que não
+  dependem da carga, o programa em espanhol gasta 9% mais que em português. Os dois idiomas usam o atalho das letras simples, e o resto é de `__ntsc_string_locale_compare`: três chamadas ao código `raw`, cada uma com umas 190 instruções de conversão, e
+  somas de endereço feitas como número comum. Vale também para o `localeCompare`.
+- Testes: `language_intl_names`; recusas em `features/intl/intl.test.ts`.
+
+## 744) Foco, colunas da hora e lista longa do `<select>` ao toque · 2026-12-31 (RESOLVIDO)
+
+- **O campo não perdia o foco.** `Screen.up` só tirava o foco sobre o vazio (nó 0) ou sobre um elemento com lugar. Sobre um texto ou uma caixa que não ouve nada, o toque acabava antes, e o host do
+  Android ainda mostrava o teclado de novo. Só com o dedo: o mouse decide ao apertar, e os testes usavam o mouse.
+- **As colunas da hora não andavam**, com o dedo nem com a roda: a busca de quem rola começava no elemento do app, e pulava as caixas que o campo faz para si. Agora começa na caixa mais próxima (`Screen.under`).
+- **Um `<select>` mais longo que a janela não rolava**, nem pelo teclado: a lista nascia fechada, sem lugar na árvore, e abrir não lhe dava um. Com `overscroll-behavior: contain` ela tem lugar desde o começo.
+- **Escolhida a hora, as colunas voltavam ao começo** quando o app guardava o valor e a tela era escrita de novo (`Dates.keepColumns`).
+- Testes: `screen.test.ts`, `dates.test.ts`, `select.test.ts` e a fixture `ts_native_ui_scene_date`.

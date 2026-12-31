@@ -9,6 +9,7 @@ import { N_EXTRA } from "./tables";
 // FRAGMENT: next one of the same node, x, y, width, height, baseline, first piece, end piece. Relative to the block that
 // holds the lines. A first piece of -1 is the first one, after a space. A text with one line in a block of its own has none.
 // CUT: the room of the glyphs when the line ends in an ellipsis, right after the last one that fits; -1 = nothing of it is painted, 0 = all.
+// Below -1, the line is justified: each of its spaces is wider by -1 - CUT.
 export const FRAGMENT = 36;
 export const G_NEXT = 0, G_X = 4, G_Y = 8, G_W = 12, G_H = 16, G_BASE = 20, G_FIRST = 24, G_END = 28, G_CUT = 32;
 export const fragmentTable = reserveRegion(1 << 26);
@@ -42,6 +43,7 @@ export function newFragment(n: number, x: number, y: number, w: number, h: numbe
 }
 // The fragment just made ends in an ellipsis, or is after one.
 export function cutFragment(room: number): void { mem.writeI32(fragmentTable, lastFragment * FRAGMENT + G_CUT, room); }
+export function stretchFragment(extra: number): void { mem.writeI32(fragmentTable + lastFragment * FRAGMENT, G_CUT, -1 - extra); }
 // The nodes moved: the chain is found from the node again.
 export function forgetLastFragment(): void { lastFragmentOf = 0; }
 export function freeFragments(n: number): void {

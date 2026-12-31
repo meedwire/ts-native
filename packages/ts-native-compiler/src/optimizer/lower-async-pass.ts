@@ -963,7 +963,7 @@ class AsyncFlattener {
       }
 
       case "forIn":
-        throw new Error(`[async] for-in com await, return ou salto para fora do laço ainda não é suportado em '${this.fnName}'`);
+        throw new Error(`\`for...in\` com await, return ou salto para fora do laço ainda não é suportado numa função async; percorra \`for (const chave of Object.keys(objeto))\` at ${stmt.loc?.file ?? "unknown"}:${stmt.loc?.line ?? "?"}:${(stmt.loc?.column ?? 0) + 1}`);
 
       case "switch": {
         const discriminant = this.temp();

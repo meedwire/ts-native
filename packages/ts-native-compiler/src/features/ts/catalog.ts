@@ -147,6 +147,7 @@ export const NATIVE_TS_ASYNC_INTRINSICS = {
 
 export const NATIVE_TS_MAP_INTRINSICS = {
   newMap: "__ntsc_map_new",
+  groupBy: "__ntsc_map_group_by",
   size: "__ntsc_map_size",
   set: "__ntsc_map_set",
   get: "__ntsc_map_get",

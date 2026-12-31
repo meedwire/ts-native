@@ -283,6 +283,11 @@ function selScanCompound(text: string, start: number): SelectorCompoundScan {
           const component = createGroupComponent(name, group.group, name === "where" ? 0 : group.specificity);
           if (name === "not") component.negated = true;
           components.push(component);
+        } else if (name === "dir" && lower(trim(argument)) === "ltr") {
+          // The engine writes only from left to right: every element is this, and no other is.
+          const component = createGroupComponent(name, nobody.group, 10);
+          component.negated = true;
+          components.push(component);
         } else if (listed(functionalPseudos, name)) {
           // Valido, mas o motor nao implementa: nunca casa (e a lista do seletor segue).
           components.push(createPseudoComponent(name));

@@ -37,11 +37,12 @@ test("in a raw module, what a call gives is left for the pass that knows it", ()
   expect(rawModuleNamesPass([lib, readRaw(name("lib"))])).toEqual([lib, readRaw(name("lib"))]);
 });
 
-const makes = (text: string, rawLane?: true, rawAbi?: "c"): TopLevelStmt => ({ kind: "function", name: text, params: [], body: [], rawLane, rawAbi });
+const makes = (text: string, rawLane?: true, rawAbi?: "c" | "value"): TopLevelStmt => ({ kind: "function", name: text, params: [], body: [], rawLane, rawAbi });
 const calls = (text: string, rawLane?: true): TopLevelStmt => ({ kind: "expr", ir: { kind: "Call", callee: name(text), args: [] }, rawLane });
 test("a function is not called from the other side", () => {
   expect(() => rawModuleNamesPass([makes("sum"), calls("sum", true)])).toThrow("'sum' é uma função de um módulo comum");
   expect(() => rawModuleNamesPass([makes("sum", true), calls("sum")])).toThrow("'sum' é uma função de um módulo \"use raw\"");
+  expect(() => rawModuleNamesPass([makes("sum", true, "value"), calls("sum")])).toThrow("'sum' é uma função de um módulo \"use raw\"");
   const same = [makes("sum", true), calls("sum", true), makes("other"), calls("other"), makes("entry", true, "c"), calls("entry")];
   expect(rawModuleNamesPass(same)).toEqual(same);
 });

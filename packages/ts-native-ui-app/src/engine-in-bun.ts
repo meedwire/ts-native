@@ -10,3 +10,4 @@ plugin({
   },
 });
 export const { writeSheet }: typeof import("./write-sheet.ts") = require("./write-sheet.ts");
+export const { unsupportedCss }: typeof import("./check-css.ts") = require("./check-css.ts");

@@ -27,6 +27,11 @@ test.skipIf(Bun.which("gradle") === null || !existsSync(androidSdk()))("an app h
     .toEqual(["android.permission.CAMERA", "android.permission.INTERNET"]);
 }, 300_000);
 
+// The page is one for the process: a second Activity over the first takes its surface away, and the app stops where it was.
+test.skipIf(Bun.which("gradle") === null || !existsSync(androidSdk()))("a link or a notification goes to the Activity that is open, and does not make another", () => {
+  expect(manifestOf("one", undefined, [])).toMatch(/<activity[^>]*android:launchMode="singleTask"/);
+}, 300_000);
+
 const jar = join(androidSdk(), "platforms/android-35/android.jar");
 test.skipIf(!existsSync(jar) || Bun.which("javap") === null)("the names it accepts are the ones of the SDK the host is built for", () => {
   const { stdout } = Bun.spawnSync(["javap", "-constants", "-cp", jar, "android.Manifest$permission"]);

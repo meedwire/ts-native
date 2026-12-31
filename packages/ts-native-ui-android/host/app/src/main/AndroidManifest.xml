@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:name="dev.nativets.ui.App" android:label="${appName}" android:icon="${appIcon}" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowNativeHeapPointerTagging="false">
         <!-- The page draws to the window itself (`window.takeSurface`): with hardware acceleration the system starts a renderer that draws nothing. -->
-        <activity android:name=".MainActivity" android:exported="true" android:hardwareAccelerated="false" android:windowSoftInputMode="adjustResize"
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:hardwareAccelerated="false" android:windowSoftInputMode="adjustResize"
             android:configChanges="density|screenSize|smallestScreenSize|orientation|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

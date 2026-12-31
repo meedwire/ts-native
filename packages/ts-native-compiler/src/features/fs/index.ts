@@ -13,6 +13,7 @@ import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import type { NativeFsRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import { isNativeModuleType } from "../../optimizer/native-typed-receiver.ts";
 import type { FeatureModule } from "../contracts.ts";
+import type { MembersOf } from "../module-members.ts";
 
 interface FsBindings {
   used: NativeFsRuntimeCapabilities;
@@ -82,34 +83,8 @@ function markAll(used: NativeFsRuntimeCapabilities): void {
   for (const piece of PIECES.values()) addPiece(used, piece);
 }
 
-/** The members `source` reads from the module object `local`; undefined when it goes whole to somewhere else. */
-function membersRead(source: ts.SourceFile, local: string): string[] | undefined {
-  const names: string[] = [];
-  /** Whether everything under `node` that says `local` names a member. */
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isImportDeclaration(node) || ts.isTypeNode(node)) return true;
-    if (!ts.isIdentifier(node) || node.text !== local) return !(ts.forEachChild(node, (child) => !visit(child) || undefined) ?? false);
-    const parent = node.parent;
-    if (ts.isPropertyAccessExpression(parent)) {
-      if (parent.expression === node) names.push(parent.name.text);
-      return true;
-    }
-    if (ts.isElementAccessExpression(parent) && parent.expression === node && ts.isStringLiteralLike(parent.argumentExpression)) {
-      names.push(parent.argumentExpression.text);
-      return true;
-    }
-    if (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isObjectBindingPattern(parent.name)) {
-      for (const entry of parent.name.elements) names.push((entry.propertyName ?? entry.name).getText(source));
-      return parent.name.elements.every((entry) => entry.dotDotDotToken === undefined);
-    }
-    // The name of a member or of a key is not the object.
-    return (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent) || ts.isPropertySignature(parent) || ts.isMethodDeclaration(parent)) && parent.name === node;
-  };
-  return visit(source) ? names : undefined;
-}
-
-/** What the sources import of native:fs. A namespace whose members are all named brings only those. */
-function importsOfFs(sources: readonly ts.SourceFile[]): NativeFsRuntimeCapabilities {
+/** What the sources import of native:fs. A module object whose members are all named brings only those. */
+function importsOfFs(sources: readonly ts.SourceFile[], membersOf: MembersOf): NativeFsRuntimeCapabilities {
   const used: NativeFsRuntimeCapabilities = { used: false, streams: false, defaultObject: false, pieces: [] };
   for (const source of sources) {
     for (const stmt of source.statements) {
@@ -117,14 +92,14 @@ function importsOfFs(sources: readonly ts.SourceFile[]): NativeFsRuntimeCapabili
         stmt.importClause?.isTypeOnly) continue;
       used.used = true;
       if (stmt.importClause?.name) {
-        markUsed(used, "default");
-        const members = membersRead(source, stmt.importClause.name.text);
-        if (members === undefined || members.some((name) => name !== "constants" && PIECES.has(name))) addPiece(used, "default-all");
+        const members = membersOf(stmt.importClause.name);
+        for (const name of members ?? ["default"]) markUsed(used, name);
+        if (members === undefined) addPiece(used, "default-all");
       }
       const named = stmt.importClause?.namedBindings;
       if (named === undefined) continue;
       if (ts.isNamespaceImport(named)) {
-        const members = membersRead(source, named.name.text);
+        const members = membersOf(named.name);
         if (members === undefined) markAll(used);
         else for (const name of members) markUsed(used, name);
       } else for (const entry of named.elements) if (!entry.isTypeOnly) markUsed(used, entry.propertyName?.text ?? entry.name.text);
@@ -179,10 +154,10 @@ function fillWeakHooks(statements: TopLevelStmt[]): TopLevelStmt[] {
 
 export const nativeFsFeature: FeatureModule<FsBindings, NativeFsRuntimeCapabilities> = {
   id: "native:fs",
-  collectBindings(program: ts.Program): FsBindings {
+  collectBindings(program: ts.Program, membersOf: MembersOf): FsBindings {
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
-    const used = importsOfFs(sources);
+    const used = importsOfFs(sources, membersOf);
     return {
       used,
       usesStatsDates: sources.some((source) => sourceReadsStatsDates(source, checker)),

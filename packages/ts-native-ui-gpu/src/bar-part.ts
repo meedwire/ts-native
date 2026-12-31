@@ -10,7 +10,7 @@ export const PART_PAGE = 0;
 /** Where the window is taken to be moved. */
 export const PART_MOVE = 1, PART_MINIMIZE = 2, PART_MAXIMIZE = 3, PART_CLOSE = 4;
 
-function named(e: UIElement, name: string): boolean { return (" " + e.className + " ").includes(" " + name + " "); }
+function hasClassName(e: UIElement, name: string): boolean { return (" " + e.className + " ").includes(" " + name + " "); }
 function takesPress(e: UIElement): boolean {
   const { tagName, props } = e;
   return tagName === "button" || tagName === "a" || tagName === "input" || tagName === "textarea" || tagName === "select" || tagName === "label" || tagName === "summary"
@@ -27,10 +27,10 @@ export function barPartAt(screen: Screen, x: number, y: number): number {
   for (let place = screen.holderOf(node); place !== undefined; place = screen.above(place)) {
     const e = place.element;
     if (e === undefined) continue;
-    if (named(e, MINIMIZE_CLASS)) return PART_MINIMIZE;
-    if (named(e, MAXIMIZE_CLASS)) return PART_MAXIMIZE;
-    if (named(e, CLOSE_CLASS)) return PART_CLOSE;
-    if (named(e, BAR_CLASS)) return PART_MOVE;
+    if (hasClassName(e, MINIMIZE_CLASS)) return PART_MINIMIZE;
+    if (hasClassName(e, MAXIMIZE_CLASS)) return PART_MAXIMIZE;
+    if (hasClassName(e, CLOSE_CLASS)) return PART_CLOSE;
+    if (hasClassName(e, BAR_CLASS)) return PART_MOVE;
     if (takesPress(e)) return PART_PAGE;
   }
   return PART_PAGE;

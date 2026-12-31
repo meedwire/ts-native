@@ -6,7 +6,7 @@ import { reserveRegion } from "./memory";
 import { boxHeight, boxLeft, boxTop, boxWidth, loadOutlines, measureOutline } from "./outlines";
 import { Y_HEIGHT, Y_SIGMA, Y_STEP, Y_TAIL, Y_WIDTH } from "./soften";
 import { DRAWN_COLOR, DRAWN_NONE, L_DRAWN, L_H, L_INKS, L_LEFT, L_TOP, L_TURN, L_W, L_X, L_Y, SYSTEM_SIZE, drawSystemLetter, slotAt } from "./system-letters";
-import { FACE_BYTES, LOAN, O_PARTS, O_SLOT, PLAIN_GLYPHS, QUESTION, askLetters, extraCount, faceTable, loanTable, slotOf } from "./text";
+import { FACE_BYTES, LOAN, O_PARTS, O_SLOT, QUESTION, askLetters, faceTable, glyphCount, loanTable, slotOf, readyFace } from "./text";
 
 // INK: x and y of the quad from the pen on the baseline, width and height, in px (f32); its texels in the sheet: left, top, right, bottom
 // (u16); and the sheet that these are of: with another number the letter is not there yet. A letter has four in a row, one for each part of a px.
@@ -21,7 +21,7 @@ let inkTop = 1;
 const RUN = 48, RUNS = 256, runTable = reserveRegion(RUN * RUNS);
 const R_FACE = 0, R_SIZE = 4, R_MORE = 8, R_SIGMA = 12, R_FIRST = 16, R_TAIL = 20;
 export const R_PARTS = 24, R_ACROSS = 28, R_DOWN = 32;
-let runCount = 0, lastRun = 0;
+let runCount = 0, lastRun = 0, runLetters = 0;
 // Letters larger than this are drawn at a part of their size.
 const LARGEST = 512, LARGEST_SOFT = 256;
 // SHARP: px of the screen in one of here. SIGMA: how far out of focus, in px. Returns where the RUN is; 0: there is no room for another one.
@@ -34,10 +34,11 @@ export function inkRun(face: number, size: number, sharp: number, sigma: number)
     quarters = Math.round(sigma * more * 4);
   }
   if (quarters === 0) while (size * more > LARGEST) more /= 2;
+  // Fonts came after the others (`loadFace`): a RUN needs places for their letters too.
+  if (runLetters !== glyphCount * PARTS) { runLetters = glyphCount * PARTS; runCount = 0; }
   if (runCount > 0 && isRun(lastRun, face, size, more, quarters)) return lastRun;
   for (let at = runTable; at < runTable + runCount * RUN; at += RUN) if (isRun(at, face, size, more, quarters)) { lastRun = at; return at; }
-  const letters = (PLAIN_GLYPHS + extraCount) * PARTS;
-  if (runCount === RUNS || inkTop + letters > INKS) { sheetFull |= 1; return 0; }
+  if (runCount === RUNS || inkTop + runLetters > INKS) { sheetFull |= 1; return 0; }
   const at = runTable + runCount * RUN, drawn = size * more, parts = quarters > 0 || drawn > 96 ? 1 : drawn > 24 ? 2 : PARTS;
   mem.writeI32(at, R_FACE, face);
   mem.writeF32(at, R_SIZE, size);
@@ -50,7 +51,7 @@ export function inkRun(face: number, size: number, sharp: number, sigma: number)
   mem.writeF32(at, R_ACROSS, quarters > 0 ? 16 : parts * more);
   mem.writeF32(at, R_DOWN, quarters > 0 ? 16 : more);
   runCount += 1;
-  inkTop += letters;
+  inkTop += runLetters;
   lastRun = at;
   return at;
 }
@@ -65,6 +66,13 @@ function sharpness(sharp: number): number {
   if (sharp === 1 || (sharp > 0.5 && sharp < 1.09)) return 1;
   return sharp > 1 ? Math.pow(2, Math.round(Math.log2(Math.min(sharp, 64)) * 4) / 4) : Math.pow(2, Math.ceil(Math.log2(Math.max(sharp, 1 / 64))));
 }
+// The height of the `x` of a face at SIZE (`ex`), from the outline of the letter.
+export function letterHeight(face: number, size: number): number {
+  readyFace(face);
+  const letter = outlineOf(face, 120);
+  measureOutline(letter, 1, 0);
+  return (-boxTop - 1) * size / outlineUnits;
+}
 // Where the INK of the first letter of a RUN is.
 export function firstInk(run: number): number { return inkTable + mem.readI32(run, R_FIRST) * INK; }
 
@@ -78,9 +86,9 @@ function outlinesOf(face: number): number {
 // The outline of a letter as a face shows it: its own, that of who lends it, or the `?`. UNITS: in the font size, of who it came from.
 let outlineUnits = 1;
 function outlineOf(face: number, g: number): number {
-  const metrics = fontFaceMetrics(face), slot = slotOf(g);
+  const metrics = fontFaceMetrics(face), slot = slotOf(face, g);
   outlineUnits = metrics.baseSize;
-  if (face >= TABULAR_FACE && g >= 48 && g < 58) return outlinesOf(face) + metrics.advances.length + g - 48;
+  if ((face & TABULAR_FACE) !== 0 && g >= 48 && g < 58) return outlinesOf(face) + metrics.advances.length + g - 48;
   if ((metrics.advances[slot] ?? 0) >= 0) return outlinesOf(face) + slot;
   const lender = spareFace(face), theirs = fontFaceMetrics(lender);
   if ((theirs.advances[slot] ?? -1) < 0) return outlinesOf(face) + QUESTION;

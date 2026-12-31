@@ -54,7 +54,7 @@ export function linesOf(node: number, paragraph: string, from: number): Line[] {
   if (g === 0 || paragraph.length === 0) {
     const container = mem.readI32(node, N_CONTAINER), left = resolve(mem.readI32(s, S_IL), container), right = resolve(mem.readI32(s, S_IR), container), indent = mem.readI32(s, S_INDENT);
     const width = paragraph.length === 0 || count === 0 ? 0 : textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s);
-    lines.push({ start: from, end: from + paragraph.length, soft: false, x: left + indent + alignShift(s, mem.readI32(node, N_W) - left - right - indent - width), top: 0, width, height: g === 0 ? mem.readI32(node, N_H) : mem.readI32(fragmentTable + g * FRAGMENT, G_H) });
+    lines.push({ start: from, end: from + paragraph.length, soft: false, x: left + indent + alignShift(s, mem.readI32(node, N_W) - left - right - indent - width, true), top: 0, width, height: g === 0 ? mem.readI32(node, N_H) : mem.readI32(fragmentTable + g * FRAGMENT, G_H) });
     return lines;
   }
   const pieces = pieceTable + mem.readI32(record, T_FIRST) * PIECE, shown = textContent[text]!;

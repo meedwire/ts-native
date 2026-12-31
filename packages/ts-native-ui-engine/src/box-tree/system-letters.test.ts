@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { clearTree } from "./compose";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { COPY, SHEET_WIDTH, colorHeight, copyCount, copyTable, renewSheet, sheetHeight } from "./ink";
+import { registerAppFontFace } from "../text/app-fonts";
+import { fontFaceMetrics } from "../text/faces";
 import { reserveRegion } from "./memory";
 import { Q_BITS, Q_EMOJI, Q_GLYPH, QUAD } from "./paint";
 import { fillSheet, rasterize } from "./raster";
@@ -10,6 +13,9 @@ import { Screen } from "./screen";
 import { Y_STEP } from "./soften";
 import { CANVAS_WIDTH, PEN_X, PEN_Y, SYSTEM_SIZE, setSystemLetters, systemMasks } from "./system-letters";
 import { FACE_BYTES, PIECE, P_END, TEXT, T_FIRST, T_LETTERS, T_PIECES, T_WIDTH, faceTable, measureText, newText, pieceTable, readyFace, textTable } from "./text";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 const W = 400, H = 300, quads = reserveRegion(400 * QUAD), utf8 = new TextDecoder();
 
@@ -79,6 +85,17 @@ function near(got: number[], wanted: number[]): void { got.forEach((v, i) => { e
 
 test("the system is not asked for a letter that the faces have", () => {
   expect(asked(() => { shown("The quick brown fox: ação, ñ, ü, € → … — ★ “ok”?"); })).toEqual(["|"]);
+});
+// A face with a letter of its own, one em wide: the system is asked for the others of the text, and each is in its place.
+test("a letter that only a font of the app has goes beside the ones of the system", () => {
+  const metrics = fontFaceMetrics(0), wide = metrics.baseSize;
+  registerAppFontFace("Own", 400, "normal", { metrics: { ...metrics, advances: [...metrics.advances, wide], tabularAdvances: [], outlines: metrics.outlines + "#" }, points: [0xe900], fallbackGlyphCount: 0, missingGlyphCount: 0 });
+  let found: Glyph[] = [];
+  expect(asked(() => { found = shown("a\ue900й\ue901a", "font-family: Own;").glyphs; })).toEqual(["й", "\ue901", "|", "й", "\ue901"]);
+  const last = found[found.length - 1]!, first = found[0]!;
+  expect(Math.abs(last.x - first.x - (pieces("a").width + 3) * 32)).toBeLessThanOrEqual(0.5);
+  // The letters that were there before the face came are still where they were.
+  expect(asked(() => { shown("aй"); })).toEqual(["|"]);
 });
 test("a letter is measured and drawn once, wherever it is", () => {
   expect(asked(() => { shown("жиж"); })).toEqual(["ж", "и", "|", "ж", "и"]);

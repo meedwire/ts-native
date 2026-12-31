@@ -10,20 +10,50 @@ import { resolve } from "path";
 import type { NativeRegExpRuntimeCapabilities } from "../../runtime/capability-types.ts";
 import { typeIsString } from "../../parser/string-iterable.ts";
 import type { FeatureModule } from "../contracts.ts";
-import { matchReader, matchReaderAt, memberOf } from "./match-members.ts";
+import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
+import { GROUPS, matchReader, matchReaderAt, memberOf } from "./match-members.ts";
 import { sourceUsesProperties } from "./properties.ts";
 
 interface RegExpBindings {
   used: boolean;
   properties: boolean;
+  groups: boolean;
 }
 
-/** `m.index`, `m["index"]`, `const { index } = m`: a source may read them of a match that another made. */
-function readsOfMatch(node: ts.Node, checker: ts.TypeChecker): boolean {
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return matchReaderAt(node, checker) !== null;
+/** What reads a match in the runtime, and what reads it where matches keep their groups (`runtime/groups.ts`). */
+const READERS_WITH_GROUPS = new Map([["__ntsc_regexp_match_indices", "__ntsc_re_groups_indices"], ["__ntsc_regexp_match_index", "__ntsc_re_groups_index"]]);
+const KEEP_GROUPS = "__ntsc_re_keep_groups";
+const isKeepingGroups = (stmt: TopLevelStmt): boolean => stmt.kind === "expr" && stmt.ir.kind === "Call" && stmt.ir.callee.kind === "Identifier" && stmt.ir.callee.name === KEEP_GROUPS;
+const nameNode = (name: string): IRNode => ({ kind: "Identifier", name });
+
+function readWithGroups(statements: TopLevelStmt[]): TopLevelStmt[] {
+  return statements.map((stmt) => {
+    if (stmt.kind !== "function") return stmt;
+    const reader = READERS_WITH_GROUPS.get(stmt.name);
+    if (reader !== undefined) return { ...stmt, body: [{ kind: "return", value: { kind: "Call", callee: nameNode(reader), args: stmt.params.map(nameNode) } }] };
+    if (!stmt.body.some(isKeepingGroups)) return stmt;
+    return { ...stmt, body: stmt.body.map((one) => one.kind === "expr" && one.ir.kind === "Call" && isKeepingGroups(one) ? { ...one, ir: { ...one.ir, callee: nameNode("__ntsc_re_groups_keep") } } : one) };
+  });
+}
+
+/** Without a reader of groups, a match does not keep them: the call leaves the runtime. */
+function withoutGroups(statements: TopLevelStmt[]): TopLevelStmt[] {
+  return statements.map((stmt) => stmt.kind === "function" && stmt.body.some(isKeepingGroups) ? { ...stmt, body: stmt.body.filter((one) => !isKeepingGroups(one)) } : stmt);
+}
+
+/** Whether a source reads the groups of a match. */
+function sourceReadsGroups(source: ts.SourceFile, checker: ts.TypeChecker): boolean {
+  if (!/\bgroups\b/.test(source.text)) return false;
+  const visit = (node: ts.Node): boolean => readsOfMatch(node, checker, GROUPS) || (ts.forEachChild(node, (child) => visit(child) ? true : undefined) ?? false);
+  return visit(source);
+}
+
+/** `m.index`, `m["index"]`, `const { index } = m`: a source may read them of a match that another made. With ONLY, no other name. */
+function readsOfMatch(node: ts.Node, checker: ts.TypeChecker, only?: string): boolean {
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return matchReaderAt(node, checker, only) !== null;
   if (!ts.isBindingElement(node) || !ts.isObjectBindingPattern(node.parent)) return false;
   const key = node.propertyName ?? node.name;
-  return ts.isIdentifier(key) && matchReader(memberOf(node.parent, key.text, checker)) !== null;
+  return ts.isIdentifier(key) && (only === undefined || key.text === only) && matchReader(memberOf(node.parent, key.text, checker)) !== null;
 }
 
 /** A regex literal, a value-position `RegExp` of the standard library, or `index`/`indices` of a match. */
@@ -67,11 +97,12 @@ export const nativeRegExpFeature: FeatureModule<RegExpBindings, NativeRegExpRunt
   collectBindings(program: ts.Program): RegExpBindings {
     const checker = program.getTypeChecker();
     const sources = program.getSourceFiles().filter((source) => !source.isDeclarationFile && sourceUsesRegExp(source, checker));
-    return { used: sources.length > 0, properties: sources.some((source) => sourceUsesProperties(source, checker)) };
+    return { used: sources.length > 0, properties: sources.some((source) => sourceUsesProperties(source, checker)), groups: sources.some((source) => sourceReadsGroups(source, checker)) };
   },
   collectRuntimeCapabilities(params): void {
     if (params.bindings.used) params.manifest.nativeRegExp.used = true;
     if (params.bindings.properties) params.manifest.nativeRegExp.properties = true;
+    if (params.bindings.groups) params.manifest.nativeRegExp.groups = true;
   },
   collectRuntimeCapabilitiesFromRuntimeSources(params): void {
     for (const source of params.orderedSources) {
@@ -89,10 +120,13 @@ export const nativeRegExpFeature: FeatureModule<RegExpBindings, NativeRegExpRunt
     if (!params.capabilities.used) return [];
     const modules = [{ entryPath: resolve(import.meta.dir, "runtime/index.ts") }];
     if (params.capabilities.properties) modules.push({ entryPath: resolve(import.meta.dir, "runtime/properties.ts") });
+    if (params.capabilities.groups) modules.push({ entryPath: resolve(import.meta.dir, "runtime/groups.ts") });
     return modules;
   },
   transformStatements(params) {
-    return params.statements;
+    // The runtime only declares it.
+    const statements = params.statements.filter((stmt) => stmt.kind !== "function" || stmt.name !== KEEP_GROUPS);
+    return params.bindings.groups ? readWithGroups(statements) : withoutGroups(statements);
   },
   extendSkipNames(): void {},
 };

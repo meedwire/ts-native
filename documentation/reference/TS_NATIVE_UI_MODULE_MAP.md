@@ -97,7 +97,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `selectors/matcher.ts` | O único lugar que decide se um seletor casa |
 | `selectors/nested.ts` | Seletor de uma regra dentro de outra (`&`) escrito como se estivesse fora |
 | `selectors/state-bits.ts` | Bits de `:hover`, `:active`, `:focus`, `:checked`... |
-| `defaults/tag-defaults.ts` | Estilo do navegador por tag, em texto CSS lido na primeira vez que a tag aparece |
+| `defaults/tag-defaults.ts` | Estilo do navegador por tag, em texto CSS lido na primeira vez que a tag aparece. O das tabelas só entra com `useTables` |
 | `values/parse-value.ts` | Escolhe a leitura pela propriedade |
 | `values/properties.ts`, `values/factories.ts` | Classes de propriedade; criação dos valores |
 | `values/logical.ts` | Nomes lógicos (`inline-size`, `margin-block-start`) para os físicos |
@@ -120,6 +120,8 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/memory.ts`, `box-tree/memory.macos.ts`, `box-tree/memory.ios.ts`, `box-tree/memory.windows.ts` | Reserva faixas de memória zerada que só ocupam o que é escrito | todas as tabelas |
 | `box-tree/memory-fault.windows.ts` | No Windows, traz a página de memória na primeira escrita | sistema |
 | `box-tree/tables.ts` | Forma dos registros de nó e de estilo; mover e soltar faixas | motor inteiro |
+| `box-tree/calendar.ts` | Conta de dias civis (bissexto, semana, virada de mês e de ano) e o texto `AAAA-MM-DD` e `HH:MM`, sem fuso | `dates` |
+| `box-tree/dates.ts` | `<input type="date">` e `"time"`: as partes no formato do idioma, o que o teclado escreve nelas, o calendário e as colunas de hora na lista do `<select>`. Só entra no app com um deles (`useDates`) | `screen`, `tree` (por `setSelects`) |
 | `box-tree/cascade.ts` | Regras da folha em lista de propriedades longas, e quais alcançam um elemento | `styles` |
 | `box-tree/ready-sheet.ts` | Relê a folha que o compilador já leu; as declarações, regra por regra | programa, `cascade` |
 | `box-tree/styles.ts` | Da cascata ao registro de estilo; tipos de elemento (`StyleKind`), `StyleBook` | `compose`, `restyle` |
@@ -130,6 +132,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/compose.ts` | JSX para nós, em ordem de documento | `tree` |
 | `box-tree/gauge.ts` | O que um elemento tem dentro sem a página escrever: a barra de `<progress>` e `<meter>` (quanto encheu, e o desenho do navegador) e o triângulo do `<summary>` | `compose`, `styles` |
 | `box-tree/text.ts` | Mede um texto uma vez e o divide onde a linha pode quebrar | `compose`, `layout` |
+| `box-tree/icon-words.ts` | O nome de um ícone como uma letra só, nos apps com fonte de ícones | o programa do app, `styles` e `text` |
 | `box-tree/ink.ts` | O desenho de cada letra no tamanho em px que ela tem na tela, e a folha com os que estão em uso; os da sombra do texto, fora de foco | `paint` |
 | `box-tree/outlines.ts` | Lê o contorno das letras de uma fonte e o preenche num tamanho | `ink`, `sheet-texels` |
 | `box-tree/sheet-texels.ts` | Os texels do que entra na folha: contorno, letra do sistema ou figura | `raster`, `quad-renderer` do `ts-native-ui-gpu` |
@@ -143,6 +146,11 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/text-input.ts` | O que o sistema de texto do iOS pergunta e muda no campo em foco: texto, seleção, lugar de cada índice e o que o campo pede ao teclado | host do iOS |
 | `box-tree/fragments.ts` | Caixas de cada linha e pilha dos layouts em andamento | `layout`, `paint` |
 | `box-tree/grid-tracks.ts` | Contas de uma grade: que células cada item ocupa e a largura das trilhas | `layout` |
+| `box-tree/ordinals.ts` | Os números das listas (`<ol>`, `list-style-type`), escritos nas caixas de marcador quando itens entram, saem ou mudam. Só entra no app com uma lista (`useLists`) | `tree` (por `setNumbering`) |
+| `box-tree/table-layout.ts` | Colunas, linhas e células de uma tabela. Só entra no app que mostra uma (`useTables`) | `layout`, `update`, `paint` (por `setTables`) |
+| `box-tree/table-walk.ts` | Andar pelas linhas, grupos e células de uma tabela, escritas ou não | `table-layout`, `table-borders` |
+| `box-tree/table-borders.ts` | `border-collapse: collapse`: a borda que vence em cada aresta, o que a célula tem dela e a pintura. Refeita só quando uma borda, linha ou coluna muda | `table-layout`, `table-styles` |
+| `box-tree/table-styles.ts` | Que parte da tabela cada caixa é, pelo `display`, e o que isso muda no estilo dela | `styles` (por `setParts`), `table-layout` |
 | `box-tree/out-of-flow.ts` | Absolutos e fixos, depois do resto; posição final na página | `layout`, `update` |
 | `box-tree/tree.ts` | A tela viva: lugares, troca de conteúdo, estados, o que manter | `screen` |
 | `box-tree/instances.ts` | A tela que diz qual componente continua, para quem guarda algo com cada um. Só entra no app que importa `ts-native-ui-react` | `ts-native-ui-react` |
@@ -151,6 +159,8 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/transitions.ts` | `transition` | `tree` |
 | `box-tree/keyframes.ts` | `animation` | `tree` |
 | `box-tree/modals.ts` | O `<dialog modal>`: qual responde, quem tinha o foco antes dele, e como se pede para fechar | `screen`, `tree` |
+| `box-tree/legend.ts` | O `<legend>` na borda de cima do seu `<fieldset>`, com o conteúdo abaixo; só entra no app que tem um (`useLegends`). | `layout`, `paint` (por `setFrames`) |
+| `box-tree/select.ts` | O `<select>`: qual opção mostra, a lista aberta por cima da página, e o que o ponteiro e o teclado fazem nela; a mesma lista mostra o `<datalist>` de um `<input list>`. Só entra no app com um deles (`useSelects`) | `screen`, `tree` (por `setSelects`) |
 | `box-tree/seats.ts` | Um lugar por janela na tabela de nós, qual delas trabalha agora e os livros de estilo que elas dividem; só entra no app que abre janela | `quad-windows` |
 | `box-tree/leaving.ts` | Quem saiu da tela e ainda anima (`leaveClassName`): quem pode ficar e em que caixa | `tree` |
 | `box-tree/lists.ts`, `box-tree/list-heights.ts` | Linhas existentes de uma lista longa; soma das alturas | `tree` |
@@ -201,6 +211,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `quad-frame.ts` | O que o quadro leva do motor para a GPU, e o tamanho de cada registro |
 | `bar-part.ts` | De um app com `AppBar`: o que um ponto da janela é da barra (arrasta, um botão, ou é da página) |
 | `bar-strips.ts` | De um app com `AppBar`: a cor da faixa atrás do relógio e da linha de gestos |
+| `system-bar.ts` | De um app com `<AppBar system>`: a cor, o contraste e o título da barra da janela, e quando mudaram |
 | `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
 | `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts`, `generated/quad-dxbc.ts`, `generated/filter-dxbc.ts` | Os programas da GPU, os dos filtros num módulo à parte; deles prontos, o SPIR-V (`scripts/generate/gen-quad-spirv.ts`) e o DXBC do Windows (`scripts/generate/gen-quad-dxbc.ts`, que compila num PC) |
 | `quad-gc.ts` | Quando coletar o lixo |
@@ -217,12 +228,16 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `index.ts` | Porta de entrada chamada pelo compilador |
 | `entry.ts` | Lê do app o componente, as folhas e as fontes |
 | `program.ts` | Escreve o programa: páginas, CSS e as funções que o host chama |
+| `check-css.ts` | Recusa, com arquivo e linha, o CSS que o motor leria e não usaria; só na compilação |
 | `write-sheet.ts` | Escreve a folha lida (seletores, mídia, declarações) no formato que o motor lê (`ready-sheet`) |
-| `engine-in-bun.ts` | Dá ao Bun do compilador os módulos `native:` que o motor pede, para rodar `write-sheet` |
+| `engine-in-bun.ts` | Dá ao Bun do compilador os módulos `native:` que o motor pede, para rodar `write-sheet` e `check-css` |
 | `app-font-module.ts` | Fontes de `@font-face` como dado |
 | `font-bake/bake.ts`, `font-bake/outlines.ts`, `font-bake/ttf-reader.ts` | TTF para medidas e contornos |
+| `font-bake/font-file.ts` | TTF, WOFF ou WOFF2 para o TTF que o leitor lê |
+| `font-bake/join-fonts.ts` | Os arquivos de uma face (`unicode-range`) como uma fonte só |
+| `font-faces.ts` | Os `@font-face` do CSS, o arquivo de cada um e as letras e ícones que o app cita |
 | `font-bake/raster.ts` | Para testes: outro desenho dos contornos, com que se compara o do motor |
-| `app-sources.ts` | O texto que o app escreveu, para o que só entra quando ele usa (`<a>`, SVG) |
+| `app-sources.ts` | O texto que o app escreveu, para o que só entra quando ele usa (`<a>`, SVG), e se um pacote dele desenha uma tabela |
 | `route-types.ts` | `routes.d.ts`: os endereços das páginas de `app/` como tipo, para o compilador e o editor conferirem |
 | `route-css.ts` | O CSS padrão das telas em modal, das que têm `animation`, de `Tabs` e de `Drawer`; vai antes do CSS do app, só no app que usa cada um |
 | `svg-asset-module.ts` | Arquivos SVG citados no app |
@@ -251,6 +266,8 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `packages/ts-native-ui-macos/src/picture-thread.ts` | A thread que decodifica a imagem por ImageIO |
 | `packages/ts-native-ui-windows/src/window.ts` | Janela, entrada e relógio no Windows |
 | `packages/ts-native-ui-{macos,windows}/src/extra-windows.ts` | As outras janelas do app: criar, desenhar, entrada, fechar. Só entra no app que as abre |
+| `packages/ts-native-ui-{macos,windows}/src/title-bar.ts` | A barra do app no lugar da barra da janela. Só entra no app com `AppBar` |
+| `packages/ts-native-ui-{macos,windows}/src/system-bar.ts` | Pinta a barra original da janela e põe o título. Só entra no app com `<AppBar system>` |
 | `packages/ts-native-ui-windows/src/window-proc.ts` | Mensagens do sistema para inteiros de 32 bits |
 | `packages/ts-native-ui-windows/src/child-proc.ts` | Mensagens de um componente do sistema: mouse sob a página e roda vão para a janela |
 | `packages/ts-native-ui-{android,macos,windows}/src/native-layer.ts` | Põe, move e tira os componentes do sistema (`NativeLayer`) |

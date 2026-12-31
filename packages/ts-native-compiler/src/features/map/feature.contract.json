@@ -4,7 +4,8 @@
   "registrySymbol": "nativeMapFeature",
   "requiresFeatures": [],
   "runtimeEntries": [
-    "runtime/index.ts"
+    "runtime/index.ts",
+    "runtime/group-by.ts"
   ],
   "capability": {
     "mode": "manifest-key",
@@ -19,7 +20,8 @@
     "fixtures/checks/native-map/native_map_iterators.ts",
     "fixtures/checks/native-map/native_map_alias.ts",
     "fixtures/checks/native-map/native_map_canonical_compile.ts",
-    "fixtures/checks/native-map/map_insertion_order_semantics.ts"
+    "fixtures/checks/native-map/map_insertion_order_semantics.ts",
+    "fixtures/checks/native-map/map_group_by.ts"
   ],
   "matrixIds": [
     "native_map_optional_receiver",
@@ -29,7 +31,9 @@
     "native_map_alias",
     "native_map_canonical_compile",
     "native_map_insertion_order_semantics",
-    "native_map_insertion_order_semantics_o2"
+    "native_map_insertion_order_semantics_o2",
+    "native_map_group_by",
+    "native_map_group_by_o2"
   ],
   "tests": [
     "tests/compiler.test.ts"

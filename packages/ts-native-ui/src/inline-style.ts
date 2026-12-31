@@ -2,17 +2,27 @@ import { __ntsc_json_object_keys_api, __ntsc_json_plain_get_property_api } from 
 
 type InlineProperty =
   | "width" | "height" | "minWidth" | "maxWidth" | "minHeight" | "maxHeight"
-  | "background" | "backgroundColor" | "color" | "opacity" | "display" | "overflow"
+  | "background" | "backgroundColor" | "color" | "opacity" | "overflow"
   | "position" | "top" | "left" | "right" | "bottom" | "zIndex" | "aspectRatio"
   | "flex" | "flexDirection" | "flexGrow" | "flexShrink" | "flexBasis" | "flexWrap"
   | "alignItems" | "alignSelf" | "alignContent" | "justifyContent" | "gap" | "rowGap" | "columnGap"
   | "fontFamily" | "fontSize" | "fontWeight" | "fontStyle" | "lineHeight" | "textAlign" | "letterSpacing"
   | "border" | "borderWidth" | "borderColor" | "borderStyle" | "borderRadius" | "boxSizing"
   | "transition" | "transform" | "boxShadow" | "order"
+  | "verticalAlign" | "borderCollapse" | "borderSpacing" | "captionSide" | "tableLayout"
   | `${"margin" | "padding"}${"" | "Top" | "Bottom" | "Left" | "Right" | "Horizontal" | "Vertical"}`;
+
+// The values of `display` the engine tells apart. A stylesheet with another one stops the build (ts-native-ui-app); here it is the type, and
+// its name is what the error says.
+type ElementDisplayUseAFragmentForContents =
+  | "none" | "block" | "inline" | "inline-block" | "flex" | "inline-flex" | "grid" | "inline-grid" | "flow-root" | "-webkit-box" | "-webkit-inline-box"
+  | "table" | "inline-table" | "table-header-group" | "table-row-group" | "table-footer-group" | "table-row" | "table-cell" | "table-caption" | "table-column-group" | "table-column"
+  | "inherit" | "initial" | "unset" | "revert";
 
 export type InlineStyle = {
   [K in InlineProperty]?: string | number;
+} & {
+  display?: ElementDisplayUseAFragmentForContents;
 } & {
   [K in ":hover" | ":active" | `@media ${string}`]?: InlineStyle;
 };

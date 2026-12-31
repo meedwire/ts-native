@@ -627,7 +627,7 @@ function __ntsc_date_utc(
   return __ntsc_date_build_from_parts(parts, 1);
 }
 
-function __ntsc_date_get_time(date: unknown): number {
+export function __ntsc_date_get_time(date: unknown): number {
   return __ntsc_date_read_ms(date);
 }
 

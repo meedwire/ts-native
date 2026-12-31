@@ -3,7 +3,7 @@ import "native:string";
 import type { Declaration, ParsedColorValue, ParsedListValue, ParsedValue, StyleRule } from "./types";
 
 export { parseColor } from "./values/parse-color";
-export { TAG_STYLES, tagStyle } from "./defaults/tag-defaults";
+export { LEGEND_STYLES, LIST_STYLES, SELECT_STYLES, TABLE_STYLES, TAG_STYLES, tagStyle } from "./defaults/tag-defaults";
 export { matchesSelector, matchesSelectorParts, selectorNodeHasClass } from "./selectors/matcher";
 export { parseSelector } from "./selectors/parse-selector";
 export { parse } from "./stylesheet/parse-stylesheet";
@@ -20,6 +20,7 @@ export {
   SELECTOR_STATE_INTERACTION_MASK,
   SELECTOR_STATE_OPEN,
   SELECTOR_STATE_OWN_DISABLED,
+  SELECTOR_STATE_FILTERED,
   SELECTOR_STATE_TAKES_FOCUS,
   stateBitOf,
   SELECTOR_STATE_PLACEHOLDER_SHOWN,
@@ -44,3 +45,4 @@ export type {
   ParsedSelector, ParsedStringValue, ParsedValue, PseudoState, ReadyCells, SelectorAttribute, SelectorCombinator, SelectorComponent,
   SelectorComponentType, SelectorNode, SelectorPart, StyleRule, Stylesheet,
 } from "./types";
+export { supportsConditionHolds } from "./stylesheet/supports.ts";

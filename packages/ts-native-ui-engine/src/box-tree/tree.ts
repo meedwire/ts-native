@@ -9,14 +9,14 @@ import {
 } from "@meedwire/ts-native-ui";
 import { cased, classText, dropEarlyRuns, earlyAround, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, ownsNode, startsLooks, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
 import { forgetLastFragment, scratchMark, scratchReset, scratchTake } from "./fragments";
-import { layoutTree } from "./out-of-flow";
+import { forgetList, layoutTree } from "./out-of-flow";
 import { clearScrolls, setPageScroll, setScroll } from "./paint";
 import { anchorAt, anchored, forgetHeights, measured, newSpacers, openRows, rowsFor, writeSpacers, type ListRows } from "./lists";
 import { forgetRooms, pageRoom, snapPoint, snaps, withinRoom } from "./scroll";
 import { backgrounds } from "./backgrounds";
 import { carryNative, newNative, type NativeHeld } from "./natives";
 import { pictureLost, pictureWanted, pictures, picturesSettled } from "./pictures";
-import { forgetInk, kindOfNode, restyle, restyleText, sameLayout, samePicture, staleUpTo, unplace } from "./restyle";
+import { unmarked, forgetInk, kindOfNode, restyle, restyleText, sameLayout, samePicture, staleUpTo, unplace } from "./restyle";
 import { matchedRules, placeBits, sameAround, type CascadeRule } from "./cascade";
 import { isMade, leaveClassOf, mayStay, sameElement, twinOf, type Leaver } from "./leaving";
 import { freeLooks, keepLooksIn, newLooks } from "./looks";
@@ -24,8 +24,8 @@ import { NTUI_WEB_MOTION_PHASE_AFTER, NTUI_WEB_MOTION_PHASE_BEFORE, ntuiWebMotio
 import { E_ANIMATION, E_ANIMATION_END, E_ITERATION, changesFor, changesInside, changesText, showChanges, writeChanges, type Changes, type Words } from "./transitions";
 import { anySnaps, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, firstStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
-  AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_TOP, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
-  L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable,
+  AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_TOP, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_TABLE, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
+  L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable, keptScroll,
 } from "./tables";
 import { measureText, textContent } from "./text";
 import { layoutChange } from "./update";
@@ -94,6 +94,7 @@ export interface Motion { style: ComputedStyle; kind: StyleKind; parent: Compute
 // Something an animation or a transition says: the code of its handler, the name and the time in seconds.
 export interface MotionEvent { place: Place; code: number; name: string; seconds: number }
 export function addressOf(node: number): number { return nodeTable + node * NODE; }
+function isList(tag: string): boolean { return tag === "ul" || tag === "ol" || tag === "menu"; }
 function numberOfNode(at: number): number { return (at - nodeTable) / NODE; }
 // The number of the node around the one of a place.
 function upOf(place: Place): number { return place.node - mem.readI32(addressOf(place.node), N_UP); }
@@ -159,6 +160,23 @@ export function componentAround(component: (props: never) => UINode): UIComponen
 }
 /** Whether a component is running. */
 export function isComposing(): boolean { return working?.outer !== undefined; }
+// The elements that have a place of their own whatever they listen to. It is asked of each element of the page: a search in one text of
+// names got slower with each name.
+function hasPlace(tag: string): boolean {
+  switch (tag) {
+    case "button": case "input": case "textarea": case "label": case "details": case "summary": case "dialog":
+    case "select": case "option": case "datalist": case "ul": case "ol": case "menu": return true;
+    default: return false;
+  }
+}
+// Who keeps what each <select> and date field shows: told of each one, and of each <input>, that gets a place, and of what is written again.
+export interface Choices { met(place: Place): void; rewritten(at: number, nodes: number): void }
+// The numbers of the lists, in the apps that have one (`ordinals.ts`, `useLists`). NUMBER writes those that changed and adds their nodes to
+// TOUCHED; WANTED gives a marker to the <li> that have none yet, those written at FROM being at START now.
+export type Numbering = (tree: Tree, touched: number[]) => void;
+export type Markers = (tree: Tree, from: number, start: number) => void;
+let numbering: Numbering | undefined, markersWanted: Markers | undefined;
+export function setNumbering(number: Numbering, wanted: Markers): void { numbering = number; markersWanted = wanted; }
 export class Tree {
   book: StyleBook;
   composer: Composer;
@@ -204,6 +222,10 @@ export class Tree {
   natives: Place[] = [];
   // The modals, the first one that opened under the others, with those on their way out (`modals.ts`).
   tops: Top[] = [];
+  // Told of the <select> elements (`select.ts`).
+  choices: Choices | undefined = undefined;
+  // The lists, whose items `ordinals.ts` numbers.
+  numbered: Place[] = [];
   lostNatives: NativeHeld[] = [];
   now = 0;
   // The last field that asks for the focus when it appears.
@@ -224,6 +246,8 @@ export class Tree {
         const place = this.addPlace(P_ELEMENT, node, element, kindOfNode(node), undefined);
         if (element.tagName === "img") { place.picture = this.composer.picture; this.settled = -1; }
         if (element.tagName === "dialog" && (mem.readI32(node, N_BITS) & B_TOP) !== 0) { place.held = true; this.tops.push({ place, had: undefined, open: false }); }
+        if (this.choices !== undefined && (element.tagName === "select" || element.tagName === "input")) this.choices.met(place);
+        if (numbering !== undefined && isList(element.tagName)) this.numbered.push(place);
         if (element.props.mount !== undefined) { place.native = newNative(element.props.mount); this.natives.push(place); }
       }
     });
@@ -269,6 +293,7 @@ export class Tree {
     this.places = [];
     this.leaving = [];
     if (!this.loose) this.letGo();
+    forgetList(this.root, nodeEnd());
     undoNodes(this.root);
   }
 
@@ -280,7 +305,7 @@ export class Tree {
     const p = e.props;
     if (p.mount !== undefined) return true;
     if (this.book.sheet.turns && hearsMotion(e)) return true;
-    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || p.tabIndex !== undefined || " button input textarea label details summary dialog ".includes(` ${e.tagName} `) || isLink(e);
+    return p.leaveClassName !== undefined || p.onClick !== undefined || p.onPress !== undefined || p.onScroll !== undefined || p.onLayout !== undefined || p.onSubmit !== undefined || p.tabIndex !== undefined || hasPlace(e.tagName) || (e.tagName === "li" && e.props.value !== undefined) || isLink(e);
   }
   // The place of an element, by the number of its node.
   placeOf(node: number): Place | undefined {
@@ -348,8 +373,8 @@ export class Tree {
   // The rows of a list. One in place of another goes on where that one was.
   list(source: UINode, parent: number, kind: StyleKind, above: SelectorNode | undefined): boolean {
     if (!isElement(source) || !isListContent(source)) return false;
-    // In a grid the boxes that stand for the rows not in view would take cells.
-    if ((mem.readI32(styleOf(parent), S_FLAGS) & F_GRID) !== 0) return false;
+    // In a grid the boxes that stand for the rows not in view would take cells, and in a table they would not widen the columns.
+    if ((mem.readI32(styleOf(parent), S_FLAGS) & (F_GRID | F_TABLE)) !== 0) return false;
     let old: ListRows | undefined = undefined;
     for (const place of this.pool) if (place.rows !== undefined && place.rows.content.scrollOwner === source.scrollOwner) { old = place.rows; place.rows = undefined; }
     const place = this.addPlace(P_LIST, nodeEnd(), source, kind, above);
@@ -556,6 +581,8 @@ export class Tree {
     const place = this.pool[index]!, first = addressOf(place.node), at = newNodes(place.count), end = place.node + place.count, shift = numberOfNode(at) - place.node;
     mem.copy(at, first, place.count * NODE);
     mem.copy(nodeKinds + numberOfNode(at) * 4, nodeKinds + place.node * 4, place.count * 4);
+    // The items in it may be in another order now.
+    this.composer.marked = true;
     for (let n = first; n < first + place.count * NODE; n += NODE) { mem.writeI32(n, N_TEXT, 0); mem.writeI32(n, N_EXTRA, 0); }
     let outside = false;
     for (let c = at; c < nodeEnd(); c += mem.readI32(c, N_SPAN) * NODE) {
@@ -697,6 +724,7 @@ export class Tree {
     measureText(t, cased(text, style.letterCase), style.face, style.white);
     if (!this.composer.plain) place.content = value;
     this.touched.push(place.node);
+    this.choices?.rewritten(place.node, 1);
     return true;
   }
 
@@ -725,6 +753,7 @@ export class Tree {
     releaseNodes(first, first + old * NODE);
     moveIn(start, old, from, count);
     for (let c = first; c < first + count * NODE; c += mem.readI32(c, N_SPAN) * NODE) mem.writeI32(c, N_UP, (c - parent) / NODE);
+    if (delta < 0) this.composer.marked = true;
     // The lists of `layoutTouched` are the same when nothing of them was here, nothing is, and nothing after it went elsewhere.
     if (delta !== 0 || this.fresh.length !== had.length || had.some(isListed) || this.fresh.some(isListed)) this.moved = true;
     this.putFresh(low, high, start - from, delta);
@@ -737,6 +766,8 @@ export class Tree {
     if (beside) this.beside(parent);
     for (const leaver of leavers) this.stay(leaver, leaver.parent >= from ? leaver.parent + start - from : leaver.parent);
     scratchReset(mark);
+    this.choices?.rewritten(start, count);
+    markersWanted?.(this, from, start);
     if (place.siblings === siblings) return;
     // The elements around it may match other rules now: whatever holds their parent is written again.
     let around = place.outer;
@@ -811,7 +842,9 @@ export class Tree {
   // Whether something can happen to an element of this kind, whatever the app asks of it.
   happens(node: number): boolean {
     const kind = kindOfNode(node);
-    return kind.reacts !== 0 || kind.style.until > 0 || kind.style.turns !== undefined || (mem.readI32(styleOf(node), S_FLAGS) & (F_PAN_X | F_PAN_Y)) !== 0;
+    return kind.reacts !== 0 || kind.style.until > 0 || kind.style.turns !== undefined || (mem.readI32(styleOf(node), S_FLAGS) & (F_PAN_X | F_PAN_Y)) !== 0
+      // A gesture stops at a box that keeps its scroll, so it has to find it, also one that hides what goes past.
+      || keptScroll(styleOf(node)) !== 0;
   }
   // The elements among these places that stay a little longer than the app has them, copied to the scratch. `fresh`: what replaces them.
   leavers(had: Place[], parent: number, first: number, fresh: number): Leaver<Place>[] {
@@ -871,6 +904,7 @@ export class Tree {
     if (next < 0) next = this.places.length;
     this.places.splice(next, 0, ...places);
     this.leaving.push(root);
+    this.composer.marked = true;
     this.settleParents(p, addressOf(start + count), count, true);
     this.touched.push(parent);
     this.moved = true;
@@ -892,6 +926,8 @@ export class Tree {
     const n = addressOf(root.node), end = root.node + mem.readI32(n, N_SPAN), moved: number[] = [], at = this.places.indexOf(root);
     this.rest(at, end, this.places);
     restyle(this.book, n, this.book.kindWith(kindOfNode(n), kindOfNode(n - mem.readI32(n, N_UP) * NODE), extra), moved);
+    // One that leaves gets no marker now.
+    unmarked.length = 0;
     this.follow(at, end, this.places, true);
     forgetInk(n, this.root);
     if (moved.length > 0) this.relayout(n, moved);
@@ -926,6 +962,7 @@ export class Tree {
     this.settleParents(parent, addressOf(start), -count, false);
     this.touched.push(numberOfNode(parent));
     this.moved = true;
+    this.composer.marked = true;
   }
   // Those whose animation ended go, or every one.
   endLeaving(all: boolean): void { for (const root of this.leaving.slice()) if (all || !this.stillMoves(root)) this.takeOut(root); }
@@ -975,19 +1012,21 @@ export class Tree {
       const old = from[i]!, e = old.element;
       if (old.kept || e === undefined) continue;
       const states = (old.inside.node.stateBits ?? 0) & SELECTOR_STATE_INTERACTION_MASK;
-      if (old.x === 0 && old.y === 0 && states === 0 && old.picture === 0 && old.motion === undefined && old.changes === undefined && old.inside.style.turns === undefined && old.checked === undefined && old.box === undefined && !old.held && old.native === undefined && this.eager === undefined) continue;
+      if (old.x === 0 && old.y === 0 && states === 0 && (e.tagName !== "select" || old.field === "") && old.picture === 0 && old.motion === undefined && old.changes === undefined && old.inside.style.turns === undefined && old.checked === undefined && old.box === undefined && !old.held && old.native === undefined && this.eager === undefined) continue;
       const next = to[this.twinIn(i, from, to, twins)];
       if (next === undefined) continue;
       if (this.eager === next) this.eager = undefined;
       if (next.picture === old.picture) next.heard = old.heard;
       if (old.native !== undefined && next.native !== undefined) carryNative(old.native, next.native);
       next.bars = old.bars;
+      // The option a person chose of an uncontrolled <select>.
+      if (e.tagName === "select") next.field = old.field;
       next.box = old.box;
       next.x = old.x;
       next.y = old.y;
       // What the app says now of a <details> is stronger than what the person did, when it is something else than before.
       if (old.checked !== undefined && openOf(e) === openOf(next.element!)) {
-        const bit = e.tagName === "details" ? SELECTOR_STATE_OPEN : SELECTOR_STATE_CHECKED;
+        const bit = e.tagName === "details" || e.tagName === "select" ? SELECTOR_STATE_OPEN : SELECTOR_STATE_CHECKED;
         next.checked = old.checked;
         this.restate(next, old.checked ? bit : 0, bit, to, false);
       }
@@ -1011,6 +1050,7 @@ export class Tree {
     forgetInk(n, this.root);
     if (moved.length > 0) this.relayout(n, moved);
     if (this.book.sheet.beside !== 0) this.beside(n - mem.readI32(n, N_UP) * NODE);
+    markersWanted?.(this, 0, 0);
     return true;
   }
   // Whether one of these elements has a state that those after it look at.
@@ -1094,7 +1134,10 @@ export class Tree {
       staleUpTo(at, parent);
       // The inlines it is in have no lines if it was all they had.
       for (let p = at; p > n;) { p -= mem.readI32(p, N_UP) * NODE; if ((mem.readI32(styleOf(p), S_FLAGS) & (F_INLINE | F_ATOMIC)) !== F_INLINE) break; unplace(p); }
-      if ((mem.readI32(styleOf(at), S_FLAGS) & (F_ABSOLUTE | F_FIXED)) !== 0) outside = true;
+      if ((mem.readI32(styleOf(at), S_FLAGS) & (F_ABSOLUTE | F_FIXED)) === 0) continue;
+      outside = true;
+      // Those between it and `n` have to say so too, or `out-of-flow.ts` goes past them.
+      for (let p = at; p > n;) { p -= mem.readI32(p, N_UP) * NODE; mem.writeI32(p, N_BITS, mem.readI32(p, N_BITS) | B_OUTSIDE); }
     }
     this.settleParents(parent, n + mem.readI32(n, N_SPAN) * NODE, 0, outside);
     return outside;
@@ -1178,6 +1221,7 @@ export class Tree {
     // Their records went with the rest.
     for (const place of old) { place.motion = undefined; place.changes = undefined; this.drop(place); }
     this.besideAll(this.places);
+    markersWanted?.(this, 0, 0);
     this.touched = [];
     layoutTree(this.root, width * PX, height * PX);
     this.layout();
@@ -1486,6 +1530,7 @@ export class Tree {
     rows.was = start;
     rows.wasEnd = end;
     this.moved = true;
+    this.composer.marked = true;
     return true;
   }
   // The rows with the places from LOW to HIGH go. The last one ends where the node END starts.
@@ -1557,7 +1602,7 @@ export class Tree {
     this.laid += 1;
     this.unsnapped = anySnaps;
     forgetRooms();
-    const width = this.width * PX, height = this.height * PX, touched = this.touched;
+    const width = this.width * PX, height = this.height * PX, touched = this.touched, numbers = this.numbered.length > 0 && this.composer.marked;
     if (this.moved) {
       forgetLastFragment();
       clearScrolls();
@@ -1575,6 +1620,7 @@ export class Tree {
       }
       this.moved = false;
     }
+    if (numbers) numbering?.(this, touched);
     this.touched = [];
     if (touched.length <= FEW) { for (const node of touched) layoutChange(this.root, addressOf(node), width, height); return; }
     for (const node of touched) {
@@ -1617,6 +1663,7 @@ function hearsMotion(e: UIElement): boolean {
 export let candidatesSeen = 0;
 // Goes up each time a place, of any tree, is marked to be written again: a tree that saw them all has none to look for.
 let marks = 0;
+export function writeAgain(place: Place): void { place.again = true; marks += 1; }
 // How many places were asked whether they changed, for the tests.
 export let placesLooked = 0;
 // Below 2^53 when multiplied by 31.

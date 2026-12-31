@@ -29,8 +29,12 @@ woven when a source of the program or of a runtime has a regex literal, names
   Names in `runtime/property-names.ts`; table made by
   `scripts/generate/gen-unicode-tables.ts`.
 
-Indices are in UTF-16 units. Not yet: `input`/`groups` on match arrays and
-`groups` on `indices`, the other Unicode properties (`Script=`,
+`m.groups` is in `runtime/groups.ts`, woven only when a source reads it (`nativeRegExp.groups`). `exec` calls it
+to keep them, and the feature takes that call out of every other program (`withoutGroups`), which then has the runtime it had. The object is kept where the match keeps its `indices`, and it has no prototype.
+Checked against Node: `language_regexp_groups` (+`_o2`).
+
+Indices are in UTF-16 units. Not yet: `input` on match arrays,
+`groups` on `indices` and as the last argument of the function of `replace`, the other Unicode properties (`Script=`,
 `Alphabetic`…), full case folding, the `v` flag.
 
 Contract: `feature.contract.json`.

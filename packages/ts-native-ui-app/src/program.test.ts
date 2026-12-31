@@ -22,6 +22,15 @@ test("the program registers the fonts and the svg files the app names, before th
   expect(ready).toContain('__ntui_svg_asset_register("assets/box.svg"');
 });
 
+test("the files of one face are registered as one font, by the name its face asks for", () => {
+  const [program] = createProgram({ entryPath: join(root, "fixtures/screens/icon-fonts/ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+  const fonts = [...program!.source.matchAll(/^  __ntui_register_app_font_bake\("([^"]*)"/gm)].map((found) => found[1]!), faces = [...program!.source.matchAll(/^  __ntui_app_face\("([^"]*)", 400, "normal", "([^"]*)"\)/gm)];
+  expect(faces.map((found) => found[1]!)).toEqual(["Icons", "Icons Woff", "Icons Ttf", "Parts", "Both"]);
+  expect(faces.map((found) => found[2]!)).toEqual(fonts);
+  expect(fonts[4]).toBe("./assets/fonts/text-latin.ttf + ./assets/fonts/text-latin-ext.woff2");
+  expect(program!.source.indexOf("  showIconWords();")).toBeLessThan(program!.source.indexOf("  __ntui_register_app_font_bake("));
+});
+
 // Reading the stylesheet on the device cost more than drawing the first screen.
 test("the program has the stylesheet read, not its text", () => {
   const app = mkdtempSync(join(tmpdir(), "ntui-program-"));
@@ -99,4 +108,41 @@ test("the program of iOS ends by giving the thread to its window, and the other 
   expect(of("ios").trim().split("\n").at(-1)).toMatch(/^runWindow\(shown, /);
   expect(of("ios-simulator")).toBe(of("ios"));
   for (const platform of ["darwin", "windows", "android"] as const) expect(of(platform)).not.toContain("ts-native-ui-ios");
+});
+
+test("the bar of the system is painted only in an app that asks for it, and by each system its way", () => {
+  const programOf = (bar: string, platform: "darwin" | "windows" | "ios"): string => {
+    const app = mkdtempSync(join(tmpdir(), "ntui-program-"));
+    writeFileSync(join(app, "ui.tsx"), `import { AppBar } from "@meedwire/ts-native-ui";\nexport default function App() { return ${bar}; }`);
+    return createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform, env: {} })[0]!.source;
+  };
+  const has = (source: string): boolean[] => ["@meedwire/ts-native-ui-macos/src/system-bar.ts", "@meedwire/ts-native-ui-windows/src/system-bar.ts", "startSystemBar(shown);", "shown.strips = barStrips;"].map((part) => source.includes(part));
+  expect(has(programOf("<AppBar system />", "darwin"))).toEqual([true, false, true, false]);
+  expect(has(programOf("<AppBar system />", "windows"))).toEqual([false, true, true, false]);
+  expect(has(programOf("<AppBar system />", "ios"))).toEqual([false, false, false, true]);
+  expect(has(programOf("<AppBar />", "darwin"))).toEqual([false, false, false, false]);
+});
+
+test("a table, a <select> or a list that only a package draws goes in, and a package that draws none brings nothing", () => {
+  const app = mkdtempSync(join(tmpdir(), "ntui-program-")), grid = join(app, "node_modules/some-grid");
+  mkdirSync(join(grid, "src"), { recursive: true });
+  writeFileSync(join(app, "package.json"), '{ "dependencies": { "some-grid": "*" } }');
+  writeFileSync(join(grid, "src/index.ts"), 'export { Grid } from "./grid";');
+  writeFileSync(join(app, "ui.tsx"), 'import { signal } from "@meedwire/ts-native-ui";\nimport { Grid } from "some-grid";\nexport default function App() { return <Grid />; }');
+  const lays = (tag: string, uses = "@meedwire/ts-native-ui", call = "useTables"): boolean => {
+    writeFileSync(join(grid, "package.json"), JSON.stringify({ name: "some-grid", main: "./src/index.ts", peerDependencies: { [uses]: "*" } }));
+    writeFileSync(join(grid, "src/grid.tsx"), `export function Grid() { return <${tag} />; }`);
+    const [program] = createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+    return program!.source.includes(`  ${call}();`);
+  };
+  // One that does not use the UI is not read: an app has many of them.
+  expect([lays("table"), lays("table", "@any-scope/ts-native-ui"), lays("div"), lays("table", "zod")]).toEqual([true, true, false, false]);
+  expect([lays("select", "react", "useSelects"), lays("ol", "react", "useLists"), lays("div", "react", "useSelects"), lays("div", "react", "useLists"), lays("legend", "react", "useLegends"), lays("div", "react", "useLegends")]).toEqual([true, true, false, false, true, false]);
+  // A date field asks for both, with the words of the language; a field whose type is written elsewhere, for nothing.
+  const fields = (input: string): string => {
+    writeFileSync(join(grid, "src/grid.tsx"), `export function Grid() { return ${input}; }`);
+    const [program] = createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+    return ["useDates(", "useSelects()", 'DateTimeFormat("en-GB")'].map((said) => String(program!.source.includes(said))).join();
+  };
+  expect([fields('<input type="date" />'), fields('<><input type="time" /><select /></>'), fields('<input type={"text"} />'), fields('<input type="date" title={new Intl.NumberFormat("pt-BR").format(1)} />')]).toEqual(["true,false,true", "true,false,true", "false,false,false", "true,false,false"]);
 });

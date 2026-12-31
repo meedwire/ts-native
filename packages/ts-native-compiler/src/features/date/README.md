@@ -41,14 +41,14 @@ rewritten by a pass that only reaches the user program.
 
 ## Locale strings
 
+With a language they are of `features/intl`. Without any argument,
 `toLocaleString`, `toLocaleDateString` and `toLocaleTimeString` answer in the
 en-US shape (`3/10/2024`, `9:34:56 AM`) on every host and under every `LANG`.
 The exact answer for another locale is a CLDR table, which lives in ICU and is
 not linked here; reading the platform locale instead would mean naming the
 `LC_*` constants, and those differ between macOS, glibc and bionic — a silent
 wrong answer on the device is worse than a documented one. A small-icu build of
-node makes the same trade. Format receipts from the field getters, which are
-exact in every zone.
+node makes the same trade.
 
 ## Coercion
 

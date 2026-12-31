@@ -73,7 +73,7 @@ variável como `string`.
 
 `unicode.ts` lê a chamada dos outros e escolhe o runtime: `normalize.ts` (NFC e NFD), `normalize-compat.ts` (NFKC, NFKD ou forma que só se sabe em execução) ou
 `collate.ts` (`localeCompare`). Só entra no programa o que ele usa, tabelas inclusive (`unicode.test.ts`). O que não daria a resposta do Node não compila:
-outro idioma, idioma que só se sabe em execução, e opções que não sejam `sensitivity` e `numeric` escritas na chamada.
+outro idioma (o espanhol é de `features/intl`), idioma que só se sabe em execução, e opções que não sejam `sensitivity` e `numeric` escritas na chamada.
 
 As tabelas (`unicode-*.ts`) são geradas por `bun run scripts/generate/gen-unicode-tables.ts`, sem baixar nada. A normalização e a caixa são medidas pelo JavaScript do
 Bun e do Node, que têm de concordar em todo code point. Os pesos da ordem vêm do ICU do macOS (`scripts/generate/unicode-collation.ts`, só roda num Mac) e

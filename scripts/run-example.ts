@@ -15,7 +15,7 @@ import { existsSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { androidActivity, androidHost, buildAndroidApp, buildIosApp, buildMacApp, buildWindowsApp, developAndroidApp, developIosApp, developMacApp, openAndroidApp, openIosApp, openMacApp, shootMacApp, type OptLevel } from "../packages/ts-native-ui-app/src/hosts.ts";
-import { MANIFEST_FILE, readManifest } from "../packages/ts-native/src/project.ts";
+import { iconFor, MANIFEST_FILE, parsePlatform, readManifest } from "../packages/ts-native/src/project.ts";
 import { appFolder } from "./lib/app-folder.ts";
 import { compileCommand, remoteWanted } from "./lib/compile-cmd.ts";
 
@@ -27,7 +27,8 @@ const root = resolve(import.meta.dir, ".."), example = values.example ?? stop("-
 const found = [values.entry ?? "ui.tsx", "main.tsx"].find((name) => existsSync(resolve(folder, name))) ?? stop(`an entry in ${relative(root, folder)}`);
 const about = existsSync(resolve(folder, MANIFEST_FILE)) ? readManifest(folder) : undefined;
 const out = resolve(values.out ?? `artifacts/${example}/${platform}`), id = values.id ?? about?.id ?? `dev.nativets.example.${example.replace(/\W/g, "").toLowerCase()}`;
-const app = { entry: resolve(folder, found), out, name: values.name ?? about?.title ?? example, id, opt: oneOf(values["opt-level"], ["O2", "O1", "O0"]) satisfies OptLevel, ...(about?.icon ? { icon: resolve(folder, about.icon) } : {}), ...(about?.android ? { android: about.android } : {}), ...(remoteWanted() ? { compileWith: compileCommand() } : {}) };
+const icon = about && iconFor(about, parsePlatform(platform));
+const app = { entry: resolve(folder, found), out, name: values.name ?? about?.title ?? example, id, opt: oneOf(values["opt-level"], ["O2", "O1", "O0"]) satisfies OptLevel, ...(icon ? { icon: resolve(folder, icon) } : {}), ...(about?.android ? { android: about.android } : {}), ...(remoteWanted() ? { compileWith: compileCommand() } : {}) };
 
 if (values.live) {
   if (platform !== "macos" && platform !== "android" && platform !== "ios") stop("--platform=macos|android|ios with --live");

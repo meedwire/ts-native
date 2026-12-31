@@ -37,6 +37,7 @@ const MATH_PUSH_LH = 18;
 // arg: 0 para o mais perto (no meio, para cima), 1 para cima, 2 para baixo, 3 para o zero.
 export const MATH_ROUND = 19;
 export const MATH_ABS = 20;
+const MATH_PUSH_EX = 21;
 const MATH_HEADER = 3;
 const MATH_MAX_DEPTH = 32;
 
@@ -50,6 +51,8 @@ interface MathState {
   failed: boolean;
   relative: boolean;
   percent: boolean;
+  // Inside a function of angles, where an angle is a number in radians.
+  angles: boolean;
 }
 
 // Tipos de operando: 0 numero, 1 dimensao.
@@ -81,8 +84,10 @@ export function startsWithMathFunction(text: string): boolean {
 }
 
 // A funcao que comeca em `at`: o lugar dela na lista, ou -1.
-const mathFunctions: string[] = ["calc(", "min(", "max(", "clamp(", "round(", "abs("];
-const FN_CALC = 0, FN_CLAMP = 3, FN_ROUND = 4, FN_ABS = 5;
+const mathFunctions: string[] = ["calc(", "min(", "max(", "clamp(", "round(", "abs(", "sqrt(", "pow(", "sin(", "cos(", "tan("];
+const FN_CALC = 0, FN_CLAMP = 3, FN_ROUND = 4, FN_ABS = 5, FN_SQRT = 6, FN_POW = 7, FN_SIN = 8;
+// The units of an angle, and what each is in radians.
+const angleUnits: string[] = ["deg", "rad", "grad", "turn"], radians: number[] = [Math.PI / 180, 1, Math.PI / 200, Math.PI * 2];
 const mathFunctionCodes: number[] = [0, MATH_MIN, MATH_MAX, MATH_CLAMP, MATH_ROUND, MATH_ABS];
 function mathFunctionAt(text: string, at: number): number {
   for (let i = 0; i < mathFunctions.length; i++) if (startsWithIgnoreCase(text, at, mathFunctions[i]!)) return i;
@@ -110,9 +115,9 @@ export function roundTo(value: number, step: number, mode: number): number {
 }
 
 // As unidades: das absolutas, por quanto se multiplica e divide para dar px; das outras, a operacao que empilha.
-const mathUnits: string[] = ["px", "pt", "in", "cm", "mm", "q", "pc", "%", "em", "rem", "vw", "vh", "vmin", "vmax", "ch", "lh"];
+const mathUnits: string[] = ["px", "pt", "in", "cm", "mm", "q", "pc", "%", "em", "rem", "vw", "vh", "vmin", "vmax", "ch", "lh", "ex"];
 const mathUnitTimes: number[] = [1, 4, 96, 96, 96, 96, 16], mathUnitOver: number[] = [1, 3, 1, 2.54, 25.4, 101.6, 1];
-const mathUnitCodes: number[] = [MATH_PUSH_PERCENT, MATH_PUSH_EM, MATH_PUSH_REM, MATH_PUSH_VW, MATH_PUSH_VH, MATH_PUSH_VMIN, MATH_PUSH_VMAX, MATH_PUSH_CH, MATH_PUSH_LH];
+const mathUnitCodes: number[] = [MATH_PUSH_PERCENT, MATH_PUSH_EM, MATH_PUSH_REM, MATH_PUSH_VW, MATH_PUSH_VH, MATH_PUSH_VMIN, MATH_PUSH_VMAX, MATH_PUSH_CH, MATH_PUSH_LH, MATH_PUSH_EX];
 
 // Valor numerico com unidade opcional. Devolve o tipo (0 numero, 1 dimensao) e empilha.
 function mathParseLeaf(state: MathState): number {
@@ -141,6 +146,11 @@ function mathParseLeaf(state: MathState): number {
   state.pos = i;
   if (unit.length === 0) {
     mathEmit(state, MATH_PUSH_NUMBER, value);
+    return 0;
+  }
+  const angle = state.angles ? angleUnits.indexOf(unit) : -1;
+  if (angle >= 0) {
+    mathEmit(state, MATH_PUSH_NUMBER, value * radians[angle]!);
     return 0;
   }
   const kind = mathUnits.indexOf(unit);
@@ -180,6 +190,36 @@ function mathReadNumber(text: string): number {
   return sign * whole;
 }
 
+// `sqrt()`, `pow()` and the trigonometric ones take numbers, that have no unit that depends on the screen: they are worked out here, and the
+// program only has the result.
+function mathParseNumberFunction(state: MathState, kind: number, depth: number): number {
+  state.pos += mathFunctions[kind]!.length;
+  const around = state.angles;
+  state.angles = kind >= FN_SIN;
+  const values: number[] = [];
+  while (true) {
+    const from = state.code.length, argument = mathParseSum(state, depth + 1);
+    if (argument !== 0) return mathFail(state);
+    const program: number[] = [0, 0, 0];
+    for (let i = from; i < state.code.length; i++) program.push(state.code[i]!);
+    while (state.code.length > from) state.code.pop();
+    values.push(runMathProgram(program, emptyContext));
+    mathSkipWs(state);
+    const next = state.pos < state.text.length ? state.text.charCodeAt(state.pos) : 0;
+    state.pos += 1;
+    if (next === 41) break;
+    if (next !== 44) return mathFail(state);
+  }
+  state.angles = around;
+  if (values.length !== (kind === FN_POW ? 2 : 1)) return mathFail(state);
+  const value = values[0]!;
+  const out = kind === FN_SQRT ? Math.sqrt(value) : kind === FN_POW ? Math.pow(value, values[1]!) : kind === FN_SIN ? Math.sin(value) : kind === FN_SIN + 1 ? Math.cos(value) : Math.tan(value);
+  // Not a number, as of the root of a negative one: the declaration is not one.
+  if (out - out !== 0) return mathFail(state);
+  mathEmit(state, MATH_PUSH_NUMBER, out);
+  return 0;
+}
+
 // <fator> := numero[unidade] | ( <soma> ) | calc( <soma> ) | min( ... ) | max( ... ) | clamp( ... ) | round( ... ) | abs( ... )
 function mathParseFactor(state: MathState, depth: number): number {
   if (depth > MATH_MAX_DEPTH) return mathFail(state);
@@ -196,6 +236,7 @@ function mathParseFactor(state: MathState, depth: number): number {
     return inner;
   }
   const kind = mathFunctionAt(state.text, state.pos);
+  if (kind >= FN_SQRT) return mathParseNumberFunction(state, kind, depth);
   if (kind >= 0) {
     state.pos += mathFunctions[kind]!.length;
     const rounding = kind === FN_ROUND ? mathRounding(state) : 0;
@@ -274,7 +315,7 @@ function mathParseSum(state: MathState, depth: number): number {
 function compileMath(raw: string): number[] | null {
   const text = trim(raw);
   if (!isMathFunctionText(text)) return null;
-  const state: MathState = { text, pos: 0, code: [], failed: false, relative: false, percent: false };
+  const state: MathState = { text, pos: 0, code: [], failed: false, relative: false, percent: false, angles: false };
   const type = mathParseFactor(state, 0);
   if (type < 0 || state.failed) return null;
   mathSkipWs(state);
@@ -296,6 +337,7 @@ export interface MathContext {
   viewportHeight: number;
   zeroWidth: number;
   lineHeight: number;
+  xHeight: number;
 }
 
 // Avalia o programa. Pilha local pequena; so roda no caminho do layout quando ha relativo.
@@ -316,6 +358,7 @@ function runMathProgram(program: number[], ctx: MathContext): number {
     else if (op === MATH_PUSH_VMAX) stack.push(((ctx.viewportWidth > ctx.viewportHeight ? ctx.viewportWidth : ctx.viewportHeight) * arg) / 100);
     else if (op === MATH_PUSH_CH) stack.push(ctx.zeroWidth * arg);
     else if (op === MATH_PUSH_LH) stack.push(ctx.lineHeight * arg);
+    else if (op === MATH_PUSH_EX) stack.push(ctx.xHeight * arg);
     else if (op >= MATH_ADD && op <= MATH_DIV) {
       const right = stack.pop() ?? 0;
       const left = stack.pop() ?? 0;
@@ -363,7 +406,7 @@ export function internMathProgram(raw: string, program: number[]): number {
   return mathPrograms.length - 1;
 }
 
-const emptyContext: MathContext = { basis: 0, fontSize: 0, rootFontSize: 0, viewportWidth: 0, viewportHeight: 0, zeroWidth: 0, lineHeight: 0 };
+const emptyContext: MathContext = { basis: 0, fontSize: 0, rootFontSize: 0, viewportWidth: 0, viewportHeight: 0, zeroWidth: 0, lineHeight: 0, xHeight: 0 };
 
 // Funcao matematica com resultado DIMENSAO (comprimento/porcentagem). null = invalida ou de
 // outro tipo. Absoluta: devolve `px` direto; senao, o valor sentinela `calc`.
@@ -397,8 +440,10 @@ export function evaluateMathValue(
   // A largura do `0` da fonte (`ch`).
   zeroWidth: number,
   lineHeight: number,
+  // The height of the `x` (`ex`).
+  xHeight: number,
 ): number {
-  const ctx: MathContext = { basis, fontSize, rootFontSize, viewportWidth, viewportHeight, zeroWidth, lineHeight };
+  const ctx: MathContext = { basis, fontSize, rootFontSize, viewportWidth, viewportHeight, zeroWidth, lineHeight, xHeight };
   return runMathProgram(programAt(index), ctx);
 }
 

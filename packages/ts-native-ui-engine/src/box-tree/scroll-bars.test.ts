@@ -1,5 +1,5 @@
 // The mouse on a scroll bar: it shows and grows when the mouse gets to it, goes where it is taken, and what is under it is not touched.
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { mem } from "native:mem";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { type UINode } from "@meedwire/ts-native-ui";
@@ -10,6 +10,9 @@ import { Q_FILL, QUAD } from "./paint";
 import { POINTER_CANCEL, POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "./screen";
 import { PX } from "./tables";
 import { P_ELEMENT, type Place } from "./tree";
+
+// A page left open would show styles that another test starts over.
+afterAll(() => { clearTree(); });
 
 const quads = reserveRegion(4000 * QUAD), THUMB = 0xff010101;
 let clock = 1000, clicks: string[] = [];

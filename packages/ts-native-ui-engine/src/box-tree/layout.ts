@@ -1,7 +1,7 @@
 // The layout of every box. Sizes, blocks, lines and flex call one another, and modules cannot import in a circle, so they are
 // sections of one file.
 import { mem } from "native:mem";
-import { FRAGMENT, G_BASE, G_NEXT, G_Y, cutFragment, fragmentTable, freeFragments, newFragment, scratch, scratchMark, scratchReset, scratchTake } from "./fragments";
+import { FRAGMENT, G_BASE, G_NEXT, G_Y, cutFragment, stretchFragment, fragmentTable, freeFragments, newFragment, scratch, scratchMark, scratchReset, scratchTake } from "./fragments";
 import {
   GI_ALIGN, GI_ASCENT, GI_BARE, GI_COLUMN, GI_COLUMNS, GI_FLOOR, GI_JUSTIFY, GI_LEAST, GI_MB, GI_ML, GI_MOST, GI_MR, GI_MT, GI_NODE, GI_ORDER, GI_ROW, GI_ROWS, GI_SHIM, GI_SMALL,
   GI_SOLID, GI_WIDTH, GRID_ITEM, TRACK, TR_ASCENT, TR_AT, areaSize, columnCount, columnsBefore, liveTracks, openTracks, placeAcross, placeItems, placeTracks, repeatTimes, rowCount,
@@ -11,17 +11,17 @@ import {
   A_JUSTIFY_SELF, F_GRID, GRID_AREA_COLUMNS, GRID_AREA_ROWS, GRID_AUTO, GRID_COLUMNS, GRID_COUNT, GRID_FIRST, GRID_FLOW, GRID_JUSTIFY, GRID_REPEAT, GRID_ROWS, GRID_TRACK, GT_MAX, GT_MIN,
   CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_GRID, RARE_PLACE_X, RARE_PLACE_Y, S_PICTURE, gridTable, rareOf,
   AUTO, A_AROUND, A_AUTO, A_BASELINE, A_BETWEEN, A_CENTER, A_CONTENT, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_RAISE, A_SAFE_END, A_SELF, A_START, A_STRETCH,
-  A_TEXT, B_BREAK, B_ELEMENT, B_ESCAPES, B_FORCED, B_FREE, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, FIT_CONTENT, F_ABSOLUTE, F_ATOMIC,
-  F_BOTTOM_BASELINE, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_INLINE, F_MIDDLE, F_NONE, F_NOWRAP, F_PERCENT_EDGES, F_PLAIN_ITEM, F_PLAIN_LINE, F_RATIO_BORDER, F_RELATIVE,
+  A_TEXT, B_BREAK, B_ELEMENT, B_LENDS, B_ESCAPES, B_FORCED, B_FREE, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, FIT_CONTENT, F_ABSOLUTE, F_ATOMIC,
+  F_BOTTOM_BASELINE, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_INLINE, F_MIDDLE, F_NONE, F_NOWRAP, F_PERCENT_EDGES, F_PLAIN_ITEM, F_PLAIN_LINE, F_RATIO_BORDER, F_RELATIVE, F_TALL_APART,
   F_REVERSE, F_ROOT, F_WRAP, F_WRAP_REVERSE, MARGIN, MAX_CONTENT, MIN_CONTENT, NODE, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST,
-  N_MAX, N_MIN, N_SPAN, N_TEXT, N_UP, N_W, N_X, N_Y, R_BASELINE, R_BOTTOM, R_MIDDLE, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ASCENT, S_BASIS, S_BOTTOM,
+  N_MAX, N_MIN, N_SPAN, N_TEXT, N_UP, N_W, N_X, N_Y, R_BASELINE, R_BOTTOM, R_MIDDLE, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ASCENT, S_BASIS, S_BOTTOM, S_BT,
   S_COLUMN_GAP, S_DESCENT, S_DOWN, S_FLAGS, S_GROW, S_H, S_IB, S_IL, S_INDENT, S_IR, S_IT, S_LEFT, S_LINE, S_MAX_H, S_MAX_W, S_MB, S_MIN_H, S_MIN_W,
   S_ML, S_MR, S_MT, S_ORDER, S_RAISE, S_RATIO, S_RIGHT, S_ROW_GAP, S_SHRINK, S_TOP, S_UP, S_W, S_X_HALF, A_WHITE, clampSize, field, marginTable, newMargins,
-  PX, nodeTable, resolve, resolveFixed, resolveTall, styleOf, styleTable, whole,
+  F_TABLE, PART_BITS, PART_CAPTION, PX, S_PART, nodeTable, resolve, resolveFixed, styleOf, styleTable, whole,
 } from "./tables";
 import { HOLE } from "./pictures";
 import {
-  CUT_ANY, CUT_WORD, GLUED, PIECE, P_LETTERS, P_SPACE, P_WIDTH, lettersOf, spaceOf, spacesOf, WHITE_KIND, WHITE_PRE_WRAP, TEXT, TEXT_BREAKS, TEXT_LENT, lentBetween, lentLine, lentTall, lentUp, TEXT_LEADS, T_BITS, T_FIRST, T_LEAD, T_LETTERS, T_PIECES, T_WIDTH, pieceTable,
+  CUT_ANY, CUT_WORD, GLUED, PIECE, P_LETTERS, P_SPACE, P_WIDTH, lettersOf, spaceOf, spacesOf, WHITE_KIND, WHITE_PRE, WHITE_PRE_WRAP, TEXT, TEXT_BREAKS, TEXT_LENT, lentBetween, lentLine, lentTall, lentUp, TEXT_LEADS, T_BITS, T_FIRST, T_LEAD, T_LETTERS, T_PIECES, T_WIDTH, pieceTable,
   dotsLength, textLength, textTable, widestWord,
 } from "./text";
 
@@ -38,27 +38,30 @@ export function sizes(n: number): void {
     return;
   }
   const s = styleOf(n), flags = mem.readI32(s, S_FLAGS), text = mem.readI32(n, N_TEXT);
-  const insets = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR));
+  const insets = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)), framed = frames !== undefined && frames.hide(n);
   let least = 0, most = 0;
   if ((flags & F_YIELDS) !== 0) {
     most = mem.readI32(rareOf(s), RARE_NATURAL);
     if ((flags & F_KEEPS) !== 0) least = most;
   }
   else if (text !== 0) {
-    const record = textTable + text * TEXT;
-    most = textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s);
-    least = (flags & F_NOWRAP) !== 0 ? most : widestWord(record, s);
+    const record = textTable + text * TEXT, gaps = (flags & F_TABLE) !== 0 && tables !== undefined ? tables.around(s) : 0;
+    most = textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s) + gaps;
+    least = (flags & F_NOWRAP) !== 0 ? most : widestWord(record, s) + gaps;
   } else if ((flags & F_GRID) !== 0) {
     gridSizes(n, s);
     least = gridLeast;
     most = gridMost;
+  } else if ((flags & F_TABLE) !== 0 && tables !== undefined && tables.sizes(n, s)) {
+    least = tables.least;
+    most = tables.most;
   } else {
     const end = n + mem.readI32(n, N_SPAN) * NODE, flex = (flags & F_FLEX) !== 0, sum = flex && (flags & F_COLUMN) === 0;
     const gap = sum ? resolveFixed(mem.readI32(s, S_COLUMN_GAP)) : 0;
     let c = n + NODE, count = 0;
     while (c < end) {
       const cs = styleOf(c), cf = mem.readI32(cs, S_FLAGS);
-      if ((cf & (F_NONE | F_ABSOLUTE | F_FIXED)) !== 0) { c += mem.readI32(c, N_SPAN) * NODE; continue; }
+      if ((cf & (F_NONE | F_ABSOLUTE | F_FIXED)) !== 0 && ((cf & F_NONE) !== 0 || (mem.readI32(c, N_BITS) & B_LENDS) === 0)) { c += mem.readI32(c, N_SPAN) * NODE; continue; }
       if ((cf & F_INLINE) !== 0 && !flex) {
         inlineSizes(n, s, c, end, true);
         if (widestLine > least) least = widestLine;
@@ -85,9 +88,10 @@ export function sizes(n: number): void {
   mem.writeI32(n, N_MIN, (least > 0 ? least : 0) + insets);
   mem.writeI32(n, N_MAX, (most > 0 ? most : 0) + insets);
   mem.writeI32(n, N_BITS, mem.readI32(n, N_BITS) | B_SIZES | B_USED);
+  if (framed) frames?.widen(n, insets);
 }
 
-function fixedMargins(s: number): number {
+export function fixedMargins(s: number): number {
   const left = resolveFixed(mem.readI32(s, S_ML)), right = resolveFixed(mem.readI32(s, S_MR));
   return (left === AUTO ? 0 : left) + (right === AUTO ? 0 : right);
 }
@@ -105,15 +109,33 @@ export function contribution(n: number, s: number, least: boolean): number {
     else if (w === MAX_CONTENT) w = mem.readI32(n, N_MAX);
     else w = mem.readI32(n, least ? N_MIN : N_MAX);
   } else if (least && (mem.readI32(s, S_FLAGS) & F_YIELDS) !== 0) w = 0;
+  else if (tables !== undefined) w = withBeyond(n, w, false);
   w = clampSize(w, usedWidth(n, mem.readI32(s, S_MIN_W), AUTO, 0), usedWidth(n, mem.readI32(s, S_MAX_W), AUTO, 0));
   const edges = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR));
   return w < edges ? edges : w;
 }
 
+// A size said for `n`, with the part of its borders that is not in it: a table that shares them only knows them with its cells. Apart from where the
+// sizes are read, that is for every box.
+function withBeyond(n: number, v: number, tall: boolean): number { return tables === undefined ? v : v + tables.beyond(n, tall); }
+// A height word of `n`. Percentages in the vertical edges are of the container's width, not of its height, so a box with them (TALL_APART) keeps them
+// out of its height words; also a table whose borders are not in them.
+export function resolveTall(n: number, s: number, word: number, base: number): number {
+  const v = resolve(word, base);
+  if (v <= FIT_CONTENT || (mem.readI32(s, S_FLAGS) & F_TALL_APART) === 0) return v;
+  if ((mem.readI32(s, S_FLAGS) & F_TABLE) !== 0) return withBeyond(n, v + tallEdges(n, s), true);
+  return v + tallEdges(n, s);
+}
+function tallEdges(n: number, s: number): number {
+  const container = mem.readI32(n, N_CONTAINER), width = container === AUTO ? 0 : container;
+  return resolve(mem.readI32(s, S_IT), width) + resolve(mem.readI32(s, S_IB), width);
+}
+
 // A width word as a number; keywords read the intrinsic sizes. AUTO stays AUTO.
 export function usedWidth(n: number, word: number, base: number, available: number): number {
   const v = resolve(word, base);
-  if (v > FIT_CONTENT || v === AUTO) return v;
+  if (v === AUTO) return v;
+  if (v > FIT_CONTENT) return tables === undefined ? v : withBeyond(n, v, false);
   sizes(n);
   const least = mem.readI32(n, N_MIN), most = mem.readI32(n, N_MAX);
   if (v === MIN_CONTENT) return least;
@@ -161,6 +183,20 @@ export function naturalHeight(n: number, w: number): number {
 let plainPaths = 1;
 export function setPlainPaths(on: number): void { plainPaths = on; }
 
+// How a table is laid out, in the apps that have one. SIZES: the widths of the contents, in LEAST and MOST; false for a box laid out as a block.
+// AROUND: the px beside a text that is all there is in a box of a table. REACHES: as in `update.ts`, for a box of a table.
+// CELLIN: the cell after LAST that starts in a column, 0 when there is none, and in X and Y where it is from the box of the column.
+// DRESSED: the style of a box with what it has of the borders that the cells share, AGAIN when its table was not the last one asked. FORGET: gives back what a table has outside its record. FRAMES, PAINT:
+// whether a table has such borders, and their quads. BELOW: the height of the captions after the rows of one that has them.
+export interface TableLayout { least: number; most: number; sizes(n: number, s: number): boolean; beyond(n: number, tall: boolean): number; around(s: number): number; arrange(n: number, s: number, w: number, h: number): number; reaches(n: number): boolean; dressed(n: number, again: boolean): number; forget(n: number): void; frames(n: number): boolean; paint(n: number, x: number, y: number, space: number): void; below(grid: number): number; x: number; y: number; cellIn(col: number, last: number): number }
+export let tables: TableLayout | undefined;
+export function setTables(layout: TableLayout): void { tables = layout; }
+// The box with a child on its top border, in the apps that have one (`legend.ts`). HIDE and WIDEN are around the widths of the contents, OPEN and
+// SHUT around their arrangement, where OPEN says how much of the child goes past the border, -1 when the box has none. PAINT: whether it painted the box.
+export interface Frames { hide(n: number): boolean; widen(n: number, insets: number): void; open(n: number, s: number, w: number): number; shut(n: number, s: number, w: number, h: number, tall: number, extra: number): number; paint(n: number, s: number, look: number, x: number, y: number, w: number, h: number, space: number): boolean }
+export let frames: Frames | undefined;
+export function setFrames(by: Frames): void { frames = by; }
+
 // How many boxes had their inside arranged since the start, for the tests of cost.
 export let boxesArranged = 0;
 export function settle(n: number, w: number, h: number): number {
@@ -178,13 +214,17 @@ export function settle(n: number, w: number, h: number): number {
   mem.writeI32(n, N_W, w);
   mem.writeI32(n, N_BITS, (bits & ~(B_STALE | B_FORCED | B_FREE | B_THROUGH | B_ESCAPES | B_PERCENT | B_LEARNED)) | (h === AUTO ? 0 : B_FORCED));
   boxesArranged += 1;
-  let tall = AUTO;
-  if ((flags & (F_FLEX | F_GRID)) === 0) tall = flow(n, s, flags, w, h);
-  else if ((flags & F_GRID) !== 0) tall = grid(n, s, w, h);
+  let tall = AUTO, held = h;
+  const extra = frames === undefined ? -1 : frames.open(n, s, w);
+  if (extra >= 0 && h !== AUTO) held = overEnds(n, s, h - extra);
+  if ((flags & (F_FLEX | F_GRID | F_TABLE)) === 0) tall = flow(n, s, flags, w, held);
+  else if ((flags & F_TABLE) !== 0) tall = tables === undefined || (mem.readI32(s, S_PART) & PART_BITS) <= PART_CAPTION ? flow(n, s, flags, w, held) : tables.arrange(n, s, w, held);
+  else if ((flags & F_GRID) !== 0) tall = grid(n, s, w, held);
   else {
-    if ((flags & F_PLAIN_LINE) !== 0 && plainPaths !== 0) tall = plainFlex(n, s, flags, w, h);
-    if (tall === AUTO) tall = flex(n, s, w, h);
+    if ((flags & F_PLAIN_LINE) !== 0 && plainPaths !== 0) tall = plainFlex(n, s, flags, w, held);
+    if (tall === AUTO) tall = flex(n, s, w, held);
   }
+  if (extra >= 0 && frames !== undefined) tall = frames.shut(n, s, w, h, tall, extra);
   if (h === AUTO) {
     mem.writeI32(n, N_AUTO, tall);
     mem.writeI32(n, N_H, tall);
@@ -359,14 +399,14 @@ function flow(n: number, s: number, flags: number, w: number, h: number): number
 }
 
 function middleOf(free: number): number { return free > 0 ? free >> 1 : 0; }
-function shiftChildren(n: number, end: number, shift: number): void {
+export function shiftChildren(n: number, end: number, shift: number): void {
   for (let c = n + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
     mem.writeI32(c, N_Y, mem.readI32(c, N_Y) + shift);
     shiftFragments(c, shift);
   }
 }
 // The fragments of an inline box and of all that is in it are relative to the block, not to their parent.
-function shiftFragments(n: number, shift: number): void {
+export function shiftFragments(n: number, shift: number): void {
   if ((mem.readI32(styleOf(n), S_FLAGS) & (F_INLINE | F_ATOMIC | F_NONE | F_ABSOLUTE | F_FIXED)) !== F_INLINE) return;
   for (let g = mem.readI32(n, N_EXTRA); g !== 0; g = mem.readI32(fragmentTable, g * FRAGMENT + G_NEXT)) {
     const at = fragmentTable + g * FRAGMENT;
@@ -411,17 +451,45 @@ export function edgeOf(v: number): number { return v === AUTO ? 0 : v; }
 // Inline layout: a run of inline-level siblings becomes a flat list of items (text, the two sides of a box, atomic boxes,
 const ITEM = 48;
 const I_KIND = 0, I_NODE = 4, I_STYLE = 8, I_BOX = 12, I_WIDTH = 16, I_UP = 20, I_DOWN = 24, I_RAISE = 28, I_GROUP = 32, I_ABOVE = 36, I_BELOW = 40, I_X = 44;
-const K_TEXT = 0, K_OPEN = 1, K_CLOSE = 2, K_ATOMIC = 3, K_BREAK = 4, K_OUT = 5;
+const K_TEXT = 0, K_OPEN = 1, K_CLOSE = 2, K_ATOMIC = 3, K_BREAK = 4, K_OUT = 5, K_MAY_BREAK = 6;
 // ENTRY: item, first piece, end piece, font units, letters, width, whether it starts with the space before the text.
 const ENTRY = 28;
 const E_ITEM = 0, E_FIRST = 4, E_END = 8, E_UNITS = 12, E_LETTERS = 16, E_WIDTH = 20, E_LEAD = 24;
 
 export let runBaseFirst = AUTO, runBaseLast = AUTO, widestLine = 0;
 
-export function alignShift(s: number, free: number): number {
+// LAST: the line is the last of its block, or a break ends it. Justified lines start where the others do.
+export function alignShift(s: number, free: number, last: boolean): number {
   if (free <= 0) return 0;
-  const align = field(s, A_TEXT);
-  return align === 0 ? 0 : align === 1 ? free >> 1 : free;
+  const align = alignOfLine(s, last);
+  return align === 1 ? free >> 1 : align === 2 ? free : 0;
+}
+function alignOfLine(s: number, last: boolean): number { const both = field(s, A_TEXT); return last ? both >> 2 : both & 3; }
+// The spaces of a line of a justified block are widened until the line is as wide as the block. Those that `pre` keeps are letters of the text.
+function stretches(s: number, last: boolean): boolean { return alignOfLine(s, last) === 3 && keptSpaces(s) === false; }
+function keptSpaces(s: number): boolean { const white = field(s, A_WHITE) & WHITE_KIND; return white === WHITE_PRE || white === WHITE_PRE_WRAP; }
+// The spaces after the pieces from `first` to before `end`.
+function spacesBetween(record: number, first: number, end: number): number {
+  const at = pieceTable + mem.readI32(record, T_FIRST) * PIECE;
+  let found = 0;
+  for (let p = first; p < end; p++) if (spaceOf(at + p * PIECE) > 0) found += 1;
+  return found;
+}
+// The spaces of an entry of a line that are between two things of it. AFTER: something of the line follows it.
+function gapsOf(items: number, e: number, after: boolean): number {
+  const at = items + mem.readI32(e, E_ITEM);
+  if (mem.readI32(at, I_KIND) !== K_TEXT || keptSpaces(styleTable + mem.readI32(at, I_STYLE))) return 0;
+  const first = mem.readI32(e, E_FIRST), end = mem.readI32(e, E_END);
+  const lead = mem.readI32(e, E_LEAD) !== 0 && (end > first || after) ? 1 : 0;
+  return lead + spacesBetween(textTable + mem.readI32(nodeTable + mem.readI32(at, I_NODE), N_TEXT) * TEXT, first, after ? end : end - 1);
+}
+// The last entry of a line that takes room: a text with letters or an atomic box.
+function lastSolid(items: number, entries: number, count: number): number {
+  for (let k = count - 1; k >= 0; k--) {
+    const e = entries + k * ENTRY, kind = mem.readI32(items + mem.readI32(e, E_ITEM), I_KIND);
+    if (kind === K_ATOMIC || (kind === K_TEXT && mem.readI32(e, E_END) > mem.readI32(e, E_FIRST))) return k;
+  }
+  return -1;
 }
 
 // A line of the browser holds 1/64 px more than there is.
@@ -445,10 +513,13 @@ function withSpaces(used: number, units: number, letters: number, room: number, 
 // The next line of `textLines`: where it starts, and what it takes above its baseline and in all. LENT: the text whose lines may be taller, by
 // the letters another face lends it.
 let rowTop = 0, rowUp = 0, rowTall = 0, rowFirst = 0, rowBase = 0, rowLent = 0, rows = 0, rowsMost = 0, rowsEnd = 0;
-function newRow(n: number, s: number, x: number, wide: number, first: number, end: number): void {
+// FREE: what the line leaves of the block, for a justified one to share among its spaces.
+function newRow(n: number, s: number, x: number, wide: number, free: number, first: number, end: number, last: boolean): void {
   let up = rowUp, tall = rowTall;
   if (rowLent !== 0 && lentBetween(rowLent, s, first, end)) { lentLine(s); up = lentUp; tall = lentTall; }
-  newFragment(n, x, rowTop, wide, tall, rowTop + up, first, end);
+  const gaps = free > 0 && stretches(s, last) ? spacesBetween(textTable + mem.readI32(n, N_TEXT) * TEXT, first, end - 1) : 0, extra = gaps > 0 ? Math.floor(free / gaps) : 0;
+  newFragment(n, x + alignShift(s, free, last), rowTop, wide + extra * gaps, tall, rowTop + up, first, end);
+  if (extra > 0) stretchFragment(extra);
   if (rows === 0) rowFirst = rowTop + up;
   rowTop += tall;
   rows += 1;
@@ -463,7 +534,7 @@ export function textLines(n: number, s: number, width: number, left: number, top
   const flags = mem.readI32(s, S_FLAGS), nowrap = (flags & F_NOWRAP) !== 0, bits = mem.readI32(record, T_BITS);
   let tall = mem.readI32(s, S_LINE), base = top + mem.readI32(s, S_UP);
   const total = textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s), indent = mem.readI32(s, S_INDENT);
-  const cuts = readCuts(s), single = (nowrap || total + indent <= width + EPSILON) && (bits & TEXT_BREAKS) === 0;
+  const cuts = readCuts(s), single = (nowrap || total + indent <= width + EPSILON) && (bits & TEXT_BREAKS) === 0 && !stretches(s, true);
   const lent = (bits & TEXT_LENT) !== 0 && (flags & F_LINE_NORMAL) !== 0;
   if (single) {
     if (lent) { lentLine(s); tall = lentTall; base = top + lentUp; }
@@ -484,14 +555,14 @@ export function textLines(n: number, s: number, width: number, left: number, top
     if (p > first && mem.readI32(piece, P_SPACE - PIECE) !== GLUED) { open = p; openUsed = used; }
     if (p > first && !nowrap && next + start > width + EPSILON) {
       if (open > first && open < p) {
-        newRow(n, s, left + start + alignShift(s, width - openUsed - start), openUsed, first, open);
+        newRow(n, s, left + start, openUsed, width - openUsed - start, first, open, false);
         if (cuts && endsInDots(rows - 1, true, openUsed, width - start)) cutFragment(Math.max(1, width - start - cutsDots));
         first = open;
         p = open - 1;
         start = 0; units = 0; letters = 0; gap = 0; spaces = 0; used = 0;
         continue;
       }
-      newRow(n, s, left + start + alignShift(s, width - used - start), used, first, p);
+      newRow(n, s, left + start, used, width - used - start, first, p, false);
       if (cuts && endsInDots(rows - 1, true, used, width - start)) cutFragment(Math.max(1, width - start - cutsDots));
       first = p;
       start = 0;
@@ -507,7 +578,7 @@ export function textLines(n: number, s: number, width: number, left: number, top
     spaces = spacesOf(piece);
     if (mem.readI32(piece, P_LETTERS) < 0) {
       if (keeps && gap > 0) used = withSpaces(used, units + gap, letters + spaces, width - start, s);
-      newRow(n, s, left + start + alignShift(s, width - used - start), used, first, p + 1);
+      newRow(n, s, left + start, used, width - used - start, first, p + 1, true);
       if (cuts && endsInDots(rows - 1, p + 1 < pieces, used, width - start)) cutFragment(Math.max(1, width - start - cutsDots));
       first = p + 1;
       start = 0; units = 0; letters = 0; gap = 0; spaces = 0; used = 0;
@@ -515,7 +586,7 @@ export function textLines(n: number, s: number, width: number, left: number, top
   }
   if (first < pieces) {
     if (keeps && gap > 0) used = withSpaces(used, units + gap, letters + spaces, width - start, s);
-    newRow(n, s, left + start + alignShift(s, width - used - start), used, first, pieces);
+    newRow(n, s, left + start, used, width - used - start, first, pieces, true);
     if (cuts && endsInDots(rows - 1, false, used, width - start)) cutFragment(Math.max(1, width - start - cutsDots));
   }
   mem.writeI32(n, N_BASE, rowFirst);
@@ -551,7 +622,7 @@ export function runEmpty(c: number, end: number): boolean {
     const s = styleOf(n), f = mem.readI32(s, S_FLAGS);
     if ((f & (F_NONE | F_ABSOLUTE | F_FIXED)) !== 0) { n += mem.readI32(n, N_SPAN) * NODE; continue; }
     if ((f & F_INLINE) === 0) return true;
-    if ((f & F_ATOMIC) !== 0 || (mem.readI32(n, N_BITS) & B_BREAK) !== 0) return false;
+    if ((f & F_ATOMIC) !== 0 || ((mem.readI32(n, N_BITS) & B_BREAK) !== 0 && mem.readI32(n, N_TEXT) === 0)) return false;
     const text = mem.readI32(n, N_TEXT);
     if (text !== 0 && mem.readI32(textTable, text * TEXT + T_PIECES) !== 0) return false;
     if ((mem.readI32(s, S_IL) | mem.readI32(s, S_IR) | mem.readI32(s, S_ML) | mem.readI32(s, S_MR)) !== 0) return false;
@@ -599,7 +670,7 @@ function collect(items: number, block: number, c: number, end: number, box: numb
     if ((f & F_NONE) !== 0) { n = next; continue; }
     if ((f & (F_ABSOLUTE | F_FIXED)) !== 0) { if (mode === 0) newItem(K_OUT, n, s, box, 0); n = next; continue; }
     if ((f & F_INLINE) === 0 && !nested) return n;
-    if ((mem.readI32(n, N_BITS) & B_BREAK) !== 0) { newItem(K_BREAK, n, s, box, 0); n = next; continue; }
+    if ((mem.readI32(n, N_BITS) & B_BREAK) !== 0) { newItem(mem.readI32(n, N_TEXT) === 0 ? K_BREAK : K_MAY_BREAK, n, s, box, 0); n = next; continue; }
     const base = mode === 0 ? width : 0;
     let ml = resolve(mem.readI32(s, S_ML), base), mr = resolve(mem.readI32(s, S_MR), base);
     if (ml === AUTO) ml = 0;
@@ -640,6 +711,8 @@ let cutItem = 0, cutPiece = 0, cutUsed = 0, cutEntry = -1, cutEnd = 0, cutUnits 
 // Whether the lines are only to know a size: then `overflow-wrap: break-word` does not cut.
 let measuring = false;
 let lineItem = 0, linePiece = 0, lineCount = 0, lineWidth = 0, lineSolid = 0;
+// Whether the line that was made ends at a break of the text, and not where the room did.
+let lineForced = false;
 
 // How good a cut is: where a line may end, or where a word is cut because nothing else helps.
 const CUT_FREE = 1, CUT_FORCED = 2;
@@ -666,6 +739,7 @@ function nextLine(items: number, itemsEnd: number, entries: number, block: numbe
   let item = lineItem, piece = linePiece, count = 0, total = 0, space = 0, spaces = 0, spaceEntry = -1, after = true, text = -1;
   const wraps = (mem.readI32(block, S_FLAGS) & F_NOWRAP) === 0;
   lineSolid = 0;
+  lineForced = false;
   cutSet = 0;
   while (item < itemsEnd) {
     const at = items + item, kind = mem.readI32(at, I_KIND);
@@ -712,6 +786,7 @@ function nextLine(items: number, itemsEnd: number, entries: number, block: numbe
         piece += 1;
         if (cutSet === CUT_FORCED) cutSet = 0;
         if (mem.readI32(p, P_LETTERS) < 0) {
+          lineForced = true;
           lineItem = piece < pieces ? item : item + ITEM; linePiece = piece < pieces ? piece : 0; lineCount = count; lineWidth = total;
           return;
         }
@@ -723,6 +798,12 @@ function nextLine(items: number, itemsEnd: number, entries: number, block: numbe
         else if (parts && piece === pieces && cutSet !== CUT_FREE) { setCut(entries, item + ITEM, 0, count, text, total); cutSet = CUT_FORCED; }
       }
       piece = 0;
+      item += ITEM;
+      continue;
+    }
+    // A <wbr>: the line may end here, even with `nowrap` or `pre`, as in Chrome. It takes no room.
+    if (kind === K_MAY_BREAK) {
+      if (lineSolid !== 0) setCut(entries, item + ITEM, 0, count, text, total);
       item += ITEM;
       continue;
     }
@@ -749,6 +830,7 @@ function nextLine(items: number, itemsEnd: number, entries: number, block: numbe
       if (kind === K_CLOSE && follows) { const free = cutSet; setCut(entries, item + ITEM, 0, count, cutEntry, total); cutSet = free; }
       if (kind === K_BREAK) {
         lineSolid = 1;
+        lineForced = true;
         lineItem = item + ITEM; linePiece = 0; lineCount = count; lineWidth = total;
         return;
       }
@@ -896,7 +978,8 @@ export function layoutRun(n: number, s: number, c: number, end: number, width: n
     }
     const tall = lineSolid !== 0 ? boxUp + boxDown : 0, baseline = y + (lineSolid !== 0 ? boxUp : 0);
     if (lineSolid !== 0) { if (first === AUTO) first = baseline; last = baseline; }
-    let x = left + indent + alignShift(s, width - indent - lineWidth);
+    const ends = lineForced || lineItem >= itemsEnd, free = width - indent - lineWidth;
+    let x = left + indent + alignShift(s, free, ends);
     for (let b = opened; b >= 0; b = mem.readI32(items, b + I_BOX)) mem.writeI32(items, b + I_X, x);
     // The text the ellipsis goes after: the last one that starts before it, or the first.
     let cutAt = -1;
@@ -908,14 +991,24 @@ export function layoutRun(n: number, s: number, c: number, end: number, width: n
         from += mem.readI32(e, E_WIDTH);
       }
     }
+    // A justified line: what each of its spaces is widened by. One that is cut stays as it is.
+    let extra = 0, solid = -1;
+    if (free > 0 && cutAt < 0 && stretches(s, ends)) {
+      solid = lastSolid(items, entries, count);
+      let gaps = 0;
+      for (let k = 0; k <= solid; k++) gaps += gapsOf(items, entries + k * ENTRY, k < solid);
+      if (gaps > 0) extra = Math.floor(free / gaps);
+    }
     for (let k = 0; k < count; k++) {
-      const e = entries + k * ENTRY, at = items + mem.readI32(e, E_ITEM), kind = mem.readI32(at, I_KIND), w = mem.readI32(e, E_WIDTH);
+      const e = entries + k * ENTRY, at = items + mem.readI32(e, E_ITEM), kind = mem.readI32(at, I_KIND);
+      const w = mem.readI32(e, E_WIDTH) + (extra > 0 && k <= solid ? extra * gapsOf(items, e, k < solid) : 0);
       const node = nodeTable + mem.readI32(at, I_NODE), style = styleTable + mem.readI32(at, I_STYLE);
       if (kind === K_TEXT) {
         if (mem.readI32(e, E_END) > mem.readI32(e, E_FIRST)) {
           const box = mem.readI32(at, I_BOX), base = box < 0 ? baseline : baseline - raised(items, items + box), high = mem.readI32(style, S_ASCENT);
           const deep = mem.readI32(style, S_DESCENT);
           newFragment(node, x, base - high, w, high + deep, base, mem.readI32(e, E_LEAD) !== 0 ? -1 : mem.readI32(e, E_FIRST), mem.readI32(e, E_END));
+          if (extra > 0 && k <= solid) stretchFragment(extra);
           if (cutAt >= 0 && k >= cutAt) cutFragment(k > cutAt ? -1 : Math.max(1, limit - x));
           if (box < 0 || mem.readI32(items, box + I_NODE) !== mem.readI32(at, I_NODE)) widen(node, x, base - high, x + w, base + deep);
         }
@@ -930,7 +1023,11 @@ export function layoutRun(n: number, s: number, c: number, end: number, width: n
         mem.writeI32(node, N_Y, baseline - raised(items, at) - mem.readI32(at, I_UP) + mt);
         if (cutAt >= 0 && k > cutAt) mem.writeI32(node, N_W, AUTO);
       } else if (kind === K_OUT) placeStatic(node, x, y);
-      else widen(node, x, y, x, y + tall);
+      else if (kind === K_BREAK) {
+        // The box of a <br> is that of its letters, as an inline box: not the whole line.
+        const box = mem.readI32(at, I_BOX), base = box < 0 ? baseline : baseline - raised(items, items + box);
+        widen(node, x, base - mem.readI32(style, S_ASCENT), x, base + mem.readI32(style, S_DESCENT));
+      } else widen(node, x, y, x, y + tall);
       x += w;
     }
     if (lineItem < itemsEnd) {
@@ -1303,6 +1400,7 @@ function collectItem(q: number, c: number, cs: number, column: boolean, wraps: b
   }
   const fromOwn = base === AUTO;
   if (fromOwn) base = own;
+  else if (base > FIT_CONTENT && tables !== undefined) base = withBeyond(c, base, false);
   if (base <= FIT_CONTENT) {
     if (definite > FIT_CONTENT) base = ratioWidth(cs, definite);
     else { sizes(c); base = mem.readI32(c, base === MIN_CONTENT ? N_MIN : N_MAX); }

@@ -5,9 +5,12 @@ import { signal, type UIElement, type UINode, type UIProps, type UIToggleEvent }
 import { parse } from "@meedwire/ts-native-ui-css";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { barName } from "./gauge";
+import { useLegends } from "./legend";
 import { KEY_ENTER, KEY_TAB, POINTER_DOWN, POINTER_UP, Screen, setLinks } from "./screen";
 import { N_H, N_W, N_X, N_Y, PX } from "./tables";
 import { P_ELEMENT, addressOf } from "./tree";
+
+useLegends();
 
 function open(app: () => UINode, css: string, run: (screen: Screen) => void): void {
   const screen = new Screen(jsx(app, {}), parse("#root{width:300px} " + css), 300, 300, 1);
@@ -50,6 +53,31 @@ test("a disabled <fieldset> turns off the controls inside of it", () => {
   });
 });
 
+test("the <legend> that starts a <fieldset> is on its top border, and the content goes under it", () => {
+  const named = signal(true), tall = signal(""), did: string[] = [];
+  const Set = (): UINode => jsx("fieldset", { id: "set", disabled: true, onClick: (): void => {}, children: [
+    named.get() ? jsx("legend", { id: "legend", onClick: (): void => {}, className: tall.get(), children: jsx("button", { id: "press", onClick: (): void => { did.push("legend"); } }) }) : null,
+    jsx("button", { id: "in", onClick: (): void => { did.push("in"); } }),
+  ] });
+  const App = (): UINode => jsx("div", { id: "root", children: jsx(Set, {}) });
+  open(App, "fieldset{margin:0;border:2px solid;padding:10px} legend{padding:0;width:40px;height:20px} .tall{height:30px} button{display:block;margin:0;padding:0;border:0;width:30px;height:12px}", (screen) => {
+    const boxes = (): number[][] => ["set", "legend", "in"].map((id) => boxOf(screen, id));
+    expect(boxes()).toEqual([[0, 0, 300, 54], [12, 0, 40, 20], [12, 30, 30, 12]]);
+    // What is in the legend of a fieldset that is off is not off with it.
+    for (const y of [6, 36]) { screen.pointer(POINTER_DOWN, 1, 20, y, 2000, false); screen.pointer(POINTER_UP, 1, 20, y, 2020, false); screen.frame(3000); }
+    expect(did).toEqual(["legend"]);
+    tall.set("tall");
+    screen.frame(4000);
+    expect(boxes()).toEqual([[0, 0, 300, 64], [12, 0, 40, 30], [12, 40, 30, 12]]);
+    named.set(false);
+    screen.frame(5000);
+    expect([boxOf(screen, "set"), boxOf(screen, "in")]).toEqual([[0, 0, 300, 36], [12, 12, 30, 12]]);
+    named.set(true);
+    screen.frame(6000);
+    expect(boxes()).toEqual([[0, 0, 300, 64], [12, 0, 40, 30], [12, 40, 30, 12]]);
+  });
+});
+
 test("open and hidden follow the app", () => {
   const on = signal(false), away = signal(false), nothing = (): void => {};
   const App = (): UINode => jsx("div", { id: "root", children: [
@@ -74,7 +102,7 @@ test("a link goes to its address after what the app does with the click", () => 
   const did: string[] = [];
   setLinks((address) => { did.push(address); });
   const App = (): UINode => jsx("div", { id: "root", children: [
-    jsx("a", { id: "one", href: "/orders", onClick: () => { did.push("click"); }, className: "in", children: jsx("b", { children: "Orders" }) }),
+    jsx("a", { id: "one", onClick: () => {}, href: "/orders", onClick: () => { did.push("click"); }, className: "in", children: jsx("b", { children: "Orders" }) }),
     jsx("a", { id: "two", href: "https://example.com/", className: "in", children: "Out" }),
     jsx("a", { id: "none", className: "in", children: "Only a place" }),
   ] });
@@ -100,7 +128,7 @@ test("a link goes to its address after what the app does with the click", () => 
 
 test("the browser draws a link in blue, and in red while it is pressed", () => {
   setLinks(() => {});
-  const App = (): UINode => jsx("div", { id: "root", children: jsx("a", { id: "one", href: "/", children: "Words" }) });
+  const App = (): UINode => jsx("div", { id: "root", children: jsx("a", { id: "one", onClick: () => {}, href: "/", children: "Words" }) });
   const seen = (css: string): string[] => {
     const out: string[] = [];
     open(App, "a{display:block;height:20px}" + css, (screen) => {
@@ -120,7 +148,7 @@ test("the browser draws a link in blue, and in red while it is pressed", () => {
 test("a bar is as full as its value says, in the color of how good it is", () => {
   const value = signal(0.25), onClick = (): void => {};
   const App = (): UINode => jsx("div", { id: "root", children: [
-    jsx("progress", { id: "one", onClick, value }), jsx("progress", { id: "two", onClick, value: 30, max: 40, className: "tall" }), jsx("meter", { id: "three", onClick, value: 5, min: 0, max: 10, low: 6, optimum: 9 }),
+    jsx("progress", { id: "one", onClick: () => {}, onClick, value }), jsx("progress", { id: "two", onClick, value: 30, max: 40, className: "tall" }), jsx("meter", { id: "three", onClick, value: 5, min: 0, max: 10, low: 6, optimum: 9 }),
   ] });
   open(App, "#root>*{display:block} .tall{height:30px;width:200px}", (screen) => {
     expect(["one", "two", "three"].map((id) => boxOf(screen, id).slice(2))).toEqual([[160, 16], [200, 30], [80, 16]]);
@@ -145,7 +173,7 @@ test("a <details> opens and closes with its <summary>", () => {
   const did: string[] = [], onClick = (): void => {}, more = signal(20);
   const Inner = (): UINode => jsx("div", { id: "inner", onClick, style: { height: more.get() + "px" } });
   const App = (): UINode => jsx("div", { id: "root", children: [
-    jsx("details", { id: "one", onToggle: (e: UIToggleEvent) => { did.push(e.open ? "open" : "closed"); }, children: [
+    jsx("details", { id: "one", onClick: () => {}, onToggle: (e: UIToggleEvent) => { did.push(e.open ? "open" : "closed"); }, children: [
       jsx("summary", { id: "head", children: "More" }), "loose words", jsx("div", { id: "in", onClick, className: "in" }), jsx(Inner, {}), jsx("input", { style: { display: "none" } }),
     ] }),
     jsx("div", { id: "last", onClick, className: "in" }),
@@ -174,7 +202,7 @@ test("a <details> opens and closes with its <summary>", () => {
 
 test("what a person opened stays open while the app says the same", () => {
   const app = signal(false), other = signal(0);
-  const App = (): UINode => { other.get(); return jsx("div", { id: "root", children: jsx("details", { id: "one", open: app.get(), children: [jsx("summary", { id: "head", className: "in" }), jsx("p", { className: "in" })] }) }); };
+  const App = (): UINode => { other.get(); return jsx("div", { id: "root", children: jsx("details", { id: "one", onClick: () => {}, open: app.get(), children: [jsx("summary", { id: "head", className: "in" }), jsx("p", { className: "in" })] }) }); };
   open(App, ".in{height:10px;margin:0}", (screen) => {
     const now = (): number => { screen.frame(3000); return boxOf(screen, "one")[3]!; };
     screen.click(screen.tree.places.find((one) => one.element?.id === "head")!.node, 0, 0);
@@ -250,5 +278,21 @@ test("any element with `tabIndex` takes the focus", () => {
     click(50, 30);
     expect(now()).toBe("button");
     expect(did).toEqual(["out", "in", "box", "out", "inner", "button"]);
+  });
+});
+
+test("a <wbr> lets a line break where it is, and shows nothing", () => {
+  const App = (): UINode => jsx("div", { id: "root", children: [
+    jsx("div", { id: "whole", onClick: () => {}, className: "narrow", children: ["abcdefgh", "ijklmnop"] }),
+    jsx("div", { id: "broken", onClick: () => {}, className: "narrow", children: ["abcdefgh", jsx("wbr", {}), "ijklmnop"] }),
+    jsx("div", { id: "wide", onClick: () => {}, children: ["abcdefgh", jsx("wbr", {}), "ijklmnop"] }),
+    jsx("div", { id: "one", onClick: () => {}, children: "abcdefghijklmnop" }),
+    jsx("div", { id: "kept", onClick: () => {}, className: "narrow", children: ["abcdefgh", jsx("wbr", {}), "ijklmnop"] }),
+    jsx("div", { id: "alone", onClick: () => {}, children: jsx("wbr", {}) }),
+  ] });
+  open(App, "div{line-height:20px;font-size:16px} .narrow{width:80px} #wide,#one{width:max-content} #kept{white-space:nowrap}", (screen) => {
+    expect([boxOf(screen, "whole")[3], boxOf(screen, "broken")[3], boxOf(screen, "wide")[3]]).toEqual([20, 40, 20]);
+    expect(boxOf(screen, "wide")[2]).toBe(boxOf(screen, "one")[2]!);
+    expect([boxOf(screen, "kept")[3], boxOf(screen, "alone")[3]]).toEqual([40, 0]);
   });
 });

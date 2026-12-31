@@ -34,7 +34,7 @@ interface Apart { step: string; boxes: string[]; tiles: string[]; allowed: numbe
 const ROOT = resolve(import.meta.dir, ".."), KNOWN = resolve(ROOT, "scripts/ui-chrome.known.json");
 const PRELOAD = resolve(ROOT, "scripts/dev/bun-engine-preload.ts");
 // In px; in levels of 255; in tiles.
-const NEAR = 0.25, TILE = 16, APART = 36, ALLOWED = 5, MORE_PICTURES = 4, PAINT_MS = 250;
+const NEAR = 0.25, TILE = 16, APART = 36, ALLOWED = 5, MORE_PICTURES = 4, PAINT_MS = 250, SCREEN_MS = 75_000;
 const option = (name: string): string => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? "", flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 function screensOf(example: string): Screens { return JSON.parse(readFileSync(resolve(appFolder(example), "screens.json"), "utf8")) as Screens; }
@@ -49,7 +49,7 @@ async function seeOne(example: string, name: string, address: string): Promise<A
   const about = screensOf(example), dir = appFolder(example), out: Apart[] = [];
   const screen: ScreenToSee = about.screens?.find((one) => one.name === name) ?? { name, route: name, steps: [] };
   const { width, height } = screen.viewport ?? about.viewport, density = about.density ?? 1, { ExamplePage } = await import("./lib/example-page.ts");
-  const page = await ExamplePage.open(resolve(dir, about.entry), width, height, screen.route, density), tab = await openTab(address);
+  const tab = await openTab(address), page = await ExamplePage.open(resolve(dir, about.entry), width, height, screen.route, density, true, await tab.value<string>("navigator.language"));
   const file = resolve(scratchFolder("page"), `${example}-${name.replace(/\W+/g, "-")}.html`);
   writeFileSync(file, page.chromeDocument());
   await tab.show(file, width, height, density);
@@ -124,16 +124,24 @@ for (const [example, folder] of appFolders()) {
 const wantsGpu = (example: string): boolean => screensOf(example).chromeGpu === true;
 const chrome = jobs.some((job) => !wantsGpu(job.example)) ? await startChrome() : undefined, withGpu = jobs.some((job) => wantsGpu(job.example)) ? await startChrome(true) : undefined;
 const known = (existsSync(KNOWN) ? JSON.parse(readFileSync(KNOWN, "utf8")) : {}) as Record<string, { boxes: number; tiles: number }>, now: typeof known = {};
-let next = 0, failed = 0, better = 0, late = 0;
+let next = 0, failed = 0, better = 0, late = 0, again = 0;
+// What the process of a screen says; undefined when it did not end in time.
+async function seeApart(args: string[]): Promise<string | undefined> {
+  const child = spawn("bun", args, { cwd: ROOT, timeout: SCREEN_MS });
+  let said = "";
+  child.stdout.on("data", (part: Buffer) => { said += part.toString(); });
+  child.stderr.on("data", (part: Buffer) => { said += part.toString(); });
+  await new Promise((done) => child.on("close", done));
+  return child.killed ? undefined : said;
+}
 async function work(): Promise<void> {
   for (let job = jobs[next++]; job !== undefined; job = jobs[next++]) {
     const args = ["--preload", PRELOAD, import.meta.path, `--one=${job.example}::${job.name}`, `--chrome=${(wantsGpu(job.example) ? withGpu : chrome)!.address}`, `--gpu-tool=${gpuTool}`, ...process.argv.slice(2).filter((a) => a.startsWith("--png=") || a === "--gpu")];
-    const child = spawn("bun", args, { cwd: ROOT });
-    let said = "";
-    child.stdout.on("data", (part: Buffer) => { said += part.toString(); });
-    child.stderr.on("data", (part: Buffer) => { said += part.toString(); });
-    await new Promise((done) => child.on("close", done));
-    const line = said.split("\n").find((one) => one.startsWith("UI_CHROME ")), where = `${job.example}/${job.name}`;
+    const where = `${job.example}/${job.name}`;
+    let said = await seeApart(args);
+    // Chrome may never answer a tab: the screen is seen again in a new one, once, and the end says how many were.
+    if (said === undefined) { again += 1; console.log(`again ${where}: Chrome did not answer in ${SCREEN_MS / 1000} s`); said = await seeApart(args) ?? "error: Chrome did not answer, twice"; }
+    const line = said.split("\n").find((one) => one.startsWith("UI_CHROME "));
     if (line === undefined) { failed += 1; console.log(`FAIL ${where}: ${said.trim().split("\n").filter((one) => /rror/.test(one)).slice(0, 3).join(" | ").slice(0, 400) || said.slice(-300)}`); continue; }
     let bad = false;
     for (const apart of JSON.parse(line.slice(10)) as Apart[]) {
@@ -162,5 +170,5 @@ if (flag("update")) {
   for (const key of Object.keys(known)) if (!looked(key)) now[key] = known[key]!;
   writeFileSync(KNOWN, `${JSON.stringify(Object.fromEntries(Object.entries(now).sort(([a], [b]) => (a < b ? -1 : 1))), null, 1)}\n`);
 } else for (const [key, was] of Object.entries(known)) if (looked(key) && (now[key]?.boxes ?? 0) < was.boxes) { better += 1; console.log(`better ${key}: write it with --update`); }
-console.log(`ui-chrome ${failed > 0 ? "FAILED" : "OK"}: ${jobs.length} screens, ${failed} apart, ${Object.keys(now).length} steps with known differences, ${better} better, ${late} painted late, ${((performance.now() - started) / 1000).toFixed(1)} s`);
+console.log(`ui-chrome ${failed > 0 ? "FAILED" : "OK"}: ${jobs.length} screens, ${failed} apart, ${Object.keys(now).length} steps with known differences, ${better} better, ${late} painted late, ${again} seen again, ${((performance.now() - started) / 1000).toFixed(1)} s`);
 process.exitCode = failed > 0 && !flag("update") ? 1 : 0;

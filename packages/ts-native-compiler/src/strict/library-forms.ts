@@ -3,9 +3,10 @@
  * is refused with what it is and what to write. A form that is accepted does what JavaScript does.
  */
 import ts from "typescript";
-import { isNumberLocaleCall, readNumberLocale } from "../features/globals/number-locale.ts";
 import { readDefineProperty, readSetPrototype, refusedCreate, refusedGetPrototype } from "../features/globals/object-forms.ts";
 import { isStructuredClone, refusedClone } from "../features/globals/structured-clone.ts";
+import { builtinErrorIndex } from "../features/ts/catalog.ts";
+import { errorCause } from "../parser/lower.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 
 const IN = "não é suportado no ts-native";
@@ -41,12 +42,26 @@ const KEEPS_INSIDE = new Map([
 
 const textOf = (read: object | string): string | null => (typeof read === "string" ? read : null);
 
+/**
+ * `{ cause }` of an error: only what `new Error(message, { cause })` writes is kept (`features/globals/runtime/error-cause.ts`); the constructor of a class
+ * of the program that extends an error takes the message alone.
+ */
+export function refusedErrorOptions(node: ts.Node, checker: ts.TypeChecker): string | null {
+  if (!ts.isNewExpression(node) && !ts.isCallExpression(node) || (node.arguments?.length ?? 0) < 2) return null;
+  const signature = checker.getResolvedSignature(node);
+  if (signature?.declaration?.getSourceFile().hasNoDefaultLib !== true) return null;
+  const at = signature.parameters.findIndex((parameter) => checker.getNonNullableType(checker.getTypeOfSymbol(parameter)).symbol?.name === "ErrorOptions");
+  const options = at < 0 ? undefined : node.arguments?.[at];
+  if (options === undefined) return null;
+  const { expression } = node;
+  if (ts.isIdentifier(expression) && builtinErrorIndex(expression.text) >= 0 && checker.getSymbolAtLocation(expression)?.declarations?.every((one) => one.getSourceFile().hasNoDefaultLib) === true) {
+    return errorCause(expression.text, node.arguments ?? []) === null ? `A opção \`cause\` de um erro precisa estar escrita na chamada: \`new ${expression.text}(mensagem, { cause: erro })\`` : null;
+  }
+  return `A opção \`cause\` numa classe sua que estende um erro ainda ${IN}; declare o campo na classe (\`override cause: unknown\`) e guarde o valor no construtor, depois de \`super(mensagem)\``;
+}
+
 /** Why this form of the call is not taken, or null. */
 export function refusedLibraryForm(node: ts.CallExpression, checker: ts.TypeChecker): string | null {
-  if (isNumberLocaleCall(node, checker)) {
-    const read = readNumberLocale(node, checker);
-    return typeof read === "string" ? read : null;
-  }
   const [first] = node.arguments;
   if (first === undefined) return null;
   if (isStructuredClone(node, checker)) return refusedClone(node, checker);

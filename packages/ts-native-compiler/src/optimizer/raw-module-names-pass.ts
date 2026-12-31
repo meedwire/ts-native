@@ -80,7 +80,7 @@ export function rawModuleNamesPass(statements: TopLevelStmt[]): TopLevelStmt[] {
   const rawFunctions = new Set<string>(), otherFunctions = new Set<string>();
   for (const stmt of statements) {
     // One of `abi.c` is reached by its address.
-    if (stmt.kind === "function" && stmt.name !== undefined && stmt.rawAbi === undefined) (stmt.rawLane === true ? rawFunctions : otherFunctions).add(stmt.name);
+    if (stmt.kind === "function" && stmt.name !== undefined && stmt.rawAbi !== "c") (stmt.rawLane === true ? rawFunctions : otherFunctions).add(stmt.name);
     // What a call gives (a library, a function of it) is not a word: the pass of `native:ffi` reads it.
     if (stmt.kind !== "decl" || stmt.initializer.kind === "Call") continue;
     const number = written.has(stmt.name) ? undefined : numberOf(stmt.initializer, known);

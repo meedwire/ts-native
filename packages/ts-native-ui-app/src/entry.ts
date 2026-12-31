@@ -2,7 +2,9 @@
 import { dirname, relative, resolve } from "path";
 import ts from "typescript";
 import { isCssModulePath, resolveCompilerModule } from "@meedwire/ts-native-compiler/provider";
-import type { AppFontDeclaration } from "./app-font-module.ts";
+import { classesNamed, sourcesOf } from "./app-sources.ts";
+import { unsupportedCss } from "./engine-in-bun.ts";
+import { asksForFile, fontFaces, fontFiles, unquoted } from "./font-faces.ts";
 
 export interface Entry {
   // The entry exports a component: it is the whole app. Without one the app is the pages of `app/`.
@@ -55,17 +57,22 @@ export function rootRedirect(file: string): string | undefined {
   return found.value.text;
 }
 
-// The text of the stylesheets, one after the other, and the folders they are in (an address in `url()` is from there).
-export function readStylesheets(entry: string, specifiers: readonly string[], options: ts.CompilerOptions, projectRoot: string): { css: string; dirs: string[] } {
-  const parts: string[] = [], dirs: string[] = [];
+// The text of the stylesheets, one after the other, and the folders they are in (an address in `url()` is from there). REFUSES: what the engine would
+// ignore stops here; the support map draws it to see what comes out.
+export function readStylesheets(entry: string, specifiers: readonly string[], options: ts.CompilerOptions, projectRoot: string, refuses = true): { css: string; dirs: string[] } {
+  const parts: string[] = [], dirs: string[] = [], refused: string[] = [];
   for (const moduleName of specifiers) {
     const file = resolveCompilerModule({ moduleName, containingFile: entry, compilerOptions: options, resolutionHost: ts.sys, projectRoot })?.resolvedFileName;
     const text = file && isCssModulePath(file) ? ts.sys.readFile(file) : undefined;
     if (!file || text === undefined) refuseEntry(`stylesheet not found: ${moduleName}`);
-    for (const block of fontFaces(text)) if (fontUrls(block).length > 0 && fontFile(block) === undefined) refuseEntry(`@font-face needs a file of the app in src (${file})`);
+    for (const block of fontFaces(text)) if (asksForFile(block) && fontFiles(block).length === 0) refuseEntry(`@font-face needs a file of the app in src: a TTF, WOFF or WOFF2 (${file})`);
+    // The stylesheet of a package is for every app: only what this one uses of it counts.
+    const named = file.split(/[\\/]/).includes("node_modules") ? classesNamed(sourcesOf(dirname(entry))) : undefined;
+    if (refuses) for (const { line, text: said, why, rule } of unsupportedCss(text)) if (named === undefined || named(rule)) refused.push(`\n  ${file}:${line}: ${said} - ${why}`);
     parts.push(fromAppFolder(text, dirname(file), dirname(entry)));
     dirs.push(dirname(file));
   }
+  if (refused.length > 0) refuseEntry(`CSS that would do nothing:${refused.join("")}`);
   return { css: parts.join("\n"), dirs };
 }
 
@@ -73,6 +80,7 @@ export function readStylesheets(entry: string, specifiers: readonly string[], op
 // `assets` goes with the app, and a svg, that is part of the program.
 function fromAppFolder(css: string, from: string, app: string): string {
   return css.replace(/\/\*[\s\S]*?\*\/|@font-face\s*\{[^}]*\}|url\(\s*("[^"]*"|'[^']*'|[^)"']*)\s*\)/gi, (whole: string, address: string | undefined) => {
+    if (address === undefined && whole.startsWith("@")) return from === app ? whole : fontsFromAppFolder(whole, from, app);
     const path = address === undefined ? "" : unquoted(address);
     if (path === "" || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(path)) return whole;
     const near = resolve(from, path), file = path.startsWith("/") || !ts.sys.fileExists(near) ? resolve(app, path.replace(/^\//, "")) : near, own = relative(app, file).replaceAll("\\", "/");
@@ -81,28 +89,10 @@ function fromAppFolder(css: string, from: string, app: string): string {
     return `url("${own}")`;
   });
 }
-
-export function fontDeclarations(css: string): AppFontDeclaration[] {
-  const byFace = new Map<string, AppFontDeclaration>();
-  for (const block of fontFaces(css)) {
-    const family = descriptor(block, "font-family"), assetPath = fontFile(block);
-    if (family === undefined || assetPath === undefined) continue;
-    const said = descriptor(block, "font-weight"), weight = said === undefined ? 400 : Number(said) || (said === "bold" ? 700 : 400), style = descriptor(block, "font-style") ?? "normal";
-    // The last one of a face is the one that counts.
-    byFace.set(`${family}::${weight}::${style}`, { family, assetPath, weight, style });
-  }
-  return [...byFace.values()];
-}
-
-const withoutComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
-const unquoted = (text: string): string => text.trim().replace(/^(["'])(.*)\1$/, "$2");
-function fontFaces(css: string): string[] { return [...withoutComments(css).matchAll(/@font-face\s*\{((?:"[^"]*"|'[^']*'|[^}"'])*)\}/gi)].map((match) => match[1]!); }
-function descriptor(block: string, name: string): string | undefined { return unquoted(new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*([^;]+)`, "i").exec(block)?.[1] ?? "") || undefined; }
-function fontUrls(block: string): string[] { return [...(descriptor(block, "src") ?? "").matchAll(/url\(([^)]+)\)/gi)].map((match) => unquoted(match[1]!)).filter((url) => url !== ""); }
-function fontFile(block: string): string | undefined {
-  for (const url of fontUrls(block)) {
-    const path = url.replace(/^asset:\/\/|^file:\/\/\/android_asset\//, "");
-    if (!/^(?:https?:|data:|file:)/.test(path)) return path.replace(/^\//, "");
-  }
-  return undefined;
+// The file of a font goes in the program, wherever it is: two libraries may have one with the same name.
+function fontsFromAppFolder(block: string, from: string, app: string): string {
+  return block.replace(/url\(\s*("[^"]*"|'[^']*'|[^)"']*)\s*\)/gi, (whole: string, address: string) => {
+    const file = resolve(from, unquoted(address).replace(/[?#].*$/, ""));
+    return ts.sys.fileExists(file) ? `url("${relative(app, file).replaceAll("\\", "/")}")` : whole;
+  });
 }

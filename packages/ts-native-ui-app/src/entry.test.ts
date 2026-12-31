@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fontDeclarations, readEntry, readStylesheets, rootRedirect } from "./entry.ts";
+import { readEntry, readStylesheets, rootRedirect } from "./entry.ts";
+import { fontDeclarations } from "./font-faces.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "entry-"));
 function file(name: string, text: string): string { writeFileSync(join(folder, name), text); return join(folder, name); }
@@ -21,7 +22,8 @@ test("fonts of the CSS", () => {
     @font-face { font-family: C; src: local(C), url(https://x.y/c.ttf), url(f/c}.ttf); font-style: italic; font-weight: bold }
     @font-face { font-family: "A B"; src: url("f/later.ttf"); font-weight: 500; }`.replace("c}.ttf", "c.ttf");
   expect(fontDeclarations(css)).toEqual([
-    { family: "A B", assetPath: "f/later.ttf", weight: 500, style: "normal" },
+    // Chrome takes a letter from the last rule of a face that has it: the two files are one font.
+    { family: "A B", assetPath: "f/a.ttf + f/later.ttf", weight: 500, style: "normal", parts: [{ assetPath: "f/a.ttf" }, { assetPath: "f/later.ttf" }] },
     { family: "C", assetPath: "f/c.ttf", weight: 700, style: "italic" },
   ]);
 });

@@ -26,6 +26,7 @@ import type {
   FeatureState,
   PreparedFeatureRuntimeModule,
 } from "../features/contracts.ts";
+import { wholeModuleObjects, type MembersOf } from "../features/module-members.ts";
 
 interface RuntimeModulesHost {
   compilerOptions: ts.CompilerOptions;
@@ -126,6 +127,10 @@ function sortFeatureStatesByDependencies(featureStates: readonly FeatureState[])
   return ordered;
 }
 
+function exportsTaken(exportMap: Map<string, string>, members: ReadonlySet<string> | undefined): Map<string, string> {
+  return members === undefined ? exportMap : new Map([...exportMap].filter(([name]) => members.has(name)));
+}
+
 function nativeNamespaceLiteral(exportMap: Map<string, string>): string {
   const entries = [...exportMap.entries()].sort(([a], [b]) => a.localeCompare(b));
   const props = entries.map(([exported, runtime]) => {
@@ -141,6 +146,7 @@ function buildNativeImportAliasPrelude(
   bindingAliasTargetsByFeatureId?: Map<string, Map<string, string>>,
   loweredBySymbolByFeatureId?: Map<string, ReadonlySet<string>>,
   renamedDeclarations?: ReadonlyMap<ts.Node, string>,
+  membersOf: MembersOf = wholeModuleObjects,
 ): string {
   const lines: string[] = [];
   const seen = new Set<string>();
@@ -161,14 +167,17 @@ function buildNativeImportAliasPrelude(
     const exportMap = exportMapsByFeatureId?.get(featureId);
     // `import x from "native:m"` and `import * as x from "native:m"` bind the
     // module's runtime exports, like a user module's.
-    if (clause?.name || (named && ts.isNamespaceImport(named))) {
+    const objects = [clause?.name, named && ts.isNamespaceImport(named) ? named.name : undefined];
+    // An object that nobody reads is not made, and its module may not have been woven.
+    if (objects.some((name) => name !== undefined && membersOf(name)?.size !== 0)) {
       if (!exportMap) {
         throw new Error(
           `[compile] [feature] imports nativos em runtime de feature suportam apenas named imports (${sourceFile.fileName})`,
         );
       }
       if (clause?.name) {
-        const runtimeName = exportMap.get("default");
+        const members = membersOf(clause.name), taken = members === undefined ? undefined : exportsTaken(exportMap, members);
+        const runtimeName = taken !== undefined && taken.size === members?.size ? nativeNamespaceLiteral(taken) : exportMap.get("default");
         if (!runtimeName) {
           throw new Error(
             `[compile] [feature] ${featureId} não tem default export; use named imports (${sourceFile.fileName})`,
@@ -178,7 +187,7 @@ function buildNativeImportAliasPrelude(
         if (runtimeName !== localName) push(`const ${localName} = ${runtimeName};`);
       }
       if (named && ts.isNamespaceImport(named)) {
-        push(`const ${renamedDeclarations?.get(named.name) ?? named.name.text} = ${nativeNamespaceLiteral(exportMap)};`);
+        push(`const ${renamedDeclarations?.get(named.name) ?? named.name.text} = ${nativeNamespaceLiteral(exportsTaken(exportMap, membersOf(named.name)))};`);
       }
     }
     if (!named || !ts.isNamedImports(named)) continue;
@@ -331,11 +340,12 @@ function collectBindingAliasTargetsByFeatureId(
 export function createFeatureStates(params: {
   program: ts.Program;
   descriptors: readonly FeatureDescriptor[];
+  membersOf: MembersOf;
 }): FeatureState[] {
   return params.descriptors.map((descriptor) => ({
     descriptor,
     feature: descriptor.feature,
-    bindings: descriptor.feature.collectBindings(params.program),
+    bindings: descriptor.feature.collectBindings(params.program, params.membersOf),
     runtimeModules: [],
   }));
 }
@@ -497,6 +507,7 @@ export function collectNativeImportAliasSourceByFile(params: {
   featureStates: FeatureState[];
   orderedSources: readonly ts.SourceFile[];
   renamedDeclarations: ReadonlyMap<ts.Node, string>;
+  membersOf?: MembersOf;
 }): Map<string, string> {
   const exportNamesByFeatureId = collectFeatureExportNamesById(params.featureStates);
   const bindingAliasTargetsByFeatureId = collectBindingAliasTargetsByFeatureId(
@@ -510,6 +521,7 @@ export function collectNativeImportAliasSourceByFile(params: {
       bindingAliasTargetsByFeatureId,
       undefined,
       params.renamedDeclarations,
+      params.membersOf,
     ).trim();
     if (prelude.length === 0) continue;
     result.set(sourceFile.fileName, prelude);

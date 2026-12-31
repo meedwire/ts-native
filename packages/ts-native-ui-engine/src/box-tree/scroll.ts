@@ -76,7 +76,7 @@ function pastBox(n: number): number {
       most = Math.max(most, Math.max(mem.readI32(s, S_UP) - base, base + mem.readI32(s, S_DOWN) - h), Math.ceil(wide) - w + resolveFixed(mem.readI32(s, S_BR)));
     }
     for (let g = mem.readI32(n, N_EXTRA); g !== 0; g = mem.readI32(fragmentTable, g * FRAGMENT)) {
-      const at = fragmentTable + g * FRAGMENT, room = mem.readI32(at, G_CUT), x = mem.readI32(at, G_X), wide = room === 0 ? mem.readI32(at, G_W) : room + dotsLength(s);
+      const at = fragmentTable + g * FRAGMENT, room = mem.readI32(at, G_CUT), x = mem.readI32(at, G_X), wide = room === 0 || room < -1 ? mem.readI32(at, G_W) : room + dotsLength(s);
       most = Math.max(most, -x, room >= 0 ? Math.ceil(x + wide) - w : 0, mem.readI32(at, G_Y) + mem.readI32(at, G_H) - h);
     }
   }

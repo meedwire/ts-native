@@ -42,8 +42,8 @@ export interface ProjectManifest {
   id?: string;
   /** Somente `app`: "1.2.3". Sem ela, "1.0.0". */
   version?: string;
-  /** Somente `app`: um PNG quadrado (1024 px), do qual sai o icone de cada sistema. */
-  icon?: string;
+  /** Somente `app`: um PNG quadrado (1024 px), do qual sai o icone de cada sistema; ou um por sistema. */
+  icon?: string | IconBySystem;
   /** Somente `app`: os enderecos `<scheme>://...` abrem o app; quem os ouve e `native-app/links`. */
   scheme?: string;
   /** Somente `app`: barra de menus e assinatura no macOS. */
@@ -53,6 +53,9 @@ export interface ProjectManifest {
   /** Somente `app`: o app se atualiza pela rede (`ts-native update`); no Windows, sai com o lancador que troca a versao e volta sozinho. */
   updates?: UpdateSettings;
 }
+
+/** Um PNG por sistema; `default` e o de quem nao esta escrito. */
+export type IconBySystem = Partial<Record<"default" | Platform, string>>;
 
 export interface UpdateSettings {
   /** Onde o servidor das versoes esta montado, como "https://exemplo.com/updates". */
@@ -66,6 +69,8 @@ const FIELDS: Record<keyof ProjectManifest, true> = {
   name: true, template: true, entry: true, platforms: true, artifact: true, title: true, id: true, version: true, icon: true, scheme: true, macos: true, android: true,
   updates: true,
 };
+
+const ICON_KEYS = ["default", "windows", "macos", "android", "ios"] as const;
 
 export interface ProjectContext {
   /** Raiz do projeto (pasta do `ts-native.json`). */
@@ -148,12 +153,33 @@ export function readManifest(root: string): ProjectManifest {
 }
 
 function appAbout(path: string, { title, id, version, icon, scheme }: Partial<ProjectManifest>): Pick<ProjectManifest, "title" | "id" | "version" | "icon" | "scheme"> {
-  for (const [key, value] of Object.entries({ title, id, version, icon, scheme })) if (value !== undefined && (typeof value !== "string" || !value)) throw new Error(`${path}: "${key}" deve ser um texto`);
+  for (const [key, value] of Object.entries({ title, id, version, scheme })) if (value !== undefined && (typeof value !== "string" || !value)) throw new Error(`${path}: "${key}" deve ser um texto`);
   // O que os dois lados aceitam: Android nao aceita hifen, e o macOS nao aceita sublinhado; um segmento so nao e um id.
   if (id !== undefined && !/^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(id)) throw new Error(`${path}: "id" deve ser como "com.empresa.app" (letras, numeros e pontos)`);
   if (version !== undefined && !/^\d+(\.\d{1,3}){0,2}([-+].+)?$/.test(version)) throw new Error(`${path}: "version" deve ser como "1.2.3"`);
   if (scheme !== undefined && !isAppScheme(scheme)) throw new Error(`${path}: "scheme" deve ser um nome do app em minusculas, como "meuapp"`);
-  return { ...(title ? { title } : {}), ...(id ? { id } : {}), ...(version ? { version } : {}), ...(icon ? { icon } : {}), ...(scheme ? { scheme } : {}) };
+  return { ...(title ? { title } : {}), ...(id ? { id } : {}), ...(version ? { version } : {}), ...(icon !== undefined ? { icon: iconSettings(path, icon) } : {}), ...(scheme ? { scheme } : {}) };
+}
+
+function iconSettings(path: string, given: unknown): string | IconBySystem {
+  if (typeof given === "string" && given) return given;
+  if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Error(`${path}: "icon" deve ser um texto, ou um por sistema, como { "default": "icon.png", "windows": "icon-windows.png" }`);
+  refuseUnknown(path, "icon.", given, ICON_KEYS);
+  const icons: IconBySystem = {};
+  for (const [key, value] of Object.entries(given)) {
+    if (typeof value !== "string" || !value) throw new Error(`${path}: "icon.${key}" deve ser um texto`);
+    for (const known of ICON_KEYS) if (known === key) icons[known] = value;
+  }
+  if (Object.keys(icons).length === 0) throw new Error(`${path}: "icon" esta vazio (aceitos: ${ICON_KEYS.map((key) => `"${key}"`).join(", ")})`);
+  return icons;
+}
+
+/** O PNG do app num sistema: o dele, ou o `default`. Sem `icon` no manifesto, o icone do sistema para quem nao tem um. */
+export function iconFor({ icon }: Pick<ProjectManifest, "icon">, platform: Platform): string | undefined {
+  if (icon === undefined || typeof icon === "string") return icon;
+  const own = icon[platform] ?? icon.default;
+  if (own === undefined) throw new Error(`o "icon" do ${MANIFEST_FILE} nao tem imagem para ${platform}: acrescente "${platform}", ou "default" para todos os que faltam`);
+  return own;
 }
 
 function macSettings(path: string, given: MacSettings): MacSettings {

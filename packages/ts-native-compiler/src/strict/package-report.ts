@@ -100,7 +100,7 @@ function whatOnlyJavaScriptHas(source: ts.SourceFile, nativeModules: ReadonlySet
     out.push({ node: specifier, message: `"${specifier.text}" é do Node; ${nativeModules.has(native) ? `use ${native}` : "o ts-native não tem um módulo igual"}` });
   };
   const inComment = (node: ts.Node): void => {
-    if (node.kind === ts.SyntaxKind.AnyKeyword || ts.isJSDocAllType(node) || ts.isJSDocUnknownType(node)) out.push({ node, message: "`any` no JSDoc (`*`, `?` ou `any`) é proibido no modo TS Native Strong" });
+    if (node.kind === ts.SyntaxKind.AnyKeyword || ts.isJSDocAllType(node) || ts.isJSDocUnknownType(node)) out.push({ node, message: "`any` no JSDoc (`*`, `?` ou `any`) é proibido no modo TS Native Strong; escreva o tipo" });
     ts.forEachChild(node, inComment);
   };
   const visit = (node: ts.Node): void => {

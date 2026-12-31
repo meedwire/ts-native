@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { appBuildOf } from "./build-app.ts";
 import type { AppBuild } from "@meedwire/ts-native-ui-app/hosts";
-import { readManifest } from "./project.ts";
+import { readManifest, type Platform } from "./project.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ts-native-manifest-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -42,5 +42,21 @@ test("the permissions of an Android app are of its manifest, and a wrong one is 
   ] as const) {
     await write(wrong);
     expect(app, JSON.stringify(wrong)).toThrow(said);
+  }
+});
+
+test("each system may have an icon of its own, and the others use the default", async () => {
+  const project = { name: "demo", template: "app", entry: "ui.tsx", platforms: ["macos", "windows"] };
+  const write = (icon: unknown): Promise<number> => Bun.write(join(root, "ts-native.json"), JSON.stringify({ ...project, icon }));
+  const iconOn = (platform: Platform): string | undefined => appBuildOf({ root, manifest: readManifest(root) }, platform, { optLevel: "O0" }).icon;
+  await Promise.all(["ui.tsx", "all.png", "win.png"].map((file) => Bun.write(join(root, file), "")));
+  await write({ default: "all.png", windows: "win.png" });
+  expect((["windows", "macos", "android", "ios"] as const).map(iconOn)).toEqual(["win.png", "all.png", "all.png", "all.png"].map((file) => resolve(root, file)));
+  await write({ windows: "win.png" });
+  expect(iconOn("windows")).toBe(resolve(root, "win.png"));
+  expect(() => iconOn("macos")).toThrow('o "icon" do ts-native.json nao tem imagem para macos: acrescente "macos", ou "default" para todos os que faltam');
+  for (const [wrong, said] of [[{}, /"icon" esta vazio/], [[], /"icon" deve ser um texto, ou um por sistema/], [1, /"icon" deve ser um texto/], [{ window: "win.png" }, /"icon\.window".*"windows"/], [{ macos: 1 }, /"icon\.macos" deve ser um texto/]] as const) {
+    await write(wrong);
+    expect(() => iconOn("macos"), JSON.stringify(wrong)).toThrow(said);
   }
 });
