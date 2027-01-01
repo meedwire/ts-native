@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-app",
-  "version": "0.0.8-beta",
+  "version": "0.0.9-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -22,6 +22,7 @@
     "./storage": "./src/storage.ts",
     "./activity": "./src/activity.ts",
     "./links": "./src/links.ts",
+    "./files": "./src/files.ts",
     "./win32": "./src/window.windows.ts",
     "./package.json": "./package.json"
   },

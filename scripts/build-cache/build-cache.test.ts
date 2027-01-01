@@ -361,6 +361,16 @@ const KNOWN_MODULE_STATE: Record<string, string> = {
   "packages/ts-native-compiler/src/reuse/trace-state.ts#spawns": "seguro: idem",
   "packages/ts-native-compiler/src/reuse/trace-state.ts#save": "seguro: o worker quente não o usa, só o processo de uma compilação",
   "packages/ts-native-ui-app/src/app-font-module.ts#written": "seguro: a chave tem o conteúdo da fonte e tudo o mais que entra no texto",
+  "packages/ts-native-ui-app/src/app-font-module.ts#opened": "seguro: a chave é o resumo do conteúdo da fonte",
+  "packages/ts-native-ui-app/src/app-sources.ts#BAR": "seguro: expressão sem `g`, que não guarda posição",
+  "packages/ts-native-ui-app/src/app-sources.ts#DRAWN": "seguro: a posição volta a zero antes de cada texto",
+  "packages/ts-native-ui-app/src/app-sources.ts#drawnBy": "seguro: WeakMap pela lista dos textos do app, nova a cada leitura",
+  "packages/ts-native-ui-app/src/check-css.ts#WIDE": "seguro: lista fixa, só lida",
+  "packages/ts-native-ui-app/src/check-css.ts#columns": "seguro: tabela fixa do motor, montada uma vez",
+  "packages/ts-native-ui-app/src/font-bake/bake.ts#wordPoints": "seguro: só distingue uma palavra de outra; a fonte e o texto do mesmo processo usam o mesmo ponto",
+  "packages/ts-native-compiler/src/cli.ts#view": "seguro: a linha de andamento do terminal; não afeta a saída",
+  "packages/ts-native-compiler/src/features/intl/locales.ts#cited": "seguro: WeakMap por verificador do TypeScript, novo a cada compilação",
+  "packages/ts-native-compiler/src/strict/unknown-names.ts#whole": "seguro: a biblioteca do pacote typescript instalado, a mesma para todo programa",
 };
 
 test("estado de módulo mutado do compilador: só o já classificado (guarda do worker quente)", () => {

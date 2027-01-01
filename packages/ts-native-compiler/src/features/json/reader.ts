@@ -1,6 +1,6 @@
 /**
  * `JsonReader<T>` of `native:json`: how a function that reads JSON for its caller gets the form of the caller's `T`, which does not exist while the
- * program runs. The function takes the reader as an optional last parameter; where a call leaves it out, the compiler puts the one of that call's `T`
+ * program runs. The function takes the reader as an optional last parameter; where a call or a `new` leaves it out, the compiler puts the one of that call's `T`
  * (`resolve-pass.ts`), and `strict/native-strong.ts` refuses the call whose `T` is still open or has a part that cannot be read.
  */
 import ts from "typescript";

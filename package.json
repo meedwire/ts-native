@@ -53,6 +53,7 @@
     "@tanstack/react-query": "workspace:@meedwire/ts-native-ui-query@*",
     "@types/bun": "latest",
     "@meedwire/native-app": "workspace:*",
+    "@meedwire/native-background": "workspace:*",
     "@meedwire/native-axios": "workspace:*",
     "@meedwire/native-clipboard": "workspace:*",
     "@meedwire/native-file-picker": "workspace:*",

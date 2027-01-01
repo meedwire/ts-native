@@ -1,4 +1,5 @@
 // The pages of an app by address. A layout that two pages share stays as it is, with its state, when one takes the place of the other.
+import { Map } from "native:map";
 import "native:string";
 import { __ntui_set_root_redirect, cardsIn, getRouterState, mainRoute, oneNode, openPath, registerNavigationCallback, registerRouteHost, screenAt, setRouteParam, signal, type CardsOf, type Panes, type Route as RouteState, type RouteLine, type RouterParams, type Signal, type UIComponentNode, type UINode } from "@meedwire/ts-native-ui";
 import { Fragment, jsx, jsxs } from "@meedwire/ts-native-ui/jsx-runtime";
@@ -120,15 +121,14 @@ class Line implements RouteLine {
   outlet(): UINode { return <RouteSlot line={this} depth={0} />; }
 }
 const mainLine = new Line(-1, mainRoute, mainPlace);
-function readParams(pathname: string, params: RouterParams): void {
+function readParams(pathname: string, named: Map<string, string>): void {
   const path = parts(pathname), names = parts(routeAt(pathname).path);
   for (let i = 0; i < names.length; i++) {
     const name = names[i]!;
-    if (isOpen(name)) setRouteParam(params, name.slice(1, name.length - 1), path[i]!);
+    if (isOpen(name)) setRouteParam(named, name.slice(1, name.length - 1), path[i]!);
   }
 }
 function take(pathname: string, params: RouterParams): void {
-  readParams(pathname, params);
   mainLine.show(pathname, mainRoute.at, params);
 }
 // MOVES: its pages are cards. Said here so that it runs again when that changes.
@@ -155,12 +155,14 @@ function LayoutSlot({ line, depth, layout }: LayoutAt): UINode {
 }
 // Where the layout that what is running is in shows: also when it runs again alone. Without one, that of the first.
 function slotAround(): LayoutAt {
-  const slot = componentAround(LayoutSlot);
-  return slot === undefined ? { line: mainLine, depth: 0, layout: mainLine.shown[0] ?? 0 } : slot.props as LayoutAt;
+  const slot = componentAround(LayoutSlot)?.props;
+  if (slot !== undefined && "line" in slot && slot.line instanceof Line && "depth" in slot && typeof slot.depth === "number" && "layout" in slot && typeof slot.layout === "number")
+    return { line: slot.line, depth: slot.depth, layout: slot.layout };
+  return { line: mainLine, depth: 0, layout: mainLine.shown[0] ?? 0 };
 }
 function layoutAround(): number { return slotAround().layout; }
 function outletAround(): UINode { const { line, depth } = slotAround(); return <RouteSlot line={line} depth={depth + 1} moves={cardsIn(line.shown[depth] ?? -1) !== undefined} />; }
-const placeOf = (node: UIComponentNode): PagePlace | undefined => node.component === RouteSlot ? (node.props as SlotAt).line.place : undefined;
+const placeOf = ({ component, props }: UIComponentNode): PagePlace | undefined => component === RouteSlot && "line" in props && props.line instanceof Line ? props.line.place : undefined;
 function panesHere(make: (layout: number, holder: RouteState) => Panes): Panes { const { line, layout } = slotAround(); return line.panesOf(layout, make); }
 function screensOf(layout: number): string[] {
   const names: string[] = [];

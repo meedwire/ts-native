@@ -22,9 +22,10 @@
  * que ele faz já é naturalmente específica daquele alvo.
  */
 import ts from "typescript";
+import { type AppNeeds, NeedsError, needsOf } from "./needs.ts";
 
 /** Nomes exportados por `native:link`, e o que cada um adiciona ao link. */
-const LINK_DECLARATORS = ["framework", "library", "linkFlag"] as const;
+const LINK_DECLARATORS = ["framework", "library", "linkFlag", "whenExtended"] as const;
 export type LinkDeclarator = (typeof LINK_DECLARATORS)[number];
 
 export interface NativeLinkBindings {
@@ -37,6 +38,9 @@ export interface NativeLinkBindings {
   libraries: string[];
   /** repassado ao linker literalmente (ex.: `-Wl,-init,_main`) */
   flags: string[];
+  /** As chamadas de `whenExtended`; o que elas pedem só se sabe com o programa inteiro. */
+  whenExtended: ts.CallExpression[];
+  needs: AppNeeds;
   errors: string[];
 }
 
@@ -47,6 +51,8 @@ export function createEmptyNativeLinkBindings(): NativeLinkBindings {
     frameworks: [],
     libraries: [],
     flags: [],
+    whenExtended: [],
+    needs: {},
     errors: [],
   };
 }
@@ -100,6 +106,10 @@ function recordCall(
   declarator: LinkDeclarator,
   call: ts.CallExpression,
 ): void {
+  if (declarator === "whenExtended") {
+    bindings.whenExtended.push(call);
+    return;
+  }
   if (call.arguments.length !== 1) {
     bindings.errors.push(
       formatError(call, `\`${declarator}(nome)\` exige exatamente um argumento`),
@@ -163,7 +173,14 @@ export function collectGlobalNativeLinkBindings(
     for (const value of fileBindings.frameworks) pushUnique(accumulated.frameworks, value);
     for (const value of fileBindings.libraries) pushUnique(accumulated.libraries, value);
     for (const value of fileBindings.flags) pushUnique(accumulated.flags, value);
+    accumulated.whenExtended.push(...fileBindings.whenExtended);
     accumulated.errors.push(...fileBindings.errors);
+  }
+  try {
+    accumulated.needs = needsOf(program, accumulated.whenExtended);
+  } catch (error) {
+    if (!(error instanceof NeedsError)) throw error;
+    accumulated.errors.push(formatError(error.node, error.message));
   }
   return accumulated;
 }

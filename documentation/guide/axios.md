@@ -4,10 +4,10 @@
 
 ## Pôr no app
 
-No `package.json` do app, com o nome de sempre, para nenhum `import` mudar (o pacote ainda não está no npm; até lá, só dentro deste repositório, como `native-axios`):
+No `package.json` do app, com o nome de sempre, para nenhum `import` mudar:
 
 ```json
-{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.8-beta" } }
+{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.9-beta" } }
 ```
 
 ```ts
@@ -37,7 +37,7 @@ No axios, o `T` de `get<T>` é uma promessa que ninguém confere. Aqui o JSON é
 | O que veio | `get<User>` dá |
 | --- | --- |
 | JSON com a forma de `User`; os campos que `User` não cita são ignorados e não ficam em `data` | `data: User` |
-| JSON de outra forma, texto que não é JSON, corpo vazio | `AxiosError` com código `ERR_BAD_RESPONSE`; `error.cause` diz o que faltou e `error.response` tem a resposta |
+| JSON de outra forma, texto que não é JSON, corpo vazio | `AxiosError` com código `ERR_BAD_RESPONSE`; a mensagem termina com o que não bate (`itens[3].preco: esperava número, veio texto`), que também está em `error.cause`; `error.response` tem a resposta |
 
 - Sem `T`, `data` é `unknown` (na original, `any`), e ninguém confere nada.
 - `get<string>` recebe um texto que não é JSON; `delete<void>` aceita corpo vazio.

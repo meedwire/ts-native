@@ -59,6 +59,36 @@ console.log(shape.size);
   }
 });
 
+test("a name that is only a type leaves the import without the word `type`, and its module does not run", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ntsc-erased-names-"));
+  try {
+    const entry = join(directory, "entry.ts"), store = join(directory, "store.ts"), again = join(directory, "again.ts");
+    writeFileSync(store, "export interface Shape { size: number }\nexport class Store { size = 1 }\nexport const one = 1;\nexport default Store;\n");
+    writeFileSync(again, `export { Shape } from "./store";\nexport const two = 2;\n`);
+    const modulesOf = (text: string): string[] => {
+      writeFileSync(entry, text);
+      const program = ts.createProgram([entry], { strict: true, noEmit: true, module: ts.ModuleKind.Preserve, moduleResolution: ts.ModuleResolutionKind.Bundler });
+      const prepared = prepareLocalModulesP1(program, entry);
+      return [...prepared.orderedSources.map((source) => source.fileName.slice(directory.length + 1, -3)), prepared.importAliasSourceByFile.get(entry) ?? ""];
+    };
+    expect(modulesOf(`import { Shape } from "./store";\nexport const a: Shape = { size: 1 };\n`)).toEqual(["entry", ""]);
+    expect(modulesOf(`import { Shape as Form, one as first } from "./store";\nexport const a: Form = { size: first };\n`)).toEqual(["store", "entry", "const first = one;"]);
+    // Through a module that gives it again, which does not take the first one in either.
+    expect(modulesOf(`import { Shape, two } from "./again";\nexport const a: Shape = { size: two };\n`)).toEqual(["again", "entry", ""]);
+    // A class that is only written in types.
+    expect(modulesOf(`import Main, { Store } from "./store";\nexport const sizeOf = (a: Store, b: Main, c: typeof Store): number => a.size + b.size + c.length;\n`)).toEqual(["entry", ""]);
+    expect(modulesOf(`import * as All from "./store";\nexport const a: All.Shape = { size: 1 };\n`)).toEqual(["entry", ""]);
+    expect(modulesOf(`import { Store } from "./store";\nexport class Own implements Store { size = 2 }\n`)).toEqual(["entry", ""]);
+    // It is used, given to others, or there for what the module does.
+    expect(modulesOf(`import { Store } from "./store";\nexport class Own extends Store {}\n`)).toEqual(["store", "entry", ""]);
+    expect(modulesOf(`import { Store } from "./store";\nexport { Store };\n`)).toEqual(["store", "entry", ""]);
+    expect(modulesOf(`import { one } from "./store";\nexport const a = 1;\n`)).toEqual(["store", "entry", ""]);
+    expect(modulesOf(`import "./store";\nimport { Shape } from "./store";\nexport const a: Shape = { size: 1 };\n`)).toEqual(["store", "entry", ""]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 60000);
+
 test("side-effect imports retain their runtime dependency", () => {
   const directory = mkdtempSync(join(tmpdir(), "ntsc-side-effect-graph-"));
   try {
@@ -120,6 +150,7 @@ test("a value of a package that has no TypeScript code is an error, and its type
       "node_modules/untyped/index.js": "export const one = 1;\n",
       "declared.d.ts": "export declare const here: number;\n",
       "types.ts": `import { console } from "native:console";\nimport type { Box } from "@some/typed/sub";\nimport { type Shape } from "@some/typed/sub";\nexport { type Shape } from "@some/typed/sub";\nconst shape: Shape = { size: 1 }, box: Box = shape;\nconsole.log(box.size);\n`,
+      "words.ts": `import { console } from "native:console";\nimport { Box, Shape } from "@some/typed/sub";\nexport { Shape } from "@some/typed/sub";\nconst shape: Shape = { size: 1 }, box: Box = shape;\nconsole.log(box.size);\n`,
       "value.ts": `import { twice } from "@some/typed/sub";\nexport const four = twice(2);\n`,
       "effect.ts": `import "@some/typed/sub";\n`,
       "again.ts": `export { twice } from "@some/typed/sub";\n`,
@@ -131,6 +162,7 @@ test("a value of a package that has no TypeScript code is an error, and its type
     const errorsOf = (name: string): string[] => session.compileToAssembly({ entry: join(dir, name), diagnosticsOnly: true })
       .diagnostics.filter((one) => one.severity === "error").map((one) => one.message.replaceAll(`${dir}/`, ""));
     expect(errorsOf("types.ts")).toEqual([]);
+    expect(errorsOf("words.ts")).toEqual([]);
     const declared = `só tem declarações de tipo para o compilador (node_modules/@some/typed/sub.d.ts)`;
     for (const name of ["value.ts", "effect.ts", "again.ts"]) {
       const [error, ...more] = errorsOf(name);
@@ -174,4 +206,4 @@ test("the object of an import * that a module only exports is there when somebod
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, 60000);

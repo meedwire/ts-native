@@ -43,7 +43,7 @@ não chega, segue o caminho de qualquer uma que falhou: `alt` e nova tentativa.
 - `srcset` com `x` ou `w`: o menor candidato com densidade maior ou igual à da tela; se nenhum alcança, o maior. O tamanho natural é o do arquivo
   dividido pela densidade escolhida.
 - `<picture>`: a primeira `<source>` cujo `type` é png, jpeg, webp, gif ou svg e cujo `media` casa. `media` aceita `min-width`, `max-width` e `and`.
-- Origem (`image-policy.ts`): arquivo do app e `https:` permitidos; `data:` até 4 MiB; `http:` só em desenvolvimento; `file:` só em pastas declaradas,
+- Origem (`image-policy.ts`): arquivo do app e `https:` permitidos; `data:` até 4 MiB (SVG em texto ou base64, os outros só em base64); `http:` só em desenvolvimento; `file:` só em pastas declaradas,
   nunca com `..`. Recusa vira `onError` com o motivo.
 - Tamanho: mais de 64 megapixels é recusado antes de decodificar. Da rede, mais de 32 MiB também é recusado.
 

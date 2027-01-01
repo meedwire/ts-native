@@ -70,6 +70,12 @@ bun run android    # compila, instala e abre no aparelho ligado
 bun run dev        # abre e troca o código a cada arquivo salvo
 ```
 
+Compilar um app inteiro leva de segundos a minutos, e o terminal diz em que ponto está. A porcentagem aparece da segunda vez em diante, porque vem do tempo da última:
+
+```
+[ntsc] gerando o código · 62% · 1204 de 5014 funções · 41 s
+```
+
 - Um sinal posto direto no JSX (`{total}`) refaz só aquele texto. Lido com `.get()` no corpo de um componente, refaz o componente.
 - Troque o valor, não o altere: `lista.set([...lista.get(), novo])`. Um `push` dentro do sinal não avisa a tela.
 - O CSS é CSS: flex, grid, `position: sticky`, transições, filtros, `@media`. Onde o resultado difere do Chrome, é defeito nosso.

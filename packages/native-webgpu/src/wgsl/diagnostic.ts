@@ -26,7 +26,7 @@ export function syntaxError(pos: Pos, message: string): WgslSyntaxError {
 }
 
 export function isSyntaxError(value: unknown): value is WgslSyntaxError {
-  return typeof value === "object" && value !== null && (value as WgslSyntaxError).wgslSyntaxError === true;
+  return typeof value === "object" && value !== null && "wgslSyntaxError" in value && value.wgslSyntaxError === true;
 }
 
 export function formatDiagnostic(d: Diagnostic): string {

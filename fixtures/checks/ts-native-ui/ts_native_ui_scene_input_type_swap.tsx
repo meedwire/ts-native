@@ -4,7 +4,7 @@ import { signal, type UINode } from "@meedwire/ts-native-ui";
 import { describeScene } from "@meedwire/ts-native-ui-test/scene-api";
 
 // TROCAR o <input type=password> por um <input type=text> (mesmo id) -- o "olho" de mostrar a senha -- tem que mostrar o campo NOVO no
-// mesmo quadro do clique. Achado do app de pedidos (MIGRACAO.md, achado 14): a marca "e senha" da chave do campo era gravada DEPOIS de o
+// mesmo quadro do clique. Achado do app de pedidos: a marca "e senha" da chave do campo era gravada DEPOIS de o
 // texto mostrado ser derivado, entao o quadro de cada clique saia com o tipo do clique ANTERIOR (o icone trocava e o campo ficava um
 // passo atras; so o clique seguinte o alcancava). Aqui o texto digitado "abc" tem de alternar entre os marcadores e o valor, sem atraso.
 const visible = signal<boolean>(false);

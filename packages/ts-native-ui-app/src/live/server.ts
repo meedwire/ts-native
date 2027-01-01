@@ -13,6 +13,7 @@ import { isOfApp } from "../app-sources.ts";
 import { fileOf } from "../packages.ts";
 import type { VirtualModuleContext } from "../index.ts";
 import { KeptProgram, type Base, type KeptApp, type Last, type Shown } from "./kept.ts";
+import { errorTerminal, ProgressView, readProgress, type ProgressState, type Terminal } from "@meedwire/ts-native-compiler/progress";
 import { digestOf } from "@meedwire/ts-native-compiler/reuse";
 
 const ANSWER = "@live ", COMPILER = fileOf("@meedwire/ts-native-compiler", "src/cli.ts");
@@ -37,6 +38,8 @@ export interface LivePlace {
   // Puts the app that was compiled before the person, in the place of the one that is open.
   readonly open: (port: number) => void | Promise<void>;
   readonly say?: (line: string) => void;
+  // Where it is said how far a compilation of the whole program is. Left out, the one of this process.
+  readonly terminal?: Terminal;
   // Where the app stays for the next time. Left out, each time compiles it.
   readonly kept?: KeptApp;
 }
@@ -145,7 +148,7 @@ export class LiveWire {
 class LiveCompiler {
   private process: ChildProcess | undefined;
   private answered: ((answer: Answer) => void) | undefined;
-  constructor(private readonly place: LivePlace) {}
+  constructor(private readonly place: LivePlace, private readonly advanced: (state: ProgressState) => void) {}
 
   start(channel: string, bun: readonly string[] = [], traced: Readonly<Record<string, string>> = {}): Promise<Answer> {
     this.stop();
@@ -155,7 +158,11 @@ class LiveCompiler {
     const errors: string[] = [];
     createInterface({ input: started.stderr }).on("line", (line) => { errors.push(line); });
     createInterface({ input: started.stdout }).on("line", (line) => {
-      if (!line.startsWith(ANSWER)) return;
+      if (!line.startsWith(ANSWER)) {
+        const state = this.process === started ? readProgress(line) : undefined;
+        if (state !== undefined) this.advanced(state);
+        return;
+      }
       const answer: Answer = JSON.parse(line.slice(ANSWER.length)), answered = this.answered;
       this.answered = undefined;
       answered?.(answer);
@@ -192,6 +199,10 @@ export class LiveServer {
   private readonly wire = new LiveWire((line) => this.heard(line));
   private readonly compiler: LiveCompiler;
   private readonly say: (line: string) => void;
+  private readonly progress: ProgressView;
+  private advance: ProgressState = { step: "read" };
+  // The compiler is busy while it compiles, so the clock that goes on is here.
+  private clock: ReturnType<typeof setInterval> | undefined;
   private readonly changed = new Set<string>();
   // The system tells late, and also of a file that was only read.
   private readonly versions = new Map<string, string>();
@@ -220,9 +231,11 @@ export class LiveServer {
   private readonly met = new Promise<void>((done) => { this.meet = done; });
 
   constructor(private readonly place: LivePlace) {
-    this.compiler = new LiveCompiler(place);
+    this.compiler = new LiveCompiler(place, (state) => { this.advance = state; });
+    this.progress = new ProgressView(place.terminal ?? errorTerminal, "ts-native dev", true);
     this.kept = place.kept === undefined ? undefined : new KeptProgram(place.kept, [place.entry, place.root, place.compile, place.env]);
-    this.say = place.say ?? ((line) => console.log(`[ts-native dev] ${line}`));
+    const say = place.say ?? ((line) => console.log(`[ts-native dev] ${line}`));
+    this.say = (line) => { this.progress.clear(); say(line); };
   }
   async start(): Promise<void> {
     await this.wire.listen();
@@ -251,7 +264,7 @@ export class LiveServer {
   }
   private async warm(channel: string, assembly: string): Promise<void> {
     const start = performance.now(), tracer = this.kept?.trace(dirname(this.place.entry));
-    const compiled = this.compiler.start(channel, tracer?.bun, { ...tracer?.env, NTSC_LIVE_HAS: assembly });
+    const compiled = this.watched(start, () => this.compiler.start(channel, tracer?.bun, { ...tracer?.env, NTSC_LIVE_HAS: assembly }));
     // The first change needs it.
     void import("../program.ts");
     const answer = await compiled;
@@ -265,7 +278,18 @@ export class LiveServer {
     const seen = tracer === undefined ? undefined : this.kept?.readSeen(tracer);
     return seen === undefined ? undefined : { seen, assembly };
   }
+  // Says how far a compilation of the whole program is while it goes. One that is left in the middle never ends, and the next one takes its line.
+  private async watched<Made>(start: number, compile: () => Promise<Made>): Promise<Made> {
+    this.unwatch();
+    this.advance = { step: "read" };
+    const show = (): void => this.progress.show(this.advance, performance.now() - start);
+    show();
+    this.clock = setInterval(show, 100);
+    try { return await compile(); } finally { this.unwatch(); }
+  }
+  private unwatch(): void { clearInterval(this.clock); this.progress.stop(); }
   close(): void {
+    this.unwatch();
     clearTimeout(this.timer);
     this.watcher?.close();
     this.compiler.stop();
@@ -324,9 +348,11 @@ export class LiveServer {
     this.lacking = true;
     this.warming = undefined;
     this.next = undefined;
-    this.program = await this.describe();
-    const shown = this.program, tracer = this.kept?.trace(dirname(this.place.entry));
-    const answer = await this.compiler.start(this.channel, tracer?.bun, tracer?.env);
+    const { shown, tracer, answer } = await this.watched(start, async () => {
+      const shown = await this.describe(), tracer = this.kept?.trace(dirname(this.place.entry));
+      this.program = shown;
+      return { shown, tracer, answer: await this.compiler.start(this.channel, tracer?.bun, tracer?.env) };
+    });
     if (answer.kind !== "ready") { this.fail(answer.kind === "errors" ? answer.errors : [answer.kind]); return; }
     this.lacking = false;
     this.failed = false;

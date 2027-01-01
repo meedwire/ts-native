@@ -9,6 +9,7 @@ import { isCallThisOwner, ntscDeclarationKey, thisBindingOwner, thisCaptureKey, 
 import { moduleLexicalState, takeTemporaries } from "../parser/lexical-scopes.ts";
 import { madeClasses, type MadeBefore, runReadyModules, waitingModuleStatements } from "./module-await.ts";
 import { jsxExpressionContainsReactiveGetCall } from "./tsx.ts";
+import type { Count } from "../progress.ts";
 
 export function createLoweringContext(
   sourceFile: ts.SourceFile,
@@ -146,6 +147,7 @@ export function lowerProgramSourceStatements(params: {
   earlier: readonly TopLevelStmt[];
   /** `FeatureModule.compiledNames` of all the features. */
   compiled: ReadonlySet<string>;
+  count?: Count;
 }): TopLevelStmt[] {
   const out: TopLevelStmt[] = [];
   for (const sf of params.orderedSources) {
@@ -158,7 +160,8 @@ export function lowerProgramSourceStatements(params: {
     }
   }
   const before: MadeBefore = { classes: new Set(params.ctx.waitingModules === undefined ? [] : madeClasses(params.earlier)), functions: params.ctx.hoistedFunctions, compiled: params.compiled };
-  for (const sf of params.orderedSources) {
+  for (const [at, sf] of params.orderedSources.entries()) {
+    params.count?.(at, params.orderedSources.length);
     const own: TopLevelStmt[] = [];
     const aliasPrelude = params.importAliasSourceByFile.get(sf.fileName);
     if (aliasPrelude && aliasPrelude.length > 0) {

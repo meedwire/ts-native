@@ -4,8 +4,9 @@ import type { JsonReader } from "native:json";
 import { AxiosError } from "./error.ts";
 import type { AxiosResponse } from "./types.ts";
 
+/** With what the reader says: where in the body, and what kind of thing was there, never what it was. */
 const refused = (response: AxiosResponse, cause: unknown): AxiosError =>
-  new AxiosError("The body of the answer does not have the form that was asked for", AxiosError.ERR_BAD_RESPONSE, response.config, response.request, response, cause);
+  new AxiosError(`The body of the answer does not have the form that was asked for${cause instanceof Error ? `: ${cause.message}` : ""}`, AxiosError.ERR_BAD_RESPONSE, response.config, response.request, response, cause);
 
 /** The last reader asked, and what it said: a refusal costs an error, and the calls of a program read the same few forms. */
 let asked: { read: JsonReader<unknown>; all: boolean } | null = null;

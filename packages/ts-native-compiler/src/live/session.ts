@@ -25,7 +25,7 @@ import { findAccessorFieldDivergences } from "../parser/accessor-field-divergenc
 import { lowerStatement, type LoweringContext } from "../parser/lower.ts";
 import { moduleLexicalState, takeTemporaries } from "../parser/lexical-scopes.ts";
 import { parseGeneratedSource } from "../ir/source-node.ts";
-import { createJsxRuntimeImporter } from "../pipeline/jsx-runtime-import.ts";
+import { createImplicitImporter } from "../pipeline/workspace-modules.ts";
 import { collectSemanticErrors, collectSyntacticErrors, formatTsDiagnostic } from "../pipeline/diagnostics.ts";
 import { awaitsOutsideFunctions, lateNames } from "../pipeline/module-await.ts";
 import { collectFeatureExportNamesById, collectNativeImportAliasSourceByFile, collectTypedLayoutPassCheckers, selectTypedLayoutPassSources, transformStatementsByFeatures } from "../pipeline/features.ts";
@@ -33,6 +33,7 @@ import { collectCapturedVars } from "../pipeline/lowering.ts";
 import { automaticJsxRuntime } from "../pipeline/tsx.ts";
 import { planNativeObjects } from "../features/native-object/index.ts";
 import { buildImportAliasPreludes, checkExports, orderedProgramSources } from "../runtime/module-p1.ts";
+import { namesOnlyInTypes } from "../runtime/erased-names.ts";
 import type { RuntimeCapabilityManifest } from "../runtime/capability-types.ts";
 import { collectTsNativeStrongDiagnostics } from "../strict/native-strong.ts";
 import { cutPatch, definedNames, neededNames, openDoors, type LiveTarget } from "./assembly.ts";
@@ -79,7 +80,7 @@ const refuse = (reason: string): never => { throw new NeedsStart(reason); };
 
 /** What a file says of other files: while it is the same, so is the order in which the program starts. */
 const modulesOf = (source: ts.SourceFile): string =>
-  source.statements.flatMap((one) => ts.isImportDeclaration(one) || ts.isExportDeclaration(one) ? [one.getText(source)] : []).join("\n");
+  [...source.statements.flatMap((one) => ts.isImportDeclaration(one) || ts.isExportDeclaration(one) ? [one.getText(source)] : []), ...namesOnlyInTypes(source)].join("\n");
 
 /** Statements of variables that something writes lose what they are written with: nothing reads them as a constant. */
 function outline(statements: readonly TopLevelStmt[]): TopLevelStmt[] {
@@ -160,7 +161,7 @@ export class LiveSession {
   private sent: SentFunctions = new Map();
   private hasBindings = false;
   private count = 0;
-  private readonly withJsxRuntime = createJsxRuntimeImporter(ts.sys.readFile);
+  private readonly withImports = createImplicitImporter(ts.sys.readFile);
 
   constructor(private readonly options: LiveOptions) {}
 
@@ -268,7 +269,7 @@ export class LiveSession {
       if (text === undefined) return refuse(`${file} is gone`);
       // The runtime of the JSX makes another one, and this one goes away: only what stays needs its parents.
       const parse = (parents: boolean): ts.SourceFile => ts.createSourceFile(file, text, source.languageVersion, parents);
-      const first = parse(!automaticJsxRuntime(source)), given = this.withJsxRuntime(first), made = given === first && automaticJsxRuntime(source) ? parse(true) : given;
+      const first = parse(!automaticJsxRuntime(source)), given = this.withImports(first), made = given === first && automaticJsxRuntime(source) ? parse(true) : given;
       if (made.text === source.text) continue;
       if (!this.isOpen(file)) return refuse(`${file} is not of the project`);
       texts.set(file, made);

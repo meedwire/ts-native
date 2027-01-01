@@ -75,6 +75,22 @@ export function ntuiImageDataUrlByteLength(url: string): number {
   return bytes > 0 ? bytes : 0;
 }
 
+/** Os bytes de uma data URL base64. Vazio quando ela nao e base64. */
+export function ntuiImageDataUrlBytes(url: string): Uint8Array {
+  const comma = url.indexOf(",");
+  if (comma < 0 || !url.slice(0, comma).endsWith(";base64")) return new Uint8Array(0);
+  const out = new Uint8Array(Math.floor((url.length - comma - 1) * 3 / 4));
+  let at = 0, bits = 0, held = 0;
+  for (let i = comma + 1; i < url.length; i++) {
+    const c = url.charCodeAt(i), v = c >= 65 && c <= 90 ? c - 65 : c >= 97 && c <= 122 ? c - 71 : c >= 48 && c <= 57 ? c + 4 : c === 43 ? 62 : c === 47 ? 63 : -1;
+    if (v < 0) continue;
+    held = ((held << 6) | v) & 0xffff;
+    bits += 6;
+    if (bits >= 8) { bits -= 8; out[at] = (held >> bits) & 255; at += 1; }
+  }
+  return out.subarray(0, at);
+}
+
 /**
  * `file:` so dentro das raizes declaradas. Comparacao por PREFIXO DE SEGMENTO:
  * `/var/app` NAO pode liberar `/var/apple`, e um caminho com `..` e recusado

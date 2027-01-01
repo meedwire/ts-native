@@ -1,6 +1,5 @@
 /**
- * P2 module preparation: dependency ordering, syntax validation and import type {} from "../typescript-internals.ts";
-import binding prelude.
+ * P2 module preparation: dependency ordering, syntax validation and import binding prelude.
  */
 import { builtinModules } from "node:module";
 import { dirname, relative, resolve } from "path";
@@ -25,6 +24,7 @@ import {
   resolveCompilerModule,
 } from "../pipeline/workspace-modules.ts";
 import { defaultExportBindingName } from "./default-export.ts";
+import { isErasedExport, isErasedImport } from "./erased-names.ts";
 
 export interface ModuleP1Preparation {
   orderedSources: ts.SourceFile[];
@@ -56,20 +56,22 @@ function isNativeModule(specifier: string): boolean {
   return specifier.startsWith("native:");
 }
 
-function hasRuntimeImportBindings(clause: ts.ImportClause | undefined): boolean {
+function hasRuntimeImportBindings(clause: ts.ImportClause | undefined, checker: ts.TypeChecker): boolean {
   if (!clause) return true; // import "./module" runs the module for its side effects.
   if (clause.isTypeOnly) return false;
-  if (clause.name || !clause.namedBindings) return true;
-  if (ts.isNamespaceImport(clause.namedBindings)) return true;
-  const bindings = clause.namedBindings.elements;
-  return bindings.length === 0 || bindings.some((binding) => !binding.isTypeOnly);
+  const { name, namedBindings } = clause;
+  if (name && !isErasedImport(name, checker) || !name && !namedBindings) return true;
+  if (!namedBindings) return false;
+  if (ts.isNamespaceImport(namedBindings)) return !isErasedImport(namedBindings.name, checker);
+  const bindings = namedBindings.elements;
+  return bindings.length === 0 || bindings.some((binding) => !binding.isTypeOnly && !isErasedImport(binding.name, checker));
 }
 
-function hasRuntimeExportBindings(declaration: ts.ExportDeclaration): boolean {
+function hasRuntimeExportBindings(declaration: ts.ExportDeclaration, checker: ts.TypeChecker): boolean {
   if (declaration.isTypeOnly) return false;
   const bindings = declaration.exportClause;
   if (!bindings || !ts.isNamedExports(bindings)) return true;
-  return bindings.elements.length === 0 || bindings.elements.some((binding) => !binding.isTypeOnly);
+  return bindings.elements.length === 0 || bindings.elements.some((binding) => !binding.isTypeOnly && !isErasedExport(binding, checker));
 }
 
 function getNodeLoc(node: ts.Node, sourceFile: ts.SourceFile): string {
@@ -227,14 +229,14 @@ function resolveRuntimeImportSource(
   return resolvedSource;
 }
 
-function collectRuntimeImportEdges(sourceFile: ts.SourceFile): RuntimeImportEdge[] {
+function collectRuntimeImportEdges(sourceFile: ts.SourceFile, checker: ts.TypeChecker): RuntimeImportEdge[] {
   const edges: RuntimeImportEdge[] = [];
   for (const stmt of sourceFile.statements) {
     if (ts.isImportDeclaration(stmt)) {
       const spec = stmt.moduleSpecifier;
       if (!ts.isStringLiteral(spec)) continue;
       if (isNativeModule(spec.text)) continue;
-      if (!hasRuntimeImportBindings(stmt.importClause)) continue;
+      if (!hasRuntimeImportBindings(stmt.importClause, checker)) continue;
       edges.push({
         from: sourceFile,
         specifier: spec.text,
@@ -246,7 +248,7 @@ function collectRuntimeImportEdges(sourceFile: ts.SourceFile): RuntimeImportEdge
       const spec = stmt.moduleSpecifier;
       if (!spec || !ts.isStringLiteral(spec)) continue;
       if (isNativeModule(spec.text)) continue;
-      if (!hasRuntimeExportBindings(stmt)) continue;
+      if (!hasRuntimeExportBindings(stmt, checker)) continue;
       edges.push({
         from: sourceFile,
         specifier: spec.text,
@@ -260,7 +262,7 @@ function collectRuntimeImportEdges(sourceFile: ts.SourceFile): RuntimeImportEdge
 
 /** The modules of the program that `source` runs before itself. */
 export function importedSources(program: ts.Program, source: ts.SourceFile): ts.SourceFile[] {
-  return collectRuntimeImportEdges(source).map((edge) => resolveRuntimeImportSource(program, edge));
+  return collectRuntimeImportEdges(source, program.getTypeChecker()).map((edge) => resolveRuntimeImportSource(program, edge));
 }
 
 function orderedRuntimeSourcesFromEntries(
@@ -299,7 +301,7 @@ function orderedRuntimeSourcesFromEntries(
     state.set(key, 1);
     stack.push(key);
 
-    for (const edge of collectRuntimeImportEdges(sf)) {
+    for (const edge of collectRuntimeImportEdges(sf, program.getTypeChecker())) {
       const dep = sourceOf(edge);
       if (dep === undefined) continue;
       const depState = state.get(dep.fileName) ?? 0;
@@ -550,7 +552,7 @@ function buildImportBindingPrelude(
     if (!ts.isStringLiteral(spec)) continue;
     if (isNativeModule(spec.text)) continue;
     const clause = stmt.importClause;
-    if (!clause || !hasRuntimeImportBindings(clause)) continue;
+    if (!clause || !hasRuntimeImportBindings(clause, checker)) continue;
 
     const edge: RuntimeImportEdge = {
       from: sourceFile,
@@ -560,7 +562,7 @@ function buildImportBindingPrelude(
     const importedSource = resolveRuntimeImportSource(program, edge);
     const exportMap = exportMapByFile.get(importedSource.fileName) ?? new Map();
 
-    if (clause.name && !isUnused(clause.name)) {
+    if (clause.name && !isUnused(clause.name) && !isErasedImport(clause.name, checker)) {
       const localName = localNameOf(clause.name);
       const runtimeName = exportMap.get("default");
       if (!runtimeName) {
@@ -580,13 +582,13 @@ function buildImportBindingPrelude(
     if (!bindings) continue;
 
     if (ts.isNamespaceImport(bindings)) {
-      if (unused.has(bindings.name)) continue;
+      if (unused.has(bindings.name) || isErasedImport(bindings.name, checker)) continue;
       lines.push(`const ${localNameOf(bindings.name)} = ${buildNamespaceLiteral(exportMap)};`);
       continue;
     }
 
     for (const el of bindings.elements) {
-      if (el.isTypeOnly || isUnused(el.name)) continue;
+      if (el.isTypeOnly || isUnused(el.name) || isErasedImport(el.name, checker)) continue;
       const importedName = el.propertyName?.text ?? el.name.text;
       const localName = localNameOf(el.name);
       const runtimeName = exportMap.get(importedName);

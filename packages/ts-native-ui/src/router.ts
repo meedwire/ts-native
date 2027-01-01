@@ -1,17 +1,18 @@
 // The address of the page that shows, those behind it, and what moves between them. Which page an address has is of the engine
 // (`box-tree/routes.tsx`), told by `registerNavigationCallback`.
 import type { Href, LinkHref } from "./app-routes.ts";
+import { Map } from "native:map";
 import "native:string";
 import type { InlineStyle } from "./inline-style.ts";
 import type { UIEventHandler, UILayoutEventHandler, UIPointerEvent, UIScrollEventHandler } from "./events.ts";
 import { jsx, jsxComponent } from "./jsx.ts";
 import { childrenOf, isComponentNode, isFragment, oneNode, type UIComponent, type UIComponentNode, type UINode, type UIPropChildren } from "./nodes.ts";
 import type { Panes } from "./route-panes.ts";
-import { runReactiveTransaction, signal, type Signal } from "./signals.ts";
+import { hasChangedWatchers, runReactiveTransaction, signal, type Signal } from "./signals.ts";
 
 export type Pathname = string;
-// The open parts of an address (`/orders/[id]`) and what comes after its `?`.
-export interface RouterParams { id?: string; slug?: string; tab?: string; value?: string; name?: string; query?: string }
+// The open parts of an address (`/orders/[id]`) and what comes after its `?`, each by the name it has there. Of one name in both, the part.
+export type RouterParams = Record<string, string | undefined>;
 export interface RouterState {
   readonly pathname: Pathname;
   readonly stack: readonly Pathname[];
@@ -119,7 +120,7 @@ export interface RouteHost {
   // The names of all the screens of a layout.
   screensOf(layout: number): string[];
   // What is in the open parts of an address.
-  paramsOf(path: Pathname, params: RouterParams): void;
+  paramsOf(path: Pathname, named: Map<string, string>): void;
 }
 
 // Where a window is: its pages, one over the other, and the one that shows.
@@ -188,7 +189,7 @@ export function __ntui_set_root_redirect(target: Pathname): void {
   routeRedirect = target;
   if (pathOnly(mainRoute.path.get()) === "/") openPath(mainRoute.path.get(), true);
 }
-// Told of every address that comes to show, before the page is, to add to `params` what is in its open parts.
+// Told of every address that comes to show, before the page is.
 export function registerNavigationCallback(callback: (pathname: Pathname, params: RouterParams) => void): void { routeChanged = callback; }
 
 export function pathOnly(pathname: string): string {
@@ -202,33 +203,34 @@ function cleanPath(pathname: string): Pathname {
   while (path.length > 1 && path.endsWith("/")) path = path.slice(0, path.length - 1);
   return (path === "/" && routeRedirect !== "" ? routeRedirect : path) + rest;
 }
-export function setRouteParam(params: RouterParams, name: string, value: string): void {
-  if (name === "id") params.id = value;
-  else if (name === "slug") params.slug = value;
-  else if (name === "tab") params.tab = value;
-  else if (name === "value") params.value = value;
-  else if (name === "name") params.name = value;
-  else if (name === "query") params.query = value;
+// As it was before it was put in an address. What is not well written stays as it is: anyone may write one, and a link that is wrong closes no app.
+function decoded(text: string): string {
+  if (text.indexOf("%") < 0) return text;
+  try { return decodeURIComponent(text); } catch { return text; }
 }
+export function setRouteParam(named: Map<string, string>, name: string, value: string): void { named.set(name, decoded(value)); }
 function sameParams(a: RouterParams, b: RouterParams): boolean {
-  return a.id === b.id && a.slug === b.slug && a.tab === b.tab && a.value === b.value && a.name === b.name && a.query === b.query;
+  const own = Object.entries(a), others = Object.entries(b);
+  return own.length === others.length && own.every(([name, value]) => others.some((one) => one[0] === name && one[1] === value));
 }
-function paramsAfter(pathname: Pathname): RouterParams {
-  const params: RouterParams = { id: undefined, slug: undefined, tab: undefined, value: undefined, name: undefined, query: undefined }, start = pathname.indexOf("?");
-  if (start < 0) return params;
+function paramsAfter(pathname: Pathname): Map<string, string> {
+  const named = new Map<string, string>(), start = pathname.indexOf("?");
+  if (start < 0) return named;
   const hash = pathname.indexOf("#", start);
   for (const part of pathname.slice(start + 1, hash < 0 ? pathname.length : hash).split("&")) {
-    const equal = part.indexOf("="), name = equal < 0 ? part : part.slice(0, equal);
-    setRouteParam(params, name.split("+").join(" "), equal < 0 ? "" : part.slice(equal + 1).split("+").join(" "));
+    if (part === "") continue;
+    const spaced = part.split("+").join(" "), equal = spaced.indexOf("=");
+    setRouteParam(named, decoded(equal < 0 ? spaced : spaced.slice(0, equal)), equal < 0 ? "" : spaced.slice(equal + 1));
   }
-  return params;
+  return named;
 }
 /** Puts an address in the route at work, without a step in its history. */
 export function goTo(pathname: Pathname): void {
   runReactiveTransaction((): void => {
-    const path = pathOnly(pathname), params = paramsAfter(pathname);
-    if (route !== mainRoute) { host?.paramsOf(path, params); route.line?.show(path, route.at, params); }
-    else if (routeChanged !== undefined) routeChanged(path, params);
+    const path = pathOnly(pathname), named = paramsAfter(pathname);
+    host?.paramsOf(path, named);
+    const params: RouterParams = Object.fromEntries([...named]);
+    if (route !== mainRoute) route.line?.show(path, route.at, params); else routeChanged?.(path, params);
     tellRoute(route, pathname, params);
   });
 }
@@ -274,7 +276,7 @@ export function resolveLinkPathname(href: string, from: Pathname = usePathname()
 export function preload(_pathname: Href): void {}
 /** `push`, or `replace` with INSTEAD, of an address that is only known when it runs: a link of outside, a notification. */
 export function openPath(pathname: string, instead = false): void {
-  const next = openAddress(resolveLinkPathname(pathname));
+  const next = addressToOpen(resolveLinkPathname(pathname));
   if (next === "" || !instead && route.stack[route.at] === next || isTaken(next, instead)) return;
   if (instead) route.stack[route.at] = next;
   else {
@@ -292,7 +294,7 @@ export function back(): void {
   goTo(route.stack[route.at] ?? "/");
 }
 export function dismissTo(pathname: Href): void {
-  const next = openAddress(resolveLinkPathname(pathname));
+  const next = addressToOpen(resolveLinkPathname(pathname));
   for (let one: Route | undefined = route, from = route.at - 1; one !== undefined; one = one.under, from = one?.at ?? 0) {
     for (let at = from; at >= 0; at--) {
       if (one.stack[at] !== next) continue;
@@ -358,6 +360,18 @@ function openAddress(pathname: Pathname): Pathname {
     if (at === "") return "";
   }
   return "";
+}
+// Told when what the guards say may be old. Each layout that has them reads it, so it says its screens again before the next page runs.
+const guardsAsked = signal(0);
+let asks = 0;
+// What a guard read may have changed in this very step, and its layout only runs again at the next frame. An address that is closed for now is
+// taken as it is then, and the layout, which runs before the page, takes it out if it is still closed.
+function addressToOpen(pathname: Pathname): Pathname {
+  if (!hasChangedWatchers() || closedIn(pathOnly(pathname)) === undefined) return openAddress(pathname);
+  // Not from the signal: who navigates while it runs would run again because of it.
+  asks += 1;
+  guardsAsked.set(asks);
+  return pathname;
 }
 function firstOpen(stack: StackScreens): Pathname {
   let found = "";
@@ -458,6 +472,7 @@ export function tellScreens(layout: number, screens: StackScreen[], base: StackS
   const titled = base.headerShown === true || screens.some((one) => one.options.headerShown === true), at = stacks.findIndex((one) => one.layout === layout);
   const moves = cards !== undefined && !beside && (animates(base) || screens.some(({ options }) => animates(options) && (options.presentation ?? "card") === "card"));
   const stack: StackScreens = { layout, beside, moves, base, screens, guarded: screens.some((one) => !one.open), titled };
+  if (stack.guarded) guardsAsked.get();
   if (at < 0) stacks.push(stack); else stacks[at] = stack;
   return leaveClosed() ? stack : undefined;
 }

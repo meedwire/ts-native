@@ -6,6 +6,7 @@ import { isNamedDeclaration } from "../parser/enum.ts";
 import { dirname, resolve as resolvePath } from "path";
 import type { NativeAnnotationSpan } from "../features/ffi/abi-annotation.ts";
 import { nativeAbiFunctionKey } from "../features/ffi/abi-annotation.ts";
+import type { Count } from "../progress.ts";
 export { collectNativeAbiAnnotations, collectNativeAbiAnnotationsWithChecker } from "../features/ffi/abi-annotation.ts";
 
 function isIgnoredTsDiagnostic(diag: ts.Diagnostic): boolean {
@@ -72,10 +73,12 @@ export function collectSemanticErrors(
   program: ts.Program,
   sources: ts.SourceFile[],
   nativeAnnotationSpans: readonly NativeAnnotationSpan[] = [],
+  count?: Count,
 ): ts.Diagnostic[] {
   const seen = new Set<string>();
   const errors: ts.Diagnostic[] = [];
-  for (const source of sources) {
+  for (const [at, source] of sources.entries()) {
+    count?.(at, sources.length);
     if (source.isDeclarationFile) continue;
     for (const diagnostic of program.getSemanticDiagnostics(source)) {
       if (diagnostic.category !== ts.DiagnosticCategory.Error) continue;

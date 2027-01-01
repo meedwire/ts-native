@@ -33,7 +33,7 @@ function next(limit: number): number {
 }
 
 function render(key: Key): string {
-  return typeof key === "object" ? "obj" + (key as { id: number }).id : typeof key + ":" + String(key);
+  return typeof key === "object" ? ("id" in key ? "obj" + String(key.id) : "object") : typeof key + ":" + String(key);
 }
 
 function run(rounds: number, keysInPlay: number): void {

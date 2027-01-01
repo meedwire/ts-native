@@ -3,6 +3,7 @@
 import { forgetRegion } from "@meedwire/ts-native-ui-engine/box-tree/memory";
 import { pictureAway, pictureGone, pictureNotBack, pictureRead, pictureSized, pictureUploads, pictures, picturesSeen, sideFor, wantedPictures, type Picture, type PictureFile } from "@meedwire/ts-native-ui-engine/box-tree/pictures";
 import { PICTURE_SOLID } from "@meedwire/ts-native-ui-engine/box-tree/solid";
+import { NTUI_IMAGE_SCHEME_DATA, ntuiImageClassifyScheme, ntuiImageDataUrlBytes } from "@meedwire/ts-native-ui-engine/image-policy";
 import type { Screen } from "@meedwire/ts-native-ui-engine/box-tree/screen";
 
 export interface PictureDisk {
@@ -113,7 +114,9 @@ export class PictureReader {
     this.wait = Math.min(this.wait * 2, LATE);
   }
   private read(screen: Screen, picture: Picture, bytes: Uint8Array | undefined): void {
-    const file = this.disk.open(picture.source, bytes, (width, height) => {
+    // One that is in its address is whole, as a file of the app is.
+    const inside = bytes === undefined && ntuiImageClassifyScheme(picture.source) === NTUI_IMAGE_SCHEME_DATA;
+    const file = this.disk.open(picture.source, inside ? ntuiImageDataUrlBytes(picture.source) : bytes, (width, height) => {
       if (bytes === undefined) return Math.max(width, height);
       picture.asked = sideFor(picture, width, height);
       return picture.asked;

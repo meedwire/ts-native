@@ -79,7 +79,7 @@ export const LANGUAGE: Group[] = [
     "`x!`": "const a: number[] = [1]; show(`${a[0]!}`);",
   }),
   outside("Módulos", {
-    "`import`, `export`, `export default`, `import type`": "import base, { join, type ParsedPath } from 'native:path'; const p: ParsedPath | null = null; show(`${join('a', 'b')} ${base.sep} ${p}`);",
+    "`import`, `export`, `export default`, `import type` e o tipo sem a palavra `type`": "import base, { join, ParsedPath } from 'native:path'; const p: ParsedPath | null = null; show(`${join('a', 'b')} ${base.sep} ${p}`);",
     "`import * as`": "import * as path from 'native:path'; show(path.basename('/a/b.ts'));",
     "`enum`, `const enum`": "enum A { x, y = 4, z } const enum B { a = 'q' } show(`${A.x} ${A.z} ${B.a} ${A[4]}`);",
     "`namespace`": "namespace N { export const a = 1; } show(`${N.a}`);",

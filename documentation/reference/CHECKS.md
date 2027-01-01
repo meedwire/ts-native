@@ -216,19 +216,6 @@ campos noutra ordem, closures que mudam o que capturam, uniões, `Map` e `Set`, 
 (`generate.ts`) para não esconder os outros. Quem corrige passa o arquivo para `scripts/fuzz/corpus/` e tira a construção de `OPEN`;
 `bun scripts/fuzz/run.ts 1 0 --corpus --open` diz se já dá. Guarde o programa, não a semente: mudar o gerador muda o que toda semente escreve.
 
-## Roteiros de um app inteiro
-
-`examples/app de pedidos/tests/journeys/` são os dois roteiros do vídeo do app de pedidos, no computador e no celular: do login ao tema escuro, com pedido
-criado, comanda fechada, conta dividida e configuração mudada. Rodam sem janela, com relógio fixo e dados novos. Cada passo exige que o próprio
-elemento receba o toque e confere o que a tela passou a dizer e o que deixou de dizer.
-
-```bash
-bun test --preload ./scripts/dev/bun-engine-preload.ts examples/app de pedidos/tests/journeys.test.ts
-bun examples/app de pedidos/tests/journeys/run-native.ts   # compilado para o Mac, três voltas, com a memória no fim
-```
-
-Também falham se a tela parada ainda trabalha, se um quadro custa mais que os limites de `run.ts` ou se a memória cresce de uma volta para outra.
-`JOURNEY_TRACE=<arquivo>` escreve o que surgiu e o que sumiu em cada passo: é de onde se tira a verificação de um passo novo.
 No `check:ui`, cada etapa tem até 30 min (as telas contra o Chrome levaram 16 com a máquina ocupada) e cada fixture 15; o que passa do limite é parado, diz isso e conta como falha.
 
 ## Cache e saídas: uma pasta, um teto, um comando

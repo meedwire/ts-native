@@ -20,6 +20,9 @@ import { spawnSync } from "child_process";
 import { availableParallelism, loadavg } from "os";
 import { partitionAssembly } from "@meedwire/ts-native-asm/parallel-assemble";
 import { assembleParts, assemblyJobs } from "./pipeline/assemble.ts";
+import { runWhole } from "./pipeline/run-whole.ts";
+import { clearBeforePrints, errorTerminal, Meter, ProgressView, progressMessage, writeNow } from "./progress.ts";
+import { KeptTimes } from "./progress-times.ts";
 
 const args = process.argv.slice(2);
 // `ntsc types <pasta ou arquivo...> -o <arquivo.d.ts>`: os módulos do sistema que o projeto importa, para o editor.
@@ -214,7 +217,19 @@ function readLinkOnlyInputs(asmFile: string): LinkInputs {
 }
 // `--keep-dead` / `NTSC_KEEP_DEAD=1`: nada sai por falta de uso, nem do programa nem do binário (build identico ao anterior).
 const keepsDead = args.includes("--keep-dead") || process.env.NTSC_KEEP_DEAD === "1";
+// How far it is (progress.ts): in a line of the terminal; with `NTSC_PROGRESS=lines`, in a line for each step, where there is no terminal; and
+// with `--live`, to who started this process. Otherwise nobody is told, and nothing of it runs.
+const isLive = args.some((arg) => arg.startsWith("--live=")), view = new ProgressView(errorTerminal, "ntsc", process.env.NTSC_PROGRESS === "lines");
+const times = isLive || view.active ? new KeptTimes([entry, platform, arch, optLevel, artifactMode, linkOnly, noLink, keepsDead, moduleName, variants, isLive, process.env.NTSC_LIVE_HAS !== undefined]) : undefined;
+const meter = times === undefined ? undefined : new Meter((state) => isLive ? writeNow(1, progressMessage(state)) : view.show(state, performance.now()), times.read());
+if (!isLive) clearBeforePrints(view);
+function finished(): void {
+  if (meter === undefined) return;
+  times?.write(meter.end());
+  if (!isLive) view.end(performance.now());
+}
 const compileOptions: CompileOptions = {
+  progress: meter,
   keepDead: keepsDead,
   entry,
   output,
@@ -237,7 +252,7 @@ if (liveFolder !== undefined && (target === undefined || linkOnly)) {
 }
 const live = liveFolder === undefined || target === undefined ? undefined
   : new LiveSession({ compile: { ...compileOptions, liveChannel: process.env.NTSC_LIVE_CHANNEL ?? "" }, isOpen: isInside(resolve(process.cwd(), liveFolder)), target });
-const result: LinkInputs & Partial<Pick<ReturnType<typeof compileToAssembly>, "reactModules" | "javaClasses" | "androidPermissions" | "exports">> = linkOnly ? readLinkOnlyInputs(entry) : live !== undefined ? live.start() : compileToAssembly(compileOptions);
+const result: LinkInputs & Partial<Pick<ReturnType<typeof compileToAssembly>, "reactModules" | "javaClasses" | "androidPermissions" | "androidServices" | "infoPlist" | "exports">> = linkOnly ? readLinkOnlyInputs(entry) : live !== undefined ? live.start() : compileToAssembly(compileOptions);
 async function stayLive(session: LiveSession, linker: PatchLinker): Promise<void> {
   if (!session.opened) { console.error("Nothing in the folder of --live is in the program"); process.exit(1); }
   // What a change reads is not of the program that was made.
@@ -304,6 +319,8 @@ if (noLink || !shouldLink) {
           ? { importLibraries: result.importLibraries }
           : {}),
         ...(result.androidPermissions ? { androidPermissions: result.androidPermissions } : {}),
+        ...(result.androidServices ? { androidServices: result.androidServices } : {}),
+        ...(result.infoPlist ? { infoPlist: result.infoPlist } : {}),
         ...(result.reactModules && result.reactModules.length > 0
           ? { reactModules: result.reactModules }
           : {}),
@@ -314,12 +331,14 @@ if (noLink || !shouldLink) {
     "utf8",
   );
   console.log(`Built assembly: ${asmPath}`);
+  finished();
   // What goes to a program of the simulator is memory, and the system that it says it is of is not looked at.
   if (live !== undefined) await stayLive(live, isIos ? macLinker(arch, OLDEST_MACOS) : androidLinker());
   process.exit(0);
 }
 
 if (live !== undefined && isLinked) {
+  finished();
   await stayLive(live, macLinker(arch, OLDEST_MACOS));
   process.exit(0);
 }
@@ -371,6 +390,7 @@ const swift = moduleName === undefined || result.exports === undefined ? undefin
   sdk: platform === "darwin" ? "macosx" : platform === "ios" ? "iphoneos" : "iphonesimulator",
   target: platform === "darwin" ? `${arch}-apple-macosx${OLDEST_MACOS}` : `arm64-apple-ios${iosDeploymentTarget}${platform === "ios-simulator" ? "-simulator" : ""}`,
 });
+meter?.step("assemble");
 const assembledObjects = assembleInParallel(asm, asmPath, driver, format, entrySymbols);
 const linkInputs = assembledObjects ?? [asmPath];
 // Executavel Linux montado num host Linux: liga com a CRT e a libc padrao. O `.s` define `main` e
@@ -434,21 +454,19 @@ if (platform === "darwin" && artifactMode === "executable" && live === undefined
 if (isIos && keepDead && artifactMode === "executable") clangArgs.push("-Wl,-export_dynamic");
 if (linuxCross && !keepSymbols) clangArgs.push("-s");
 
+meter?.step("link");
 const wrongInSwift = await swift?.made;
 if (wrongInSwift !== undefined) {
   console.error(wrongInSwift);
   process.exit(1);
 }
-const clang = spawnSync(driver[0]!, [...driver.slice(1), ...clangArgs], {
-  stdio: "inherit",
-});
-
-if (clang.status !== 0) {
+if (runWhole(driver[0]!, [...driver.slice(1), ...clangArgs]) !== 0) {
   console.error("Link failed");
   process.exit(1);
 }
 
 console.log(`Built: ${binPath}`);
+finished();
 if (live !== undefined) {
   await stayLive(live, macLinker(arch, OLDEST_MACOS));
 }

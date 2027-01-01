@@ -1,6 +1,7 @@
 import "native:string";
 import { Map } from "native:map";
 // Os documentos SVG do app, cada conteudo uma vez: os do JSX e os dos arquivos `<img src="x.svg">`. Quem guarda o desenho e o atlas do motor.
+import { ntuiImageDataUrlBytes } from "../image-policy.ts";
 import { ntuiSvgAttr, ntuiSvgIntrinsicSize, ntuiSvgMark, ntuiSvgParseMarkup, type NtuiSvgNode } from "./svg-document.ts";
 
 const ntuiSvgDocIds = new Map<string, number>();
@@ -59,7 +60,7 @@ export function ntuiSvgDocSized(id: number): boolean {
 export function ntuiSvgDataDocument(source: string): number {
   const comma = source.indexOf(",");
   if (comma < 0) return -1;
-  const body = source.slice(comma + 1), root = ntuiSvgParseMarkup(source.slice(0, comma).endsWith(";base64") ? textOfBase64(body) : textOfPercents(body));
+  const body = source.slice(comma + 1), root = ntuiSvgParseMarkup(source.slice(0, comma).endsWith(";base64") ? textOfBase64(source) : textOfPercents(body));
   return root === undefined ? -1 : ntuiSvgRegister(source, root);
 }
 function hexDigit(code: number): number { return code >= 48 && code <= 57 ? code - 48 : code >= 65 && code <= 70 ? code - 55 : code >= 97 && code <= 102 ? code - 87 : -1; }
@@ -75,15 +76,9 @@ function textOfPercents(raw: string): string {
   }
   return out + raw.slice(from);
 }
-function textOfBase64(raw: string): string {
-  let out = "", bits = 0, held = 0;
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw.charCodeAt(i), v = c >= 65 && c <= 90 ? c - 65 : c >= 97 && c <= 122 ? c - 71 : c >= 48 && c <= 57 ? c + 4 : c === 43 ? 62 : c === 47 ? 63 : -1;
-    if (v < 0) continue;
-    held = ((held << 6) | v) & 0xffff;
-    bits += 6;
-    if (bits >= 8) { bits -= 8; out += String.fromCharCode((held >> bits) & 255); }
-  }
+function textOfBase64(source: string): string {
+  let out = "";
+  for (const byte of ntuiImageDataUrlBytes(source)) out += String.fromCharCode(byte);
   return out;
 }
 

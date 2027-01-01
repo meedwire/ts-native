@@ -5,7 +5,7 @@ import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
 import { fontDeclarations, namedPoints, namedWords } from "./font-faces.ts";
-import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, writesLinks } from "./app-sources.ts";
+import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, worksUnseen, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
@@ -286,15 +286,30 @@ abi.c(ntui_host_copy);
 abi.c(ntui_host_copied);
 `;
 
+// What the program of the window calls when the system opened the app for work with no window (`NATIVE_BACKGROUND` in `main.swift`).
+const MACOS_UNSEEN = `
+function ntui_host_unseen(): void { ntui_tick(); }
+abi.c(ntui_host_unseen);
+`;
+
 // The window of Windows is in the same program (`ts-native-ui-windows/src/window.ts`): the last thing it does is to open it.
 const WINDOWS = `
 runWindow(shown, (ms: number, us: number): number => __ntui_frame(ms, us), __ntui_jobs, (): void => { ntui_tick(); });
 `;
 
+const WINDOWS_UNSEEN = `
+if (opened() !== undefined) runUnseen((): void => { ntui_tick(); });
+else {${WINDOWS}}`;
+
 // The window of iOS is in the same program too (`ts-native-ui-ios/src/window.ts`), and never comes back either.
 const IOS = `
 setSystemLetters(macLetters());
 runWindow(shown, { frame: __ntui_frame, tick: ntui_tick, jobs: __ntui_jobs, visible: __ntui_set_visible });
+`;
+
+// On a phone the system opens the same program, and the package asks for the turns that a window would give.
+const PHONE_UNSEEN = `
+driveBackground((): void => { ntui_tick(); });
 `;
 
 export interface AppProgram { module: VirtualModule; css: string }
@@ -436,6 +451,10 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
     );
   }
   if (windows) imports.push(`import { runWindow } from ${of("@meedwire/ts-native-ui-windows", "window.ts")};`);
+  // The system also opens an app that works in the background, and then there is no window.
+  const unseen = worksUnseen(appDirOf(entry), [...sources, ...brought]);
+  if (unseen && windows) imports.push(`import { runUnseen } from ${of("@meedwire/ts-native-ui-windows", "unseen.ts")};`, 'import { opened } from "@meedwire/native-background/opened";');
+  if (unseen && !windows && !macos) imports.push('import { driveBackground } from "@meedwire/native-background/tick";');
   const ios = context.platform === "ios" || context.platform === "ios-simulator";
   if (ios) {
     imports.push(
@@ -457,7 +476,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   }
   const root = context.live === undefined ? page : `jsx(LivePage, { page: ${page} })`;
   const common = COMMON.replace("__NTUI_ROOT__", () => root).replace("__NTUI_SETUP__", () => setup);
-  const host = android ? ANDROID.replace("__NTUI_CLASS__", () => owner!).replaceAll("__NTUI_JNI__", () => `Java_${owner!.replaceAll("_", "_1").replaceAll(".", "_")}_`) : macos ? MACOS : windows ? WINDOWS : ios ? IOS : "";
+  const host = android ? ANDROID.replace("__NTUI_CLASS__", () => owner!).replaceAll("__NTUI_JNI__", () => `Java_${owner!.replaceAll("_", "_1").replaceAll(".", "_")}_`) + (unseen ? PHONE_UNSEEN : "") : macos ? MACOS + (unseen ? MACOS_UNSEEN : "") : windows ? unseen ? WINDOWS_UNSEEN : WINDOWS : ios ? (unseen ? PHONE_UNSEEN : "") + IOS : "";
   // `runWindow` does not come back: what an app that is being developed starts is before it.
   const source = [...imports, pages.types, baked.declarations, faces, common, ...(live === "" ? [] : [live]), host].join("\n");
   return { css, module: { virtualPath: from, source, excludeFromJniMetadata: android, providesSyntheticJniHost: android } };

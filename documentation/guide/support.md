@@ -68,7 +68,7 @@ O que "ainda não" quer dizer:
 
 ### Módulos
 
-**Funciona:** `import`, `export`, `export default`, `import type`, `import * as`, `enum`, `const enum`, `await` no topo do módulo.
+**Funciona:** `import`, `export`, `export default`, `import type` e o tipo sem a palavra `type`, `import * as`, `enum`, `const enum`, `await` no topo do módulo.
 
 | Ainda não | O que acontece |
 |---|---|
@@ -214,8 +214,12 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 | `native-app/storage` | `atEnd`, `createKv`, `dataFolder`, `deleteKv`, `deleteStore`, `existsKv`, `openStore` | sim | sim | sim | sim |
 | `native-app/activity` | `isActive`, `onActiveChange` | sim | sim | sim | sim |
 | `native-app/links` | `onLink` | sim | sim | sim | sim |
+| `native-app/files` | `atEnd`, `fileAt`, `privateFolder` | sim | sim | sim | sim |
 | `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |
 | `native-axios` | `AxiosError`, `AxiosHeaders`, `CanceledError`, `HttpStatusCode`, `all`, `create`, `default`, `isAxiosError`, `isCancel`, `mergeConfig`, `toFormData` | sim | sim | sim | sim |
+| `native-background` | `BackgroundService`, `background`, `registerBackground` | sim | sim | sim | sim |
+| `native-background/opened` | `SERVICE`, `opened`, `writtenName` | sim | sim | não é daqui | não é daqui |
+| `native-background/tick` | `driveBackground`, `needTurns` | não é daqui | não é daqui | sim | sim |
 | `native-clipboard` | `readClipboard`, `writeClipboard` | sim | sim | sim | sim |
 | `native-file-picker` | `FilePickerError`, `pickFile`, `pickFiles` | sim | sim | sim | sim |
 | `native-image` | `crop`, `decodeImage`, `encodeJpeg`, `encodePng`, `resize` | sim | sim | sim | sim |

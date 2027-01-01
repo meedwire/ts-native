@@ -14,11 +14,12 @@ function probe(label: string, run: () => void): void {
   }
 }
 
+const none: { at?: number } = {};
 const server = http2.createServer();
 server.on("stream", (stream): void => {
   const file = "fixtures/checks/native-http2/respond_file_errors.ts";
   probe("offset boolean", () => stream.respondWithFile(file, {}, { offset: true as never }));
-  probe("offset object", () => stream.respondWithFile(file, {}, { offset: {} as never }));
+  probe("offset object", () => stream.respondWithFile(file, {}, { offset: none as never }));
   probe("length array", () => stream.respondWithFile(file, {}, { length: [] as never }));
   probe("statCheck number", () => stream.respondWithFile(file, {}, { statCheck: 1 as never }));
   probe("statCheck null", () => stream.respondWithFile(file, {}, { statCheck: null as never }));

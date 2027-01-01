@@ -88,7 +88,7 @@ C++, com smoke executável e limites de validação.
    - Cada feature declara dependências (`requiresFeatures`) e runtime compilável (`runtimeEntries`) no contrato canônico.
    - Cada feature injeta runtime por `runtimeModules(...)` e aplica transformações de IR por seu módulo `features/<name>/index.ts`.
    - Antes do lowering, monta `RuntimeCapabilityManifest` e facts do `TypeChecker` para slicing de runtime e otimização tipada.
-   - Antes do lowering, prepara módulos locais com ordenação determinística por dependência e prelude de bindings de import (`runtime/module-p1.ts`, escopo P2).
+   - Antes do lowering, prepara módulos locais com ordenação determinística por dependência e prelude de bindings de import (`runtime/module-p1.ts`, escopo P2). O nome que é só tipo sai aqui, com ou sem a palavra `type` (`runtime/erased-names.ts`, KNOWN_ISSUES §747).
    - Nesse grafo runtime, `import { type X }` e `export { type X } from` com apenas bindings de tipo continuam visíveis ao checker, mas não carregam o módulo na emissão; imports mistos preservam a dependência de valor e `import "./m"` preserva efeitos colaterais (`module_type_only_graph`).
    - Executa validação `TS Native Strong` (fail-fast) para restringir semântica dinâmica incompatível com layout previsível.
    - Diagnósticos sintáticos de TS no código do projeto falham a compilação com mensagem `[compile] [ts] ...`; diagnósticos semânticos selecionados (ex.: `TS2678`) são reportados como hint.
@@ -103,6 +103,7 @@ C++, com smoke executável e limites de validação.
 8. `packages/ts-native-compiler/src/llvm/emit.ts` converte IR em assembly textual usando `AssemblyBuilder`.
 9. `packages/ts-native-asm/src/index.ts` delega instruções para backend (`arm64`/`x86_64`) e aplica LIR+linear-scan no caminho de loop otimizado.
 10. `cli.ts` chama `clang` para montar/linkar o binário final no target do host.
+  - O andamento sai de `src/progress.ts` (exportado como `ts-native-compiler/progress`): cada etapa chama `progress?.step(...)` e, onde há o que contar, `count`. Só `ntsc` o liga, num terminal, com `NTSC_PROGRESS=lines` ou com `--live`; ele não entra no programa gerado.
   - `.s` acima de 2 MB é montado em partes, em paralelo, e o link recebe os `.o`; `NTSC_ASM_JOBS=1` volta ao caminho original (o `.s` inteiro, sem divisão nem remoção). O número de partes é a menor potência de dois que as deixa com até ~2 MB, e só depende do programa; quantas montam ao mesmo tempo são os núcleos livres (`núcleos - loadavg`, até 8) e nunca menos que metade deles (`assemblyJobs`), ou `NTSC_ASM_JOBS`: numa máquina ocupada, uma por vez levava o dobro. O módulo de Swift (`--module`) é compilado enquanto as partes são montadas. O `.o` de cada parte fica no cache da máquina (`pipeline/assemble.ts`; tipo `object`): a chave é o texto da parte mais o que o próprio driver diz que vai rodar (`-###`: assembler com caminho e versão, alvo, SDK e flags). Para uma mudança só mexer na parte dela, a função vai para a parte que o seu nome escolhe, o rótulo que atravessa partes tem o nome do que ele guarda (não o número global do emissor) e os outros são contados dentro da parte. No app de pedidos (`.s` de 111 MB, 64 partes), mudar uma tela ou o CSS monta 2 partes. O Android não passa por aqui: o CMake monta o `.s` inteiro. A divisão (`packages/ts-native-asm/src/parallel-assemble.ts`) mantém função inteira por parte e junta quem cai na seguinte ou usa desvio condicional; referência entre partes só por forma relocável (`bl`/`b`, `adrp`+`@PAGEOFF`/`:lo12:`, `.quad`). Rótulo local usado por outra parte vira global oculto (`.private_extern`/`.hidden`, fora dos exports), dado fica na parte 0 e literal coalescível do Mach-O vai para cada parte. Diretiva desconhecida ou falha numa parte volta ao `.s` inteiro. Medido no `test-http-outgoing-finish` (`.s` de 32 MB): `clang -c` de 6,25 s para 1,47 s; exports da dylib e símbolos externos iguais. Em executável sem fonte C linkada, a divisão também deixa de fora a função que nada alcança a partir de `_start`/`_main` (ou `main` no ELF) e do dado: nenhum `bl`, `adrp`, `.quad` nem queda de função viva cita o rótulo dela. No http isso tira 184 funções (8% do `.s`), e o binário cai de 9,7 MB para 8,9 MB. Abaixo de 2 MB a remoção vale sozinha (uma parte, o link recebe um `.s` menor): nos fixtures de 0,5 a 7 MB, de 40% a 84% do `.s` era runtime tecido e nunca chamado (`constructor_overload_native`: binário de 226 KB para 70 KB). Biblioteca não passa raízes: o host procura símbolos por nome.
   - `--artifact=shared` pode receber `--platform=darwin|linux|android|ios|ios-simulator` e `--format=macho|elf`.
   - iOS ARM64 shared usa `--platform=ios|ios-simulator --ios-deployment-target=15.1` (default 15.1). O backend emite `.build_version` específico; no macOS o CLI usa `xcrun`, SDK iphoneos/iphonesimulator e triple correspondente para link real. `--no-link` preserva o assembly para integrar em outra biblioteca/host. O host chama `main` uma vez para inicializar módulos antes dos exports C.
@@ -226,6 +227,9 @@ caminho, e o que se compilou vai ao link (`native:link`) ou, no Android, a `<sa�
 que atravessam são classes de `features/native-object`. `apple:` e `c:` leem cabeçalhos pelo mesmo `pipeline/clang-tree.ts`, que chama o `clang` e guarda o
 índice; o que cada um aproveita da árvore fica na feature.
 Depois da checagem, `pipeline/unreached-members.ts` tira da compilação o que o programa não alcança nos arquivos que só declaram (`declaring`, hoje os de `apple:`).
+
+`android:extends/<classe>` escreve em Kotlin a subclasse que só o Android cria (`JobService`, `Service`), e `android:context` é o `Context` do processo, com ou sem Activity. O que o app precisa por
+causa de uma classe (permissão, serviço, chave do `Info.plist`) é dito por `whenExtended`, de `native:link`, e sai em `<saída>.link.json`.
 
 O que se guarda deles entre compilações, e os objetos de Swift e Kotlin, fica no cache da máquina (`pipeline/cache-root.ts`): conteúdo com nome
 por digest, um teto só e descarte pelo uso. Regras em `CHECKS.md`, "Cache e saídas".
@@ -402,6 +406,22 @@ O `ts-native` (`packages/ts-native-compiler`, `packages/ts-native-asm`) e um com
 TypeScript para nativo e nada mais. O `ts-native-ui` USA o `ts-native`; o
 contrario nao vale. Quem pega o compilador para escrever um programa de terminal
 tem que poder usa-lo sem nunca ouvir falar do framework de UI.
+
+### Globais que um pacote dá
+
+Um nome que a web tem como global (`BroadcastChannel`, `navigator.locks`) pode vir de um pacote. O compilador não conhece nenhum deles: o `package.json` do pacote diz o
+nome e o módulo que o exporta, pela última palavra do nome.
+
+```json
+{ "nativeCompiler": { "globals": { "BroadcastChannel": "./src/broadcast-channel.ts", "navigator.locks": "./src/locks.ts" } } }
+```
+
+- Vale no arquivo cujo `package.json` mais próximo depende do pacote. O arquivo que usa o nome, e não declara nada com ele, ganha o `import` depois da última linha
+  (`pipeline/package-globals.ts`), como já acontece com o runtime do JSX: nenhuma posição muda, e quem não usa o nome sai igual.
+- `navigator` é um objeto só com os membros que o arquivo cita; `"locks" in navigator` conta como citar. O que ninguém cita não entra no programa.
+- `declare const self: …` e `/// <reference lib="webworker" />`, como se escreve num arquivo da web, cedem o lugar ao global do pacote.
+- `new URL("./worker.ts", import.meta.url)` é o endereço de um arquivo do programa (`app:///src/worker.ts`). O arquivo entra no programa e roda uma vez, antes de quem o cita. Outro
+  uso de `import.meta.url` continua recusado.
 
 A regra e verificada por `bun run check:architecture`, que falha quando aparece
 qualquer mencao a `ntui`/`ts-native-ui` em codigo de `ts-native`.

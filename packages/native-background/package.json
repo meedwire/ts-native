@@ -1,0 +1,62 @@
+{
+  "name": "@meedwire/native-background",
+  "version": "0.0.9-beta",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meedwire/ts-native.git",
+    "directory": "packages/native-background"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "engines": {
+    "bun": ">=1.3"
+  },
+  "description": "Work that the system runs with the app closed, on Android, iOS, macOS and Windows: once with new tries, at intervals, and for as long as it is needed.",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./opened": "./src/opened.ts",
+    "./tick": "./src/tick.ts",
+    "./globals": {
+      "types": "./globals.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "nativeCompiler": {
+    "globals": {
+      "BroadcastChannel": "./src/broadcast-channel.ts",
+      "navigator.locks": "./src/locks.ts",
+      "Lock": "./src/locks.ts",
+      "LockManager": "./src/locks.ts",
+      "LockOptions": "./src/locks.ts",
+      "navigator.serviceWorker": "./src/service-worker.ts",
+      "ServiceWorkerContainer": "./src/service-worker.ts",
+      "ServiceWorkerRegistration": "./src/service-worker.ts",
+      "SyncManager": "./src/service-worker.ts",
+      "PeriodicSyncManager": "./src/service-worker.ts",
+      "self": "./src/worker-scope.ts",
+      "ServiceWorkerGlobalScope": "./src/worker-scope.ts",
+      "ExtendableEvent": "./src/worker-scope.ts",
+      "SyncEvent": "./src/worker-scope.ts",
+      "PeriodicSyncEvent": "./src/worker-scope.ts"
+    }
+  },
+  "dependencies": {
+    "@meedwire/native-app": "workspace:*",
+    "@meedwire/native-kv": "workspace:*",
+    "@meedwire/native-win32": "workspace:*"
+  },
+  "devDependencies": {
+    "@meedwire/ts-native-compiler": "workspace:*"
+  },
+  "files": [
+    "globals.d.ts",
+    "src",
+    "!**/*.test.ts",
+    "!**/*.test.tsx"
+  ]
+}

@@ -32,7 +32,10 @@ import {
 } from "../ts/catalog.ts";
 
 const JSON_TYPED_RUNTIME = {
-  failApi: "__ntsc_json_typed_fail_api",
+  otherKindApi: "__ntsc_json_other_kind_api",
+  missingFieldApi: "__ntsc_json_missing_field_api",
+  refusedFieldApi: "__ntsc_json_refused_field_api",
+  malformedCursorApi: "__ntsc_json_malformed_cursor_api",
   skipWsCursorApi: "__ntsc_json_skip_ws_cursor_api",
   peekCursorApi: "__ntsc_json_peek_cursor_api",
   advanceCursorApi: "__ntsc_json_advance_cursor_api",
@@ -50,6 +53,10 @@ const JSON_TYPED_RUNTIME = {
 
 // The characters a value of each kind starts with; `union` is flat, so it has none.
 const JSON_FIRST_CODES = { string: [34], boolean: [116, 102], null: [110], array: [91], object: [123], record: [123], union: [] } as const;
+
+/** The function of the program that gives the names of the fields of its forms: only those are written in the message of a refusal. */
+const FIELD_NAMES = "__ntsc_json_field_names";
+const KIND_WORDS = { string: "texto", number: "número", boolean: "booleano", null: "null", array: "lista", object: "objeto", record: "objeto" } as const;
 
 type JsonMethod = "stringify" | "parse";
 
@@ -97,6 +104,7 @@ interface JsonTypedHelperState {
   parserNameByKey: Map<string, string>;
   entryNameByKey: Map<string, string>;
   cloneNameByKey: Map<string, string>;
+  fieldNames: Set<string>;
   helpers: TopLevelStmt[];
 }
 
@@ -438,8 +446,47 @@ function encodeTypedJsonSchemaBlob(schema: JsonTypedSchema, state: JsonTypedHelp
   return `JTP1|${getSchemaStableId(schema, state)}|${encodeNode(schema)}`;
 }
 
-function buildFailStmt(message: string, loc?: SourceLoc): TopLevelStmt {
-  return expr(call(JSON_TYPED_RUNTIME.failApi, [str(message, loc)], loc));
+/** What a message says that a value of this form is. */
+function wordsOf(declared: JsonTypedSchema): string {
+  const schema = schemaOf(declared);
+  return schema.kind === "union" ? schema.members.map(wordsOf).join(" ou ") : KIND_WORDS[schema.kind];
+}
+
+// Each is the whole of a branch that a read that goes well never takes: what they need is worked out from the text, in `runtime/parse.ts`.
+function malformed(expected: string): TopLevelStmt {
+  return expr(call(JSON_TYPED_RUNTIME.malformedCursorApi, [id("textLength"), id("cursor"), str(expected)]));
+}
+
+function otherKindOf(expected: string): TopLevelStmt {
+  return expr(call(JSON_TYPED_RUNTIME.otherKindApi, [...CURSOR_ARGS(), str(expected), call(FIELD_NAMES, [])]));
+}
+
+function otherKind(schema: JsonTypedSchema): TopLevelStmt {
+  return otherKindOf(wordsOf(schema));
+}
+
+/**
+ * The readers of a text and of a number, which `JSON.parse` without a type shares, and what they say when the value does not start as one: in an
+ * `if` of the function itself. The same words further inside are of a number that starts well and is not written well.
+ */
+const SHARED_READERS = new Map<string, { said: string; expected: string }>([
+  [JSON_TYPED_RUNTIME.parseStringCursorApi, { said: "native:json parse expected string", expected: KIND_WORDS.string }],
+  [JSON_TYPED_RUNTIME.parseNumberCursorApi, { said: "native:json parse invalid number", expected: KIND_WORDS.number }],
+]);
+
+function sayingWhere(statement: TopLevelStmt): TopLevelStmt {
+  const reader = statement.kind === "function" ? SHARED_READERS.get(statement.name) : undefined;
+  if (statement.kind !== "function" || reader === undefined) return statement;
+  const refuses = (one: TopLevelStmt): boolean => {
+    const message = one.kind === "expr" && one.ir.kind === "Call" ? one.ir.args[0] : undefined;
+    return message?.kind === "StringLiteral" && message.value === reader.said;
+  };
+  if (!statement.body.some((one) => one.kind === "if" && one.then.some(refuses))) throw new Error(`native:json: ${statement.name} has no "${reader.said}"`);
+  return { ...statement, body: statement.body.map((one) => one.kind === "if" ? { ...one, then: one.then.map((inner) => refuses(inner) ? otherKindOf(reader.expected) : inner) } : one) };
+}
+
+function refusedField(why: string): TopLevelStmt {
+  return expr(call(JSON_TYPED_RUNTIME.refusedFieldApi, [...CURSOR_ARGS(), str(why), call(FIELD_NAMES, [])]));
 }
 
 function createHelperState(): JsonTypedHelperState {
@@ -451,6 +498,7 @@ function createHelperState(): JsonTypedHelperState {
     parserNameByKey: new Map(),
     entryNameByKey: new Map(),
     cloneNameByKey: new Map(),
+    fieldNames: new Set(),
     helpers: [],
   };
 }
@@ -558,15 +606,14 @@ function makeTypedPresenceSetStmt(
 const CURSOR_ARGS = (): IRNode[] => [id("text"), id("textLength"), id("cursor")];
 
 /** Reads `[a, b]` or `{"k": v}` into `out`: `item` reads one of them, and `open`/`close` are the characters around. */
-function separatedItemsBody(open: string, close: string, out: IRNode, item: TopLevelStmt[]): TopLevelStmt[] {
-  const what = open === "[" ? "array" : "object";
+function separatedItemsBody(schema: JsonTypedSchema, open: string, close: string, out: IRNode, item: TopLevelStmt[]): TopLevelStmt[] {
   const skip = (): TopLevelStmt => expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, CURSOR_ARGS()));
   const peek = (): IRNode => call(JSON_TYPED_RUNTIME.peekCursorApi, CURSOR_ARGS());
   const advance = (): TopLevelStmt => expr(call(JSON_TYPED_RUNTIME.advanceCursorApi, [id("cursor"), num(1)]));
   const closes = num(close.charCodeAt(0));
   return [
     skip(),
-    { kind: "if", condition: binary("strictNe", peek(), num(open.charCodeAt(0))), then: [buildFailStmt(`native:json typed parse expected ${what}`)] },
+    { kind: "if", condition: binary("strictNe", peek(), num(open.charCodeAt(0))), then: [otherKind(schema)] },
     decl("out", out),
     advance(),
     skip(),
@@ -584,7 +631,7 @@ function separatedItemsBody(open: string, close: string, out: IRNode, item: TopL
           condition: binary("strictEq", id("code"), closes),
           then: [advance(), assign("done", num(1))],
           else: [
-            { kind: "if", condition: binary("strictNe", id("code"), num(44)), then: [buildFailStmt(`native:json typed parse expected ',' or '${close}'`)] },
+            { kind: "if", condition: binary("strictNe", id("code"), num(44)), then: [malformed(`Expected ',' or '${close}' after ${open === "[" ? "array element" : "property value"}`)] },
             advance(),
             skip(),
           ],
@@ -654,7 +701,7 @@ function ensureTypedJsonParserHelper(
           condition: binary("strictEq", id("code"), num(102)),
           then: [{ kind: "return", value: call(JSON_TYPED_RUNTIME.parseFalseCursorApi, [id("text"), id("cursor")]) }],
         },
-        buildFailStmt("native:json typed parse expected boolean"),
+        otherKind(schema),
       ],
     });
     return name;
@@ -675,7 +722,7 @@ function ensureTypedJsonParserHelper(
             call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")]),
             num(110),
           ),
-          then: [buildFailStmt("native:json typed parse expected null")],
+          then: [otherKind(schema)],
         },
         { kind: "return", value: call(JSON_TYPED_RUNTIME.parseNullCursorApi, [id("text"), id("cursor")]) },
       ],
@@ -685,11 +732,17 @@ function ensureTypedJsonParserHelper(
 
   if (schema.kind === "union") {
     const choices: TopLevelStmt[] = [];
-    let last: TopLevelStmt = buildFailStmt(`native:json typed parse expected ${schema.members.map((member) => member.kind).join(" or ")}`);
+    let last: TopLevelStmt[] = [otherKind(schema)];
     for (const member of schema.members) {
+      // A number starts with a digit or a sign, and nothing else does; the space before it was already passed.
+      if (member.kind === "number") {
+        last = [
+          { kind: "if", condition: binary("or", binary("lt", id("code"), num(45)), binary("gt", id("code"), num(57))), then: last },
+          { kind: "return", value: call(JSON_TYPED_RUNTIME.parseNumberCursorApi, CURSOR_ARGS()) },
+        ];
+        continue;
+      }
       const read: TopLevelStmt = { kind: "return", value: call(ensureTypedJsonParserHelper(member, state, open), [id("text"), id("textLength"), id("cursor")]) };
-      // A number starts with a digit or a sign: whatever is left goes to it, and it refuses what is not one.
-      if (member.kind === "number") { last = read; continue; }
       for (const code of JSON_FIRST_CODES[schemaOf(member).kind]) choices.push({ kind: "if", condition: binary("strictEq", id("code"), num(code)), then: [read] });
     }
     state.helpers.push({
@@ -701,7 +754,7 @@ function ensureTypedJsonParserHelper(
         expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
         decl("code", call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")])),
         ...choices,
-        last,
+        ...last,
       ],
     });
     return name;
@@ -710,17 +763,17 @@ function ensureTypedJsonParserHelper(
   if (schema.kind === "array" || schema.kind === "record") {
     const value = call(ensureTypedJsonParserHelper(schema.element, state, open), CURSOR_ARGS());
     const body = schema.kind === "array"
-      ? separatedItemsBody("[", "]", { kind: "ArrayLiteral", elements: [] }, [
+      ? separatedItemsBody(schema, "[", "]", { kind: "ArrayLiteral", elements: [] }, [
           decl("parsedItem", value),
           expr(call(NATIVE_TS_ARRAY_INTRINSICS.pushNative, [id("out"), id("parsedItem")])),
         ])
-      : separatedItemsBody("{", "}", { kind: "ObjectLiteral", properties: [] }, [
+      : separatedItemsBody(schema, "{", "}", { kind: "ObjectLiteral", properties: [] }, [
           decl("key", call(JSON_TYPED_RUNTIME.parseStringCursorApi, CURSOR_ARGS())),
           expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, CURSOR_ARGS())),
           {
             kind: "if",
             condition: binary("strictNe", call(JSON_TYPED_RUNTIME.peekCursorApi, CURSOR_ARGS()), num(58)),
-            then: [buildFailStmt("native:json typed parse expected ':'")],
+            then: [malformed("Expected ':' after property name")],
           },
           expr(call(JSON_TYPED_RUNTIME.advanceCursorApi, [id("cursor"), num(1)])),
           decl("parsedItem", value),
@@ -740,13 +793,14 @@ function ensureTypedJsonParserHelper(
         call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")]),
         num(123),
       ),
-      then: [buildFailStmt("native:json typed parse expected object")],
+      then: [otherKind(schema)],
     },
     expr(call(JSON_TYPED_RUNTIME.advanceCursorApi, [id("cursor"), num(1)])),
     expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
     decl("done", num(0)),
   ];
 
+  for (const field of schema.fields) state.fieldNames.add(field.name);
   for (let index = 0; index < schema.fields.length; index++) {
     const field = schema.fields[index]!;
     const valueName = `value_${index}`;
@@ -790,7 +844,7 @@ function ensureTypedJsonParserHelper(
         call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")]),
         num(58),
       ),
-      then: [buildFailStmt("native:json typed parse expected ':'")],
+      then: [malformed("Expected ':' after property name")],
     },
     expr(call(JSON_TYPED_RUNTIME.advanceCursorApi, [id("cursor"), num(1)])),
     expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
@@ -822,7 +876,7 @@ function ensureTypedJsonParserHelper(
         {
           kind: "if",
           condition: binary("strictNe", id(`seen_${index}`), num(0)),
-          then: [buildFailStmt(`native:json typed parse duplicate field "${field.name}"`)],
+          then: [refusedField("campo repetido")],
         },
         assign(`value_${index}`, call(fieldHelper, [id("text"), id("textLength"), id("cursor")])),
         expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
@@ -837,7 +891,7 @@ function ensureTypedJsonParserHelper(
     condition: binary("strictEq", id("handled"), num(0)),
     then: open
       ? [expr(call(JSON_TYPED_RUNTIME.skipValueCursorApi, CURSOR_ARGS())), expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, CURSOR_ARGS()))]
-      : [buildFailStmt("native:json typed parse object contains unknown field")],
+      : [refusedField("campo que o tipo não tem")],
   });
   loopBody.push(decl("code", call(JSON_TYPED_RUNTIME.peekCursorApi, [id("text"), id("textLength"), id("cursor")])));
   loopBody.push({
@@ -851,7 +905,7 @@ function ensureTypedJsonParserHelper(
       {
         kind: "if",
         condition: binary("strictNe", id("code"), num(44)),
-        then: [buildFailStmt("native:json typed parse expected ',' or '}'")],
+        then: [malformed("Expected ',' or '}' after property value")],
       },
       expr(call(JSON_TYPED_RUNTIME.advanceCursorApi, [id("cursor"), num(1)])),
       expr(call(JSON_TYPED_RUNTIME.skipWsCursorApi, [id("text"), id("textLength"), id("cursor")])),
@@ -870,7 +924,7 @@ function ensureTypedJsonParserHelper(
     body.push({
       kind: "if",
       condition: binary("strictEq", id(`seen_${index}`), num(0)),
-      then: [buildFailStmt(`native:json typed parse missing required field "${field.name}"`)],
+      then: [expr(call(JSON_TYPED_RUNTIME.missingFieldApi, [id("text"), id("cursor"), str(field.name), str(wordsOf(field.schema)), call(FIELD_NAMES, [])]))],
     });
   }
 
@@ -1138,7 +1192,7 @@ function ensureTypedJsonEntryHelper(
       {
         kind: "if",
         condition: binary("strictNe", id("end"), id("textLength")),
-        then: [buildFailStmt("native:json parse trailing content")],
+        then: [malformed("Unexpected non-whitespace character")],
       },
       { kind: "return", value: id("parsed") },
     ],
@@ -1180,10 +1234,10 @@ function ensureReader(state: JsonTypedHelperState, form: string, read: (text: IR
   return name;
 }
 
-/** Works out the reader of every call of the program that leaves one out. */
+/** Works out the reader of every call and `new` of the program that leaves one out. */
 function collectCallReaders(checker: ts.TypeChecker, layoutRegistry: TypedObjectLayoutRegistry, state: JsonTypedHelperState, sources: readonly ts.SourceFile[]): void {
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const missing = missingReader(checker, node);
       if (missing !== null) state.readers.set(node, { index: missing.index, name: ensureReaderHelper(checker, layoutRegistry, state, missing.type, node), placed: false });
     }
@@ -1540,5 +1594,8 @@ export function resolveNativeJsonPass(params: {
     const file = source.getSourceFile(), at = file.getLineAndCharacterOfPosition(source.getStart(file));
     throw new Error(`native:json: the call that leaves its JsonReader out was not found at ${file.fileName}:${at.line + 1}:${at.character + 1}`);
   }
-  return [...helperState.helpers, ...statements];
+  // The readers of a text of any form, and of none, have no parser.
+  if (helperState.parserNameByKey.size === 0) return [...helperState.helpers, ...statements];
+  const names: TopLevelStmt = { kind: "function", name: FIELD_NAMES, params: [], body: [{ kind: "return", value: str(["", ...helperState.fieldNames, ""].join("\n")) }] };
+  return [names, ...helperState.helpers, ...statements.map(sayingWhere)];
 }

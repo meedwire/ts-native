@@ -6,6 +6,7 @@
 import { staticPrivateThroughSubclass } from "./static-private.ts";
 import { symbolKey, propertyKeyText } from "../parser/property-key.ts";
 import ts from "typescript";
+import { unprovenPart } from "./unproven-cast.ts";
 import { isLiteralAccessor } from "../parser/literal-accessor.ts";
 import { automaticJsxRuntime, readTsxRuntimeBindings, sourceFileContainsJsx } from "../pipeline/tsx.ts";
 import { isLibErrorToString, isRawTemplate, ownPropertyQuestion } from "../parser/lower.ts";
@@ -24,6 +25,7 @@ import { isOpenType, missingReader, namesJsonReader, readsAnything, readsNothing
 import { unknownProcessEvent } from "./process-events.ts";
 import { unfaithfulSyntax } from "./unfaithful-syntax.ts";
 import { unsupportedSyntax } from "./unsupported-syntax.ts";
+import type { Count } from "../progress.ts";
 
 /** A member the lowering takes whole with what is around it: `String.raw` before a template, `Object.prototype` where it is compared, and the ones of `Object.prototype.hasOwnProperty.call(o, key)`. */
 function isWrittenInPlace(node: ts.PropertyAccessExpression, checker: ts.TypeChecker): boolean {
@@ -573,6 +575,7 @@ export function collectTsNativeStrongViolations(params: {
   sources: readonly ts.SourceFile[];
   /** Every file of the program, when `sources` is only the ones to look at. */
   all?: readonly ts.SourceFile[];
+  count?: Count;
 }): StrictViolation[] {
   const checker = params.program.getTypeChecker();
   const jsonReaders = namesJsonReader(params.all ?? params.sources);
@@ -733,6 +736,15 @@ export function collectTsNativeStrongViolations(params: {
       push(
         node,
         "type assertion para/desde `unknown` é proibido no modo TS Native Strong; estreite o valor com `typeof`, `instanceof` ou `in`, ou leia o JSON já com o tipo: `JSON.parse<T>(texto)`",
+      );
+      return;
+    }
+    const unproven = ts.isConstTypeReference(node.type) ? null : unprovenPart(sourceType, targetType, checker);
+    if (unproven !== null) {
+      push(
+        node,
+        `conversão de \`${checker.typeToString(unproven)}\` para \`${checker.typeToString(targetType)}\` sem prova é proibida no modo TS Native Strong; ` +
+          "guarde o valor já com o tipo dele (uma `interface`, uma união ou um tipo genérico), ou estreite antes de ler com `in`, `instanceof` ou `typeof`",
       );
       return;
     }
@@ -1022,8 +1034,15 @@ export function collectTsNativeStrongViolations(params: {
     const refusedGlobal = ts.isIdentifier(node) && refusedValue === null ? unsupportedLibraryValue(node, checker) : null;
     if (refusedGlobal !== null) push(node, refusedGlobal);
 
-    if (jsonReaders && ts.isNewExpression(node) && missingReader(checker, node) !== null) {
-      push(node, "em `new` o JsonReader<T> é passado à mão: `jsonReader<Tipo>()`, de native:json");
+    const missing = jsonReaders && (ts.isCallExpression(node) || ts.isNewExpression(node)) ? missingReader(checker, node) : null;
+    if (missing !== null) {
+      const form = checker.typeToString(missing.type);
+      if (missing.index < 0) push(node, "a chamada com `...lista` esconde se o JsonReader<T> foi passado; escreva os argumentos um a um");
+      else if (isOpenType(checker, missing.type)) {
+        push(node, `a forma de ${form} não é conhecida aqui, dentro da função genérica; receba o leitor de quem chama (\`read?: JsonReader<T>\`, de native:json, como último parâmetro) e passe-o adiante`);
+      } else if (!readsAnything(missing.type) && !readsNothing(missing.type) && !isJsonCompatibleType(checker, missing.type, "read")) {
+        push(node, `${form} não pode ser lido de um JSON no modo TS Native Strong (sem \`any\`, função, Date, Map ou Set; união só de escalares, ou de objeto ou lista com null)`);
+      }
     }
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
       const symbol = checker.getSymbolAtLocation(node.expression);
@@ -1181,16 +1200,6 @@ export function collectTsNativeStrongViolations(params: {
           }
         }
       }
-      const missing = jsonReaders ? missingReader(checker, node) : null;
-      if (missing !== null) {
-        const form = checker.typeToString(missing.type);
-        if (missing.index < 0) push(node, "a chamada com `...lista` esconde se o JsonReader<T> foi passado; escreva os argumentos um a um");
-        else if (isOpenType(checker, missing.type)) {
-          push(node, `a forma de ${form} não é conhecida aqui, dentro da função genérica; receba o leitor de quem chama (\`read?: JsonReader<T>\`, de native:json, como último parâmetro) e passe-o adiante`);
-        } else if (!readsAnything(missing.type) && !readsNothing(missing.type) && !isJsonCompatibleType(checker, missing.type, "read")) {
-          push(node, `${form} não pode ser lido de um JSON no modo TS Native Strong (sem \`any\`, função, Date, Map ou Set; união só de escalares, ou de objeto ou lista com null)`);
-        }
-      }
       if (ts.isIdentifier(node.expression) && node.expression.text === "eval") {
         push(node, "`eval` é proibido no modo TS Native Strong; um programa nativo não compila texto: escreva a função no programa");
       }
@@ -1336,7 +1345,8 @@ export function collectTsNativeStrongViolations(params: {
     ts.forEachChild(node, (child) => visit(child, currentClass));
   };
 
-  for (const source of params.sources) {
+  for (const [at, source] of params.sources.entries()) {
+    params.count?.(at, params.sources.length);
     if (source.isDeclarationFile) continue;
     validateTsxSource(source);
     visit(source);

@@ -27,6 +27,7 @@ export function createSystemProgram(params: {
   providers: readonly SystemModules[];
   platform: string;
   artifactMode: "executable" | "shared";
+  output?: string;
   arch: string;
   iosDeploymentTarget: string;
   /** The last module of the program, written from the types of all the others. */
@@ -79,7 +80,7 @@ export function createSystemProgram(params: {
     const missing = [...code].find((file) => !ts.sys.fileExists(file));
     if (missing !== undefined) { errors.push(`${relative(projectRoot, missing)} does not exist`); continue; }
     try {
-      const made = provider.generate({ names: [...names].sort(), code: [...code].sort(), arch, iosDeploymentTarget, words, platform, artifactMode, path: (name) => pathOf(provider, name) });
+      const made = provider.generate({ names: [...names].sort(), code: [...code].sort(), arch, iosDeploymentTarget, words, platform, artifactMode, output: params.output, path: (name) => pathOf(provider, name) });
       for (const [path, source] of made.files) files.set(path, source);
       for (const path of made.declaring ?? []) declaring.add(path);
       if (made.javaClasses !== undefined) javaClasses.push(made.javaClasses);

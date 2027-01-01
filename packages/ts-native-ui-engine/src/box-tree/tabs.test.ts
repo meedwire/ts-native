@@ -11,8 +11,9 @@ import { textContent } from "./text";
 import { addressOf, type Place } from "./tree";
 
 let clock = 0;
-const runs: Record<string, number> = {}, signedIn = signal(true);
+const runs: Record<string, number> = {}, signedIn = signal(true), other = signal(0);
 const at = (name: string, height = 20) => (): UINode => {
+  other.get();
   runs[name] = (runs[name] ?? 0) + 1;
   return jsx("div", { id: name, style: { height }, children: `${name} ${useParams()["id"] ?? ""} at ${usePathname()};` });
 };
@@ -121,6 +122,16 @@ test("a guard takes a tab out, with what it had", () => {
   shows(() => signedIn.set(true));
   shows(money);
   expect(shows(() => signedIn.set(false))).toBe("home  at /;HomeOrders3");
+});
+
+test("a tab that a guard closes does not open because something else changed in the same step, and opens with its guard", () => {
+  shows(home);
+  shows(() => signedIn.set(false));
+  const before = getRouterState().stack.join(" "), words = shows();
+  expect(shows(() => { other.set(other.get() + 1); push("/money"); })).toBe(words);
+  expect(runs["money"]).toBe(undefined);
+  expect(getRouterState().stack.join(" ")).toBe(before);
+  expect(shows(() => { signedIn.set(true); push("/money"); })).toContain("money");
 });
 
 test("a page in another tab does not run while it does not show, nor when what it reads of the address changes for the others", () => {

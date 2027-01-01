@@ -276,6 +276,14 @@ host recebe evento ou vsync da janela ─► enterWindow ─► takeSeat ─► 
 - **Fechar** devolve o pedaço da tabela, a página e o que a GPU tinha para ela. Fechar a primeira janela encerra o app.
 - **Android e iOS:** `openWindow` é um modal que cobre a tela (`windows-in-page.ts`); a rota abre como página comum.
 
+### Parâmetros e guardas de uma rota
+
+- **Parâmetros** (`paramsAfter` e `setRouteParam`, em `router.ts`; as partes abertas vêm de `RouteHost.paramsOf`): `useParams` e `useLocalSearchParams` dão, pelo nome que têm no endereço, as partes abertas (`/terminal/[terminalId]`) e a consulta, já
+  decodificadas. Com o mesmo nome nos dois, fica o do caminho. O que está malformado (`100%`) chega como está. `usePathname`, `useSegments` e o histórico continuam com o endereço como foi escrito.
+- **Guardas:** `Stack.Protected` diz o que está aberto quando o layout roda, e ele só roda de novo no quadro seguinte. Se algo mudou no mesmo passo (`hasChangedWatchers`) e o endereço pedido está
+  fechado pelo valor velho, a navegação o aceita e pede ao layout que diga as telas de novo (`addressToOpen`, `guardsAsked`). O layout roda antes da página: se ela ainda estiver fechada, sai do
+  histórico sem ter rodado, e abre a primeira tela aberta. Sem mudança no mesmo passo, um endereço fechado é trocado na hora.
+
 ### A barra do app
 
 `<AppBar>` (`ts-native-ui/app-bar`) põe a faixa de cima da janela na página: o fundo é o CSS dela, e o que o sistema tem ali (os três botões do macOS) fica com o lugar
@@ -394,6 +402,16 @@ No iOS as vistas ficam numa camada sem área segura: quem desvia das barras do s
 
 Só o app que usa `nativeView` paga por isso. Limites: um componente dentro de um grupo translúcido não é cortado; a linha que sai de uma lista
 virtual tem o componente destruído e refeito; `--shot` mostra o buraco, não o componente.
+
+## 10.1 O app aberto sem janela
+
+Só o app cujo texto importa `native-background`, ou que depende dele e usa `navigator.serviceWorker`, leva este caminho (`worksUnseen`, em `app-sources.ts`; os outros saem iguais byte a byte).
+
+- **macOS:** o sistema abre o mesmo binário com `--native-background…`; `main.swift` confere isso antes do `NSApplication`, roda os módulos e segue num laço sem janela.
+- **Windows:** o mesmo `.exe` com o mesmo argumento; `opened()` responde, e no lugar da janela roda `runUnseen` (`unseen.ts`): mensagens e relógio.
+- **Android e iOS:** o sistema abre o processo do app sem Activity ou sem cena. `driveBackground` entrega ao pacote quem dá um turno ao programa, e o pacote o chama por um relógio do sistema só
+  enquanto há trabalho.
+- Permissões, serviços e chaves do `Info.plist` vêm de `whenExtended` (`native:link`), pelo `.link.json`; `hosts.ts` e o `build.gradle.kts` os põem no app sem saber de que pacote são.
 
 ## 11. Contratos que não se quebram
 

@@ -75,19 +75,21 @@ const macLibrary = (app: AppBuild): string[] => ["app.dylib", "NativeApp.swiftmo
 const macBundle = (app: AppBuild): string => join(app.out, fileName(app.name) + ".app");
 // What was made and out of what (`ts-native-compiler/reuse`): each step below is not done again while all of it is the same.
 const keptIn = (app: AppBuild): string => join(app.out, ".kept");
+// Where there is no terminal the compiler says a line for each step only to who asks: this output is read by a person.
+const saysSteps = (): Record<string, string> => ({ NTSC_PROGRESS: process.env.NTSC_PROGRESS ?? "lines" });
 // Compiles, unless what it made the last time is of the same files.
 function compileApp(app: AppBuild, asked: string[], made: string[]): void {
   mkdirSync(app.out, { recursive: true });
   const folder = dirname(app.entry);
   if (app.compileWith !== undefined) {
     const [command = "bun", ...rest] = app.compileWith;
-    return runTool(command, [...rest, ...asked], folder);
+    return runTool(command, [...rest, ...asked], folder, saysSteps());
   }
   const record = join(keptIn(app), "library.json"), key = buildKey([COMPILER, ...asked], forDevelopment);
   if (currentRecord(record, key) !== undefined) return console.log("[ts-native] nada mudou desde a ultima compilacao: a biblioteca do app e a mesma");
   forgetRecord(record);
   const tracer = traceBuild(join(keptIn(app), "trace.json"), folder);
-  runTool("bun", [...tracer.bun, COMPILER, "compile", ...asked], folder, tracer.env);
+  runTool("bun", [...tracer.bun, COMPILER, "compile", ...asked], folder, { ...tracer.env, ...saysSteps() });
   const seen = tracer.seen(app.out);
   if (seen !== undefined) writeRecord(record, { version: 1, key, deps: seen, made: madeOf(made), notes: {} });
 }
@@ -116,6 +118,8 @@ function macProgram(app: AppBuild, library: string): string {
   const source = join(app.host ?? macHost(), "main.swift"), module = join(app.out, "NativeApp.build");
   const flags = ["swiftc", "-O", "-swift-version", "5", "-target", `${process.arch === "arm64" ? "arm64" : "x86_64"}-apple-macos14.0`];
   const said = [source, ...["NativeApp.swift", "NativeAppCode.h", "made-by"].map((name) => join(module, name))].map((file) => readFileSync(file, "utf8"));
+  // What opens the app with no window is only in the program of who asks for it: the module says it by the function that only that app exports.
+  if (said[1]!.includes("ntui_host_unseen")) flags.push("-D", "NATIVE_BACKGROUND");
   const place = kept("mac-host", digestOf([buildKey(flags, forDevelopment), ...said].join("\0")));
   if (existsSync(place)) return place;
   const work = scratchFolder("mac-host"), made = join(work, "app");
@@ -209,7 +213,7 @@ export function putIosApp(app: IosBuild, assembly: string): string {
   runTool("bun", [COMPILER, "link", assembly, "--artifact=executable", ...iosTarget(app), "-" + (app.opt ?? "O2"), ...app.live ? ["--keep-dead"] : [], ...app.device ? [] : [simulatorRights(app)], "-o", join(bundle, "app")], app.out);
   putResources(app, join(bundle, "app-assets"));
   if (app.icon !== undefined) makeIcon(app, "ios", bundle);
-  writeFileSync(join(bundle, "Info.plist"), iosPlist(app));
+  writeFileSync(join(bundle, "Info.plist"), iosPlist(app, plistLists(join(app.out, "app.link.json"))));
   if (!app.device) runTool("codesign", ["--force", "--sign", "-", bundle], app.out);
   return bundle;
 }
@@ -219,7 +223,11 @@ function simulatorRights(app: IosBuild): string {
   writeFileSync(file, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>application-identifier</key><string>${app.id}</string></dict></plist>\n`);
   return `--link-flag=-Wl,-sectcreate,__TEXT,__entitlements,${file}`;
 }
-export const iosPlist = (app: IosBuild): string => `<?xml version="1.0" encoding="UTF-8"?>
+/** The lists of the Info.plist that the program asks for (`whenExtended` of `native:link`), as the compiler left them beside it. */
+function plistLists(file: string): Record<string, string[]> {
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { infoPlist?: Record<string, string[]> }).infoPlist ?? {} : {};
+}
+export const iosPlist = (app: IosBuild, lists: Record<string, string[]> = {}): string => `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>app</string>
 <key>CFBundleIdentifier</key><string>${app.id}</string>
@@ -239,7 +247,7 @@ export const iosPlist = (app: IosBuild): string => `<?xml version="1.0" encoding
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>main</string></dict></array></dict></dict>
 ${app.icon === undefined ? "" : `<key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon60x60</string><string>icon76x76</string><string>icon83.5x83.5</string></array></dict></dict>
 <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon60x60</string><string>icon76x76</string><string>icon83.5x83.5</string></array></dict></dict>
-`}${plistUrlTypes(app.id, app.scheme)}</dict></plist>
+`}${Object.entries(lists).map(([key, values]) => `<key>${escapeXml(key)}</key><array>${values.map((one) => `<string>${escapeXml(one.replaceAll("$(PRODUCT_BUNDLE_IDENTIFIER)", app.id))}</string>`).join("")}</array>\n`).join("")}${plistUrlTypes(app.id, app.scheme)}</dict></plist>
 `;
 // The one the compiler builds for when nobody says another.
 const IOS_OLDEST = "15.1", IOS_TURNS = ["Portrait", "PortraitUpsideDown", "LandscapeLeft", "LandscapeRight"];
@@ -317,7 +325,7 @@ export function runAndroidHost(app: AndroidBuild, tasks: string[]): void {
   runTool("gradle", [
     "--no-daemon", "--console=plain", "--max-workers=3", "-p", host, "--project-cache-dir", join(app.out, ".gradle"), `-Pkotlin.project.persistent.dir=${join(app.out, ".kotlin")}`,
     ...Object.entries(props).map(([key, value]) => `-P${key}=${value}`), ...tasks,
-  ], host, { ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ...javaHome() });
+  ], host, { ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk, ...javaHome(), ...saysSteps() });
 }
 // The Activity of a host, with its package: the application id is another thing.
 export function androidActivity(host: string): string {

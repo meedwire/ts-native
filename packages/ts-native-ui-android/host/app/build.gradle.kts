@@ -78,7 +78,7 @@ val copyPictures by tasks.registering(Sync::class) {
     into(pictures)
 }
 
-// The permissions of the app: the ones its project asks for, and the ones the compiler saw that the program needs. And the filter of its addresses.
+// The permissions of the app: the ones its project asks for, and the ones the compiler saw that the program needs, with its services. And the filter of its addresses.
 abstract class WritePermissions : DefaultTask() {
     @get:Input abstract val asked: ListProperty<String>
     @get:InputFile abstract val needs: RegularFileProperty
@@ -88,7 +88,8 @@ abstract class WritePermissions : DefaultTask() {
     @get:OutputFile @get:Optional abstract val note: RegularFileProperty
 
     @TaskAction fun write() {
-        val needed = (JsonSlurper().parse(needs.get().asFile) as Map<*, *>)["androidPermissions"] as List<*>? ?: emptyList<String>()
+        val program = JsonSlurper().parse(needs.get().asFile) as Map<*, *>
+        val needed = program["androidPermissions"] as List<*>? ?: emptyList<String>()
         val lines = (asked.get() + needed).map { it.toString() }.toSortedSet().joinToString("") { "    <uses-permission android:name=\"$it\" />\n" }
         // One task for the app: an address that comes to it open brings it to the front, with no second page of the program.
         val links = scheme.orNull?.let {
@@ -97,8 +98,11 @@ abstract class WritePermissions : DefaultTask() {
     </intent-filter></activity></application>
 """
         } ?: ""
-        manifest.get().asFile.writeText("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n$lines$links</manifest>\n")
-        note.orNull?.asFile?.writeText(lines + links)
+        val services = (program["androidServices"] as Map<*, *>?)?.entries?.joinToString("", "    <application>\n", "    </application>\n") { (name, values) ->
+            "        <service android:name=\"$name\"${(values as Map<*, *>).entries.joinToString("") { (key, value) -> " $key=\"$value\"" }} />\n"
+        } ?: ""
+        manifest.get().asFile.writeText("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n$lines$links$services</manifest>\n")
+        note.orNull?.asFile?.writeText(lines + links + services)
     }
 }
 val writePermissions by tasks.registering(WritePermissions::class) {

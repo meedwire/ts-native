@@ -27,6 +27,7 @@ import type {
   PreparedFeatureRuntimeModule,
 } from "../features/contracts.ts";
 import { wholeModuleObjects, type MembersOf } from "../features/module-members.ts";
+import type { Count } from "../progress.ts";
 
 interface RuntimeModulesHost {
   compilerOptions: ts.CompilerOptions;
@@ -533,6 +534,7 @@ export function injectFeatureRuntimeStatements(params: {
   featureStates: FeatureState[];
   ctx: LoweringContext;
   lowerStatement: (node: ts.Statement, ctx: LoweringContext) => TopLevelStmt[];
+  count?: Count;
 }): TopLevelStmt[] {
   const out: TopLevelStmt[] = [];
   const bindingAliasTargetsByFeatureId = collectBindingAliasTargetsByFeatureId(
@@ -543,9 +545,13 @@ export function injectFeatureRuntimeStatements(params: {
     const names = state.feature.importsLoweredBySymbol;
     if (names && names.length > 0) loweredBySymbolByFeatureId.set(state.feature.id, new Set(names));
   }
+  const sources = params.featureStates.reduce((sum, state) => sum + state.runtimeModules.reduce((own, one) => own + one.orderedSources.length, 0), 0);
+  let done = 0;
   for (const state of params.featureStates) {
     for (const runtimeModule of state.runtimeModules) {
       for (const sourceFile of runtimeModule.orderedSources) {
+        params.count?.(done, sources);
+        done += 1;
         const aliasBlocks = [
           runtimeModule.importAliasSourceByFile.get(sourceFile.fileName)?.trim() ?? "",
           buildNativeImportAliasPrelude(
@@ -579,6 +585,7 @@ export function transformStatementsByFeatures(params: {
   orderedSources: readonly ts.SourceFile[];
   artifactMode: "executable" | "shared";
   topLevelRenames?: ReadonlyMap<string, string>;
+  count?: Count;
 }): TopLevelStmt[] {
   const orderedFeatureStates = sortFeatureStatesByDependencies(params.featureStates);
   // Primitive facts are valid across runtime modules without opting their object
@@ -586,7 +593,8 @@ export function transformStatementsByFeatures(params: {
   const orderedSources = selectTypedLayoutPassSources({ ...params, includeAllRuntimeModules: true });
   const checkerByFile = collectTypedLayoutPassCheckers({ ...params, includeAllRuntimeModules: true });
   let transformedStatements = params.statements;
-  for (const state of orderedFeatureStates) {
+  for (const [at, state] of orderedFeatureStates.entries()) {
+    params.count?.(at, orderedFeatureStates.length);
     transformedStatements = state.feature.transformStatements({
       statements: transformedStatements,
       checker: params.checker,
@@ -626,6 +634,13 @@ export function collectLinkRequirements(
     return nativeLinkArguments(bindings);
   }
   return [];
+}
+
+/** O que o programa pede ao app em volta dele com `whenExtended` (`native:link`), fora as permissões do Android, que vêm de mais de uma feature. */
+export function collectAppNeeds(featureStates: FeatureState[]): { androidServices?: Record<string, Record<string, string>>; infoPlist?: Record<string, string[]> } {
+  const bindings = featureStates.find((state) => state.feature.id === "native:link")?.bindings as NativeLinkBindings | undefined;
+  const { androidServices, infoPlist } = bindings?.needs ?? {};
+  return { ...(androidServices === undefined ? {} : { androidServices }), ...(infoPlist === undefined ? {} : { infoPlist }) };
 }
 
 /** As permissões do Android de que o programa precisa, sem repetir e em ordem. */

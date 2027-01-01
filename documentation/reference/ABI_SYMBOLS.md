@@ -494,7 +494,7 @@ Contrato completo em `packages/ts-native-compiler/src/features/crypto/README.md`
 - `__ntsc_json_set_property_api`
 - `__ntsc_json_get_index_api`
 - `__ntsc_json_set_index_api`
-- `__ntsc_json_typed_fail_api`
+- `__ntsc_json_other_kind_api`, `__ntsc_json_missing_field_api`, `__ntsc_json_refused_field_api` (a recusa de uma leitura tipada, com o caminho) e `__ntsc_json_field_names` (os campos das formas do programa)
 - `__ntsc_json_*_cursor_api` (o cursor de um `JSON.parse<T>`; `skip_value` passa por um campo que o `T` de um `JsonReader` não cita)
 - `__ntsc_json_reader_*` (um por forma lida; `__ntsc_json_reader_api` recusa a falta dele)
 - `__ntsc_array_push_native`

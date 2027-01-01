@@ -64,6 +64,21 @@ test("a passada FFI casa as declaracoes pelo nome que o rename deu", () => {
   expect(plain.filter((stmt) => stmt.kind === "decl").length).toBe(4);
 });
 
+test("a FFI de um arquivo que so da tipos ao programa nao toma o nome de uma funcao de outro", () => {
+  const types = source("/m/disk.ts", `const libc = foreign.lib("c");\nconst drop = libc.fn<() => i32>("getpid");`);
+  const main = source("/m/main.ts", `const pid = foreign.lib("c").fn<() => i32>("getpid");`);
+  const bindings = collectNativeFfiBindingsFromSources([types, main], checker);
+  const statements: TopLevelStmt[] = [
+    { kind: "function", name: "drop", params: [], body: [] },
+    { kind: "decl", name: "pid", initializer: { kind: "Identifier", name: "foreign" } },
+    { kind: "expr", ir: { kind: "Identifier", name: "drop" } },
+  ];
+  const [drop, pid, read] = resolveNativeFfiPass({ statements, bindings, orderedSources: [main] });
+  expect(drop).toMatchObject({ kind: "function", name: "drop" });
+  expect(pid).toMatchObject({ kind: "function", name: "__ntsc_ffi_pid" });
+  expect(read).toMatchObject({ ir: { name: "drop" } });
+});
+
 test("uma local com o nome de uma funcao da FFI e dela no bloco inteiro, e so nele", () => {
   const a = source("/m/a.ts", `const libc = foreign.lib("c");\nconst end = libc.fn<() => i32>("getpid");`);
   const bindings = collectNativeFfiBindingsFromSources([a], checker);

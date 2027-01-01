@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { keep, kept, removeScratch, scratchFolder } from "./cache-root.ts";
+import { runWhole } from "./run-whole.ts";
 
 export interface Assembled {
   /** The object of each part, in order. They are of the cache: whoever links them does not remove them. */
@@ -54,10 +55,10 @@ export function assembleParts(parts: readonly string[], driver: readonly string[
     const missing = all.filter((part) => !isObject(part.place)).sort((a, b) => b.text.length - a.text.length);
     if (missing.length > 0) {
       for (const part of missing) writeFileSync(part.source, part.text);
-      const run = spawnSync("xargs", ["-P", String(Math.max(1, jobs)), "-I", "{part}", ...driver, ...ASSEMBLE, "part{part}.s", "-o", "part{part}.o"], {
-        cwd: work, input: missing.map((part) => `${part.index}\n`).join(""), stdio: ["pipe", "inherit", "inherit"],
+      const status = runWhole("xargs", ["-P", String(Math.max(1, jobs)), "-I", "{part}", ...driver, ...ASSEMBLE, "part{part}.s", "-o", "part{part}.o"], {
+        cwd: work, input: missing.map((part) => `${part.index}\n`).join(""),
       });
-      if (run.status !== 0) {
+      if (status !== 0) {
         for (const part of missing) if (!isObject(part.object)) writeFileSync(rejected(part.index), part.text);
         return null;
       }

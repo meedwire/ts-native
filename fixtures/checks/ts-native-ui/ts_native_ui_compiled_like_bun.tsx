@@ -8,6 +8,7 @@ import "./ts_native_ui_modal.tsx";
 import "./ts_native_ui_on_layout.tsx";
 import "./ts_native_ui_page_scroll.tsx";
 import "./ts_native_ui_position_sticky.tsx";
+import "./ts_native_ui_route_params.tsx";
 import "./ts_native_ui_form_submit.tsx";
 import "./ts_native_ui_scene_components.tsx";
 import "./ts_native_ui_scene_input_typing.tsx";

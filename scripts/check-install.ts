@@ -53,8 +53,8 @@ async function screen(): Promise<void> {
   const project = await create("screen", "app");
   // The libraries are sources: `tsc` of the app reads them with the options of the app.
   const main = join(project, "package.json"), about = JSON.parse(readFileSync(main, "utf8")) as { dependencies?: Record<string, string> };
-  const libraries = ["@meedwire/native-axios", "@meedwire/native-firebase/database", "@meedwire/native-kv", "@meedwire/native-query", "@meedwire/native-store", "@meedwire/native-updates", "@meedwire/ts-native-ui-updates"];
-  writeFileSync(main, JSON.stringify({ ...about, dependencies: { ...about.dependencies, ...Object.fromEntries(libraries.map((one) => [one.split("/")[0], "latest"])) } }, null, 2));
+  const libraries = ["@meedwire/native-axios", "@meedwire/native-background", "@meedwire/native-firebase/database", "@meedwire/native-kv", "@meedwire/native-query", "@meedwire/native-store", "@meedwire/native-updates", "@meedwire/ts-native-ui-updates"];
+  writeFileSync(main, JSON.stringify({ ...about, dependencies: { ...about.dependencies, ...Object.fromEntries(libraries.map((one) => [one.replace(/\/database$/, ""), "latest"])) } }, null, 2));
   writeFileSync(join(project, "libraries.ts"), libraries.map((one) => `export type {} from "${one}";\n`).join(""));
   await checked("screen", project);
   if (app) await run("build screen", [process.execPath, "run", "build"], project);

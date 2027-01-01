@@ -5614,6 +5614,23 @@ declare module "native:link" {
   export function framework(name: string): void;
   export function library(name: string): void;
   export function linkFlag(flag: string): void;
+
+  /** What the app around the program has to say to its system. Everything in it is written out here: it is read when the program is compiled. */
+  export interface AppNeeds {
+    /** `<uses-permission>` of the manifest of Android. */
+    readonly androidPermissions?: readonly string[];
+    /** A `<service>` of the manifest of Android, by the name of its class. The same one asked for twice has the values of both, as in `a|b`. */
+    readonly androidServices?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Lists of the Info.plist of an app of Apple. `$(PRODUCT_BUNDLE_IDENTIFIER)` is the id of the app. */
+    readonly infoPlist?: Readonly<Record<string, readonly string[]>>;
+  }
+  /**
+   * The app needs `needs` if a class of the program extends `base`. With `having`, only if the class has these static values:
+   *
+   *   whenExtended(Player, { kind: "music" }, { infoPlist: { UIBackgroundModes: ["audio"] } });
+   */
+  export function whenExtended(base: abstract new (...given: never[]) => object, needs: AppNeeds): void;
+  export function whenExtended(base: abstract new (...given: never[]) => object, having: Readonly<Record<string, string>>, needs: AppNeeds): void;
 }
 
 declare module "native:react" {
@@ -6570,7 +6587,8 @@ declare module "native:json" {
   };
 
   /**
-   * Reads a text as JSON in the form of `T`, as `JSON.parse<T>` does, and throws when the text has another form.
+   * Reads a text as JSON in the form of `T`, as `JSON.parse<T>` does, and throws when the text has another form, saying where:
+   * `itens[3].preco: esperava número, veio texto`. The message never has a value of the text.
    *
    * It is how a function reads JSON for its caller: take it as the last parameter, optional. Where a call leaves it out, the compiler
    * puts the reader of that call's `T`. A function whose own `T` is open receives one and passes it on.

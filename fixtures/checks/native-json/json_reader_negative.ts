@@ -1,4 +1,4 @@
-// A `T` that is still open where the text is read, or a reader that nobody could put, is refused while compiling (KNOWN_ISSUES §611).
+// A `T` that is still open where the text is read, or that has a part that JSON does not have, is refused while compiling, in a call and in a `new` (KNOWN_ISSUES §611).
 import { console } from "native:console";
 import { JSON, jsonReader } from "native:json";
 import type { JsonReader } from "native:json";
@@ -12,5 +12,6 @@ class Store<T> {
   constructor(private readonly text: string, private readonly read?: JsonReader<T>) {}
   open(): T { return load<T>(this.text, this.read); }
 }
+function keeps<T>(text: string): T { return new Store<T>(text).open(); }
 
-console.log(blind<Item>("{}").id, forgets<Item>("{}").id, new Store<Item>("{}").open().id, load<{ when: () => void }>("{}"));
+console.log(blind<Item>("{}").id, forgets<Item>("{}").id, keeps<Item>("{}").id, new Store<{ stop: () => void }>("{}"), load<{ when: () => void }>("{}"));

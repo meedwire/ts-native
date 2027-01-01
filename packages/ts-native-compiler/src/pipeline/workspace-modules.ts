@@ -4,6 +4,7 @@ import ts from "typescript";
 import { isCssModulePath, virtualCssModuleSource } from "./css-modules.ts";
 import { createJsxRuntimeImporter } from "./jsx-runtime-import.ts";
 import { withSharedLibSourceFiles } from "./lib-source-cache.ts";
+import { createGlobalImporter, writtenGlobal } from "./package-globals.ts";
 
 interface ProjectPackageJson {
   name?: string;
@@ -287,17 +288,18 @@ export function collectWorkspacePackages(projectRoot: string): Map<string, strin
   return out;
 }
 
+/** Where a package is for a file: the installed one, or one of the workspace. */
+function packageRootFrom(packageName: string, fromFile: string): string | undefined {
+  const installed = installedPackageRoot(packageName, fromFile);
+  if (installed !== undefined) return realPathOf(installed);
+  const project = findProjectRoot(fromFile);
+  return (project ? collectWorkspacePackages(project) : compilerWorkspacePackages()).get(packageName);
+}
+
 // The JSX options a package declares for one of its public paths.
 function jsxOption(specifier: string, fromFile: string, option: "jsxReactiveChildren" | "jsxComponentCall"): unknown {
-  const ref = normalizePackageSpecifier(specifier);
-  if (!ref) return undefined;
-  let root = installedPackageRoot(ref.packageName, fromFile);
-  if (!root) {
-    const project = findProjectRoot(fromFile);
-    const packages = project ? collectWorkspacePackages(project) : compilerWorkspacePackages();
-    root = packages.get(ref.packageName);
-  }
-  if (!root) return undefined;
+  const ref = normalizePackageSpecifier(specifier), root = ref && packageRootFrom(ref.packageName, fromFile);
+  if (!ref || !root) return undefined;
   const pkg = readJson<ProjectPackageJson>(resolve(root, "package.json"));
   return pkg?.nativeCompiler?.[option]?.[ref.subpath ? "./" + ref.subpath : "."];
 }
@@ -402,6 +404,12 @@ function installedStylesheet(params: ModuleRequest): ts.ResolvedModuleFull | und
   return path === null ? undefined : { resolvedFileName: path, extension: detectExtension(path), isExternalLibraryImport: true };
 }
 
+/** What a file does not import by itself and the compiler does for it: the globals that a package gives, and the runtime of the JSX. One per compilation. */
+export function createImplicitImporter(readFile: (path: string) => string | undefined): (source: ts.SourceFile) => ts.SourceFile {
+  const withGlobals = createGlobalImporter(readFile, packageRootFrom), withJsxRuntime = createJsxRuntimeImporter(readFile);
+  return (source) => withJsxRuntime(withGlobals(source));
+}
+
 export function createWorkspaceAwareCompilerHost(params: {
   compilerOptions: ts.CompilerOptions;
   projectRoot: string;
@@ -413,7 +421,7 @@ export function createWorkspaceAwareCompilerHost(params: {
   const hostFileExists = host.fileExists.bind(host);
   const hostReadFile = host.readFile.bind(host);
   const hostGetSourceFile = host.getSourceFile.bind(host);
-  const withJsxRuntime = createJsxRuntimeImporter(hostReadFile);
+  const withImports = createImplicitImporter(hostReadFile);
   const virtualFiles = new Map<string, string>();
   if (params.virtualFiles) {
     for (const [path, source] of params.virtualFiles) {
@@ -428,12 +436,12 @@ export function createWorkspaceAwareCompilerHost(params: {
     if (isCssModulePath(normalized) && hostFileExists(normalized)) {
       return virtualCssModuleSource();
     }
-    return undefined;
+    return writtenGlobal(normalized, hostReadFile);
   }
 
   host.fileExists = (fileName: string): boolean => {
     const normalized = ts.sys.resolvePath(fileName);
-    return virtualFiles.has(normalized) || hostFileExists(fileName);
+    return virtualFiles.has(normalized) || hostFileExists(fileName) || writtenGlobal(normalized, hostReadFile) !== undefined;
   };
   host.readFile = (fileName: string): string | undefined => {
     const virtual = getVirtualSource(fileName);
@@ -446,7 +454,7 @@ export function createWorkspaceAwareCompilerHost(params: {
       return ts.createSourceFile(fileName, virtual, languageVersion, true);
     }
     const source = hostGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
-    return source && withJsxRuntime(source);
+    return source && withImports(source);
   };
   const resolutionHost: ts.ModuleResolutionHost = {
     fileExists: host.fileExists.bind(host),

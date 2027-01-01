@@ -88,3 +88,23 @@ test.skipIf(!hasKotlin)("a file of Kotlin shows its own classes, with the nulls 
   expect(classes).toContain("owner(): string | null;");
   expect(classes).toContain("spares(): Spares;");
 }, 120_000);
+
+test.skipIf(!hasKotlin)("a class below one of Java is written with what the import asks for", () => {
+  const job = 'import { JobServiceCalls, JobServiceOfProgram } from "android:extends/android.app.job.JobService";\n';
+  expect(errorsOf(`${job}JobServiceOfProgram.answer(JobServiceCalls.implement({ onStartJob: (service, job) => { service.jobFinished(job, false); return true; }, onStopJob: () => true }));\n`)).toBe("");
+  expect(errorsOf(`${job}JobServiceOfProgram.answer(JobServiceCalls.implement({ onStartJob: () => true }));\n`)).toContain("Property 'onStopJob' is missing");
+  const service = (more: string): string => `import { ServiceCalls } from "android:extends/android.app.Service${more}";\nServiceCalls.implement({ onBind: () => null, onTimeout: (service) => { service.stopSelf(); } });\n`;
+  expect(errorsOf(service("+onTimeout/2"))).toBe("");
+  expect(errorsOf(service("+onTimeout"))).toContain("there is more than one onTimeout");
+  expect(errorsOf(service("+onTimeouts"))).toContain("it has no onTimeouts");
+}, 120_000);
+
+test.skipIf(!hasKotlin)("a class of the app is asked of the app: while the library loads, Java finds only the ones of the system by name", () => {
+  const entry = join(place, `case${made += 1}.ts`);
+  writeFileSync(entry, 'import { JobServiceCalls, JobServiceOfProgram } from "android:extends/android.app.job.JobService";\nJobServiceOfProgram.answer(JobServiceCalls.implement({ onStartJob: () => true, onStopJob: () => true }));\n');
+  expect(compileToAssembly({ entry, platform: "android", artifactMode: "shared" }).assembly).toContain("androidClassOfTheApp");
+}, 120_000);
+
+test.skipIf(!hasSdk)("the app itself is there without an Activity", () => {
+  expect(errorsOf('import { context } from "android:context";\nexport function folder(): string | undefined { return context.getFilesDir()?.getAbsolutePath(); }\n')).toBe("");
+}, 60_000);

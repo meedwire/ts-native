@@ -1,7 +1,7 @@
 // Opens an app of examples/ or of fixtures/screens/ in a window.
 //   bun run scripts/run-example.ts --example=ts-native-ui-example                        in a window of macOS
-//   bun run scripts/run-example.ts --example=app de pedidos --shot=a.png --size=400x800 --scale=2 -- "click 40 60" "wait 300"
-//   ANDROID_SERIAL=... bun run scripts/run-example.ts --example=app de pedidos --platform=android --release
+//   bun run scripts/run-example.ts --example=ts-native-ui-example --shot=a.png --size=400x800 --scale=2 -- "click 40 60" "wait 300"
+//   ANDROID_SERIAL=... bun run scripts/run-example.ts --example=threads --platform=android --release
 //   bun run scripts/run-example.ts --example=ts-native-ui-example --platform=windows     leaves a folder to take to the PC
 //   bun run scripts/run-example.ts --example=threads --platform=ios                       in the simulator; --device: what a phone takes, not signed
 // --entry=<file>      left out: ui.tsx

@@ -127,7 +127,8 @@ Um `signal` criado **dentro** de um componente nasce de novo a cada troca, porqu
 | `client.ts` | no aplicativo | conecta, confere a chave, carrega o código ou a folha de estilo e refaz a página (`screen.again()`, que leva rolagem, foco e campos) |
 | `wire.ts`, `wire.android.ts` | no aplicativo | o que se pede ao sistema: conexão e carregar o código |
 
-- **O compilador não sabe da UI.** `ntsc compile … --live=<pasta>` fica vivo depois do build: lê `{"changed": [...]}` na entrada e responde `@live {...}` na saída. O
+- **O compilador não sabe da UI.** `ntsc compile … --live=<pasta>` fica vivo depois do build: lê `{"changed": [...]}` na entrada e responde `@live {...}` na saída. Enquanto compila o
+  programa inteiro, escreve ali também linhas `@progress {...}` (abaixo). O
   canal chega por `NTSC_LIVE_CHANNEL` (porta e chaves no Android, o arquivo que as tem no Mac e no simulador do iOS) e é entregue ao provider em `VirtualModuleContext.live`; quem escreve o cliente no programa é o provider.
 - **CSS** não passa pelo compilador: o servidor escreve as tabelas da folha e o aplicativo as troca. Página nova, fonte, desenho ou arquivo de entrada mudam o próprio
   programa: compila tudo e reabre. Imagem de `assets/` só reabre.
@@ -149,6 +150,22 @@ listou, o próprio compilador, as ferramentas do sistema e o que o aplicativo pe
 
 `ts-native build` e `run` usam o mesmo registro em dois passos: a biblioteca (`library.json`) e o pacote do aplicativo (`bundle.json`). Mudou só uma imagem ou o ícone: só o pacote é refeito.
 O registro está em `reuse/record.ts`; quem o usa são `hosts.ts` e `live/kept.ts`. Apagar `dist/` apaga tudo.
+
+### O andamento da compilação
+
+Uma compilação inteira diz em que etapa está, quanto já foi e há quanto tempo: no `dev`, na primeira vez, no "compila tudo de novo" e enquanto o compilador se prepara atrás do app aberto; em `build`,
+`run` e `ntsc compile`, sempre. Uma troca rápida não mostra nada. O código está em `packages/ts-native-compiler/src/progress.ts`.
+
+```
+[ts-native dev] gerando o código · 62% · 1204 de 5014 funções · 41 s
+```
+
+- **Num terminal** é uma linha só, reescrita no máximo dez vezes por segundo. Ela se apaga antes de qualquer aviso ou erro, e o que o montador e o ligador dizem sai inteiro quando eles terminam. No fim fica a linha do total.
+- **Fora de um terminal** (arquivo, CI) `ts-native` escreve uma linha por etapa em stderr, sem `\r`; `NTSC_PROGRESS=lines` pede o mesmo ao `ntsc`, que sozinho não diz nada: a saída dele é lida por programas.
+- **A porcentagem** é o tempo que cada etapa levou na última compilação igual (mesma entrada, sistema, nível e modo; `progress-times.ts`, no cache da máquina) e, dentro da etapa, o que já foi feito do total. Nunca volta e para em 99%
+  até acabar. Sem uma última vez não há porcentagem: só a etapa, a contagem e o tempo.
+- **O protocolo**: `ntsc compile --live` escreve no stdout, entre as respostas, `@progress {"step":"emit","percent":62,"done":1204,"total":5014}`; só `step` vem sempre. Quem só lê `@live ` não percebe. O tempo é de quem mostra:
+  o compilador ocupa o processo inteiro, e o relógio do `dev` corre no servidor. Em `build` e `run` o relógio só anda quando o trabalho avança (KNOWN_ISSUES §746).
 
 ### Segurança
 

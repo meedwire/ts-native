@@ -2,6 +2,7 @@
  * Optimizer public contracts.
  */
 import type { IRNode, SourceLoc, TopLevelStmt } from "../ir/nodes.ts";
+import type { Count } from "../progress.ts";
 
 export type OptLevel = "O0" | "O1" | "O2";
 
@@ -59,6 +60,7 @@ export interface OptimizeProgramParams {
   sourceFile: string;
   /** The value the declared type of a variable says it always has, where it does. */
   exactLiteralOf?: ExactLiteralOf;
+  count?: Count;
 }
 
 export type ExactLiteral = number | boolean | string | null;

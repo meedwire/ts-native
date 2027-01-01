@@ -498,9 +498,32 @@ private func shoot(_ arguments: [String]) {
     print(String(format: "SHOT %d frames, mean %.2f ms, slowest after the first ones %.2f ms at %.0f ms, %.0f MB held on the GPU", drawn, total / Double(drawn), slowest, at, held))
 }
 
+#if NATIVE_BACKGROUND
+private func work() -> Never {
+    // The first call runs the modules of the app.
+    let tick = ntui_host_unseen, wait = waitForTimer
+    tick()
+    Thread {
+        let ran = DispatchSemaphore(value: 0)
+        while let wait, wait() > 0 {
+            DispatchQueue.main.async {
+                autoreleasepool { tick() }
+                ran.signal()
+            }
+            ran.wait()
+        }
+    }.start()
+    while true { RunLoop.main.run() }
+}
+#endif
+
 if let at = CommandLine.arguments.firstIndex(of: "--shot") {
     shoot(Array(CommandLine.arguments[(at + 1)...]))
 } else {
+#if NATIVE_BACKGROUND
+    // The system opened the app for work with no window: the program runs by its timers, and ends the process itself.
+    if CommandLine.arguments.contains(where: { $0.hasPrefix("--native-background") }) { work() }
+#endif
     let app = NSApplication.shared, bar = Bundle.main.object(forInfoDictionaryKey: "NtuiMenuBar") as? [String: Any]
     let delegate: NSApplicationDelegate = bar.map(MenuBar.init) ?? Delegate()
     app.delegate = delegate

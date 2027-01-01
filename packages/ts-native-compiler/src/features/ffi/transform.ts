@@ -1,6 +1,7 @@
 /**
  * IR rewrite for `native:ffi` wrapper declarations.
  */
+import type ts from "typescript";
 import type {
   IRNode,
   IRFunctionDeclaration,
@@ -286,6 +287,25 @@ function bindingsUnderRenames(
   return { functionBindings, removedDeclNames };
 }
 
+/**
+ * The bindings of the sources that are compiled. A file that the program names only for its types gives none: no rename tells its names from the
+ * ones of the other files, and a `drop` of the FFI there would take the place of a function `drop` here.
+ */
+function bindingsOfSources(bindings: NativeFfiBindings, sources: readonly ts.SourceFile[]): NativeFfiBindings {
+  const compiled = new Set(sources.map((source) => source.fileName));
+  const isCompiled = (declKey: string): boolean => compiled.has(declKey.slice(0, declKey.lastIndexOf(":")));
+  const functionBindingsByDeclKey = new Map([...bindings.functionBindingsByDeclKey].filter(([key]) => isCompiled(key)));
+  const removedDeclKeys = new Map([...bindings.removedDeclKeys].filter(([key]) => isCompiled(key)));
+  if (functionBindingsByDeclKey.size === bindings.functionBindingsByDeclKey.size && removedDeclKeys.size === bindings.removedDeclKeys.size) return bindings;
+  return {
+    ...bindings,
+    functionBindings: new Map([...functionBindingsByDeclKey.values()].map((binding) => [binding.localName, binding])),
+    functionBindingsByDeclKey,
+    removedDeclKeys,
+    removedDeclNames: new Set(removedDeclKeys.values()),
+  };
+}
+
 /** The declarations of the module that this pass takes out or turns into a function: they must be at its top. */
 export function compiledFfiNames(bindings: NativeFfiBindings, renames: ReadonlyMap<string, string>): ReadonlySet<string> {
   const { functionBindings, removedDeclNames } = bindingsUnderRenames(bindings, renames);
@@ -295,10 +315,13 @@ export function compiledFfiNames(bindings: NativeFfiBindings, renames: ReadonlyM
 export function resolveNativeFfiPass(params: {
   statements: TopLevelStmt[];
   bindings: NativeFfiBindings;
+  /** The sources that are compiled, when the bindings are of the whole program. */
+  orderedSources?: readonly ts.SourceFile[];
   topLevelRenames?: ReadonlyMap<string, string>;
 }): TopLevelStmt[] {
   if (!params.bindings.hasNativeFfi) return params.statements;
-  const effective = bindingsUnderRenames(params.bindings, params.topLevelRenames);
+  const bindings = params.orderedSources === undefined ? params.bindings : bindingsOfSources(params.bindings, params.orderedSources);
+  const effective = bindingsUnderRenames(bindings, params.topLevelRenames);
   const renameByName = new Map(
     [...effective.functionBindings.values()].map((binding) => [
       binding.localName,

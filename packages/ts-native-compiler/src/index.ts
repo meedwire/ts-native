@@ -46,6 +46,7 @@ import {
   collectFeatureExportNamesById,
   collectFeatureSkipNames,
   collectAndroidPermissions,
+  collectAppNeeds,
   collectLinkRequirements,
   collectImportLibraries,
   collectNativeImportAliasSourceByFile,
@@ -101,6 +102,7 @@ import { planThreads } from "./features/threads/plan.ts";
 import { threadProgram } from "./features/threads/index.ts";
 import { nativeReactFeature } from "./features/react/index.ts";
 import type { NativeReactBindings, NativeReactModule } from "./features/react/index.ts";
+import type { Progress } from "./progress.ts";
 
 export interface CompileOptions {
   entry: string;
@@ -127,6 +129,8 @@ export interface CompileOptions {
   keepDead?: boolean;
   /** What the program that is changed while it runs is told, to find who changes it. Only who makes its virtual modules reads it. */
   liveChannel?: string;
+  /** Told of each step, for who waits (`progress.ts`). */
+  progress?: Progress;
 }
 
 export type CompilerDiagnosticSeverity = "error" | "warning";
@@ -175,6 +179,9 @@ export interface CompileToAssemblyResult {
   javaClasses?: string[];
   /** Android: the permissions that the program needs in the manifest of the app it goes in. */
   androidPermissions?: string[];
+  /** The services of that manifest, and the lists of the Info.plist of an app of Apple, that `whenExtended` of `native:link` asks for. */
+  androidServices?: Record<string, Record<string, string>>;
+  infoPlist?: Record<string, string[]>;
   // Windows: DLL de sistema -> simbolos importados por `foreign.lib("<dll>")`.
   // O link gera a biblioteca de importacao de cada uma (ver ts-native-module-kit).
   importLibraries?: Record<string, string[]>;
@@ -305,7 +312,9 @@ export function compileToAssembly(
     return { assembly: "", ir: "", success: false, diagnostics };
   };
 
+  const { progress } = options;
   try {
+    progress?.step("read");
     const projectRoot =
       findProjectRoot(options.entry) ??
       findProjectRoot(process.cwd()) ??
@@ -389,6 +398,7 @@ export function compileToAssembly(
       providers: featureRegistry.flatMap((feature) => feature.systemModules ?? []),
       platform: options.platform ?? process.platform,
       artifactMode: imageMode,
+      output: options.output,
       arch: options.arch ?? (process.arch === "arm64" ? "arm64" : "x86_64"),
       iosDeploymentTarget: options.iosDeploymentTarget ?? "15.1",
       finish: moduleName === undefined ? undefined : (made) => {
@@ -535,9 +545,11 @@ export function compileToAssembly(
       return fail(syntacticErrors.map((diag) => createTsDiagnostic("error", diag)));
     }
 
+    progress?.step("rules");
     const strictDiagnostics = collectTsNativeStrongDiagnostics({
       program,
       sources: modulePrep.orderedSources,
+      count: progress?.count,
     });
     const frontEndErrors: CompilerDiagnostic[] = [];
     if (strictDiagnostics.length > 0) {
@@ -553,7 +565,8 @@ export function compileToAssembly(
       if (options.diagnosticsOnly) frontEndErrors.push(...annotationErrors);
       else return fail(annotationErrors);
     }
-    const semanticErrors = collectSemanticErrors(program, modulePrep.orderedSources, nativeAnnotations.spans);
+    progress?.step("types");
+    const semanticErrors = collectSemanticErrors(program, modulePrep.orderedSources, nativeAnnotations.spans, progress?.count);
     if (semanticErrors.length > 0) {
       const tsErrors = semanticErrors.map((diagnostic) => createTsDiagnostic("error", diagnostic, program.getTypeChecker()));
       if (options.diagnosticsOnly) frontEndErrors.push(...tsErrors);
@@ -632,6 +645,7 @@ export function compileToAssembly(
       );
     }
 
+    progress?.step("runtime");
     const runtimeCapabilityManifest = collectRuntimeCapabilityManifest({
       orderedSources: modulePrep.orderedSources,
       checker: program.getTypeChecker(),
@@ -823,6 +837,7 @@ export function compileToAssembly(
         featureStates,
         ctx,
         lowerStatement,
+        count: progress?.count,
       }),
     ];
 
@@ -835,7 +850,9 @@ export function compileToAssembly(
     const importAliasSourceByFile = new Map(modulePrep.importAliasSourceByFile);
 
 
+    progress?.step("lower");
     const programStatements = lowerProgramSourceStatements({
+      count: progress?.count,
       ctx,
       orderedSources:
         nativeJniLoweringSources.length > 0
@@ -848,6 +865,7 @@ export function compileToAssembly(
       compiled: ctx.waitingModules === undefined ? new Set() : new Set(featureStates.flatMap(({ feature, bindings }) => [...feature.compiledNames?.(bindings, renamePlan.renames) ?? []])),
     });
 
+    progress?.step("transform");
     // A class's `__construct` stays only if some `new` targets a class value (KNOWN_ISSUES §210).
     const built = stripUnusedClassConstructs([...runtimeStatements, ...programStatements]);
     // A module that arrives while the program runs may be the first one to read it.
@@ -862,6 +880,7 @@ export function compileToAssembly(
     }
 
     const written = transformStatementsByFeatures({
+      count: progress?.count,
       featureStates,
       statements: stmts,
       checker: program.getTypeChecker(),
@@ -892,7 +911,9 @@ export function compileToAssembly(
     );
 
     const optLevel: OptLevel = options.optLevel ?? "O0";
+    progress?.step("optimize");
     const optimized = optimizeProgram({
+      count: progress?.count,
       statements: resolvedTypedLayoutStmts,
       optLevel,
       sourceFile: basename(options.entry),
@@ -922,12 +943,13 @@ export function compileToAssembly(
       selfHostGc: runtimeCapabilityManifest.nativeGc.selfHosted,
       threads: threadPlan === undefined ? undefined : threadProgram(threadPlan, renamePlan.renames, lateNames(ctx.waitingModules), options.live !== undefined, cut),
     };
+    progress?.step("plan");
     const live = options.live?.compiled({
       program, host: systemProgram.host, rootNames, compilerOptions, orderedSources: modulePrep.orderedSources, featureStates, ctx,
       renamedDeclarations: renamePlan.renamedDeclarations, checkerByFile, manifest: runtimeCapabilityManifest, lowered,
       emitOptions, arch: options.arch, artifactMode: options.artifactMode ?? "executable",
     });
-    const ir = optimized.statements.length > 0 ? emitProgram(textAppendPass(optimized.statements), { ...emitOptions, live }) : "; no statements";
+    const ir = optimized.statements.length > 0 ? emitProgram(textAppendPass(optimized.statements), { ...emitOptions, live, progress }) : "; no statements";
 
     // The timer C runtime (ntsc_timer_runtime.c) is gone: when timers are used
     // the self-hosted TS kernel is woven into the generated `.s` (it defines
@@ -951,6 +973,7 @@ export function compileToAssembly(
       javaClasses: systemProgram.javaClasses,
       exports: moduleExports === undefined ? undefined : { shown: moduleExports, hasTimers: runtimeCapabilityManifest.nativeTimers.selfHost },
       ...(options.platform === "android" ? { androidPermissions: collectAndroidPermissions(featureStates) } : {}),
+      ...collectAppNeeds(featureStates),
       ...(options.platform === "windows" ? { importLibraries: collectImportLibraries(featureStates, program.getTypeChecker()) } : {}),
       reactModules: nativeReactBindings.modules.length > 0 ? nativeReactBindings.modules : undefined,
     };

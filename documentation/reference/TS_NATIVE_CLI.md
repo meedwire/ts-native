@@ -49,6 +49,9 @@ projeto, e `hostDirFor` (`packages/ts-native/src/project.ts`) passa a preferi-la
 
 ## Comandos
 
+`build`, `run` e `dev` dizem em stderr em que etapa a compilação está: num terminal, uma linha que se reescreve, com porcentagem e tempo; fora dele, uma linha por etapa
+([HOT_RELOAD.md](./HOT_RELOAD.md), "O andamento da compilação").
+
 ### `ts-native init <nome>`
 
 Cria `<pasta-pai>/<nome>` a partir de um molde e roda `bun install`.
@@ -154,7 +157,7 @@ Um campo fora desta tabela é erro, com o nome dele: ignorado, um campo mal escr
 
 - O `build` escreve um `<uses-permission>` para cada uma no manifesto do app. Nome que a API 35 não tem é erro, com a sugestão quando dá para saber qual seria.
 - **`android.permission.INTERNET` entra sozinha** quando o programa usa `fetch`, `WebSocket`, `EventSource` ou importa `native:net`, `http`, `https`, `http2`, `tls`,
-  `dgram` ou `dns`. Só tipos (`import type`) não contam. Rede feita por uma classe de `android:` ou por um `.kt` do projeto não é vista: declare.
+  `dgram` ou `dns`. Só tipos, com a palavra `type` (`import type`), não contam. Rede feita por uma classe de `android:` ou por um `.kt` do projeto não é vista: declare.
 - Sem rede e sem declaração, o app não pede nada.
 - Declarar não pergunta à pessoa: as permissões "perigosas" (câmera, localização) ainda precisam do pedido em
   tempo de execução, com `activity.requestPermissions`: [exemplo](../guide/native.md#permissões-do-android). A resposta não chega como evento.

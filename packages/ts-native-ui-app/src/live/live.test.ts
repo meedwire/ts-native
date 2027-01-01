@@ -60,6 +60,11 @@ const home = join(root, "app/index.tsx"), second = join(root, "app/second.tsx"),
 const lines: string[] = [], waiting: { is: (line: string) => boolean; done: (line: string) => void; failed: () => void }[] = [];
 let server: LiveServer, running: ReturnType<typeof spawn> | undefined, steps: string[] = [], opened = 0;
 
+// The line of the terminal that says how far a compilation is, each time it was written.
+const drawn: string[] = [], terminal = { isTTY: true, columns: 120, write: (text: string): void => { drawn.push(text); } };
+const percents = (from: number): number[] => drawn.slice(from).flatMap((text) => { const [, percent] = / · (\d+)%/.exec(text) ?? []; return percent === undefined ? [] : [Number(percent)]; });
+const ERASE = "\r\u001b[K";
+
 function came(line: string): void {
   lines.push(line);
   if (line.includes("Compilation failed")) for (const one of waiting.splice(0)) one.failed();
@@ -98,7 +103,7 @@ beforeAll(async () => {
   mkdirSync(app.out, { recursive: true });
   // Long enough between the steps for a computer that does other things.
   steps = ["click 20 20", "click 20 20", "click 20 70", "type ab", "wait 25000", "type c", "click 20 20", "wait 45000"];
-  server = new LiveServer({ ...macPlace(app, root, open), say: came });
+  server = new LiveServer({ ...macPlace(app, root, open), say: came, terminal });
 }, 10_000);
 function clean(): void {
   if (!runs) return;
@@ -113,6 +118,9 @@ test.skipIf(!runs)("code, style and mistakes get to an app that goes on running"
   const typed = line(/^draws Um home 2 ab$/);
   await server.start();
   await typed;
+  expect(drawn.some((text) => /^\r\u001b\[K\[ts-native dev\] gerando o código · \d+ de \d+ funções · \d+ s$/.test(text))).toBe(true);
+  expect(drawn.at(-1)).toBe(ERASE);
+  const compiled = drawn.length;
   const process = running?.pid, changed = line(/^draws Dois home 2 ab$/), after = line(/^draws Dois home 3 abc$/);
   edit(home, '"Um"', '"Dois"');
   // What the person did is there, and the field goes on from where it was.
@@ -131,6 +139,8 @@ test.skipIf(!runs)("code, style and mistakes get to an app that goes on running"
   expect(running?.pid).toBe(process);
   expect(running?.exitCode).toBe(null);
   expect(opened).toBe(1);
+  // What is quick has no line.
+  expect(drawn.length).toBe(compiled);
 
   await ended();
   expect(pixel(390, 10)).toBe("0,255,0");
@@ -140,7 +150,7 @@ test.skipIf(!runs)("code, style and mistakes get to an app that goes on running"
 
 test.skipIf(!runs)("a change that does not fit in the app that runs opens another, where the person was", async () => {
   steps = ["click 20 120", "wait 60000"];
-  const second = line(/^draws second$/), heard = lines.length;
+  const second = line(/^draws second$/), heard = lines.length, compiled = drawn.length;
   open();
   await second;
   const before = running, reason = line(/^compila tudo de novo/), again = line(/^draws second$/);
@@ -149,6 +159,12 @@ test.skipIf(!runs)("a change that does not fit in the app that runs opens anothe
   writeFileSync(join(root, "label.ts"), LABEL.replace("text: string }", "text: string; more: number }").replace("{ text }", "{ text, more: 1 }"));
   await reason;
   await again;
+  // The last time of this app tells how much is left.
+  const counted = percents(compiled);
+  expect(counted.length).toBeGreaterThan(5);
+  expect(counted).toEqual([...counted].sort((a, b) => a - b));
+  expect(counted.at(-1)).toBeLessThan(100);
+  expect(drawn.at(-1)).toBe(ERASE);
   expect(running).not.toBe(before);
   expect(before?.exitCode ?? before?.signalCode).not.toBe(null);
   // It has the style that the other app was given, and that is not said to be a change of now.
@@ -166,7 +182,7 @@ test.skipIf(!runs)("the next `dev` opens the same app at once, and its first cha
 
   steps = ["click 20 120", "wait 120000"];
   const heard = lines.length, again = line(/^draws second time$/), ready = line(/^compilador pronto/);
-  server = new LiveServer({ ...macPlace(app, root, open), say: came });
+  server = new LiveServer({ ...macPlace(app, root, open), say: came, terminal });
   await server.start();
   await again;
   expect(lines.slice(heard).some((one) => one.startsWith("pronto em"))).toBe(false);

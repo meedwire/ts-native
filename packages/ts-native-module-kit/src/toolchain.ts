@@ -49,7 +49,7 @@ export interface CompileResult {
 export interface Toolchain {
   moduleRoot: string;
   run(args: string[], options?: { cwd?: string; inherit?: boolean }): RunResult;
-  runOrFail(args: string[], options?: { cwd?: string }): string;
+  runOrFail(args: string[], options?: { cwd?: string; inherit?: boolean }): string;
   compile(target: CompileTarget): CompileResult;
   expectMarkers(binary: string, markers: string[]): string;
 }
@@ -74,7 +74,7 @@ export function createToolchain(moduleRoot: string): Toolchain {
     return { log, exitCode: result.exitCode ?? 1 };
   }
 
-  function runOrFail(args: string[], options: { cwd?: string } = {}): string {
+  function runOrFail(args: string[], options: { cwd?: string; inherit?: boolean } = {}): string {
     const { log, exitCode } = run(args, options);
     if (log) process.stdout.write(log);
     if (exitCode !== 0) throw new Error(`comando falhou (${exitCode}): ${args.join(' ')}`);
@@ -93,7 +93,8 @@ export function createToolchain(moduleRoot: string): Toolchain {
     if (target.format) args.push(`--format=${target.format}`);
     for (const prefix of target.exportPrefixes ?? []) args.push(`--export-prefix=${prefix}`);
     if (!link) args.push('--no-link');
-    runOrFail(args);
+    // Num terminal o compilador mostra ali em que ponto esta.
+    runOrFail(args, { inherit: process.stderr.isTTY === true });
 
     const assembly = output.endsWith('.s') ? output : `${output}.s`;
     if (link) return { assembly, output };

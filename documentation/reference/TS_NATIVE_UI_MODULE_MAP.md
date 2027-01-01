@@ -272,6 +272,7 @@ Roda no Bun, na máquina de quem compila. Está no alto da pilha: conhece o comp
 | `packages/ts-native-ui-windows/src/child-proc.ts` | Mensagens de um componente do sistema: mouse sob a página e roda vão para a janela |
 | `packages/ts-native-ui-{android,macos,windows}/src/native-layer.ts` | Põe, move e tira os componentes do sistema (`NativeLayer`) |
 | `packages/ts-native-ui-{android,macos}/src/system-letters.ts` | Mede e desenha com a fonte do sistema a letra que nenhuma fonte do app tem (`SystemLetters`) |
+| `packages/ts-native-ui-windows/src/unseen.ts` | O app aberto pelo sistema sem janela (`native-background`): só mensagens e relógio |
 | `packages/ts-native-ui-windows/src/timer-thread.ts` | Acorda a janela quando um timer vence |
 
 ## Testes e ferramentas

@@ -24,6 +24,7 @@ Contrato atual:
 - `JSON.stringify` aceita também `unknown`, chaves abertas, `Date` e objeto com `toJSON`; a escrita olha o valor em execução, sem forma preparada na compilação;
 - `T` aberto (dentro de função genérica) é recusado; a função recebe um `JsonReader<T>` opcional, que o compilador preenche em cada chamada (`reader.ts`, KNOWN_ISSUES §611);
 - campo que o `T` não cita: `JSON.parse<T>` recusa o texto; `JsonReader<T>` passa por ele, e ele não fica no valor;
+- a recusa de uma leitura tipada diz o caminho, o esperado e o que veio, montados só na falha; nunca um valor do texto (KNOWN_ISSUES §749);
 - `JSON.parse<T>(text, reviver)` permanece fora do subset forte e falha cedo em `TS Native Strong`;
 - Unicode BMP via `\uXXXX` é estável no parse dinâmico, no parse tipado e no stringify;
 - garantias de performance continuam valendo apenas para:

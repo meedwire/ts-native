@@ -36,6 +36,9 @@ export function classesNamed(sources: readonly string[]): (selectors: string) =>
 }
 // `<a href>` in the pages of the app.
 export const writesLinks = (sources: readonly string[]): boolean => sources.some((text) => /<a[\s>/]/.test(text));
+// `native-background`: the system also opens the app for work with no window. The service worker is a name of the web that this package gives to who depends on it.
+export const worksUnseen = (appDir: string, sources: readonly string[]): boolean => sources.some((text) => /["']native-background["']/.test(text))
+  || sources.some((text) => /\bnavigator\s*\.\s*serviceWorker\b/.test(text)) && dependsOn(appDir, "@meedwire/native-background");
 // A table: its elements in the pages of the app, or a `display` of one in its CSS, in a style or written by code. What lays it out is told by the word.
 export const showsTables = (css: string, sources: readonly string[]): boolean => {
   const said = /["'`](?:inline-)?table(?:-cell|-row|-caption|-column|-(?:header|row|footer|column)-group)?["'`]/;
@@ -68,7 +71,7 @@ const LANGUAGE = /(?<!\/\/[^\n]*)\b(?:Intl\.\w+|toLocale\w*)\s*\(\s*["'`](?:pt-B
 export const namesLanguage = (sources: readonly string[]): boolean => sources.some((text) => LANGUAGE.test(text));
 // The framework names the elements without drawing one. On npm its name has a scope.
 const KIT = /^(?:@[\w.-]+\/)?ts-native-ui$/, FRAMEWORK = /^(?:@[\w.-]+\/)?ts-native-ui(?:-css|-engine|-app)?$/;
-interface Dependencies { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> }
+interface Dependencies { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; peerDependencies?: Record<string, string> }
 const usesOf = (about: string): string[] => { const said = JSON.parse(readFileSync(about, "utf8")) as Dependencies; return Object.keys({ ...said.dependencies, ...said.peerDependencies }); };
 // The nearest file with this path, from a folder up.
 function above(from: string, path: string): string | undefined {
@@ -76,6 +79,12 @@ function above(from: string, path: string): string | undefined {
     if (existsSync(join(at, path))) return join(at, path);
     if (dirname(at) === at) return undefined;
   }
+}
+function dependsOn(appDir: string, name: string): boolean {
+  const own = above(appDir, "package.json");
+  if (own === undefined) return false;
+  const { dependencies, devDependencies, peerDependencies } = JSON.parse(readFileSync(own, "utf8")) as Dependencies;
+  return name in { ...dependencies, ...devDependencies, ...peerDependencies };
 }
 /**
  * The source of the packages that the app imports and draw with the UI, itself or by one they bring, for what is found by name: tables, `<select>`, lists.

@@ -66,7 +66,7 @@ function toolsOf(): string[] {
   return tools;
 }
 // These change how a program is made and not what it is, or are in the key by another way.
-const NOT_OF_BUILD = /^NTSC_(?:ASM_JOBS|LIVE_|BUILD_TRACE_|CHECK_)|^TS_NATIVE_CACHE/;
+const NOT_OF_BUILD = /^NTSC_(?:ASM_JOBS|LIVE_|PROGRESS$|BUILD_TRACE_|CHECK_)|^TS_NATIVE_CACHE/;
 const OF_BUILD = /^(?:NTSC_|TS_NATIVE_|SDKROOT$|MACOSX_DEPLOYMENT_TARGET$|CPATH$|C_INCLUDE_PATH$|LIBRARY_PATH$|CCC_OVERRIDE_OPTIONS$|BUN_OPTIONS$)/;
 /** The key of a command: what it was asked, by whom, and with which tools. `also`: the variables that only who asks knows. */
 export function buildKey(asked: unknown, also?: RegExp): string {

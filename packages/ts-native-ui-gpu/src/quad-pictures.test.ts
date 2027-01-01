@@ -13,6 +13,8 @@ const quads = reserveRegion(4000 * QUAD), CSS = ".list { height: 200px; overflow
 interface Ask { source: string; got: GotPicture }
 interface World { screen: Screen; reader: PictureReader; asks: Ask[]; opened: { source: string; bytes: number; most: number }[]; later: { ms: number; run: () => void }[]; frame(): void }
 
+// What the last picture was opened from.
+let given: Uint8Array | undefined;
 // Every file is WIDE x TALL and is decoded by the next look.
 function world(page: UINode, wide = 1000, tall = 800, network = true): World {
   pictureUploads.length = 0;
@@ -22,6 +24,7 @@ function world(page: UINode, wide = 1000, tall = 800, network = true): World {
     open: (source, bytes, side): PictureFile | undefined => {
       const most = side(wide, tall);
       opened.push({ source, bytes: bytes?.length ?? -1, most });
+      given = bytes;
       if (bytes !== undefined && bytes.length === 0) return undefined;
       const k = most / Math.max(wide, tall), across = Math.round(wide * k), down = Math.round(tall * k);
       return { width: wide, height: tall, across, down, room: across * down * 4, address: reserveRegion(across * down * 4), job: 0 };
@@ -148,6 +151,20 @@ test("a picture of the app is opened at once and whole, painted or not", () => {
   expect(w.asks).toEqual([]);
 });
 
+test("a picture that is in its address is opened from the bytes there, whole, in a program without the network", () => {
+  const png = [137, 80, 78, 71, 13, 10, 26, 10, 0, 255], source = "data:image/png;base64," + Buffer.from(png).toString("base64");
+  const w = world(jsx("img", { className: "photo", src: source }), 1000, 800, false);
+  w.frame();
+  expect(w.opened).toEqual([{ source, bytes: png.length, most: 1000 }]);
+  expect([...(given ?? [])]).toEqual(png);
+  expect(pictures.find((one) => one.source === source)?.state).toBe(1);
+});
+test("one in its address that is not base64 shows its text", () => {
+  const w = world(jsx("img", { className: "photo", src: "data:image/png,%89PNG", alt: "code" }));
+  w.frame();
+  expect(pictures.find((one) => one.source === "data:image/png,%89PNG")?.state).toBe(-1);
+  expect(w.asks).toEqual([]);
+});
 test("where opening a file takes long, its size comes later: the page waits for it as for the download", () => {
   const w = world(photo("late.png"));
   const steps = [0, 2, 0, 1], file: PictureFile = { width: 0, height: 0, across: 0, down: 0, address: 0, room: 0, job: 1 }, disk = w.reader.disk;

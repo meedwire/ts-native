@@ -3,7 +3,7 @@
  * a library (`documentation/reference/HOT_RELOAD.md`).
  *
  * Who started it writes a line of JSON for each request, `{"changed": ["/file.ts"]}`, and reads a line that begins by `@live ` for each
- * answer. It must not open a port nor know the program that runs: who carries the library there is who asks.
+ * answer; the ones that begin by `@progress ` say how far the first compilation is (`progress.ts`). It must not open a port nor know the program that runs: who carries the library there is who asks.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";

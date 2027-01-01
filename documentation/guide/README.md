@@ -12,4 +12,5 @@ Para quem vai usar. O que o repositório cobra de quem o mantém está em `../go
 8. [axios](axios.md): migrar um app que usa axios: o que é igual, o que muda e o que fica de fora.
 9. [Dados do servidor](query.md): a API do TanStack Query, o que é igual, o que difere e o que ficou fora.
 10. [Atualizar o app pela rede](updates.md): publicar uma versão, acompanhar cada aparelho, parar e voltar.
-11. [Versões](versions.md): o que mudou em cada uma.
+11. [Tarefas em segundo plano](background.md): rodar uma classe com o app fechado, repetir de tempos em tempos e manter um serviço ligado.
+12. [Versões](versions.md): o que mudou em cada uma.

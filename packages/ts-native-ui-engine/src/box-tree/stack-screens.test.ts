@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mem } from "native:mem";
-import { Stack, __ntui_set_root_redirect, back, canGoBack, dismissAll, dismissTo, getRouterState, push, replace, signal, type UINode } from "@meedwire/ts-native-ui";
+import { Stack, __ntui_set_root_redirect, back, canGoBack, dismissAll, dismissTo, getRouterState, push, replace, signal, useParams, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { parse } from "@meedwire/ts-native-ui-css";
 import { loadSheet } from "./cascade";
@@ -104,5 +104,71 @@ test("a Stack that runs again alone still shows the page of its own layout", () 
     expect(text()).toBe("orders");
     back();
     expect(text()).toBe("1home");
+  } finally { tree.unmount(); }
+});
+
+// What the page of an address was given, by the names in its path and in its query.
+test("a param of any name gets to the page, with what it says decoded", () => {
+  const seen: string[] = [], told = (): UINode => { const all = useParams(); seen.push(Object.keys(all).sort().map((name) => name + "=" + all[name]).join(" ")); return "x"; };
+  setRoutes([{ path: "/", layouts: [], page: page("home") }, { path: "/terminal/[terminalId]", layouts: [], page: told }, { path: "/terminal/[terminalId]/orders/[id]", layouts: [], page: told }], "");
+  dismissAll();
+  replace("/");
+  const tree = new Tree(new StyleBook(loadSheet(parse(""), 300, 300), { width: 300, height: 300, rootFontSize: 16, time: 0 }), 300, 300);
+  tree.mount(jsx(RoutedPage, {}));
+  const at = (address: string): string => { push(address); tree.update(); tree.layout(); return seen.splice(0).join("|"); };
+  try {
+    expect(at("/terminal/7")).toBe("terminalId=7");
+    expect(at("/terminal/7/orders/Jo%C3%A3o")).toBe("id=João terminalId=7");
+    expect(at("/terminal/a%2Fb?nome=Ana+Maria&cor%20viva=azul%26verde&vazio")).toBe("cor viva=azul&verde nome=Ana Maria terminalId=a/b vazio=");
+    // The page is not told again of the same ones, and is of one that left.
+    expect(at("/terminal/a%2Fb?nome=Ana+Maria&cor%20viva=azul%26verde&vazio=")).toBe("");
+    expect(at("/terminal/a%2Fb?nome=Ana+Maria")).toBe("nome=Ana Maria terminalId=a/b");
+    // One that is not well written stays as it is, and so does what was never encoded.
+    expect(at("/terminal/100%?q=%E0%A4%A")).toBe("q=%E0%A4%A terminalId=100%");
+    expect(at("/terminal/João?terminalId=outro")).toBe("terminalId=João");
+  } finally { tree.unmount(); }
+});
+
+test("who changes the session and navigates in the same step gets to the page that was asked for", () => {
+  const { tree, go } = open();
+  try {
+    const signIn = (then: () => void) => (): void => { signedIn.set(true); then(); };
+    const { stack } = getRouterState();
+    expect(go()).toBe("sign-in");
+    expect(go(signIn(() => replace("/orders")))).toBe("orders");
+    expect(getRouterState().stack).toEqual(["/orders"]);
+    expect(go(() => { signedIn.set(false); replace("/sign-in"); })).toBe("sign-in");
+    expect(getRouterState().stack).toEqual(["/sign-in"]);
+    expect(go(signIn(() => push("/profile")))).toBe("profile");
+    expect(getRouterState().stack).toEqual(["/profile"]);
+    go(() => { signedIn.set(false); });
+    expect(go(signIn(() => dismissTo("/orders")))).toBe("orders");
+    // Closed by the new value: the page never shows.
+    expect(go(() => { signedIn.set(false); push("/profile"); })).toBe("sign-in");
+    expect(getRouterState().stack).toEqual(["/sign-in"]);
+    expect(stack).toEqual(["/sign-in"]);
+  } finally { tree.unmount(); }
+});
+
+test("a sign-in that no guard closes is left too, and another signal opens nothing", () => {
+  const busy = signal(false), ran: string[] = [], told = (name: string) => (): UINode => { ran.push(name); busy.get(); return name; };
+  const Open = (): UINode => jsx(Stack, { children: [jsx(Stack.Screen, { name: "sign-in" }), jsx(Stack.Screen, { name: "help" }), jsx(Stack.Protected, { guard: signedIn.get(), children: [jsx(Stack.Screen, { name: "index" }), jsx(Stack.Screen, { name: "orders" })] })] });
+  signedIn.set(false);
+  setRoutes(["index", "orders", "sign-in", "help"].map((name) => ({ path: name === "index" ? "/" : "/" + name, layouts: [Open], names: [name], page: told(name) })), "");
+  dismissAll();
+  replace("/sign-in");
+  const tree = new Tree(new StyleBook(loadSheet(parse(""), 300, 300), { width: 300, height: 300, rootFontSize: 16, time: 0 }), 300, 300);
+  tree.mount(jsx(RoutedPage, {}));
+  const go = (move: () => void): string => { move(); tree.update(); tree.layout(); return ran.splice(0).join(" "); };
+  try {
+    expect(go(() => {})).toBe("sign-in");
+    go(() => push("/help"));
+    // As when nothing had changed: the first open one, over what was there.
+    expect(go(() => { busy.set(true); push("/orders"); })).not.toContain("orders");
+    expect(getRouterState().stack).toEqual(["/sign-in", "/help", "/sign-in"]);
+    expect(go(() => { busy.set(false); replace("/orders"); })).not.toContain("orders");
+    expect(getRouterState().stack).toEqual(["/sign-in", "/help", "/sign-in"]);
+    expect(go(() => { signedIn.set(true); replace("/"); })).toBe("index");
+    expect(getRouterState().stack).toEqual(["/sign-in", "/help", "/"]);
   } finally { tree.unmount(); }
 });

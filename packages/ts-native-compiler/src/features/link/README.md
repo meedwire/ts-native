@@ -10,6 +10,20 @@ library("objc");              // -lobjc
 linkFlag("-Wl,-init,_main");  // repassado literalmente
 ```
 
+## O que um app precisa por causa de uma classe
+
+```ts
+import { whenExtended } from "native:link";
+
+export abstract class Player { static readonly kind: string; abstract play(): void; }
+whenExtended(Player, { androidPermissions: ["android.permission.WAKE_LOCK"] });
+whenExtended(Player, { kind: "music" }, { androidServices: { "a.b.S": { "android:foregroundServiceType": "mediaPlayback" } }, infoPlist: { UIBackgroundModes: ["audio"] } });
+```
+
+Vale quando o programa tem uma classe que herda daquela (também por outra no meio), e, com um valor no meio, só para a que escreve esse valor no campo estático. Quem importa o módulo e não
+herda não leva nada. Só literais; não gera código. Permissões e listas se juntam; o mesmo atributo de um serviço, dito por duas classes, vira `a|b`, como o manifesto do Android escreve.
+Sai em `<saída>.link.json` (`androidPermissions`, `androidServices`, `infoPlist`); o compilador não monta manifesto. Teste: `needs.test.ts`.
+
 ## Por que existe
 
 Sem isto, um módulo que precisa de `-framework Security` tem que passar

@@ -47,6 +47,7 @@ export const nativeLinkFeature: FeatureModule<NativeLinkBindings, {}> = {
   runtimeCapabilitiesFromManifest() {
     return {};
   },
+  androidPermissions: (bindings) => bindings.needs.androidPermissions ?? [],
   validatePrerequisites(params): string[] {
     return params.bindings.errors;
   },

@@ -2331,7 +2331,9 @@ export function optimizeProgram(params: OptimizeProgramParams): OptimizerOutput 
   };
 
   let current = params.statements;
-  for (const stage of stagesForLevel(params.optLevel)) {
+  const stages = stagesForLevel(params.optLevel);
+  for (const [at, stage] of stages.entries()) {
+    params.count?.(at, stages.length);
     try {
       current = runStage(stage, current, state);
     } catch (error) {

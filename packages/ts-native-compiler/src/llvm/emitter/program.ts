@@ -40,6 +40,7 @@ import {
 import type { RuntimeCapabilityManifest } from "../../runtime/capability-types.ts";
 import { createEmptyRuntimeCapabilityManifest } from "../../runtime/capability-types.ts";
 import { NATIVE_TS_PERFORMANCE_INTRINSICS, NATIVE_TS_STRING_INTRINSICS } from "../../features/ts/catalog.ts";
+import type { Progress } from "../../progress.ts";
 
 export interface EmitOptions {
   arch?: Arch;
@@ -77,6 +78,7 @@ export interface EmitOptions {
   threads?: ThreadProgram;
   /** Set when the program changes while it runs, or is a patch of one that does (`live.ts`). */
   live?: LiveEmission;
+  progress?: Progress;
 }
 
 /** What the copy of the program for other threads starts from. */
@@ -490,7 +492,9 @@ export function emitProgram(
   asm.ret();
 
   const patched = new Set(running === undefined ? [] : own.statements.flatMap((stmt) => stmt.kind === "function" ? [stmt.name] : []));
-  for (const fn of ctx.functionDecls) {
+  options.progress?.step("emit");
+  for (const [at, fn] of ctx.functionDecls.entries()) {
+    options.progress?.count(at, ctx.functionDecls.length);
     if (!numericPlan?.internal.has(fn.name) && !(running?.functions.has(fn.name) === true && !patched.has(fn.name))) emitFunction(ctx, fn);
   }
   if (numericPlan && machine) emitNumeric(ctx, numericPlan, machine);

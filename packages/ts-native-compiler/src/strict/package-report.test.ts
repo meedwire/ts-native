@@ -92,3 +92,16 @@ test("a package that ships TypeScript the compiler refuses is told to be forked 
   expect(found.some((one) => one.message.includes("acesso indexado/dinâmico em string"))).toBe(true);
   expect(found.at(-1)?.message).toContain("packages/written/package.json");
 });
+
+test("a CommonJS package that reads its own `module.exports` gets the same message, and does not stop the compiler", () => {
+  const found = project("common", {
+    "package.json": `{ "name": "app" }`,
+    "node_modules/paths/package.json": `{ "name": "paths", "main": "./index.js", "types": "./index.d.ts" }`,
+    "node_modules/paths/index.d.ts": "export declare const split: (text: string) => string[];\n",
+    "node_modules/paths/index.js": `module.exports = { split: function (text) { return text.split("."); } };\nmodule.exports.also = module.exports.split;\n`,
+    "main.ts": `import { split } from "paths";\nexport const a = split("a.b");\n`,
+  })("main.ts").filter((one) => one.severity === "error").map((one) => one.message);
+  expect(found.length).toBe(1);
+  expect(found[0]).toStartWith(`[module] o pacote "paths" só tem declarações de tipo para o compilador`);
+  expect(found[0]).toContain("fork");
+});

@@ -1,12 +1,34 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.8-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.9-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.8-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.9-beta init meu-app --template app
 ```
+
+## 0.0.9-beta · 2027-01-01
+
+- **Trabalho com o app fechado**, no Android, iOS, macOS e Windows: o pacote novo `native-background` dá ao app o que o navegador tem, com os mesmos nomes. Um service worker com `sync` (uma vez,
+  com novas tentativas) e `periodicSync` (de tempos em tempos), `BroadcastChannel` entre a janela e o serviço, e `navigator.locks`. Para o que fica ligado, que a web não tem, há `BackgroundService`.
+  O que muda em cada sistema, e o que ainda não há, está em [Tarefas em segundo plano](background.md). No Android e no iOS foi provado só em emulador e simulador.
+- **Um pacote pode dar um global ao app**, pelo `nativeCompiler.globals` do `package.json`, e `new URL("./arquivo.ts", import.meta.url)` põe o arquivo no programa.
+- **O terminal mostra o andamento da compilação:** a etapa, a porcentagem e o tempo. A porcentagem vem da última compilação igual, e na primeira só aparecem a etapa e o tempo.
+- **`import { Tipo }` não exige mais a palavra `type`.** O arquivo de que só vêm tipos não entra no programa, como no TypeScript.
+- **O erro da leitura tipada de JSON diz o campo:** `itens[3].preco`, o que se esperava e o tipo do que veio, também no axios. O valor nunca aparece na mensagem.
+- **Rotas:** `useParams()` traz um parâmetro com qualquer nome, da pasta (`[terminalId]`) ou da consulta, já decodificado.
+- **Corrigido nas rotas:** mudar a sessão e navegar no mesmo passo, como `signIn()` seguido de `router.replace("/")`, leva à página pedida. Antes a pessoa ficava no login.
+- **Corrigido na UI:** `<img src="data:image/png;base64,…">` aparece.
+- **Corrigido:** importar um pacote como o `yup` derrubava o compilador. Agora ele diz o que impede o pacote e orienta o fork.
+
+### Quebra
+
+- `valor as Tipo` não compila quando `valor` é `object` ou `{}`, que não garantem nada do tipo. A mensagem diz o que escrever.
+- Campo que falta numa leitura tipada de JSON dá `SyntaxError`, e não `Error`; o texto das mensagens mudou.
+- O parâmetro de rota chega decodificado: tire o `decodeURIComponent` que o app fazia. Ler um nome que a rota não tem dá `undefined`, e não mais erro ao compilar.
+- `setRouteParam` recebe um `Map`, e a função de `registerNavigationCallback` não acrescenta mais parâmetros.
+- Um arquivo de que o app só importa tipos não roda mais. Se ele fazia algo ao ser carregado, escreva `import "./arquivo"`.
 
 ## 0.0.8-beta · 2026-12-31
 

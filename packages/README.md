@@ -25,6 +25,7 @@ O nome da pasta é o nome do pacote. São quatro famílias, e a dependência só
 | --- | --- |
 | `native-app` | o próprio app diante do sistema: abrir um link, encerrar, a pasta de dados e o armazenamento chave -> texto, primeiro plano e endereços do app, cada assunto num subcaminho |
 | `native-axios` | a API do axios 1 sobre `fetch`, com o corpo conferido contra o tipo pedido ([guia](../documentation/guide/axios.md)) |
+| `native-background` | com o app fechado, como na web: service worker (`sync`, `periodicSync`), `BroadcastChannel` e `navigator.locks`; e um serviço que fica ligado. Android, iOS, macOS e Windows ([guia](../documentation/guide/background.md)) |
 | `native-clipboard` | a área de transferência |
 | `native-image` | PNG e JPEG de bytes para RGBA e de volta, redimensionar e recortar |
 | `native-file-picker` | a janela do sistema para escolher arquivos: nome, tipo, tamanho e bytes |

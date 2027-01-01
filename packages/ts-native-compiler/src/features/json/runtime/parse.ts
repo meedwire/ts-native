@@ -65,8 +65,112 @@ function __ntsc_json_same_bytes(left: usize, right: usize, count: usize): boolea
   return true;
 }
 
-export function __ntsc_json_typed_fail_api(message: string): never {
-  throw new Error(message);
+/** The text is not JSON at the cursor. */
+export function __ntsc_json_malformed_cursor_api(textLength: number, cursor: unknown, expected: string): never {
+  __ntsc_json_parse_unexpected(textLength, cursor as __NtscJsonCursor, expected);
+}
+
+/** What the value at the cursor is, in a word; text that is not JSON has its own error. */
+function __ntsc_json_kind_at(text: string, textLength: number, cursor: unknown): string {
+  __ntsc_json_skip_value_cursor_api(text, textLength, { index: __ntsc_json_cursor_get(cursor) });
+  const code = __ntsc_string_byte_at_native(text, __ntsc_json_cursor_get(cursor));
+  if (code === 34) return "texto";
+  if (code === 123) return "objeto";
+  if (code === 91) return "lista";
+  if (code === 116 || code === 102) return "booleano";
+  return code === 110 ? "null" : "número";
+}
+
+/** Whether `key` is one of `names`, which has a line break before and after each one. */
+function __ntsc_json_is_named(names: string, key: string): boolean {
+  const from = __ntsc_string_data_address_native(names), length = __ntsc_string_byte_length_native(key);
+  const last = __ntsc_string_byte_length_native(names) - length - 1;
+  let i = 0;
+  while (i < last) {
+    if (mem.readU8(from, i) === 10 && mem.readU8(from, i + length + 1) === 10 && __ntsc_json_same_bytes(from + i + 1, __ntsc_string_data_address_native(key), length)) return true;
+    i = i + 1;
+  }
+  return false;
+}
+
+function __ntsc_json_path_part(name: string): string {
+  return name === "" ? '[""]' : "." + name;
+}
+
+/**
+ * The way to the value at `at`: `itens[3].preco`. It is worked out here, from the text that was already read, so that a read that goes well
+ * keeps nothing for it. A key that no type of the program names (`names`) is data, and is written `[chave]`. `field`: the one that is
+ * missing in the object that is open at `at`.
+ */
+function __ntsc_json_path_to(text: string, at: number, names: string, field: string | null): string {
+  const parts: string[] = [];
+  // What each open list has read, and -1 for an object.
+  const counts: number[] = [];
+  const cursor: __NtscJsonCursor = { index: 0 };
+  let depth = 0;
+  while (true) {
+    const code = __ntsc_json_next_code(text, at, cursor);
+    if (code === -1) break;
+    if (code === 34) {
+      const word = __ntsc_json_parse_string_cursor_api(text, at, cursor);
+      if (__ntsc_json_next_code(text, at, cursor) === 58) parts[depth - 1] = __ntsc_json_is_named(names, word) ? __ntsc_json_path_part(word) : "[chave]";
+      continue;
+    }
+    cursor.index = cursor.index + 1;
+    if (code === 123 || code === 91) {
+      const part = code === 91 ? "[0]" : "", count = code === 91 ? 0 : -1;
+      if (depth < parts.length) {
+        parts[depth] = part;
+        counts[depth] = count;
+      } else {
+        __ntsc_array_push_native(parts, part);
+        __ntsc_array_push_native(counts, count);
+      }
+      depth = depth + 1;
+    } else if (code === 125 || code === 93) {
+      depth = depth - 1;
+    } else if (code === 44) {
+      const count = counts[depth - 1] as number;
+      if (count >= 0) {
+        counts[depth - 1] = count + 1;
+        parts[depth - 1] = "[" + __ntsc_number_to_string_native(count + 1) + "]";
+      } else {
+        parts[depth - 1] = "";
+      }
+    }
+  }
+  if (field !== null) parts[depth - 1] = __ntsc_json_path_part(field);
+  // An object that has not had its key yet: what is at `at` is where one goes.
+  else if (depth > 0 && parts[depth - 1] === "") __ntsc_json_malformed_cursor_api(__ntsc_string_byte_length_native(text), cursor, "Expected double-quoted property name");
+  let path = "";
+  let i = 0;
+  while (i < depth) {
+    path = path + (parts[i] as string);
+    i = i + 1;
+  }
+  if (path === "") return "raiz do JSON";
+  return __ntsc_string_byte_at_native(path, 0) === 46 ? __ntsc_string_slice_native(path, 1, __ntsc_string_byte_length_native(path)) : path;
+}
+
+/**
+ * `itens[3].preco: esperava número, veio texto`: never what came, which may be somebody's data. In a program with a typed read,
+ * `resolve-pass.ts` puts a call of this where the reader of a text and the one of a number refuse what they start at; the others do not carry it.
+ */
+export function __ntsc_json_other_kind_api(text: string, textLength: number, cursor: unknown, expected: string, names: string): never {
+  if (expected === "número" && __ntsc_json_peek_cursor_api(text, textLength, cursor) === 45) __ntsc_json_parse_fail("native:json parse invalid number");
+  const path = __ntsc_json_path_to(text, __ntsc_json_cursor_get(cursor), names, null), kind = __ntsc_json_kind_at(text, textLength, cursor);
+  __ntsc_json_parse_fail(path + ": esperava " + expected + ", veio " + kind + (kind === "null" ? "; se pode vir null, declare o tipo com `| null`" : ""));
+}
+
+/** The field whose value is at the cursor cannot be there: `why`. */
+export function __ntsc_json_refused_field_api(text: string, textLength: number, cursor: unknown, why: string, names: string): never {
+  __ntsc_json_kind_at(text, textLength, cursor);
+  __ntsc_json_parse_fail(__ntsc_json_path_to(text, __ntsc_json_cursor_get(cursor), names, null) + ": " + why);
+}
+
+/** The object that ends right before the cursor does not have `field`. */
+export function __ntsc_json_missing_field_api(text: string, cursor: unknown, field: string, expected: string, names: string): never {
+  __ntsc_json_parse_fail(__ntsc_json_path_to(text, __ntsc_json_cursor_get(cursor) - 1, names, field) + ": campo obrigatório ausente, esperava " + expected);
 }
 
 function __ntsc_json_cursor_set(cursor: unknown, index: number): void {
@@ -84,7 +188,7 @@ function __ntsc_json_cursor_get(cursor: unknown): number {
 export function __ntsc_json_pass_key_cursor_api(text: string, textLength: number, cursor: unknown): number {
   const start = (cursor as __NtscJsonCursor).index;
   if (start >= textLength || __ntsc_string_byte_at_native(text, start) !== 34) {
-    __ntsc_json_parse_fail("native:json parse expected string");
+    __ntsc_json_malformed_cursor_api(textLength, cursor, "Expected double-quoted property name");
   }
   const end = __ntsc_json_pass_text(__ntsc_string_data_address_native(text), textLength, start + 1);
   const code = end < textLength ? __ntsc_string_byte_at_native(text, end) : 0;

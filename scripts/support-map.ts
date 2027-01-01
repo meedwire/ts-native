@@ -86,10 +86,12 @@ function systemsOf(file: string, seen = new Set<string>()): string[] {
 function system(): string[] {
   const packages = readdirSync(join(ROOT, "packages")).filter((name) => name.startsWith("native-") && name !== "@meedwire/native-webgpu" && existsSync(join(ROOT, "packages", name, "src/index.ts"))).sort();
   const rows = packages.flatMap((name) => {
-    const { exports } = JSON.parse(readFileSync(join(ROOT, "packages", name, "package.json"), "utf8")) as { exports: Record<string, string> };
-    return Object.entries(exports).filter(([, file]) => file.endsWith(".ts")).map(([way, path]) => {
+    const { exports } = JSON.parse(readFileSync(join(ROOT, "packages", name, "package.json"), "utf8")) as { exports: Record<string, string | { types: string }> };
+    // A way in that is an object gives only types to the editor.
+    return Object.entries(exports).flatMap(([way, path]) => {
+      if (typeof path !== "string" || !path.endsWith(".ts")) return [];
       const file = join(ROOT, "packages", name, path), given = new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(file, "utf8")).exports.sort(), has = systemsOf(file);
-      return `| ${code(name + way.slice(1))} | ${codes(given)} | ${SYSTEMS.map(([suffix]) => has.includes(suffix) ? "sim" : way === "./win32" ? "não é daqui" : "ainda não").join(" | ")} |`;
+      return `| ${code(name + way.slice(1))} | ${codes(given)} | ${SYSTEMS.map(([suffix]) => has.includes(suffix) ? "sim" : (way === "./win32" || name === "@meedwire/native-background" && way !== ".") ? "não é daqui" : "ainda não").join(" | ")} |`;
     });
   });
   return [`| Pacote | Dá | ${SYSTEMS.map(([, name]) => name).join(" | ")} |`, `|---|---|${SYSTEMS.map(() => "---|").join("")}`, ...rows];

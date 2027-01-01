@@ -118,6 +118,8 @@ export interface SystemModulesParams {
   imported?: ReadonlySet<string>;
   platform: string;
   artifactMode: "executable" | "shared";
+  /** The file that is being made. */
+  output?: string;
   path: (name: string) => string;
 }
 

@@ -6,9 +6,10 @@ import { resolve } from "node:path";
 import { NATIVE_OBJECT_SOURCE } from "../native-object/index.ts";
 import { ACCESS, answerOf, parameters, type JavaClass, type JavaField, type JavaMethod } from "./class-file.ts";
 import type { JavaLibrary } from "./sdk.ts";
+import { EXTENDED_PACKAGE } from "./extends.ts";
 import { nothingIn, OBJECT, typeIn, typeOut, type JavaIn, type JavaNames, type JavaOut } from "./types.ts";
 
-const RUNTIME = resolve(import.meta.dir, "runtime/android.ts"), LISTENER = resolve(import.meta.dir, "runtime/listener.ts");
+const RUNTIME = resolve(import.meta.dir, "runtime/android.ts"), LISTENER = resolve(import.meta.dir, "runtime/listener.ts"), APPLICATION = resolve(import.meta.dir, "runtime/application.ts");
 /** A class with one of these names would take the place of what the generated file itself uses. */
 const TAKEN = new Set(["Object", "String", "Number", "Boolean", "Symbol", "Function", "Array", "Error", "TypeError", "RangeError", "Math", "Date", "Map", "Set", "Promise", "Iterator", "Iterable", "Record", "Float", "Double", "Uint8Array", "NativeObject", "Void", "Proxy", "Buffer"]);
 
@@ -414,7 +415,7 @@ export function generateAndroid(params: { library: JavaLibrary; packages: readon
         : `androidAnswerObject(env_, ${answer.make("answer_")})`};`;
       return `    if (which_ === ${which}) { ${values.join(" ")} ${one.isNeeded ? back : `const { ${one.name} } = does; if (${one.name} !== undefined) { ${back} }`} }`;
     });
-    return [...types, `function androidCalls_${shown}(env_: ptr, does: ${shown}_Does): ptr {`, `  return androidListen(env_, ${shown}.nativeKind(env_), ${given}, (which_: number, values_: ptr): ptr => {`, "    const env_ = androidEnv();", ...cases, "    return 0;", "  });", "}"];
+    return [...types, `function androidCalls_${shown}(env_: ptr, does: ${shown}_Does): ptr {`, ...isWritten(name) ? ["  androidListenerOfTheApp(env_);"] : [], `  return androidListen(env_, ${shown}.nativeKind(env_), ${given}, (which_: number, values_: ptr): ptr => {`, "    const env_ = androidEnv();", ...cases, "    return 0;", "  });", "}"];
   });
 
   if (words === undefined) {
@@ -424,7 +425,7 @@ export function generateAndroid(params: { library: JavaLibrary; packages: readon
   }
   const classLines = [...needsClass].flatMap((name) => {
     const id = `androidClass_${name.replaceAll("/", "_").replaceAll("$", "_")}`;
-    return [`let ${id}_: ptr = 0;`, `function ${id}(env_: ptr): ptr {`, `  if (androidIsNothing(${id}_)) ${id}_ = androidClass(env_, "${name}");`, `  return ${id}_;`, "}"];
+    return [`let ${id}_: ptr = 0;`, `function ${id}(env_: ptr): ptr {`, `  if (androidIsNothing(${id}_)) ${id}_ = ${isWritten(name) ? "androidClassOfTheApp" : "androidClass"}(env_, "${name}");`, `  return ${id}_;`, "}"];
   });
   const fitLines = [...fits].map((name) => {
     const shown = names.shown(name);
@@ -435,10 +436,13 @@ export function generateAndroid(params: { library: JavaLibrary; packages: readon
   const code = [...written.values(), ...classLines, ...places, ...fitLines, ...callLines].join("\n");
   const needed = [...new Set(code.match(/\bandroid[A-Z]\w*|\bAndroid(?:Held|Kind)\b/g) ?? [])].filter((name) => RUNTIME_NAMES.has(name)).sort();
   const head = ['import "native:string";', 'import type { ptr } from "native:ffi";', `import { NativeObject } from "${NATIVE_OBJECT_SOURCE}";`, `import { ${needed.map((name) => name === "AndroidKind" ? `type ${name}` : name).join(", ")} } from "${RUNTIME}";`,
-    ...calling.size === 0 ? [] : [`import { ${[...new Set(callLines.join("\n").match(LISTENER_NAMES) ?? [])].sort().join(", ")} } from "${LISTENER}";`]];
+    ...calling.size === 0 ? [] : [`import { ${[...new Set(callLines.join("\n").match(LISTENER_NAMES) ?? [])].sort().join(", ")} } from "${LISTENER}";`], ...APPLICATION_NAMES.some((name) => code.includes(name)) ? [`import { ${APPLICATION_NAMES.filter((name) => code.includes(name)).join(", ")} } from "${APPLICATION}";`] : []];
   return { modules, classes: [...head, code].join("\n") + "\n", listens: calling.size > 0 };
 }
 
+/** The classes that `extends.ts` writes are used while the modules of the program run, when Java does not find a class of the app by its name yet. */
+function isWritten(name: string): boolean { return name.startsWith(`${EXTENDED_PACKAGE.replaceAll(".", "/")}/`); }
+const APPLICATION_NAMES = ["androidClassOfTheApp", "androidListenerOfTheApp"];
 const LISTENER_NAMES = /\bandroid(?:Listen|GivenAt|GivenNumber|GivenLong|AnswerNumber|AnswerObject)\b/g;
 const RUNTIME_NAMES: ReadonlySet<string> = new Set([
   "AndroidHeld", "AndroidKind", "androidAgain", "androidAnyIn", "androidBytesBack", "androidBytesOrNothingIn", "androidBytesOut", "androidClass", "androidEnter", "androidEnv", "androidField", "androidIs", "androidIsKind", "androidIsList", "androidIsNothing", "androidLeave", "androidListIn",

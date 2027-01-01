@@ -24,11 +24,13 @@ let listenersMade = 0;
 let listenerClass: ptr = 0, listenerMake: ptr = 0, listenerGone: ptr = 0, listenerNumber: ptr = 0, listenerBoxes: ptr = 0, listenerBox: ptr = 0;
 
 function listenerReady(env: ptr): void {
-  if (!androidIsNothing(listenerClass)) return;
+  if (androidIsNothing(listenerClass)) androidListener(env, androidClass(env, LISTENER));
+}
+/** `kind` is the class of `Listener.kt`. */
+export function androidListener(env: ptr, kind: ptr): void {
   listenerNumber = androidMethod(env, androidClass(env, "java/lang/Number"), "doubleValue", "()D");
   listenerBoxes = androidClass(env, "java/lang/Double");
   listenerBox = androidStaticMethod(env, listenerBoxes, "valueOf", "(D)Ljava/lang/Double;");
-  const kind = androidClass(env, LISTENER);
   listenerMake = androidStaticMethod(env, kind, "make", "(JLjava/lang/Class;Ljava/lang/String;)Ljava/lang/Object;");
   listenerGone = androidStaticMethod(env, kind, "gone", "()J");
   listenerClass = kind;

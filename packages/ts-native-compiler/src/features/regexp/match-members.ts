@@ -11,7 +11,9 @@ const READERS = new Map([["index", "__ntsc_regexp_match_index"], ["indices", "__
 export const MATCH_TYPES: readonly string[] = ["RegExpExecArray", "RegExpMatchArray"];
 
 function isOfMatch(declaration: ts.Declaration): boolean {
-  return ts.isInterfaceDeclaration(declaration.parent) && MATCH_TYPES.includes(declaration.parent.name.text) &&
+  // A file is the declaration of its `module.exports`, and has no parent.
+  const { parent }: { parent?: ts.Node } = declaration;
+  return parent !== undefined && ts.isInterfaceDeclaration(parent) && MATCH_TYPES.includes(parent.name.text) &&
     declaration.getSourceFile().hasNoDefaultLib;
 }
 

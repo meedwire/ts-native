@@ -4,7 +4,7 @@ TypeScript compiled to a native binary. No Node, no V8, no JavaScript engine ins
 
 And `ts-native-ui`: screens in TSX and CSS, drawn on the GPU, from the same code on macOS, iOS, Android and Windows. No WebView, no DOM.
 
-> **0.0.8-beta.** The API can change, and there are bugs. Read [what is supported](documentation/guide/support.md) before you choose it for something serious.
+> **0.0.9-beta.** The API can change, and there are bugs. Read [what is supported](documentation/guide/support.md) before you choose it for something serious.
 > The guides are in Portuguese for now.
 
 [How it works](documentation/guide/how-it-works.md) · [How to use it](documentation/guide/using.md) · [What is supported](documentation/guide/support.md) · [Calling the system](documentation/guide/native.md) · [What was hard](documentation/guide/challenges.md) · [Versions](documentation/guide/versions.md)
@@ -81,6 +81,7 @@ With the API of the ones you know, written in TypeScript. Who does not import on
 | react-native-mmkv | `native-app` (`createKv`), over `native-kv` | [native-app](packages/native-app/README.md) |
 | Firebase: Auth, Firestore, Realtime Database | `native-firebase` | [firebase](documentation/guide/firebase.md) |
 | updates of an app over the network | `native-updates`, `ts-native-ui-updates` | [updates](documentation/guide/updates.md) |
+| work with the app closed: service worker, `BroadcastChannel`, `navigator.locks` | `native-background` | [background](documentation/guide/background.md) |
 
 An update on Windows and Android sends only what changed, a version that fails goes back by itself, and you see what happened on each device.
 

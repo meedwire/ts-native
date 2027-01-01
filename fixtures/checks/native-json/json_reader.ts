@@ -23,6 +23,14 @@ class Store<T> {
   open(text: string): T { return this.read(text); }
 }
 
+/** The compiler puts the reader in a `new` too, also through a class that extends this one. */
+class Box<T> {
+  constructor(private readonly text: string, private readonly read?: JsonReader<T>) {}
+  open(): T { return jsonReader(this.read)(this.text); }
+}
+class ItemBox extends Box<Item> {}
+class OneBox extends Box<Item> { constructor(id: string) { super(`{"id":${id},"tags":[]}`); } }
+
 interface Api { get<T>(text: string, status?: number, read?: JsonReader<T>): Reply<T> }
 const api: Api = { get: load };
 
@@ -43,6 +51,11 @@ async function main(): Promise<void> {
   tell(() => typeof load("[1]").data);
   tell(() => typeof load<void>("whatever").data);
   tell(() => new Store(jsonReader<Item>()).open('{"id":3,"tags":["k"],"note":"n"}').note ?? "none");
+  tell(() => String(new Box<Item>('{"id":3,"tags":["k","l"]}').open().tags.length));
+  tell(() => String(new Box<Item>('{"id":"3","tags":[]}').open().id));
+  tell(() => String(new ItemBox('{"id":4}').open().id));
+  tell(() => String(new OneBox("8").open().id));
+  tell(() => String(new OneBox("true").open().id));
   // A field that the type does not name is passed over, as long as it is JSON; `JSON.parse<T>`, written with its T, still refuses it.
   tell(() => JSON.stringify(load<Item>('{"new":{"a":[1,"}"],"b":null},"id":5,"more":-1.5e3,"tags":["t"],"last":"\\u00e9"}').data));
   tell(() => JSON.stringify(load<Item[]>('[{"id":6,"tags":[],"x":[{"id":"no"}]}]').data));

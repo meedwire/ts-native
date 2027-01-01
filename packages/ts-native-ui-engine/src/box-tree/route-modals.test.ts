@@ -95,6 +95,16 @@ test("a guard closes the modal it closes", () => {
   expect([tops(), usePathname()]).toEqual([0, "/"]);
 });
 
+test("a modal that a guard closes does not open because something else changed in the same step, and opens with its guard", () => {
+  const ran: string[] = [], order = (): UINode => { ran.push("order"); return at("order")(); };
+  setRoutes([{ path: "/", layouts: [Layout], names: ["index"], page: Home }, { path: "/orders/[id]", layouts: [Layout], names: ["orders/[id]"], page: order }], "");
+  shows(() => signedIn.set(false));
+  expect(shows(() => { count.set(1); push("/orders/7"); })).toBe("home  at / 1;");
+  expect([ran.length, tops(), usePathname(), getRouterState().stack.join(" ")]).toEqual([0, 0, "/", "/"]);
+  expect(shows(() => { signedIn.set(true); push("/orders/7"); })).toBe("home  at / 1;order 7 at /orders/7 1;");
+  expect([ran.length, tops()]).toEqual([1, 1]);
+});
+
 test("a modal has the header it asks for, with what closes it", () => {
   options.set({ presentation: "modal", title: "Order", headerShown: true });
   shows();

@@ -5,7 +5,7 @@ import { describeScene } from "@meedwire/ts-native-ui-test/scene-api";
 
 // Inserir linhas ANTES de um <input> desloca os comandos do campo: o indice do ANEL de foco (`ringCommandIndex`) ficava parado. O patch do
 // campo (foco/desfoco, que reescreve a caixa do anel, 0x0 quando desfocado) passava a escrever no comando que agora mora naquele indice: a
-// marca "!" do icone de erro do app de pedidos sumia (MIGRACAO.md, defeito 1; no host o ponto ou a marca de um dos icones ficava de fora).
+// marca "!" do icone de erro do app de pedidos sumia (no host o ponto ou a marca de um dos icones ficava de fora).
 // Aqui o aviso inserido antes do campo traz dois retangulos finos (marca 1x4 e ponto 1x1) e os dois tem de sobreviver a inserir, focar e desfocar.
 const open = signal<boolean>(false);
 

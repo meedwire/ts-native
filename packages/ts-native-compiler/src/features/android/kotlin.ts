@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { keep, kept, removeScratch, scratchFolder } from "../../pipeline/cache-root.ts";
 import { ACCESS } from "./class-file.ts";
+import { EXTENDED_PACKAGE } from "./extends.ts";
 import { androidJar, readJar, type JavaLibrary } from "./sdk.ts";
 
 export interface KotlinCode { library: JavaLibrary; jar: string; /** The classes that each file declares. */ classes: Map<string, string[]> }
@@ -50,13 +51,19 @@ export function readKotlin(files: readonly string[], android: string): KotlinCod
       // The app is shrunk when it is built, and nothing in Java says that these are used.
       const rules = classesOf(readJar(mine), files), folder = join(place, "META-INF/proguard");
       mkdirSync(folder, { recursive: true });
-      writeFileSync(join(folder, "ts-native.pro"), [...rules.values()].flat().map((name) => `-keep class ${name.replaceAll("/", ".")} { public *; }\n-keepclasseswithmembernames class ${name.replaceAll("/", ".")} { native <methods>; }\n`).join(""));
+      writeFileSync(join(folder, "ts-native.pro"), [...rules.values()].flat().map((name) => name.startsWith(`${EXTENDED_PACKAGE.replaceAll(".", "/")}/`) ? extendedRule(name.replaceAll("/", ".")) : `-keep class ${name.replaceAll("/", ".")} { public *; }\n-keepclasseswithmembernames class ${name.replaceAll("/", ".")} { native <methods>; }\n`).join(""));
       run(`${java}jar`, ["--update", "--file", mine, "-C", place, "META-INF/proguard/ts-native.pro"], "the jar of the Kotlin cannot be written");
       keep(mine, jar);
     } finally { removeScratch(place); }
   }
   const library = readJar(jar);
   return { library, jar, classes: classesOf(library, files) };
+}
+
+/** The manifest is what keeps a class below another (`extends.ts`): an app whose manifest does not have it goes without it and its interface. */
+function extendedRule(name: string): string {
+  const [, own] = /^(.*)Calls$/.exec(name) ?? [];
+  return own === undefined ? `-keepclassmembers class ${name} { public *; }\n` : `-if class ${own}OfProgram\n-keep class ${name} { public *; }\n`;
 }
 
 /** The `.jar` of a file of Kotlin that the compiler itself wrote. */

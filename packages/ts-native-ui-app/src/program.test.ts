@@ -146,3 +146,14 @@ test("a table, a <select> or a list that only a package draws goes in, and a pac
   };
   expect([fields('<input type="date" />'), fields('<><input type="time" /><select /></>'), fields('<input type={"text"} />'), fields('<input type="date" title={new Intl.NumberFormat("pt-BR").format(1)} />')]).toEqual(["true,false,true", "true,false,true", "false,false,false", "true,false,false"]);
 });
+
+test("the service worker of the web opens the app with no window only where the package that gives it is there", () => {
+  const app = mkdtempSync(join(tmpdir(), "ntui-unseen-"));
+  writeFileSync(join(app, "ui.tsx"), 'void navigator.serviceWorker.ready;\nexport default function App() { return <p />; }');
+  const unseen = (dependencies: Record<string, string>): boolean => {
+    writeFileSync(join(app, "package.json"), JSON.stringify({ dependencies }));
+    const [program] = createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+    return program!.source.includes("ntui_host_unseen");
+  };
+  expect([unseen({ "@meedwire/native-background": "*" }), unseen({})]).toEqual([true, false]);
+});

@@ -76,7 +76,27 @@ regra que impede o R8 de tirá-las.
 - Propriedade é `getName()` e `setName(...)`; o que o `companion object` marca com `@JvmStatic` é estático; função fora de classe está em `BatteryKt`.
 - `String` nunca é nulo e `String?` é `string | null`, como o Kotlin diz.
 - Um arquivo que usa outro precisa que o programa importe os dois.
-- A classe é achada pela thread que chama: numa thread criada pelo TypeScript o Java só conhece as do sistema.
+- A classe é achada pela thread que chama: numa thread criada pelo TypeScript, e enquanto os módulos do programa rodam (a biblioteca ainda está sendo carregada), o Java só conhece as do
+  sistema. As de `android:extends`, abaixo, não têm esse limite.
+
+## Uma classe que o Android faz sozinho
+
+Um `JobService` ou um `Service` é criado pelo Android, pelo nome que está no manifesto, e tem de ser uma classe do app.
+
+```ts
+import { JobServiceCalls, JobServiceOfProgram } from "android:extends/android.app.job.JobService";
+import { ServiceCalls, ServiceOfProgram } from "android:extends/android.app.Service+onStartCommand+onTimeout/2+onDestroy";
+
+JobServiceOfProgram.answer(JobServiceCalls.implement({ onStartJob: (service, job) => true, onStopJob: (service, job) => false }));
+```
+
+- `extends.ts` escreve em Kotlin a classe `dev.nativets.extended.<Nome>OfProgram`, com os métodos abstratos e os que vêm depois de `+` (`/n` escolhe a sobrecarga de n parâmetros), e ela
+  entra pelo mesmo caminho de um `.kt` importado. Cada método dá o objeto e o que recebeu à resposta do programa; sem ela, vale o do Java.
+- A resposta é dada no topo de um módulo. Se o Android chama a classe antes, ela espera os módulos terminarem.
+- O manifesto é de quem monta o app: diga o serviço com `whenExtended`, de `native:link`.
+- As classes daqui e o `Listener.kt` são pedidas ao carregador do app (`androidClassOfTheApp`), porque o `FindClass` não as acha enquanto a biblioteca é carregada.
+
+`import { context } from "android:context"` é o `Context` do processo, com ou sem Activity. Use `activity`, de `android:app`, só para o que é da tela.
 
 ## Fora, por ora
 

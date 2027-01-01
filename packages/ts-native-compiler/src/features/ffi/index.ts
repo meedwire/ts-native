@@ -65,6 +65,7 @@ export const nativeFfiFeature: FeatureModule<
     return resolveNativeFfiPass({
       statements: withAddresses,
       bindings: params.bindings,
+      orderedSources: params.orderedSources,
       topLevelRenames: params.topLevelRenames,
     });
   },

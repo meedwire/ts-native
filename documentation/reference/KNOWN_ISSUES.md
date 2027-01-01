@@ -5632,7 +5632,7 @@ app começam em 2. Um app que usava `font-family: "Baloo 2"` ou `Quicksand` sem 
 
 ## 356) Animações: o que custava o quadro e o que falta · 2026-12-23 (CORRIGIDO, com lacunas)
 
-Medido no Redmi 14C (60 Hz) com as animações do app de pedidos; os números finais estão em `examples/app de pedidos/MIGRACAO.md`.
+Medido no Redmi 14C (60 Hz) com as animações do app de pedidos.
 
 - **GPU: tudo sob um `transform` ia ao programa que desenha tudo.** Na gaveta eram 26 ms por quadro contra 1,5 ms de uma rolagem. Quem só desloca
   agora é pintado no lugar, sem matriz (`onlySlides`): 4,3 ms. O grupo translúcido com matriz ocupava a tela inteira; agora tem o tamanho dele.
@@ -7668,9 +7668,10 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
   aberto, o erro manda passar o leitor adiante. `T` omitido (`unknown`) lê sem conferir, e `void` não lê.
 - **Campo que o tipo não cita.** `JsonReader<T>` passa por ele, desde que seja JSON, e ele não fica no valor: o texto vem de fora, e um campo novo num servidor não pode derrubar o programa que
   não o usa. `JSON.parse<T>`, escrito com o seu `T`, continua a recusá-lo (§10.3).
-- **O que continua.** Uma função guardada sob um tipo que não fala do leitor (`const f: (text: string) => Item = load`) é chamada sem ele, e `jsonReader` lança `TypeError`. Em `new`, o leitor
-  é passado à mão (`jsonReader<Item>()`). Um literal (`"a" | "b"`) é lido como texto qualquer, e união de objetos não tem parse tipado. No ciclo de UI pelo Bun ninguém confere a forma.
-- Teste: `fixtures/checks/native-json/json_reader.ts` (O0 e O2) e `json_reader_negative.ts`.
+- **O que continua.** Uma função guardada sob um tipo que não fala do leitor (`const f: (text: string) => Item = load`) é chamada sem ele, e `jsonReader` lança `TypeError`. Desde
+  2026-12-31 o compilador põe o leitor também em `new Box<Item>(texto)`, no `super(...)` e na classe que herda o construtor; antes, ali se passava à mão. Um literal (`"a" | "b"`) é lido como texto qualquer, e união de objetos não tem parse tipado. No ciclo de UI pelo Bun ninguém confere a forma.
+- **Corrigido em 2026-12-31:** um programa cujos leitores eram todos de `unknown` ou `void` não compilava ("não achou o valor de `__ntsc_json_reader_any`").
+- Teste: `fixtures/checks/native-json/json_reader.ts` (O0 e O2), `json_reader_any.ts` e `json_reader_negative.ts`.
 
 ## 612) `obj["nome"]` de um `get` de classe lia o campo, e não chamava o `get` · 2026-12-28 (CORRIGIDO)
 
@@ -8603,3 +8604,101 @@ Uma função sem componente num atributo comum (`className={() => up.get() ? "up
 - **Um `<select>` mais longo que a janela não rolava**, nem pelo teclado: a lista nascia fechada, sem lugar na árvore, e abrir não lhe dava um. Com `overscroll-behavior: contain` ela tem lugar desde o começo.
 - **Escolhida a hora, as colunas voltavam ao começo** quando o app guardava o valor e a tela era escrita de novo (`Dates.keepColumns`).
 - Testes: `screen.test.ts`, `dates.test.ts`, `select.test.ts` e a fixture `ts_native_ui_scene_date`.
+
+## 745) `<img src="data:image/png;base64,…">` não aparecia · 2026-12-31 (RESOLVIDO)
+
+- A política de origem aceita `data:` até 4 MiB, mas só o SVG tinha quem o abrisse: PNG, JPEG e os outros eram procurados como arquivo do app, com o endereço inteiro no lugar do caminho, e o `<img>` ficava vazio.
+- Agora `PictureReader.read` tira os bytes do endereço (`ntuiImageDataUrlBytes`) e os dá ao decodificador do sistema, como os que vêm da rede. O app não precisa da parte da rede.
+- **Fora:** uma imagem que não é SVG com o conteúdo em `%XX`, sem `;base64`. Falha e mostra o `alt`.
+- Teste: `ts-native-ui-gpu/src/quad-pictures.test.ts`.
+
+## 746) O andamento da compilação: o que a linha não mostra · 2026-12-31 (LIMITE)
+
+- `ts-native` e `ntsc` dizem a etapa, a porcentagem e o tempo de uma compilação ([HOT_RELOAD.md](./HOT_RELOAD.md), "O andamento da compilação"). O compilador ocupa o processo inteiro: em `build` e `run` o relógio só anda quando
+  uma etapa avança, e para enquanto o sistema monta e liga. No `dev` ele não para, porque quem desenha é outro processo.
+- A porcentagem vem da última compilação igual. Na primeira não há; com o computador mais ocupado do que da outra vez, ela anda mais devagar; com menos coisa a fazer (montagem já guardada), ela salta.
+- **Fora da linha:** o que vem depois do compilador (o programa da janela no Mac, `codesign`, Gradle, instalar no aparelho) e o `ts-native build` de biblioteca fora de um terminal.
+
+## 747) `import { Tipo }` sem a palavra `type` era recusado · 2026-12-31 (RESOLVIDO)
+
+- `import { Item } from "./tipos"`, com `Item` uma `interface`, parava em `binding de import não resolvido`, e o `tsconfig` publicado exigia `import type` (`verbatimModuleSyntax`).
+- **Sai do programa** o nome sem valor (`interface`, `type`, inclusive por reexport: `export { Item } from`) e o que o arquivo só escreve em tipos, mesmo sendo uma classe. `import type` continua valendo.
+- **Os efeitos do módulo** seguem o TypeScript comum: arquivo de que só vêm tipos não entra no programa e não roda. Quem precisa que ele rode escreve `import "./arquivo"`.
+  A diferença: um `import { nome }` que o arquivo **nunca menciona** ainda carrega o módulo, para não mudar os programas de hoje; o TypeScript o tiraria.
+- O que um app pode sentir: um módulo que só rodava por causa de uma classe usada como tipo, sem `import type`, deixa de rodar.
+- **Fora:** um módulo `native:` importado só por tipos sem a palavra `type` ainda conta como usado (a permissão de rede do Android, por exemplo).
+- Testes: `module_erased_names`, `runtime/module-p1.test.ts`.
+
+## 748) Importar `yup` derrubava o compilador · 2026-12-31 (RESOLVIDO)
+
+- Um pacote CommonJS que lê o próprio `module.exports` dá uma propriedade cuja declaração é o arquivo, e arquivo não tem pai: `isOfMatch` (`features/regexp/match-members.ts`) lia `parent.kind`.
+- Agora o pacote recebe a mensagem de fork, com o que o impede, como `dayjs`. `yup` continua sem compilar: é JavaScript com `any`.
+- Teste: `strict/package-report.test.ts`.
+
+## 749) O erro da leitura tipada de JSON não dizia o campo · 2026-12-31 (RESOLVIDO)
+
+- `JSON.parse<T>`, `jsonReader<T>` e o axios recusavam certo e diziam só `native:json parse invalid number`. Agora dizem o caminho, o esperado e o que veio:
+  `itens[3].preco: esperava número, veio texto`; `itens[3].preco: campo obrigatório ausente, esperava número`; `raiz do JSON: esperava objeto, veio lista`.
+- **`null` em `campo?: T` continua recusado**, com a sugestão de declarar `| null`.
+- **Nada do conteúdo entra na mensagem.** Do que veio, só o tipo. Uma chave só aparece se é nome de campo de um tipo que o programa lê; as outras (as de um `Record`, que podem ser
+  um CPF, e a de um campo a mais) saem como `[chave]`: `precos[chave].valor`.
+- **Quem lê sem erro não paga:** o caminho não é guardado durante a leitura; quando algo falha, o texto já lido é percorrido de novo até ali (`__ntsc_json_path_to`).
+  Medido em O2 com um pedido de 200 itens: 0,4% menos instruções e a mesma memória. Um programa sem leitura tipada sai com o mesmo assembly de antes. Um com leitura tipada cresce uns 10 KB, mais o que cada forma pede.
+- Texto que não é JSON tem a mensagem do `JSON.parse` sem tipo (`Unexpected end of JSON input`, `Unexpected token in JSON at position 9`).
+- **Muda para quem trata o erro:** toda recusa é `SyntaxError` (a de campo ausente era `Error`), e o texto da mensagem é outro. A do `AxiosError` termina com a do leitor.
+- Testes: `native_json_typed_paths`, `native_json_typed_keys`, `npm_axios_own`.
+
+## 750) `valor as Tipo`, com `valor: object`, compilava sem prova · 2026-12-31 (RESOLVIDO)
+
+- Só `unknown` e `any` eram recusados. De `object`, a conversão passava, e ler o campo que faltava dava `NaN` ou parava o programa.
+- **Recusado** (`strict/unproven-cast.ts`): a origem não promete nada (`object`, `{}`) e o destino pede mais que isso; também quando ela é uma parte da união (`object | null`) ou o que uma
+  lista ou um genérico guarda (`object[]`, `Map<string, object>`). `{} as Item` entra na regra se `Item` tem campo obrigatório.
+- **Continua valendo:** converter para um tipo mais largo, `as const`, e o que o verificador já sabe depois de `in`, `instanceof` ou `typeof`.
+- **O que escrever no lugar:** guardar o valor já com o tipo dele (uma `interface`, uma união, um genérico `<T>`), ou estreitar antes de ler.
+- **Fora, por decisão:** a conversão entre tipos que prometem algo (`Forma as Quadrado`, `string as "a" | "b"`) ainda passa sem prova. Recusá-la hoje pegaria 67 lugares dos nossos pacotes, 57 deles em
+  `native-webgpu`, e 21 das fixtures. Também passa `object` para um tipo só de campos opcionais, que o TypeScript aceita até sem `as`.
+- Testes: `strict/unproven-cast.test.ts`, `language_unproven_cast_negative`.
+
+## 751) Parâmetro de rota só chegava com seis nomes, e sem decodificar · 2026-12-31 (RESOLVIDO)
+
+- `RouterParams` tinha `id`, `slug`, `tab`, `value`, `name` e `query`; qualquer outro, como o da pasta `[terminalId]`, sumia calado. `Jo%C3%A3o` chegava assim mesmo.
+- **Agora** qualquer nome chega, do caminho ou da consulta, decodificado (`router.ts`). O malformado chega como foi escrito, sem erro.
+- **Muda para quem já usa:** um app que decodificava por conta própria decodifica duas vezes; tire a conta dele. `Object.keys(useParams())` só tem o que o endereço tem. Um nome que a rota não tem é
+  `undefined`, e deixou de ser erro de tipo: o tipo ainda não vem da rota.
+- **Fora:** `setParams`, `dismiss`, `push({ pathname, params })` e o tipo vindo da rota. De um nome repetido na consulta fica o último.
+- Testes: `box-tree/stack-screens.test.ts`, `ts_native_ui_route_params`, que também roda em `bun run test:ui-native`.
+
+## 752) Mudar a sessão e navegar no mesmo passo não levava à página pedida · 2026-12-31 (RESOLVIDO)
+
+- `sessao.set(...)` e `replace("/orders")` no mesmo toque: a navegação lia as guardas do último quadro. A pessoa ficava no login, ou caía na primeira página. No expo-router, `signIn()` seguido de
+  `router.replace("/")` é o exemplo da própria documentação.
+- **Causa e correção:** as guardas só mudam quando o layout roda, no quadro seguinte. Agora o endereço fechado pelo valor velho espera por ele, e é o layout que o deixa ou o tira
+  (`TS_NATIVE_UI_API_FLOW.md`, "Parâmetros e guardas de uma rota"). Vale para `push`, `replace`, `navigate`, `dismissTo` e `<Link>`.
+- **Entre o passo e o quadro**, `getRouterState()` já diz o endereço pedido, também se ele acabar fechado.
+- **Limite:** a guarda precisa ler algo que a tela acompanha (sinal, estado do React, store). Uma variável comum do módulo não faz o layout rodar de novo, como antes.
+- Testes: os mesmos de §751.
+
+## 753) Tarefas em segundo plano (`native-background`): o que cada sistema não faz · 2026-12-31 (LIMITE)
+
+- **iOS:** o sistema escolhe a hora, e um app fechado pela lista de apps abertos não acorda. Só há serviço nos `kind` `media-playback`, `microphone`, `location` e `connected-device`; outro é erro de
+  compilação com o motivo. O simulador recusa todo agendamento: ali só se prova a fila com o app aberto.
+- **Android:** serviço só começa com o app à vista, e depois de reiniciar o aparelho só volta quando o app abre. `data-sync` e `media-processing` param com 6 horas por dia.
+- **macOS e Windows:** só com a pessoa na sessão. O app apagado sem `unregister` deixa o pedido no sistema, que não acha o programa e não faz nada.
+- **Service worker:** roda no programa, não à parte; um por app; `install` e `activate` só na primeira vez. O worker não ouve que o sistema vai encerrar o programa (a web também não diz): o que não
+  terminou é tentado de novo. A tabela do que difere da web está em `documentation/guide/background.md`.
+- **`start({ signal })` sem tipo não compila** (TS7031): `extends` não dá tipo aos parâmetros de um método, e o Strong não aceita `any`. Escreva `start({ signal }: ServiceRun)`.
+- **`sync.register` chamado dentro de um serviço, no macOS e no Windows,** com a janela aberta: o evento pode demorar até um minuto. O app aberto lê o arquivo da fila a cada 60 segundos (`LOOKS`, em
+  `host-desktop.ts`), também com ela vazia, para achar o que outro processo pôs. Avisar no lugar de consultar pede uma thread que durma no sistema (`native:timers` e `native:threads`, uns 155 KB, fora o
+  soquete ou o pipe), e quem só usa o service worker a pagaria: não vale por uma leitura pequena por minuto. Muda quando um pacote puder acordar o programa sem thread própria.
+- **`BroadcastChannel`:** a mensagem vai em JSON, com até 16 milhões de caracteres. Entre processos, só no macOS e no Windows, e só entre o mesmo executável, no mesmo caminho, aberto pela mesma
+  pessoa. Um processo que parou de ler perde a fila quando ela passa de 64 MB ou quando quem mandou termina, e quem termina espera no máximo 250 ms (2 s se o outro estiver parado).
+- **`navigator.locks`:** sem `steal` e sem `query()`. A ordem dos pedidos vale dentro de um processo; entre processos quem decide é o sistema.
+- **Um programa sem identificador de app** deixa a pasta das travas (`native-background-<hash>/locks`), uma por caminho de executável.
+- **Erro no topo de um módulo, no Android, não chega ao logcat:** sai na saída padrão, que o sistema descarta, e o que se vê é um `FORTIFY: pthread_mutex_lock` do encerramento. Vale para qualquer app.
+- Testes: `bun run test native-background`, `native_background_registry`, `service_worker`, `native_background_channel`, `native_background_locks`; no Chrome, `bun fixtures/labs/native-background/chrome.ts`.
+
+## 754) A FFI de um arquivo usado só pelos tipos tomava o nome de uma função de outro · 2026-12-31 (CORRIGIDO)
+
+- **Sintoma.** "o compilador não achou o valor de `__ntsc_ffi_drop`", num programa com `function drop()` e um `import type` de um arquivo que tem `const drop = lib.fn<...>("unlink")`.
+- **Causa.** O arquivo importado só pelos tipos não entra no programa, então a troca de nomes repetidos não o vê; mas a passada da FFI juntava as ligações de todos os arquivos, e pelo nome.
+- **Correção.** `features/ffi/transform.ts` usa só as ligações dos arquivos que são compilados. Teste: `features/ffi/collision.test.ts`.

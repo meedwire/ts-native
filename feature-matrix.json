@@ -911,6 +911,45 @@
       "quick": true
     },
     {
+      "id": "language_unproven_cast_negative",
+      "feature": "Conversão `valor as T` de quem não promete nada (`object`, `{}`, `object[]`) é recusada, e a mensagem diz o que escrever; a conversão para um tipo mais largo continua",
+      "status": "supported",
+      "mode": "compile",
+      "fixture": "fixtures/checks/language/unproven_cast_negative.ts",
+      "assertions": {
+        "compileFails": true,
+        "compileOutputIncludes": [
+          "conversão de `object` para `Row` sem prova é proibida no modo TS Native Strong",
+          "conversão de `object` para `Row | null` sem prova",
+          "conversão de `object[]` para `Row[]` sem prova",
+          "estreite antes de ler com `in`, `instanceof` ou `typeof`"
+        ]
+      },
+      "quick": true,
+      "quickTier": "fast"
+    },
+    {
+      "id": "module_erased_names",
+      "feature": "Nome importado que é só tipo sai do programa sem a palavra `type`, inclusive em reexport; o módulo que só dá tipos não roda",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/modules/module_erased_names/index.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "ROWS_RAN",
+          "ERASED_NAMES_DONE"
+        ],
+        "stdoutIncludes": [
+          "test summary total="
+        ],
+        "stdoutExcludes": [
+          "SHAPES_RAN"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "module_native_object_members",
       "feature": "Objeto de um módulo native: lido só por membro, em dois arquivos (import x from, import * as x, desestruturado): entram só os membros lidos",
       "status": "supported",
@@ -2250,24 +2289,24 @@
           "9 y 3 false z -",
           "{\"ab\":1,\"ac\":2} -> 1 2 ",
           "{\"ac\":2,\"ab\":1,\"b\":{\"c\":[1,2,3]}} -> 1 2 1+2+3",
-          "native:json typed parse missing required field \"ac\"",
-          "native:json typed parse duplicate field \"ab\"",
-          "native:json typed parse duplicate field \"ab\"",
-          "native:json typed parse object contains unknown field",
-          "native:json typed parse object contains unknown field",
-          "native:json typed parse object contains unknown field",
-          "native:json parse expected string",
-          "native:json typed parse expected ':'",
+          "ac: campo obrigatório ausente, esperava número",
+          "ab: campo repetido",
+          "ab: campo repetido",
+          "[chave]: campo que o tipo não tem",
+          "[chave]: campo que o tipo não tem",
+          "[\"\"]: campo que o tipo não tem",
+          "Expected double-quoted property name in JSON at position 1",
+          "Expected ':' after property name in JSON at position 6",
           "native:json parse unterminated string",
           "native:json parse unterminated escape",
           "native:json parse unsupported escape",
           "native:json parse invalid control character in string",
-          "native:json parse expected string",
-          "native:json typed parse expected ',' or '}'",
-          "native:json parse expected string",
-          "native:json typed parse missing required field \"ab\"",
-          "native:json parse invalid number",
-          "native:json parse trailing content",
+          "Expected double-quoted property name in JSON at position 8",
+          "Expected ',' or '}' after property value in JSON at position 8",
+          "Unexpected end of JSON input",
+          "ab: campo obrigatório ausente, esperava número",
+          "ab: esperava número, veio texto",
+          "Unexpected non-whitespace character in JSON at position 16",
           "k|k2|",
           "1 1+2+0",
           "2 1+2+1",
@@ -2291,24 +2330,24 @@
           "9 y 3 false z -",
           "{\"ab\":1,\"ac\":2} -> 1 2 ",
           "{\"ac\":2,\"ab\":1,\"b\":{\"c\":[1,2,3]}} -> 1 2 1+2+3",
-          "native:json typed parse missing required field \"ac\"",
-          "native:json typed parse duplicate field \"ab\"",
-          "native:json typed parse duplicate field \"ab\"",
-          "native:json typed parse object contains unknown field",
-          "native:json typed parse object contains unknown field",
-          "native:json typed parse object contains unknown field",
-          "native:json parse expected string",
-          "native:json typed parse expected ':'",
+          "ac: campo obrigatório ausente, esperava número",
+          "ab: campo repetido",
+          "ab: campo repetido",
+          "[chave]: campo que o tipo não tem",
+          "[chave]: campo que o tipo não tem",
+          "[\"\"]: campo que o tipo não tem",
+          "Expected double-quoted property name in JSON at position 1",
+          "Expected ':' after property name in JSON at position 6",
           "native:json parse unterminated string",
           "native:json parse unterminated escape",
           "native:json parse unsupported escape",
           "native:json parse invalid control character in string",
-          "native:json parse expected string",
-          "native:json typed parse expected ',' or '}'",
-          "native:json parse expected string",
-          "native:json typed parse missing required field \"ab\"",
-          "native:json parse invalid number",
-          "native:json parse trailing content",
+          "Expected double-quoted property name in JSON at position 8",
+          "Expected ',' or '}' after property value in JSON at position 8",
+          "Unexpected end of JSON input",
+          "ab: campo obrigatório ausente, esperava número",
+          "ab: esperava número, veio texto",
+          "Unexpected non-whitespace character in JSON at position 16",
           "k|k2|",
           "1 1+2+0",
           "2 1+2+1",
@@ -4871,14 +4910,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_modal.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "TS_NATIVE_UI_MODAL_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["TS_NATIVE_UI_MODAL_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4890,15 +4923,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_app_bar.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "told on minimize off full true",
-          "TS_NATIVE_UI_APP_BAR_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["told on minimize off full true", "TS_NATIVE_UI_APP_BAR_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4910,16 +4936,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_system_bar.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "phone 40 0 253",
-          "told 4c1d95 light Orders, 4c1d95 light Kitchen, fde68a dark Kitchen, -1 dark none",
-          "TS_NATIVE_UI_SYSTEM_BAR_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["phone 40 0 253", "told 4c1d95 light Orders, 4c1d95 light Kitchen, fde68a dark Kitchen, -1 dark none", "TS_NATIVE_UI_SYSTEM_BAR_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4931,14 +4949,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_windows.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "TS_NATIVE_UI_WINDOWS_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["TS_NATIVE_UI_WINDOWS_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4950,14 +4962,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_modals.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "TS_NATIVE_UI_ROUTE_MODALS_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["TS_NATIVE_UI_ROUTE_MODALS_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4969,14 +4975,27 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_tabs.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "TS_NATIVE_UI_ROUTE_TABS_DONE"
+        "stdoutIncludes": ["TS_NATIVE_UI_ROUTE_TABS_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_route_params",
+      "feature": "@meedwire/ts-native-ui/rotas: parametro de qualquer nome (pasta `[terminalId]` ou consulta) chega decodificado a tela, e o malformado chega como esta; abrir a guarda e navegar no mesmo passo leva a pagina pedida, sem rodar outra, e a que o novo valor fecha nao roda",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_params.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "7 - @ /terminal/7",
+          "cor viva=azul&verde,id=João,nome=Ana Maria,terminalId=a/b @ /terminal/7 /terminal/a%2Fb/orders/Jo%C3%A3o?cor%20viva=azul%26verde&nome=Ana+Maria",
+          "100% %E0%A4%A @ ",
+          " @ /sign-in",
+          "TS_NATIVE_UI_ROUTE_PARAMS_DONE"
         ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -4988,14 +5007,8 @@
       "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_route_cards.tsx",
       "assertions": {
         "exitCode": 0,
-        "stdoutIncludes": [
-          "TS_NATIVE_UI_ROUTE_CARDS_DONE"
-        ],
-        "stdoutExcludes": [
-          "divergente",
-          "FALHA",
-          "[runtime] uncaught exception"
-        ]
+        "stdoutIncludes": ["TS_NATIVE_UI_ROUTE_CARDS_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
       },
       "quick": true
     },
@@ -27087,12 +27100,120 @@
         "stdoutIncludes": [
           "-7 g t - 2 true 1.5",
           "0 null 12",
+          "list[0].id: esperava texto ou número, veio booleano",
+          "list[0].tag: esperava objeto ou null, veio texto",
           "x+y 2 1",
           "NATIVE_JSON_PARSE_UNIONS_DONE"
         ]
       },
       "quick": true,
       "quickTier": "fast"
+    },
+    {
+      "id": "native_json_typed_paths",
+      "feature": "Leitura tipada de JSON (`JSON.parse<T>`, `jsonReader<T>`): a recusa diz o caminho do campo, o esperado e o que veio, nunca o valor nem uma chave que é dado",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-json/typed_parse_paths.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "accepted",
+          "itens[2].preco: esperava número, veio texto",
+          "itens[2].nome: esperava texto, veio número",
+          "itens[2].ativo: esperava booleano, veio lista",
+          "itens[2].nota: esperava texto, veio null; se pode vir null, declare o tipo com `| null`",
+          "itens[2].peso: esperava número ou null, veio texto",
+          "itens[2].peso: esperava número ou null, veio booleano",
+          "itens[2].codigo: esperava texto ou número, veio null; se pode vir null, declare o tipo com `| null`",
+          "itens[2].loja.ruas[2]: esperava texto, veio objeto",
+          "itens[2].loja.ruas: esperava lista, veio objeto",
+          "itens[2].loja: esperava objeto ou null, veio texto",
+          "itens[2].preco: campo obrigatório ausente, esperava número",
+          "itens[2].nome: campo obrigatório ausente, esperava texto",
+          "itens[2]: esperava objeto, veio número",
+          "c\"d: esperava número, veio texto",
+          "pai.precos[chave].valor: esperava número, veio texto",
+          "pai.precos[chave].valor: campo obrigatório ausente, esperava número",
+          "pai.precos: esperava objeto, veio lista",
+          "itens[2].nome: campo repetido",
+          "raiz do JSON: esperava objeto, veio lista",
+          "raiz do JSON: esperava objeto, veio null; se pode vir null, declare o tipo com `| null`",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected token in JSON at position 9",
+          "Expected double-quoted property name in JSON at position 22",
+          "native:json parse invalid number",
+          "Unexpected non-whitespace character in JSON at position 25",
+          "accepted | itens[2][chave]: campo que o tipo não tem",
+          "raiz do JSON: esperava número, veio texto | [1]: esperava texto, veio null; se pode vir null, declare o tipo com `| null` | [chave]: esperava número, veio objeto | raiz do JSON: esperava texto ou número, veio booleano | native:json parse invalid number",
+          "TYPED_PATHS_DONE"
+        ],
+        "stdoutExcludes": [
+          "JSON.parse<T>:",
+          "12,50",
+          "529.982"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_json_typed_paths_o2",
+      "feature": "Leitura tipada de JSON (`JSON.parse<T>`, `jsonReader<T>`): a recusa diz o caminho do campo, o esperado e o que veio, nunca o valor nem uma chave que é dado (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-json/typed_parse_paths.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "accepted",
+          "itens[2].preco: esperava número, veio texto",
+          "itens[2].nome: esperava texto, veio número",
+          "itens[2].ativo: esperava booleano, veio lista",
+          "itens[2].nota: esperava texto, veio null; se pode vir null, declare o tipo com `| null`",
+          "itens[2].peso: esperava número ou null, veio texto",
+          "itens[2].peso: esperava número ou null, veio booleano",
+          "itens[2].codigo: esperava texto ou número, veio null; se pode vir null, declare o tipo com `| null`",
+          "itens[2].loja.ruas[2]: esperava texto, veio objeto",
+          "itens[2].loja.ruas: esperava lista, veio objeto",
+          "itens[2].loja: esperava objeto ou null, veio texto",
+          "itens[2].preco: campo obrigatório ausente, esperava número",
+          "itens[2].nome: campo obrigatório ausente, esperava texto",
+          "itens[2]: esperava objeto, veio número",
+          "c\"d: esperava número, veio texto",
+          "pai.precos[chave].valor: esperava número, veio texto",
+          "pai.precos[chave].valor: campo obrigatório ausente, esperava número",
+          "pai.precos: esperava objeto, veio lista",
+          "itens[2].nome: campo repetido",
+          "raiz do JSON: esperava objeto, veio lista",
+          "raiz do JSON: esperava objeto, veio null; se pode vir null, declare o tipo com `| null`",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected end of JSON input",
+          "Unexpected token in JSON at position 9",
+          "Expected double-quoted property name in JSON at position 22",
+          "native:json parse invalid number",
+          "Unexpected non-whitespace character in JSON at position 25",
+          "accepted | itens[2][chave]: campo que o tipo não tem",
+          "raiz do JSON: esperava número, veio texto | [1]: esperava texto, veio null; se pode vir null, declare o tipo com `| null` | [chave]: esperava número, veio objeto | raiz do JSON: esperava texto ou número, veio booleano | native:json parse invalid number",
+          "TYPED_PATHS_DONE"
+        ],
+        "stdoutExcludes": [
+          "JSON.parse<T>:",
+          "12,50",
+          "529.982"
+        ]
+      },
+      "optLevel": "O2"
     },
     {
       "id": "native_json_reader",
@@ -27115,6 +27236,11 @@
           "object",
           "undefined",
           "n",
+          "2",
+          "refused true",
+          "refused true",
+          "8",
+          "refused true",
           "{\"id\":5,\"tags\":[\"t\"]}",
           "[{\"id\":6,\"tags\":[]}]",
           "refused true",
@@ -27150,6 +27276,11 @@
           "object",
           "undefined",
           "n",
+          "2",
+          "refused true",
+          "refused true",
+          "8",
+          "refused true",
           "{\"id\":5,\"tags\":[\"t\"]}",
           "[{\"id\":6,\"tags\":[]}]",
           "refused true",
@@ -27166,8 +27297,22 @@
       "quick": true
     },
     {
+      "id": "native_json_reader_any",
+      "feature": "JsonReader<T> num programa que só lê JSON sem dizer a forma (unknown e void)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-json/json_reader_any.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "true true undefined"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "native_json_reader_negative",
-      "feature": "JSON.parse<T> e JsonReader<T> com T aberto, em `new` ou com T que não se lê de JSON são recusados na compilação",
+      "feature": "JSON.parse<T> e JsonReader<T> com T aberto ou com T que não se lê de JSON são recusados na compilação, em chamada e em `new`",
       "status": "supported",
       "mode": "compile",
       "fixture": "fixtures/checks/native-json/json_reader_negative.ts",
@@ -27176,8 +27321,8 @@
         "compileOutputIncludes": [
           "JSON.parse<T>: a forma de T não é conhecida aqui",
           "e passe-o adiante",
-          "em `new` o JsonReader<T> é passado à mão",
-          "não pode ser lido de um JSON"
+          "{ when: () => void; } não pode ser lido de um JSON",
+          "{ stop: () => void; } não pode ser lido de um JSON"
         ]
       },
       "quick": true,
@@ -29267,19 +29412,19 @@
         "stdoutOrdered": [
           "object -> 8 ZÉ x",
           "list -> a,b",
-          "wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
-          "not json -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: id: esperava número, veio texto 200 true",
+          "not json -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio texto 200 true",
           "text -> WORDS",
-          "nothing -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 204 true",
+          "nothing -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio texto 204 true",
           "void -> 204",
           "through a function -> Zé",
-          "wrong through a function -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "wrong through a function -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: id: esperava número, veio texto 200 true",
           "interceptor -> by interceptor 41",
-          "interceptor wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "interceptor wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava lista, veio objeto 200 true",
           "transform -> 42",
           "problem name 422",
           "error of text -> error ERR_BAD_RESPONSE Request failed with status code 500 500 false",
-          "adapter wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "adapter wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio lista 200 true",
           "same origin -> 200",
           "other origin -> 200",
           "other origin, auth -> 200",
@@ -29318,19 +29463,19 @@
         "stdoutOrdered": [
           "object -> 8 ZÉ x",
           "list -> a,b",
-          "wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
-          "not json -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: id: esperava número, veio texto 200 true",
+          "not json -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio texto 200 true",
           "text -> WORDS",
-          "nothing -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 204 true",
+          "nothing -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio texto 204 true",
           "void -> 204",
           "through a function -> Zé",
-          "wrong through a function -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "wrong through a function -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: id: esperava número, veio texto 200 true",
           "interceptor -> by interceptor 41",
-          "interceptor wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "interceptor wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava lista, veio objeto 200 true",
           "transform -> 42",
           "problem name 422",
           "error of text -> error ERR_BAD_RESPONSE Request failed with status code 500 500 false",
-          "adapter wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for 200 true",
+          "adapter wrong -> error ERR_BAD_RESPONSE The body of the answer does not have the form that was asked for: raiz do JSON: esperava objeto, veio lista 200 true",
           "same origin -> 200",
           "other origin -> 200",
           "other origin, auth -> 200",
@@ -41765,10 +41910,10 @@
           "refused",
           "keys logo order/42 sound theme volume | order/42",
           "heard theme volume sound logo order/42 volume",
-          "state",
-          "buffer 7,9",
-          "trimmed 5",
-          "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
+        "state",
+        "buffer 7,9",
+        "trimmed 5",
+        "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
           "reopened after logo order/42 sound theme lost 0",
           "NATIVE_KV_TYPES_DONE"
         ]
@@ -41789,10 +41934,10 @@
           "refused",
           "keys logo order/42 sound theme volume | order/42",
           "heard theme volume sound logo order/42 volume",
-          "state",
-          "buffer 7,9",
-          "trimmed 5",
-          "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
+        "state",
+        "buffer 7,9",
+        "trimmed 5",
+        "imported 5 has 6 escuro 😀 {\"id\":42,\"items\":[\"pão\"]}",
           "reopened after logo order/42 sound theme lost 0",
           "NATIVE_KV_TYPES_DONE"
         ]
@@ -42589,6 +42734,93 @@
         ],
         "stdoutIncludes": [
           "language abcdefghi: RangeError; RangeError; RangeError; RangeError;"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_background_registry",
+      "feature": "native-background: o que registerBackground e start recusam num serviço, e um programa que não é app e só registra continua a rodar",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-background/native_background_registry.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "twice: Error: native-background: \"printer\" is registered twice",
+          "no name: Error: native-background: a name is needed",
+          "unknown: Error: native-background: this class was not given to registerBackground",
+          "no app: Error: native-background: macOS only opens an app",
+          "NATIVE_BACKGROUND_REGISTRY_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "service_worker",
+      "feature": "native-background: navigator.serviceWorker e self como numa página, sem import, com o arquivo do worker compilado dentro do programa",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-background/service_worker.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "the file runs first true true",
+          "far: SecurityError: a service worker is a file of the app",
+          "no app: Error: native-app: this program has no app id",
+          "SERVICE_WORKER_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_background_channel",
+      "feature": "native-background: BroadcastChannel num processo: cópia, ordem, uma tarefa por destino, messageerror, fechado, e só quem ouve segura o programa",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-background/channel_one_process.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "posted",
+          "screen message qr 2@olá",
+          "icon qr 2@olá",
+          "old could not read it true",
+          "plain true",
+          "screen message open none",
+          "icon open none",
+          "closed InvalidStateError",
+          "CHANNEL_ONE_PROCESS_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_background_locks",
+      "feature": "native-background: navigator.locks num processo: ordem, shared, ifAvailable, signal, resultado e o que é recusado",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-background/locks_one_process.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "asked",
+          "first true exclusive",
+          "gives up TimeoutError",
+          "it is taken",
+          "first ends",
+          "reader a shared",
+          "reader b shared",
+          "result 42",
+          "last",
+          "it is free",
+          "a name with - NotSupportedError",
+          "a signal that does not wait NotSupportedError",
+          "aborted before AbortError",
+          "an error of the callback RangeError",
+          "LOCKS_ONE_PROCESS_DONE"
         ]
       },
       "optLevel": "O2",
