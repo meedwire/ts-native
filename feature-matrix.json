@@ -4992,6 +4992,19 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_capture",
+      "feature": "@meedwire/ts-native-ui/capture: captureWindow da a pagina como esta na tela em JPEG, sem permissao do sistema, com a largura maxima e a qualidade pedidas; sem janela, recusa",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_capture.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": ["TS_NATIVE_UI_CAPTURE_DONE"],
+        "stdoutExcludes": ["divergente", "FALHA", "[runtime] uncaught exception"]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_route_modals",
       "feature": "@meedwire/ts-native-ui/rotas: presentation \"modal\" e \"transparentModal\" abrem a tela por cima da pagina, com o layout da pasta, cabecalho, animacao e historico proprios; Esc e o voltar do sistema fecham; a pagina de tras continua com o endereco dela",
       "status": "supported",

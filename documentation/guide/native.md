@@ -53,6 +53,21 @@ cache, então ali não é garantia), e é chamado sozinho ao sair e ao perder o 
 Para uma coleção grande, use uma chave por documento (`pedido/<id>`): um valor é sempre gravado inteiro. Um programa que não é app abre um arquivo com
 `openKvAt(caminho)`, de `native-kv` (também no Linux); o contrato está no `README.md` do pacote. Segredos vão em `native-secrets`.
 
+## Imagem da janela
+
+Para um relato de problema, `captureWindow` dá a página como está na tela. É a página do app, não a tela do aparelho: não pede permissão e funciona com a janela coberta.
+
+```tsx
+import { captureWindow } from "@meedwire/ts-native-ui/capture";
+
+const taking = captureWindow();                     // a imagem é desta hora
+isPanelOpen.set(true);                              // o painel não sai nela
+const { url, width, height } = await taking;        // "data:image/jpeg;base64,…"
+```
+
+`url` vai direto num `<img src>`. `{ maxWidth: 1600, quality: 0.7 }` são os valores de quem não diz nada; `quality` vai de 0 a 1, como em `canvas.toDataURL`. O JPEG é feito em outra thread. Não
+sai na imagem o que o sistema desenha por cima: um componente nativo, o teclado e a barra de título. Sem janela, a promessa é recusada.
+
 ## Um arquivo por sistema
 
 O nome antes do sufixo é o mesmo. Quem usa importa sem o sufixo, e o compilador pega o do alvo:

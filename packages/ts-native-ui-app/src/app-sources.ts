@@ -34,6 +34,8 @@ export function classesNamed(sources: readonly string[]): (selectors: string) =>
   const isNamed = (name: string): boolean => words.has(name) || [...starts].some((start) => name.startsWith(start));
   return (selectors) => selectors.split(",").some((one) => [...one.replace(/\[[^\]]*\]/g, "").matchAll(/\.((?:[\w-]|\\.|[^\x00-\x7e])+)/g)].every((match) => isNamed(match[1]!.replace(/\\/g, ""))));
 }
+// `captureWindow`, of the app or of a component it brings.
+export const takesPictures = (sources: readonly string[]): boolean => sources.some((text) => /\bts-native-ui\/capture["']/.test(text));
 // `<a href>` in the pages of the app.
 export const writesLinks = (sources: readonly string[]): boolean => sources.some((text) => /<a[\s>/]/.test(text));
 // `native-background`: the system also opens the app for work with no window. The service worker is a name of the web that this package gives to who depends on it.

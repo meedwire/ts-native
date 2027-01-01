@@ -5,7 +5,7 @@ import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
 import { fontDeclarations, namedPoints, namedWords } from "./font-faces.ts";
-import { changesCase, hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, worksUnseen, writesLinks } from "./app-sources.ts";
+import { changesCase, hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, takesPictures, sourcesOf, worksUnseen, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
@@ -356,6 +356,8 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   const brought = packageSources(appDirOf(entry), sources);
   const tables = showsTables(css, sources) || showsTables("", brought);
   if (tables) setup += "  useTables();\n";
+  const captures = takesPictures(sources) || takesPictures(brought);
+  if (captures) setup += "  startCaptures(shown);\n";
   const selects = showsSelects(sources) || showsSelects(brought), lists = showsLists(css, sources) || showsLists("", brought);
   const dates = showsDates(sources) || showsDates(brought);
   // A date field takes what a <select> takes, for its calendar, and asks `useDates` for both.
@@ -381,6 +383,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   ];
   if (links) imports.push(`import { setLinks } from ${engine("box-tree/screen.ts")};`, 'import { isInternalHref, openPath } from "@meedwire/ts-native-ui";', `import { openLink } from ${JSON.stringify(relativeModuleSpecifier(from, fileOf("@meedwire/native-app", "src/index.ts")))};`);
   if (tables) imports.push(`import { useTables } from ${engine("box-tree/table-layout.ts")};`);
+  if (captures) imports.push(`import { startCaptures } from ${gpu("window-capture.ts")};`);
   if (dates) imports.push(`import { useDates } from ${engine("box-tree/dates.ts")};`);
   else if (selects) imports.push(`import { useSelects } from ${engine("box-tree/select.ts")};`);
   if (lists) imports.push(`import { useLists } from ${engine("box-tree/ordinals.ts")};`);

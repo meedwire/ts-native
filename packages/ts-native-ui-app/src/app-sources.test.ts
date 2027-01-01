@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, showsFarPictures, showsTables, sourcesOf, writesLinks } from "./app-sources.ts";
+import { hasDrawer, hasTabs, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, showsFarPictures, showsTables, takesPictures, sourcesOf, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 
 const root = mkdtempSync(join(tmpdir(), "ntui-sources-"));
@@ -30,6 +30,10 @@ test("only an app that may show a picture of the network has what downloads one"
   for (const far of ['<img src="https://a.test/a.png" />', "<img src={photo} />", "<Image source={{ uri: row.photo }} />", "<img src={`https://a.test/${id}`} />"])
     expect([far, showsFarPictures("", [far])]).toEqual([far, true]);
   expect(showsFarPictures(".a { background: url(https://a.test/a.png); }", [])).toBe(true);
+});
+test("only an app that takes a picture of its window has what takes one", () => {
+  for (const own of ['import { captureWindow } from "@meedwire/ts-native-ui/capture";', "import { captureWindow } from '@meedwire/ts-native-ui/capture';"]) expect([own, takesPictures([own])]).toEqual([own, true]);
+  for (const other of ['import { signal } from "@meedwire/ts-native-ui";', 'import { capture } from "./ts-native-ui/capture-page.ts";']) expect([other, takesPictures([other])]).toEqual([other, false]);
 });
 test("only an app with a table has what lays one out", () => {
   for (const own of ["<table>", '<table className="a">', '<div style={{ display: "table" }}>', "row.style.display = 'table-row';", 'createElement("table", null)', '_jsx("table", {})', '(0, r.jsxs)("table", {})']) expect([own, showsTables("", [own])]).toEqual([own, true]);

@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-firebase",
-  "version": "0.0.10-beta",
+  "version": "0.0.11-beta",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {

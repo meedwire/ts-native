@@ -8845,3 +8845,10 @@ O que reage: o sinal (`className={classe}`), `className={computed(() => up.get()
   nem tenta, e encurtar mudaria quantos `onError` o app ouve. Numa rede com HTTP/2 caberiam mais de seis pedidos por servidor; não foi medido. O que passou da tela e já foi pedido não é cancelado.
 - **Provado** só no macOS. Para iOS e Windows só foi compilado até o assembly, sem rodar. Para Android o app de prova monta (APK arm64, release), mas não foi medido em aparelho: o Redmi 14C recusa instalar por cabo sem confirmação na tela (`INSTALL_FAILED_USER_RESTRICTED`). Para Linux o app de prova não compila: para em `apple:Foundation`, de `quad-surface.ts`, que não mudou.
 - Testes: `packages/ts-native-ui-gpu/src/quad-pictures.test.ts`.
+
+## 816) `captureWindow`: o que não sai na imagem · 2027-01-01 (LIMITE)
+
+- **O que o sistema desenha** por cima da página não aparece: `nativeView` (mapa, vídeo, WebView), o teclado e a barra de título. No lugar fica o que a página tem atrás.
+- **Só JPEG.** Sem transparência: onde a janela é aberta, sai branco.
+- **Uma janela por chamada:** a que está trabalhando. Fora de um evento, de um timer ou de um efeito de outra janela, é a primeira.
+- **Android x86_64 e ARMv7:** não compila, porque `native:threads` não existe ali.

@@ -57,6 +57,7 @@ export function enterWindow(next: ExtraWindow | undefined): ExtraWindow | undefi
   const first = firstSeat(firstWindow?.screen);
   takeSeat(next === undefined ? first : next.seat);
   windowAtWork = next;
+  QuadWindow.working = next?.page;
   next?.opened.around?.(true);
   return before;
 }

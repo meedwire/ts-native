@@ -200,7 +200,7 @@ plugin({
 });
 
 // `localStorage` e `sessionStorage` do `native-app`, os dois em memoria: aqui nao ha app, nem pasta dele. Vale para o nome solto de uma pagina e para quem importa.
-const { SessionStorage, sessionStorage } = await import(resolve(PACKAGES, "@meedwire/native-app/src/session-storage.ts")), localStorage = new SessionStorage();
+const { SessionStorage, sessionStorage } = await import(resolve(PACKAGES, "native-app/src/session-storage.ts")), localStorage = new SessionStorage();
 Object.assign(globalThis, { localStorage, sessionStorage });
 plugin({ name: "ts-native-ui-bun-web-storage", setup(build) { build.module("@meedwire/native-app/local-storage", () => ({ exports: { localStorage }, loader: "object" })); } });
 

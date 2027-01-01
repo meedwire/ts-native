@@ -276,6 +276,21 @@ host recebe evento ou vsync da janela ─► enterWindow ─► takeSeat ─► 
 - **Fechar** devolve o pedaço da tabela, a página e o que a GPU tinha para ela. Fechar a primeira janela encerra o app.
 - **Android e iOS:** `openWindow` é um modal que cobre a tela (`windows-in-page.ts`); a rota abre como página comum.
 
+### Imagem da janela
+
+`captureWindow({ maxWidth, quality })`, de `ts-native-ui/capture`, dá `{ url, width, height }`, com `url` em `data:image/jpeg;base64,…`. O código só entra no app cujo texto importa o módulo
+(`takesPictures`, em `app-sources.ts`).
+
+```text
+captureWindow ─► QuadWindow.paint ─► record numa textura ─► copyTextureToBuffer ─► memória bruta ─► [outra thread] reduz, JPEG, base64 ─► promessa
+```
+
+- **Na hora da chamada.** Até a memória bruta é tudo síncrono, fora do quadro: o que o app muda na linha seguinte (abrir o painel de feedback) não sai na imagem. A tela não é lida: a
+  janela pode estar coberta, e o sistema não pede permissão.
+- **Tamanho.** A janela inteira em pontos do aparelho. Mais larga que `maxWidth` (1600), é reduzida até ele, e cada ponto é a média dos que cobre.
+- **Qual janela.** A que está trabalhando (`QuadWindow.working`), senão a primeira.
+- **Não sai na imagem** o que o sistema desenha por cima: `nativeView`, teclado, barra de título.
+
 ### Parâmetros e guardas de uma rota
 
 - **Parâmetros** (`paramsAfter` e `setRouteParam`, em `router.ts`; as partes abertas vêm de `RouteHost.paramsOf`): `useParams` e `useLocalSearchParams` dão, pelo nome que têm no endereço, as partes abertas (`/terminal/[terminalId]`) e a consulta, já

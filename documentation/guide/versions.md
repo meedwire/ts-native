@@ -1,12 +1,18 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.10-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.11-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.10-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.11-beta init meu-app --template app
 ```
+
+## 0.0.11-beta · 2027-01-01
+
+- **Imagem da janela:** `captureWindow()`, de `ts-native-ui/capture`, dá a página como está na tela em JPEG, para um relato de problema, sem pedir
+  permissão. Conferido no macOS, no Windows e no emulador Android; no iOS o código é o mesmo, mas ainda não foi conferido. Ver [Imagem da janela](native.md#imagem-da-janela).
+- **Corrigido no repositório clonado:** os testes de cena no Bun não achavam os pacotes da UI.
 
 ## 0.0.10-beta · 2027-01-01
 
