@@ -306,6 +306,8 @@ export interface NumericNames {
   /** Finished symbol of the version that takes any Value. */
   readonly general: (name: string) => string;
   readonly abi: (name: string) => F64FunctionAbi | undefined;
+  /** Whether threads run a copy of the program. */
+  readonly copied: boolean;
 }
 export type EmittedFunction = { readonly symbol: string; readonly lines: readonly string[] };
 
@@ -313,6 +315,8 @@ export type EmittedFunction = { readonly symbol: string; readonly lines: readonl
 const WORDS = "_words";
 
 export function laneSymbol(name: string): string { return `__ntsc_num_${name}`; }
+/** The function of `Machine.emitAbsent`. */
+export const ABSENT = "__ntsc_num_absent";
 export function publishSymbol(name: string): string { return `__ntsc_num_publish_${name}`; }
 
 /** Bodies, entries and publishing functions; `symbol` is still to be spelled for the object format. */
@@ -330,5 +334,6 @@ export function emitNumericLane(plan: NumericPlan, names: NumericNames, entrySym
   plan.published.forEach((variable, i) => {
     out.push({ symbol: publishSymbol(variable.name), lines: machine.emitPublish(variable, names.slot(variable.name), variable.mode === "raw" ? names.raw(variable.name) : null, names.ready, `p${i}`, names.symbols) });
   });
+  if (names.copied && plan.published.length > 0) out.push({ symbol: ABSENT, lines: machine.emitAbsent(names.ready, names.symbols) });
   return out;
 }

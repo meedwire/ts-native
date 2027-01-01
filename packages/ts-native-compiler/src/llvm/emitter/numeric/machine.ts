@@ -66,6 +66,8 @@ export interface Machine {
    */
   readonly emitWords: (count: number) => string[];
   /** Runs once, right after the declaration of the variable: only registers no value lives in change. */
+  /** Counts, as published, as many variables as its argument (x0, %rax) says: those that a copy of the program never reads (ts-native-asm/thread-instance). */
+  readonly emitAbsent: (ready: string, symbols: Symbols) => string[];
   readonly emitPublish: (variable: ModuleVariable, slot: string, raw: string | null, ready: string, prefix: string, symbols: Symbols) => string[];
 }
 

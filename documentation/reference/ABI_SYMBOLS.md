@@ -761,6 +761,7 @@ When a JNI entry exposes its environment parameter explicitly, the first opaque 
 | `__ntsc_num_publish_<variável>` | Copia a variável de módulo para a forma crua, logo depois da declaração. |
 | `_ntsc_num_raw_<variável>` | Cópia crua de 8 bytes. |
 | `_ntsc_num_ready` | Número de variáveis já publicadas; a entrada só usa o corpo quando todas estão prontas. |
+| `__ntsc_num_absent` | Só em programa com threads: soma a `_ntsc_num_ready` as variáveis (quantas, em x0 ou %rax) que uma thread nunca lê e por isso não refaz. |
 
 Todos são privados do módulo. Contratos em `packages/ts-native-compiler/src/llvm/emitter/README.md`, "Numeric lane".
 

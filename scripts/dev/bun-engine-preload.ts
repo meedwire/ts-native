@@ -76,29 +76,46 @@ function linearReserve(bytes: number): number {
   if (linearTop > LINEAR_BYTES.length) throw new Error("bun-engine: memoria crua esgotada");
   return at;
 }
+// Um typed array mora fora do bloco: `mem.bytes` da a ele um endereco acima de FAR, com os 32 bits baixos fora do alcance de `isWord`. Valem os
+// ultimos 256 pedidos, e o endereco so serve enquanto a tabela esta em uso, como no nativo.
+const FAR = 2 ** 32 + 2 ** 31, VIEWS = 256;
+const views: DataView[] = [];
+let viewsGiven = 0;
+function addressOfView({ buffer, byteOffset, byteLength }: ArrayBufferView): number {
+  const at = viewsGiven++ % VIEWS;
+  views[at] = new DataView(buffer, byteOffset, byteLength);
+  return FAR + at * 2 ** 32;
+}
+const viewAt = (p: number): DataView => p < FAR ? LINEAR : views[Math.floor(p / 2 ** 32) - 1]!;
+const inView = (at: number): number => at < FAR ? at : at % 2 ** 32 - 2 ** 31;
+const bytesAt = (p: number, bytes: number): Uint8Array => {
+  const { buffer, byteOffset } = viewAt(p);
+  return new Uint8Array(buffer, byteOffset + inView(p), bytes);
+};
 const NATIVE_MEM = {
-  readU8: (p: number, o = 0) => LINEAR.getUint8(p + o),
-  readI8: (p: number, o = 0) => LINEAR.getInt8(p + o),
-  readU16: (p: number, o = 0) => LINEAR.getUint16(p + o, true),
-  readI16: (p: number, o = 0) => LINEAR.getInt16(p + o, true),
-  readU32: (p: number, o = 0) => LINEAR.getUint32(p + o, true),
-  readI32: (p: number, o = 0) => isWord(p + o) ? LINEAR_I32[(p + o) >> 2]! : LINEAR.getInt32(p + o, true),
-  readF32: (p: number, o = 0) => isWord(p + o) ? LINEAR_F32[(p + o) >> 2]! : LINEAR.getFloat32(p + o, true),
-  readF64: (p: number, o = 0) => LINEAR.getFloat64(p + o, true),
-  writeU8: (p: number, o: number, v: number) => LINEAR.setUint8(p + o, v),
-  writeI8: (p: number, o: number, v: number) => LINEAR.setInt8(p + o, v),
-  writeU16: (p: number, o: number, v: number) => LINEAR.setUint16(p + o, v, true),
-  writeI16: (p: number, o: number, v: number) => LINEAR.setInt16(p + o, v, true),
-  writeU32: (p: number, o: number, v: number) => LINEAR.setUint32(p + o, v, true),
-  writeI32: (p: number, o: number, v: number) => { if (isWord(p + o)) LINEAR_I32[(p + o) >> 2] = v; else LINEAR.setInt32(p + o, v, true); },
-  writeF32: (p: number, o: number, v: number) => { if (isWord(p + o)) LINEAR_F32[(p + o) >> 2] = v; else LINEAR.setFloat32(p + o, v, true); },
-  writeF64: (p: number, o: number, v: number) => LINEAR.setFloat64(p + o, v, true),
-  copy: (to: number, from: number, bytes: number) => { LINEAR_BYTES.copyWithin(to, from, from + bytes); },
+  readU8: (p: number, o = 0) => viewAt(p).getUint8(inView(p + o)),
+  readI8: (p: number, o = 0) => viewAt(p).getInt8(inView(p + o)),
+  readU16: (p: number, o = 0) => viewAt(p).getUint16(inView(p + o), true),
+  readI16: (p: number, o = 0) => viewAt(p).getInt16(inView(p + o), true),
+  readU32: (p: number, o = 0) => viewAt(p).getUint32(inView(p + o), true),
+  readI32: (p: number, o = 0) => isWord(p + o) ? LINEAR_I32[(p + o) >> 2]! : viewAt(p).getInt32(inView(p + o), true),
+  readF32: (p: number, o = 0) => isWord(p + o) ? LINEAR_F32[(p + o) >> 2]! : viewAt(p).getFloat32(inView(p + o), true),
+  readF64: (p: number, o = 0) => viewAt(p).getFloat64(inView(p + o), true),
+  writeU8: (p: number, o: number, v: number) => viewAt(p).setUint8(inView(p + o), v),
+  writeI8: (p: number, o: number, v: number) => viewAt(p).setInt8(inView(p + o), v),
+  writeU16: (p: number, o: number, v: number) => viewAt(p).setUint16(inView(p + o), v, true),
+  writeI16: (p: number, o: number, v: number) => viewAt(p).setInt16(inView(p + o), v, true),
+  writeU32: (p: number, o: number, v: number) => viewAt(p).setUint32(inView(p + o), v, true),
+  writeI32: (p: number, o: number, v: number) => { if (isWord(p + o)) LINEAR_I32[(p + o) >> 2] = v; else viewAt(p).setInt32(inView(p + o), v, true); },
+  writeF32: (p: number, o: number, v: number) => { if (isWord(p + o)) LINEAR_F32[(p + o) >> 2] = v; else viewAt(p).setFloat32(inView(p + o), v, true); },
+  writeF64: (p: number, o: number, v: number) => viewAt(p).setFloat64(inView(p + o), v, true),
+  readUsize: (p: number, o = 0) => Number(viewAt(p).getBigUint64(inView(p + o), true)),
+  writeUsize: (p: number, o: number, v: number) => viewAt(p).setBigUint64(inView(p + o), BigInt(v), true),
+  copy: (to: number, from: number, bytes: number) => { if (to >= FAR || from >= FAR) bytesAt(to, bytes).set(bytesAt(from, bytes)); else LINEAR_BYTES.copyWithin(to, from, from + bytes); },
   fill: (p: number, byte: number, bytes: number) => { LINEAR_BYTES.fill(byte, p, p + bytes); },
   wordBytes: () => 8,
   addr: (p: number) => p,
-  // Um typed array do Bun mora fora do bloco de LINEAR.
-  bytes: (): number => { throw new Error("bun-engine: mem.bytes so existe no programa compilado"); },
+  bytes: addressOfView,
 };
 // So o `mmap` anonimo, que e o que o motor usa para reservar as tabelas. O que o app chama do sistema dele (JNI) devolve 0.
 const NATIVE_FOREIGN = {

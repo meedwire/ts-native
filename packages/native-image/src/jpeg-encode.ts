@@ -1,7 +1,8 @@
 // Baseline JPEG with the tables of the standard (Annex K), scaled by quality as libjpeg does, and its integer forward
 // DCT (jfdctint.c). Alpha has no place in a JPEG: the image is laid over white.
+import { mem } from "native:mem";
 import { Output } from "./deflate.ts";
-import { checkImage, imageError, words, type Image } from "./image.ts";
+import { checkImage, imageError, type Image } from "./image.ts";
 import { ZIGZAG, zeroTable } from "./jpeg-tables.ts";
 
 const LUMA: readonly number[] = [
@@ -60,98 +61,94 @@ function huffmanCode(table: readonly number[]): Code {
   return code;
 }
 
-/** The scan's bits, from the high one, with a zero after every FF. */
-class BitWriter {
-  out: Output;
-  bits = 0;
-  held = 0;
 
-  constructor(out: Output) {
-    this.out = out;
-  }
+// What a scan works with is in one table of int32, in this order: the channels (64 steps, then 256 codes and their 256 lengths, of DC and of AC),
+// the order of a block, a block, the state of the scan and the samples of one MCU. Raw memory: a `number[]` there cost three times as much. Nothing
+// of it is of the module: two threads may encode at once.
+const CHANNEL = 256 + 4 * 1024, ORDER = CHANNEL * 2, BLOCK = ORDER + 256, STATE = BLOCK + 256, SAMPLES = STATE + 32;
+const addressOf = (view: Int32Array | Uint8Array): number => mem.addr(mem.bytes(view));
 
-  put(value: number, count: number): void {
-    this.bits = ((this.bits << count) | value) & 0xffffff;
-    this.held += count;
-    while (this.held >= 8) {
-      this.held -= 8;
-      const byte = (this.bits >>> this.held) & 255;
-      this.out.byte(byte);
-      if (byte === 255) this.out.byte(0);
-    }
-  }
-
-  /** Huffman code of `run` and the size of `value`, then the bits of the value. */
-  coefficient(code: Code, run: number, value: number): void {
-    let magnitude = value < 0 ? -value : value, size = 0;
-    while (magnitude > 0) {
-      magnitude >>= 1;
-      size += 1;
-    }
-    const symbol = run * 16 + size;
-    this.put(code.value[symbol] ?? 0, code.length[symbol] ?? 0);
-    if (size > 0) this.put((value < 0 ? value - 1 : value) & ((1 << size) - 1), size);
-  }
-}
-
-function forwardDct(data: number[]): void {
+function forwardDct(data: number): void {
   for (let pass = 0; pass < 2; pass++) {
-    const next = pass === 0 ? 1 : 8, line = pass === 0 ? 8 : 1;
+    const next = pass === 0 ? 4 : 32, line = pass === 0 ? 32 : 4;
     // The first pass keeps two extra bits, which the second drops.
     const shift = pass === 0 ? 11 : 15, half = 1 << (shift - 1);
     for (let i = 0; i < 8; i++) {
-      const at = i * line;
-      const d0 = data[at] ?? 0, d1 = data[at + next] ?? 0, d2 = data[at + next * 2] ?? 0, d3 = data[at + next * 3] ?? 0;
-      const d4 = data[at + next * 4] ?? 0, d5 = data[at + next * 5] ?? 0, d6 = data[at + next * 6] ?? 0, d7 = data[at + next * 7] ?? 0;
+      const p = data + i * line;
+      const d0 = mem.readI32(p, 0), d1 = mem.readI32(p, next), d2 = mem.readI32(p, next * 2), d3 = mem.readI32(p, next * 3);
+      const d4 = mem.readI32(p, next * 4), d5 = mem.readI32(p, next * 5), d6 = mem.readI32(p, next * 6), d7 = mem.readI32(p, next * 7);
       const s0 = d0 + d7, s1 = d1 + d6, s2 = d2 + d5, s3 = d3 + d4;
       const o7 = d0 - d7, o6 = d1 - d6, o5 = d2 - d5, o4 = d3 - d4;
       const t10 = s0 + s3, t13 = s0 - s3, t11 = s1 + s2, t12 = s1 - s2;
-      data[at] = pass === 0 ? (t10 + t11) * 4 : (t10 + t11 + 2) >> 2;
-      data[at + next * 4] = pass === 0 ? (t10 - t11) * 4 : (t10 - t11 + 2) >> 2;
+      mem.writeI32(p, 0, pass === 0 ? (t10 + t11) << 2 : (t10 + t11 + 2) >> 2);
+      mem.writeI32(p, next * 4, pass === 0 ? (t10 - t11) << 2 : (t10 - t11 + 2) >> 2);
       const even = (t12 + t13) * 4433;
-      data[at + next * 2] = (even + t13 * 6270 + half) >> shift;
-      data[at + next * 6] = (even - t12 * 15137 + half) >> shift;
+      mem.writeI32(p, next * 2, (even + t13 * 6270 + half) >> shift);
+      mem.writeI32(p, next * 6, (even - t12 * 15137 + half) >> shift);
       const z5 = (o4 + o6 + o5 + o7) * 9633;
       const z1 = -(o4 + o7) * 7373, z2 = -(o5 + o6) * 20995;
       const z3 = z5 - (o4 + o6) * 16069, z4 = z5 - (o5 + o7) * 3196;
-      data[at + next * 7] = (o4 * 2446 + z1 + z3 + half) >> shift;
-      data[at + next * 5] = (o5 * 16819 + z2 + z4 + half) >> shift;
-      data[at + next * 3] = (o6 * 25172 + z2 + z3 + half) >> shift;
-      data[at + next] = (o7 * 12299 + z1 + z4 + half) >> shift;
+      mem.writeI32(p, next * 7, (o4 * 2446 + z1 + z3 + half) >> shift);
+      mem.writeI32(p, next * 5, (o5 * 16819 + z2 + z4 + half) >> shift);
+      mem.writeI32(p, next * 3, (o6 * 25172 + z2 + z3 + half) >> shift);
+      mem.writeI32(p, next, (o7 * 12299 + z1 + z4 + half) >> shift);
     }
   }
 }
 
-interface Channel {
-  quantization: number[];
-  dc: Code;
-  ac: Code;
-  previous: number;
+// The state of the scan: the line that is being written, its bytes that are ready, and the bits of the next one with how many they are.
+const LINE = STATE, READY = STATE + 8, HELD = STATE + 12, BITS = STATE + 16;
+function put(work: number, value: number, count: number): void {
+  let have = mem.readI32(work, HELD) + count;
+  const word = ((mem.readI32(work, BITS) << count) | value) & 0xffffff;
+  if (have >= 8) {
+    const line = mem.readUsize(work, LINE);
+    let ready = mem.readI32(work, READY);
+    while (have >= 8) {
+      have -= 8;
+      const byte = (word >>> have) & 255;
+      mem.writeU8(line, ready, byte);
+      ready += 1;
+      if (byte === 255) { mem.writeU8(line, ready, 0); ready += 1; }
+    }
+    mem.writeI32(work, READY, ready);
+  }
+  mem.writeI32(work, HELD, have);
+  mem.writeI32(work, BITS, word);
 }
-
-/** DCT, quantization and Huffman coding of the block of samples in `data`, which it uses up. */
-function encodeBlock(writer: BitWriter, data: number[], channel: Channel): void {
-  forwardDct(data);
-  const quantization = channel.quantization, ac = channel.ac;
-  let run = 0;
+function coefficient(work: number, codes: number, run: number, value: number): void {
+  let magnitude = value < 0 ? -value : value, size = 0;
+  while (magnitude >= 1) { magnitude *= 0.5; size += 1; }
+  const symbol = (run * 16 + size) * 4;
+  put(work, mem.readI32(codes, symbol), mem.readI32(codes, 1024 + symbol));
+  if (size > 0) put(work, (value < 0 ? value - 1 : value) & ((1 << size) - 1), size);
+}
+/** DCT, quantization and Huffman coding of the block, which it uses up, in the channel of TABLES. Returns its DC level. */
+function encodeBlock(work: number, tables: number, previous: number): number {
+  const block = work + BLOCK, ac = tables + 256 + 2048;
+  forwardDct(block);
+  let run = 0, first = 0;
   for (let k = 0; k < 64; k++) {
-    const at = ZIGZAG[k] ?? 0, raw = data[at] ?? 0, step = (quantization[at] ?? 1) * 8;
-    // Rounded half away from zero; the DCT's output is eight times the coefficient.
-    const level = raw < 0 ? -Math.floor((step / 2 - raw) / step) : Math.floor((raw + step / 2) / step);
-    if (k === 0) {
-      writer.coefficient(channel.dc, 0, level - channel.previous);
-      channel.previous = level;
-    } else if (level === 0) run += 1;
-    else {
-      while (run > 15) {
-        writer.put(ac.value[240] ?? 0, ac.length[240] ?? 0);
-        run -= 16;
-      }
-      writer.coefficient(ac, run, level);
-      run = 0;
-    }
+    const place = mem.readI32(work, ORDER + k * 4), raw = mem.readI32(block, place), step = mem.readI32(tables, place), size = (raw < 0 ? -raw : raw) + (step >> 1);
+    // Rounded half away from zero; the DCT's output is eight times the coefficient. Most are zero, and need no division.
+    if (size < step && k > 0) { run += 1; continue; }
+    const whole = (size / step) | 0, level = raw < 0 ? -whole : whole;
+    if (k === 0) { first = level; coefficient(work, tables + 256, 0, level - previous); continue; }
+    while (run > 15) { put(work, mem.readI32(ac, 960), mem.readI32(ac, 1984)); run -= 16; }
+    coefficient(work, ac, run, level);
+    run = 0;
   }
-  if (run > 0) writer.put(ac.value[0] ?? 0, ac.length[0] ?? 0);
+  if (run > 0) put(work, mem.readI32(ac, 0), mem.readI32(ac, 1024));
+  return first;
+}
+function fillChannel(work: Int32Array, from: number, quantization: readonly number[], dc: Code, ac: Code): void {
+  for (let i = 0; i < 64; i++) work[from + i] = (quantization[i] ?? 1) * 8;
+  for (let i = 0; i < 256; i++) {
+    work[from + 64 + i] = dc.value[i] ?? 0;
+    work[from + 320 + i] = dc.length[i] ?? 0;
+    work[from + 576 + i] = ac.value[i] ?? 0;
+    work[from + 832 + i] = ac.length[i] ?? 0;
+  }
 }
 
 function scaled(table: readonly number[], quality: number): number[] {
@@ -188,59 +185,69 @@ export function encodeJpeg(image: Image, quality = 85, options: JpegEncodeOption
   marker(out, 0xc4, [17].concat(AC_CHROMA));
   marker(out, 0xda, [3, 1, 0, 2, 17, 3, 17, 0, 63, 0]);
 
-  const writer = new BitWriter(out);
-  const first: Channel = { quantization: luma, dc: huffmanCode(DC_LUMA), ac: huffmanCode(AC_LUMA), previous: 0 };
-  const chromaDc = huffmanCode(DC_CHROMA), chromaAc = huffmanCode(AC_CHROMA);
-  const second: Channel = { quantization: chroma, dc: chromaDc, ac: chromaAc, previous: 0 };
-  const third: Channel = { quantization: chroma, dc: chromaDc, ac: chromaAc, previous: 0 };
-  const side = 8 * factor, pixels = words(image.pixels);
-  // One MCU in YCbCr, the edges of the image repeated past it, and the block being coded.
-  const ys = zeroTable(side * side), blues = zeroTable(side * side), reds = zeroTable(side * side), block = zeroTable(64);
+  const side = 8 * factor, plane = side * side * 4, room = new Int32Array((SAMPLES + plane * 3) / 4);
+  fillChannel(room, 0, luma, huffmanCode(DC_LUMA), huffmanCode(AC_LUMA));
+  fillChannel(room, CHANNEL / 4, chroma, huffmanCode(DC_CHROMA), huffmanCode(AC_CHROMA));
+  for (let k = 0; k < 64; k++) room[ORDER / 4 + k] = (ZIGZAG[k] ?? 0) * 4;
+  // What a line of MCUs takes at most: 64 coefficients of 26 bits in each block, and a zero after each byte.
+  const line = new Uint8Array(Math.ceil(width / side) * (factor * factor + 2) * 64 * 7 + 16);
+  let dcY = 0, dcB = 0, dcR = 0;
   for (let top = 0; top < height; top += side) {
+    // The addresses are good while the tables are in use, which each line makes sure of.
+    const work = addressOf(room), source = addressOf(image.pixels), ys = work + SAMPLES, blues = ys + plane, reds = blues + plane, block = work + BLOCK;
+    mem.writeUsize(work, LINE, addressOf(line));
+    mem.writeI32(work, READY, 0);
     for (let left = 0; left < width; left += side) {
       for (let v = 0; v < side; v++) {
-        const row = Math.min(top + v, height - 1) * width;
-        for (let h = 0; h < side; h++) {
-          const color: number = pixels[row + Math.min(left + h, width - 1)] ?? 0;
-          let red = color & 255, green = (color >> 8) & 255, blue = (color >> 16) & 255;
-          const alpha = (color >>> 24) & 255;
+        const row = source + Math.min(top + v, height - 1) * width * 4;
+        let to = v * side * 4;
+        for (let h = 0; h < side; h++, to += 4) {
+          const place = left + h, color = mem.readU32(row, (place < width ? place : width - 1) * 4);
+          let red = color & 255, green = (color >>> 8) & 255, blue = (color >>> 16) & 255;
+          const alpha = color >>> 24;
           if (alpha !== 255) {
             const rest = (255 - alpha) * 255 + 127;
-            red = Math.floor((red * alpha + rest) / 255);
-            green = Math.floor((green * alpha + rest) / 255);
-            blue = Math.floor((blue * alpha + rest) / 255);
+            red = ((red * alpha + rest) / 255) | 0;
+            green = ((green * alpha + rest) / 255) | 0;
+            blue = ((blue * alpha + rest) / 255) | 0;
           }
-          const to = v * side + h;
           // jccolor.c, in 16 bits of fraction, centered on zero.
-          ys[to] = ((19595 * red + 38470 * green + 7471 * blue + 32768) >> 16) - 128;
-          blues[to] = (-11059 * red - 21709 * green + 32768 * blue + 32767) >> 16;
-          reds[to] = (32768 * red - 27439 * green - 5329 * blue + 32767) >> 16;
+          mem.writeI32(ys, to, ((19595 * red + 38470 * green + 7471 * blue + 32768) >> 16) - 128);
+          mem.writeI32(blues, to, (-11059 * red - 21709 * green + 32768 * blue + 32767) >> 16);
+          mem.writeI32(reds, to, (32768 * red - 27439 * green - 5329 * blue + 32767) >> 16);
         }
       }
       for (let v = 0; v < factor; v++) {
         for (let h = 0; h < factor; h++) {
-          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) block[y * 8 + x] = ys[(v * 8 + y) * side + h * 8 + x] ?? 0;
-          encodeBlock(writer, block, first);
+          for (let y = 0; y < 8; y++) mem.copy(block + y * 32, ys + ((v * 8 + y) * side + h * 8) * 4, 32);
+          dcY = encodeBlock(work, work, dcY);
         }
       }
       for (let channel = 0; channel < 2; channel++) {
-        const plane = channel === 0 ? blues : reds;
-        for (let y = 0; y < 8; y++) {
+        const samples = channel === 0 ? blues : reds;
+        if (factor === 1) mem.copy(block, samples, 256);
+        else for (let y = 0; y < 8; y++) {
           for (let x = 0; x < 8; x++) {
-            if (factor === 1) block[y * 8 + x] = plane[y * 8 + x] ?? 0;
-            else {
-              const at = y * 32 + x * 2;
-              // The bias alternates so the halves do not all round one way.
-              block[y * 8 + x] = ((plane[at] ?? 0) + (plane[at + 1] ?? 0) + (plane[at + 16] ?? 0) + (plane[at + 17] ?? 0) + 1 + (x & 1)) >> 2;
-            }
+            const p = samples + (y * 32 + x * 2) * 4;
+            // The bias alternates so the halves do not all round one way.
+            mem.writeI32(block, (y * 8 + x) * 4, (mem.readI32(p, 0) + mem.readI32(p, 4) + mem.readI32(p, 64) + mem.readI32(p, 68) + 1 + (x & 1)) >> 2);
           }
         }
-        encodeBlock(writer, block, channel === 0 ? second : third);
+        if (channel === 0) dcB = encodeBlock(work, work + CHANNEL, dcB); else dcR = encodeBlock(work, work + CHANNEL, dcR);
       }
     }
+    // Read from the table itself: it is in use up to here.
+    out.append(line.subarray(0, room[READY / 4] ?? 0));
   }
   // The last byte is completed with ones.
-  if (writer.held > 0) writer.put((1 << (8 - writer.held)) - 1, 8 - writer.held);
+  const held = room[HELD / 4] ?? 0;
+  if (held > 0) {
+    const work = addressOf(room);
+    mem.writeUsize(work, LINE, addressOf(line));
+    mem.writeI32(work, READY, 0);
+    put(work, (1 << (8 - held)) - 1, 8 - held);
+    out.append(line.subarray(0, room[READY / 4] ?? 0));
+  }
   out.byte(255);
   out.byte(217);
   return out.done();

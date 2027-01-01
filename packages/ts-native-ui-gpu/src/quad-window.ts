@@ -28,6 +28,8 @@ const MISSED_LOOK = 500;
 
 // One for all the windows of the app: the letters and the pictures are in the GPU once.
 let quadRenderer: QuadRenderer | undefined = undefined;
+// What an app uses besides its pages and can be made while nothing happens: says whether it made something.
+let makesAtRest: ((renderer: QuadRenderer) => boolean) | undefined = undefined;
 // For it, that may be made only after the other windows: it is at the first frame.
 let othersLayers: QuadRenderer["otherLayers"] = undefined;
 const quadReader = new PictureReader({ open: openPicture, state: pictureState, close: closePicture });
@@ -115,6 +117,9 @@ export class QuadWindow {
   // The window at work in an app that opened more of them (`quad-windows.ts`), undefined for the first one.
   static working: QuadWindow | undefined = undefined;
   // Of an app with more than one window: where the renderer keeps the layers of those of another size.
+  /** What draws the pages: one for all the windows. There is one once a page was recorded. */
+  static get renderer(): QuadRenderer | undefined { return quadRenderer; }
+  static makeAtRest(make: (renderer: QuadRenderer) => boolean): void { makesAtRest = make; }
   static keepLayers(others: QuadRenderer["otherLayers"]): void { othersLayers = others; if (quadRenderer !== undefined) quadRenderer.otherLayers = others; }
   // Brings the page to an instant and draws it if it looks different. Returns in how many ms the next frame is due: 0 = the next one of the
   // display, -1 = when something happens.
@@ -152,7 +157,7 @@ export class QuadWindow {
     const renderer = quadRenderer;
     if (!rested || renderer === undefined) return false;
     this.pictures.leave(this.now, (image): void => renderer.dropImage(image));
-    const more = renderer.warm();
+    const more = renderer.warm() || makesAtRest?.(renderer) === true;
     if (!more) keepPrograms();
     return more;
   }

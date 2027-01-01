@@ -205,7 +205,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | --- | --- |
 | `quad-window.ts` | Tudo o que um host chama; um quadro do começo ao fim |
 | `quad-windows.ts` | As outras janelas do app: abre e fecha depois do que está rodando, e põe uma por vez a trabalhar |
-| `window-capture.ts`, `capture-thread.ts` | `captureWindow`: desenha a página numa textura e lê os pontos na hora; o JPEG sai noutra thread. Só no app que importa `ts-native-ui/capture` |
+| `window-capture.ts`, `capture-shrink.ts`, `capture-thread.ts` | `captureWindow`: desenha a página numa textura, a GPU a deixa no tamanho pedido (o passe de redução dos desfoques) e só esses pontos voltam; o JPEG sai noutra thread. Os programas da GPU se fazem quando a tela está parada. Só no app que importa `ts-native-ui/capture` |
 | `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema |
 | `quad-picture-file.android.ts`, `quad-picture-file.windows.ts` | Imagem do app ou baixada: o tamanho na hora, os pontos por uma thread |
 | `quad-pictures.ts` | Traz as imagens da página: abre as do app e as que chegaram, recolhe as decodificadas e devolve a textura das que saíram da tela |

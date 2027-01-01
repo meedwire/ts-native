@@ -21,7 +21,7 @@ import { ARM64 } from "./numeric/boundary.ts";
 import type { Machine } from "./numeric/machine.ts";
 import { X86_64 } from "./numeric/x86_64-boundary.ts";
 import { forgetOpenVariables, openEmitter, runningProgram, withRunningFunctions, type LiveEmission } from "./live.ts";
-import { emitNumericLane, laneSymbol, planNumericLane, publishSymbol, type NumericPlan } from "./numeric/plan.ts";
+import { ABSENT, emitNumericLane, laneSymbol, planNumericLane, publishSymbol, type NumericPlan } from "./numeric/plan.ts";
 import { NUMERIC_TYPES } from "./number-lane.ts";
 import { collectLocalClasses } from "./local-classes.ts";
 import { useReceiverEnvironments } from "./receiver-members.ts";
@@ -184,7 +184,7 @@ function numericRawSymbol(name: string): string {
   return `_ntsc_num_raw_${name}`;
 }
 
-function emitNumeric(ctx: EmitterContext, plan: NumericPlan, machine: Machine): void {
+function emitNumeric(ctx: EmitterContext, plan: NumericPlan, machine: Machine, copied: boolean): void {
   const { asm } = ctx, spell = asm.spellSymbol, ready = "_ntsc_num_ready", raw = numericRawSymbol;
   const slot = (name: string): string => {
     const label = ctx.scope.get(name);
@@ -199,7 +199,7 @@ function emitNumeric(ctx: EmitterContext, plan: NumericPlan, machine: Machine): 
   for (const variable of plan.published) if (variable.mode === "raw") asm.addBss(raw(variable.name), 8);
   if (plan.functions.length > 0) ctx.runtimeNumberHelpersUsed = true;
   const functions = emitNumericLane(plan, {
-    ready, raw, slot,
+    ready, raw, slot, copied,
     abi: (name) => ctx.f64Abi.get(name),
     general: (name) => spell(ctx.generalSymbol(name)),
     symbols: {
@@ -257,7 +257,7 @@ function emitThreadEntries(ctx: EmitterContext, threads: boolean): void {
 }
 
 /** What the copy of the program that other threads run is made with. */
-function threadIsolation(ctx: EmitterContext, options: EmitOptions, threads: ThreadProgram): ThreadIsolationOptions {
+function threadIsolation(ctx: EmitterContext, options: EmitOptions, threads: ThreadProgram, published: ReadonlySet<string>): ThreadIsolationOptions {
   const refused = new Map<string, () => string | null>();
   /** A module variable is its slot and, when the numeric lane publishes it, its raw copy; the ELF of x86_64 writes them without the first `_`. */
   const symbolsOf = (name: string): string[] => [ctx.scope.get(name), numericRawSymbol(name)]
@@ -275,7 +275,8 @@ function threadIsolation(ctx: EmitterContext, options: EmitOptions, threads: Thr
     platform,
     format: options.format ?? (platform === "windows" ? "coff" : platform === "linux" || platform === "android" ? "elf" : "macho"),
     tasks: threads.tasks.map((name) => ctx.functionSymbol(name)),
-    statements: ctx.mainStmts.map((stmt) => ({ symbols: madeBy(stmt) })),
+    statements: ctx.mainStmts.map((stmt) => ({ symbols: madeBy(stmt), counted: stmt.kind === "decl" && published.has(stmt.name) })),
+    absent: options.live === undefined && published.size > 0 ? ctx.asm.spellSymbol(ABSENT) : undefined,
     shared: threads.shared,
     fatal: new Set(["ntsc_trap_uncaught_exception"]),
     refuse: (symbol) => refused.get(symbol)?.() ?? threads.refusedFunction(symbol),
@@ -498,7 +499,7 @@ export function emitProgram(
     options.progress?.count(at, ctx.functionDecls.length);
     if (!numericPlan?.internal.has(fn.name) && !(running?.functions.has(fn.name) === true && !patched.has(fn.name))) emitFunction(ctx, fn);
   }
-  if (numericPlan && machine) emitNumeric(ctx, numericPlan, machine);
+  if (numericPlan && machine) emitNumeric(ctx, numericPlan, machine, threads !== undefined && live === undefined);
   // One may call another: the set grows while it is read.
   for (const name of ctx.valueAbiCalls) {
     const fn = ctx.functionDecls.find((other) => other.name === name);
@@ -510,7 +511,7 @@ export function emitProgram(
   live?.emitted(runningProgram(ctx, running));
   const assembly = asm.emit();
   if (threads === undefined) return assembly;
-  const isolation = threadIsolation(ctx, options, threads);
+  const isolation = threadIsolation(ctx, options, threads, publishedVariables);
   return live === undefined ? isolateThreads(assembly, isolation) : live.threads(assembly, isolation);
 }
 

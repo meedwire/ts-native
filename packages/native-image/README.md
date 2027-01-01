@@ -1,6 +1,7 @@
 # native-image
 
-PNG e JPEG de bytes para RGBA e de volta, redimensionar e recortar. TypeScript puro, sem dependência.
+PNG e JPEG de bytes para RGBA e de volta, redimensionar e recortar. TypeScript puro, sem dependência. `encodeJpeg` usa `native:mem`: só roda no programa
+compilado (no Bun, com o preload dos testes do repositório).
 
 ```ts
 import { decodeImage, encodeJpeg, resize } from "@meedwire/native-image";

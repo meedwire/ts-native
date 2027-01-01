@@ -128,4 +128,6 @@ export function emitPublish(variable: ModuleVariable, slot: string, raw: string 
   return out;
 }
 
-export const X86_64: Machine = { registers: X86_64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish };
+export function emitAbsent(ready: string): string[] { return [`addq %rax, ${ready}(%rip)`, "ret"]; }
+
+export const X86_64: Machine = { registers: X86_64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish, emitAbsent };

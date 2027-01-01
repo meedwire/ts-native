@@ -635,7 +635,8 @@ Contracts:
   through a function is as good an address as one made on the spot (`returnsInteger` in `plan.ts`).
 - **Module variables.** The Value slot stays the truth for the general path. A `const` or `let` the lane reads has a raw copy, `_ntsc_num_raw_<name>`,
   written by `__ntsc_num_publish_<name>` after its declaration. Until every copy is published, `_ntsc_num_ready` sends entries
-  to the general version, so a call that comes before the declaration keeps its behaviour.
+  to the general version, so a call that comes before the declaration keeps its behaviour. A thread makes again only the declarations that it reads:
+  its start counts the others at once (`__ntsc_num_absent`, `ThreadInitStatement.counted`), or none of its functions would ever use the lane.
 - **Addresses of C that no number holds.** `ptr` is `number` for the checker, and an object when the address has more than 61 bits. `foreign-values.ts`
   says where one may be. A variable that gets one by names alone is an opaque `value`. One that could only get it after it was put where no name follows
   it (a list, a call of a parameter) is `guarded`: still a number, but the entry of each function that reads it, alone or through what it calls in the

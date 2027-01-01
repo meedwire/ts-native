@@ -130,4 +130,9 @@ export function emitPublish(variable: ModuleVariable, slot: string, raw: string 
   return out;
 }
 
-export const ARM64: Machine = { registers: ARM64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish };
+export function emitAbsent(ready: string, symbols: Symbols): string[] {
+  const counter = addressOf(symbols, ready);
+  return [`adrp x16, ${counter.page}`, `ldr x17, [x16, ${counter.low}]`, "add x17, x17, x0", `str x17, [x16, ${counter.low}]`, "ret"];
+}
+
+export const ARM64: Machine = { registers: ARM64_REGISTERS, emitFunction, emitEntry, emitWords, emitPublish, emitAbsent };

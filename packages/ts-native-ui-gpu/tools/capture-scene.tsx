@@ -1,6 +1,6 @@
 // What `captureWindow` takes of a page, without a window: a page with a bar, a hole for a component of the system and words, in a window where the
 // system covers 20 px above. `window-capture.ts` is the program of it.
-//   CAPTURE <size> <color above the page, of the bar, of the page, of a box> words <yes|no> then <size when it has to be 600 px wide>
+//   CAPTURE <size> <color above the page, of the bar, of the page, of a box> words <yes|no> then <size when it has to be 600 px wide>, and 200
 import { Buffer } from "native:buffer";
 import { console } from "native:console";
 import "native:string";
@@ -48,5 +48,7 @@ export async function takeScene(): Promise<void> {
   for (let y = 165 * SCALE; y < 210 * SCALE && !words; y++) for (let x = 20 * SCALE; x < 90 * SCALE; x++) if ((whole.pixels[(y * whole.width + x) * 4 + 1] ?? 255) < 60) words = true;
   // Twice at once: each has its own pixels.
   const [half, other] = await Promise.all([captureOf(page, device, { maxWidth: 600, quality: 0.9 }), captureOf(page, device, {})]), small = image(half.url);
-  console.log("CAPTURE " + [taken.width, taken.height].join("x"), colors(whole, SCALE), "words", words ? "yes" : "no", "then", [small.width, small.height].join("x"), colors(small, 1.2), other.url === taken.url ? "same" : "other");
+  // More than four times smaller: in two passes.
+  const least = image((await captureOf(page, device, { maxWidth: 200, quality: 0.9 })).url);
+  console.log("CAPTURE " + [taken.width, taken.height].join("x"), colors(whole, SCALE), "words", words ? "yes" : "no", "then", [small.width, small.height].join("x"), colors(small, 1.2), other.url === taken.url ? "same" : "other", "and", [least.width, least.height].join("x"), colors(least, 0.4));
 }

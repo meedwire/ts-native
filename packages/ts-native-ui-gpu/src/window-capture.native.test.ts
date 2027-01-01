@@ -12,7 +12,7 @@ test("captureWindow: the page as it is shown, in its size or divided, without a 
     const built = Bun.spawnSync(["bun", "run", "cli.ts", "compile", resolve(import.meta.dir, "../tools/window-capture.ts"), "-o", out, "--platform=darwin", "--format=macho"], { cwd: ROOT, env: { ...process.env, NTSC_ALLOW_NO_PROVIDER: "1" } });
     expect(built.exitCode, built.stderr.toString() + built.stdout.toString()).toBe(0);
     const said = Bun.spawnSync([out]).stdout.toString().trim();
-    if (!said.startsWith("NO_ADAPTER")) expect(said).toBe("CAPTURE 1000x600 ok ok ok ok words yes then 600x360 ok ok ok ok same");
+    if (!said.startsWith("NO_ADAPTER")) expect(said).toBe("CAPTURE 1000x600 ok ok ok ok words yes then 600x360 ok ok ok ok same and 200x120 ok ok ok ok");
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

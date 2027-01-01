@@ -12,7 +12,7 @@ processo, confere que o PNG gravado tem os pixels do `djpeg` e que o `djpeg` lê
 | decodificar JPEG progressivo | 2,6 s, 159 MB | `djpeg` 0,22 s, 36 MB |
 | decodificar PNG | 2,4 s, 116 MB | `ffmpeg` 0,22 s, 100 MB |
 | reduzir para 1000x750 | 0,85 s | `sips`, com ler e gravar: 0,06 s |
-| `encodeJpeg` 85 | 2,3 s; 0,8 MB | `djpeg` e `cjpeg` 0,05 s; 0,8 MB |
+| `encodeJpeg` 85 | 1,3 s (01/01/2027; antes 2,3 s); 0,8 MB | `djpeg` e `cjpeg` 0,05 s; 0,8 MB |
 | `encodePng` | 6,7 s; 6,2 MB | `sips` 0,6 s; 7,0 MB |
 
-Binário: 1738 KB sem o pacote, 2399 KB com todas as funções (+661 KB). Os tempos são os de depois do acesso em linha aos arrays tipados (`documentation/reference/KNOWN_ISSUES.md` §560).
+Binário: 1738 KB sem o pacote, 2399 KB com todas as funções (+661 KB). Em 01/01/2027: 745 e 1326 KB (+581 KB). Os tempos são os de depois do acesso em linha aos arrays tipados (`documentation/reference/KNOWN_ISSUES.md` §560).

@@ -1,12 +1,20 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.11-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.12-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.11-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.12-beta init meu-app --template app
 ```
+
+## 0.0.12-beta · 2027-01-01
+
+- **`captureWindow()` rápida:** de 1,2 a 1,7 s para 0,16 a 0,29 s, numa janela de 2880×1740 (M1). A placa de vídeo reduz a imagem, e os programas dela se preparam com a tela parada. Medido no macOS; o código
+  é o mesmo nos outros sistemas, mas esta versão ainda não foi conferida no Windows, no Android e no iOS.
+- **`encodeJpeg` umas 3 vezes mais rápido,** com os mesmos bytes na saída, e o pacote `native-image` com 80 KB a menos no programa. Ele usa `native:mem`: no Bun só roda com o preload dos testes do repositório.
+- **Corrigido no compilador:** um cálculo em `background` ou `parallel` podia rodar na versão lenta do código, bastando o programa ter uma variável de módulo que a tarefa não lê. Agora é tão rápido quanto na
+  thread principal.
 
 ## 0.0.11-beta · 2027-01-01
 

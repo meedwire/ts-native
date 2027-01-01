@@ -8852,3 +8852,29 @@ O que reage: o sinal (`className={classe}`), `className={computed(() => up.get()
 - **Só JPEG.** Sem transparência: onde a janela é aberta, sai branco.
 - **Uma janela por chamada:** a que está trabalhando. Fora de um evento, de um timer ou de um efeito de outra janela, é a primeira.
 - **Android x86_64 e ARMv7:** não compila, porque `native:threads` não existe ali.
+
+## 817) Cálculo em thread rodava na versão lenta · 2027-01-01 (CORRIGIDO)
+
+**Visto:** o mesmo `encodeJpeg` levava 153 ms na thread principal e 348 ms em `background`. Prioridade e núcleo da thread eram os mesmos; `sample` com
+`--keep-symbols` mostrou `encodeBlock` na pista numérica de um lado e na versão geral do outro.
+**Causa:** a entrada de uma função da pista espera `_ntsc_num_ready` contar todas as variáveis de módulo publicadas. A thread só refaz as declarações que lê,
+então bastava o programa ter uma variável publicada que a tarefa não lê (todo app tem: a dos sinais do sistema, por exemplo) para a conta nunca fechar.
+**Correção:** o início da thread conta de uma vez as que ela não refaz (`__ntsc_num_absent`). A que ela lê continua contada por quem a publica. Programa sem
+threads não leva nada. Em `ts-native dev` (imagens) fica como era. Teste: `threads.test.ts`, "counts as ready the variables that a thread never makes".
+
+## 818) `captureWindow` levava de 1,2 a 1,7 s · 2027-01-01 (CORRIGIDO)
+
+Página de 2880×1740 para 1600×966, `-O2`, no Mac M1, as duas versões no mesmo programa, uma após a outra:
+
+| | antes | agora |
+|---|---|---|
+| do pedido à imagem | 1199 a 1693 ms | 164 a 289 ms |
+| na linha da tela | 12 a 32 ms | 5 a 16 ms |
+
+- A redução era um laço por ponto da janela na CPU. Agora é o passe `fs_reduce` na GPU, sem shader novo, e só os pontos da imagem final voltam.
+- `encodeJpeg` trabalha em memória direta, com os mesmos bytes na saída: 665 para 200 ms numa imagem cheia de detalhe.
+- O JPEG em thread ganhou o §817.
+- Na primeira captura da vida do app o sistema leva até 0,8 s compilando os programas da GPU: isso passou para quando a tela está parada.
+
+Não provado ainda no Windows nem no Android com a versão nova. **Limite achado no caminho:** com `Int32Array` e índice no lugar de `native:mem`, o mesmo
+codificador fica em 600 ms, e `tabela[i] ?? 0` tira a função inteira da pista numérica ("expression NullishCoalescing").

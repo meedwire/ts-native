@@ -170,6 +170,29 @@ describe("the copy of the program", () => {
     ] as const) expect(reach(declared, read)).toContain(`a task reaches \`${name}\`, which its module computes as it runs`);
   }, 120000);
 
+  test("counts as ready the variables that a thread never makes, or its functions would all run the general version", () => {
+    const source = `import "native:string";
+import { background } from "native:threads";
+import { console } from "native:console";
+const STEP = 2, NAME = "pedido", TITLE = "caixa";
+function here(n: number): number { let sum = 0; for (let i = 0; i < n; i++) sum = (sum + TITLE.charCodeAt(i % 5)) & 0xffff; return sum; }
+function work(n: number): number { let sum = 0; for (let i = 0; i < n; i++) sum = (sum + i * STEP + NAME.charCodeAt(i % 6)) & 0xffff; return sum; }
+console.log(here(9), work(3));
+void background(() => work(1000));
+`;
+    for (const [arch, platform] of [["arm64", "darwin"], ["arm64", "linux"], ["x86_64", "linux"], ["x86_64", "windows"]] as const) {
+      const entry = join(place, `case${made += 1}.ts`);
+      writeFileSync(entry, source);
+      const result = compileToAssembly({ entry, platform, format: platform === "darwin" ? "macho" : platform === "windows" ? "coff" : "elf", arch, artifactMode: "executable", optLevel: "O2" });
+      const assembly = result.success ? result.assembly : result.diagnostics.map((one) => one.message).join("\n");
+      const initializer = /^_?ntsc_threads_init__thread:$([\s\S]*?)^\s*ret/m.exec(assembly)?.[1] ?? assembly.slice(0, 400);
+      const all = Number(/cmp x16, #(\d+)\n\s*b\.ne \.L_num_\d+_early/.exec(assembly)?.[1] ?? /cmpq \$(\d+), _?_?ntsc_num_ready/.exec(assembly)?.[1] ?? 0);
+      const left = Number(/(?:mov x0, #|movq \$)(\d+)(?:, %rax)?\n(?:bl|call) _*ntsc_num_absent__thread/.exec(initializer)?.[1] ?? 0);
+      const own = (initializer.match(/_num_publish_/g) ?? []).length;
+      expect(`${platform} ${arch} ${all > 0 && left > 0 && own > 0} ${left + own - all}`).toBe(`${platform} ${arch} true 0`);
+    }
+  }, 120000);
+
   test("is refused where a thread has no place for it", () => {
     expect(assemblyOf(task, "armv7", "android")).toContain("native:threads does not run on android armv7");
     expect(assemblyOf(task, "x86_64", "android")).toContain("native:threads does not run on android x86_64");

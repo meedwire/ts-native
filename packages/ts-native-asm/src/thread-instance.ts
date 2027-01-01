@@ -50,6 +50,8 @@ export function threadInitLabel(index: number): string {
 export interface ThreadInitStatement {
   /** The symbols that hold a declaration's variable; the other statements have none and never run in a thread. */
   symbols: readonly string[];
+  /** It counts one more variable as ready for the numeric lane. */
+  counted?: boolean;
 }
 
 export interface ThreadIsolationOptions {
@@ -60,6 +62,11 @@ export interface ThreadIsolationOptions {
   tasks: readonly string[];
   /** Top-level statements of `_main`, in the order of their labels. */
   statements: readonly ThreadInitStatement[];
+  /**
+   * The function that counts as ready as many variables as x0 (%rax) says. A thread does not make the variables that it never reads, and the lane waits for
+   * all of them: without this a program with one such variable would run the general version of every function in its threads.
+   */
+  absent?: string;
   /** Functions that a thread calls in the program itself, over the C ABI, because they touch only what is locked. */
   shared: ReadonlySet<string>;
   /** Functions that end the program for an error that nobody caught: every task runs inside a `try`, so a thread's copy only stops. */
@@ -421,6 +428,7 @@ class Isolation {
     for (const task of tasks) this.visitFunction(this.function(this.symbol(task)).name, "");
     // The entry's own prologue and end, then the declarations the copy reads, until nothing new appears.
     if (loop) this.visitEntry(this.entries[0]!);
+    if (loop && this.options.absent !== undefined) this.visitFunction(this.function(this.options.absent).name, "");
     for (let again = true; again;) {
       again = false;
       this.entries.forEach((entry, which) => {
@@ -474,9 +482,11 @@ class Isolation {
       for (const part of parts) out.push(`bl ${part.name}`);
       out.push("ldp x29, x30, [sp], #16", "ret");
     }
-    for (const { entry: { main, marks }, included, name: label } of parts) {
+    for (const { entry: { main, marks, statements }, included, name: label } of parts) {
       out.push(this.codeAlignment(), `${label}:`);
       this.copy(main.start + 1, marks[0]!, out);
+      const left = this.options.absent === undefined ? 0 : statements.filter((statement, index) => statement.counted === true && !included.has(index)).length;
+      if (left > 0) out.push(...this.options.arch === "arm64" ? [`mov x0, #${left}`, `bl ${this.options.absent}${this.suffix}`] : [`movq $${left}, %rax`, `call ${this.options.absent}${this.suffix}`]);
       for (const index of [...included].sort((a, b) => a - b)) this.copy(marks[index]!, marks[index + 1]!, out);
       this.copy(marks.at(-1)!, main.end, out);
     }
