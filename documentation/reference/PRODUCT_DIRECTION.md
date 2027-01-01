@@ -100,10 +100,7 @@ Regra para IA:
 ## 7) Backends gráficos
 - Renderização nativa é um objetivo oficial do produto.
 - A stack de render deve ser desacoplada do core da linguagem.
-- Backends previstos:
-  - Metal
-  - Vulkan
-  - OpenGL
+- Backends: Metal, Vulkan e Direct3D 12 (`packages/native-webgpu`). OpenGL não.
 
 Direção arquitetural:
 - `ts-native-ui` deve depender de abstrações de render;

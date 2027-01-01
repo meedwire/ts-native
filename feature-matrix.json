@@ -1198,7 +1198,7 @@
     {
       "id": "tagged_template_basic",
       "feature": "Tagged template com acesso a strings e strings.raw",
-      "status": "partial",
+      "status": "supported",
       "mode": "run",
       "fixture": "fixtures/checks/language/tagged_template_basic.ts",
       "assertions": {
@@ -3489,7 +3489,7 @@
     },
     {
       "id": "ts_native_app_router_v1",
-      "feature": "tsNativeAppRouter V1: descoberta file-based, validação de manifestos e surface pública de navegação via ts-native-ui (push/replace/back/preload/params)",
+      "feature": "tsNativeAppRouter: descoberta das páginas de app/, com o que é recusado, e a navegação de ts-native-ui; falta [...rest].tsx e o tipo dos parâmetros pela rota (documentation/guide/routes.md)",
       "status": "partial",
       "mode": "compile",
       "fixture": "fixtures/checks/ts-native-ui/ts_native_app_router_minimal.ts",
@@ -42975,6 +42975,153 @@
           "aborted before AbortError",
           "an error of the callback RangeError",
           "LOCKS_ONE_PROCESS_DONE"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_performance_entries",
+      "feature": "performance.mark/measure sem limite de entradas, na ordem do tempo, com limpeza por nome e marca desconhecida que lança",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-performance/native_performance_entries.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "6 mark start, mark middle, mark end, mark end",
+          "measure all, measure tail mark end, mark end true",
+          "in order true true",
+          "unknown mark true",
+          "mark start, mark middle 4",
+          "measure tail",
+          "0"
+        ],
+        "stdoutIncludes": [
+          "0"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_performance_entries_o2",
+      "feature": "entradas do performance em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-performance/native_performance_entries.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "6 mark start, mark middle, mark end, mark end",
+          "measure all, measure tail mark end, mark end true",
+          "in order true true",
+          "unknown mark true",
+          "mark start, mark middle 4",
+          "measure tail",
+          "0"
+        ],
+        "stdoutIncludes": [
+          "0"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "native_json_stringify_not_finite",
+      "feature": "JSON.stringify de NaN e infinitos em campo, lista e raiz vira null",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-json/native_json_stringify_not_finite.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "{\"a\":1,\"n\":null,\"i\":null,\"m\":null,\"z\":0,\"l\":[null,1,null]}",
+          "{",
+          " \"a\": 1,",
+          " \"n\": null,",
+          " \"i\": null,",
+          " \"m\": null,",
+          " \"z\": 0,",
+          " \"l\": [",
+          "  null,",
+          "  1,",
+          "  null",
+          " ]",
+          "}",
+          "null {\"value\":null,\"unit\":\"C\"} [{\"v\":null},{\"v\":0.3333333333333333}]"
+        ],
+        "stdoutIncludes": [
+          "null {\"value\":null,\"unit\":\"C\"} [{\"v\":null},{\"v\":0.3333333333333333}]"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "native_json_stringify_not_finite_o2",
+      "feature": "stringify de NaN e infinitos em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-json/native_json_stringify_not_finite.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "{\"a\":1,\"n\":null,\"i\":null,\"m\":null,\"z\":0,\"l\":[null,1,null]}",
+          "{",
+          " \"a\": 1,",
+          " \"n\": null,",
+          " \"i\": null,",
+          " \"m\": null,",
+          " \"z\": 0,",
+          " \"l\": [",
+          "  null,",
+          "  1,",
+          "  null",
+          " ]",
+          "}",
+          "null {\"value\":null,\"unit\":\"C\"} [{\"v\":null},{\"v\":0.3333333333333333}]"
+        ],
+        "stdoutIncludes": [
+          "null {\"value\":null,\"unit\":\"C\"} [{\"v\":null},{\"v\":0.3333333333333333}]"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "tagged_template_length",
+      "feature": "length e raw de tagged template iguais aos do JavaScript",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/tagged_template_length.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 a1b 2 4",
+          "[x\\n]1[y\\t]2[z] 3 3",
+          "[only] 1 1 true true"
+        ],
+        "stdoutIncludes": [
+          "[only] 1 1 true true"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "tagged_template_length_o2",
+      "feature": "length e raw de tagged template em O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/tagged_template_length.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "1 a1b 2 4",
+          "[x\\n]1[y\\t]2[z] 3 3",
+          "[only] 1 1 true true"
+        ],
+        "stdoutIncludes": [
+          "[only] 1 1 true true"
         ]
       },
       "optLevel": "O2",

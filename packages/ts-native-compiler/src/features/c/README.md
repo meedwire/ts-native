@@ -32,6 +32,6 @@ Não aparece no módulo: função variádica (`printf`, `open`), sem protótipo,
 ## Medidas (2026-12-23, macOS arm64, máquina ocupada)
 
 - **Chamada**, melhor de duas rodadas: `getpid` 11 ns (10 por `native:ffi`), `zlibVersion` 75, `malloc` e `free` 107, `strtol` 151, `strlen` com texto montado 218.
-- **Memória:** num executável de terminal não há coletor. Texto e `ptr` que uma chamada devolve ficam até o fim do programa; em `--artifact=shared`, o coletor os leva.
+- **Memória:** o texto que uma chamada devolve é copiado para o heap do programa, e o coletor o leva, em executável e em biblioteca. O `ptr` é só um endereço: o que o C alocou continua com quem chama.
 - **Tipos:** ler um cabeçalho pela primeira vez leva de 0,2 a 3 s; depois, até 22 ms. `mach/mach.h`, o maior medido, são 121 KB para o editor.
 - **Verificado:** `c_call` em macOS arm64 e x86_64 (Rosetta) e no emulador Android arm64. No iOS, só compila e liga.

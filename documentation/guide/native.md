@@ -133,7 +133,7 @@ export function compartilhar(texto: string): void {
 }
 ```
 
-Um exemplo inteiro, com a bateria lida nos dois sistemas: `examples/battery`.
+Um exemplo inteiro, com a bateria lida no macOS, no Android e no iOS: `examples/battery`.
 
 Para abrir outra tela do Android e receber a resposta, `startForResult` no lugar de `activity.startActivityForResult`:
 
@@ -317,8 +317,8 @@ Limites: dentro de um grupo translúcido (`opacity`) a vista não é cortada, e 
 
 ## Opcional: um arquivo em Swift ou Kotlin
 
-O caminho normal é só TypeScript, como em tudo acima. Um arquivo destes é uma opção para três casos: o código já existe, a API só existe em Swift, ou o Android pede uma **classe abstrata**, que o TypeScript ainda não estende (`WebViewClient`,
-`BroadcastReceiver`). O arquivo fica na pasta do projeto e é importado como um módulo. A CLI o compila com o app.
+O caminho normal é só TypeScript, como em tudo acima. Um arquivo destes é uma opção para dois casos: o código já existe, ou a API só existe em Swift. Quando o Android pede uma classe sua (`WebViewClient`, `BroadcastReceiver`), é
+`android:extends/<classe>` que a escreve, e o programa continua só em TypeScript. O arquivo fica na pasta do projeto e é importado como um módulo. A CLI o compila com o app.
 
 `OuvintePagina.kt`:
 

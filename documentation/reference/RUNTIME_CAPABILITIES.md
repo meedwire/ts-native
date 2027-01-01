@@ -83,7 +83,7 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
 - Regra:
   - a feature atua como gate semântico para métodos/propriedade suportados em `string` primitiva;
   - o caminho canônico deve ser reescrito para `__ntsc_string_*`, evitando lookup dinâmico por nome nos casos suportados;
-  - posições e `length` em unidades UTF-16, como no JavaScript (KNOWN_ISSUES §260 e §433); cobre `length`, `charCodeAt`, `charAt`, `slice`, `substring`, `indexOf`, `lastIndexOf`, `startsWith`, `endsWith`, `includes`.
+  - posições e `length` em unidades UTF-16, como no JavaScript (KNOWN_ISSUES §260 e §433); cobre a API de string do JavaScript, e as partes Unicode (maiúsculas, `normalize`, pontos de código) são capacidades próprias.
 
 ## `native:json`
 - Capabilities suportadas:
@@ -111,9 +111,9 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
 - Capabilities suportadas:
   - `hasAsync`
 - Regra:
-  - a feature é de linguagem e não injeta runtime próprio por `runtimeEntries`;
+  - a feature é de linguagem, sem import; o agendador, os geradores e as microtarefas entram pelos `runtimeEntries` do contrato dela, cada um só para quem usa;
   - o manifest marca `hasAsync` quando a IR contém `__ntsc_async_alloc_frame`, `__ntsc_frame_load` ou `__ntsc_frame_store`;
-  - o subset estável atual cobre coroutine frame stackless com `await` em statement top-level de função async.
+  - a função vira um coroutine frame stackless, com `await` em qualquer ponto do corpo.
 
 ## `native:threads`
 - Capabilities suportadas:
@@ -149,7 +149,7 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
   - a feature só é ativada por import explícito de `native:timers`; `setTimeout`/`setInterval` globais continuam fora do contrato e falham na compilação sem import;
   - a presença da feature injeta o runtime TS de callbacks, escrito em TS (`packages/ts-native-compiler/src/features/timers/runtime/`);
   - a API pública V1 é `NativeTimeout`, `setTimeout`, `clearTimeout`, `setInterval` e `clearInterval`;
-  - o kernel nativo usa TimerThread interna POSIX/Darwin/Android, mutex, condvar, clock monotônico e min-heap por deadline; essa thread não armazena closures TS, não aloca heap TS e nunca chama callback TS;
+  - o kernel nativo usa TimerThread interna POSIX/Darwin/Android, mutex, condvar, `CLOCK_REALTIME` e min-heap por deadline; essa thread não armazena closures TS, não aloca heap TS e nunca chama callback TS;
   - callbacks ficam em tabela TS por `id` e são drenados somente no runtime thread: `__ntsc_timers_run_until_idle()` no executável de terminal, `__ntsc_timers_drain_turn()` no tique do host (até 8 ms por tique; o resto fica na fila e acorda o host de novo, `KNOWN_ISSUES` §557);
   - executáveis mantêm o processo vivo até não haver timers ativos; artifacts `shared`/UI não bloqueiam o construtor e dependem do host waiter para acordar `ntui_tick`;
   - `reserve` e `arm` são intrínsecos separados para impedir corrida de `delay=0` antes de o callback entrar na tabela TS.
@@ -191,7 +191,7 @@ O compilador constrói um `RuntimeCapabilityManifest` em duas fases:
 
 ## Regras do runtime core canônico
 - Programa sem `ObjectLiteral/ArrayLiteral/Closure/NewError/MemberAccess/OptionalChain` não deve arrastar helpers do heap core.
-- `__ntsc_get_property` e `__ntsc_get_index` só devem ser emitidos quando o fallback dinâmico for realmente necessário.
+- `ntsc_get_property` e `ntsc_get_index` só devem ser emitidos quando o fallback dinâmico for realmente necessário.
 - Descritores de shape devem ser emitidos uma vez por layout estável observado no programa.
 
 ## Regras de manutenção

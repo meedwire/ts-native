@@ -101,7 +101,7 @@ passo, `scripts/ui-chrome.ts` monta no Chrome os mesmos elementos com o mesmo CS
 Com a máquina carregada, a foto do Chrome pode sair antes de ele pintar tudo. Quando as cores diferem, só a foto dele é repetida (até 4 vezes); a do motor não, então defeito do motor continua
 acusado. A linha `late` diz a tela, e o resumo conta quantas foram.
 
-A régua de CSS (`fixtures/screens/css-conformance`, 239 casos) usa valores medidos no Chrome e roda em `test:ui`.
+A régua de CSS (`fixtures/screens/css-conformance`) usa valores medidos no Chrome e roda em `test:ui`.
 
 ## 5. Num sistema de verdade
 

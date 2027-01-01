@@ -13,7 +13,7 @@ Arquivo por arquivo: [mapa dos módulos](TS_NATIVE_UI_MODULE_MAP.md). Partes com
 | Pergunta | Resposta |
 | --- | --- |
 | Onde está a tela? | Na tabela de nós: 64 bytes por caixa, em ordem de documento |
-| Onde está a aparência? | Na tabela de estilos: 256 bytes por estilo distinto, dividido por todos os elementos iguais |
+| Onde está a aparência? | Na tabela de estilos: 264 bytes por estilo distinto, dividido por todos os elementos iguais |
 | O que o coletor vê? | O que o app criou (JSX, sinais) e os lugares vivos da seção 4. Não as caixas, textos, linhas ou quads |
 | O que fica do quadro anterior? | Nada do desenho. Cada quadro é pintado inteiro a partir das tabelas, só na parte visível |
 | O que é incremental, então? | A composição (só o componente que leu o sinal) e o layout (só até onde a diferença chega) |
@@ -61,7 +61,7 @@ thread da interface, no começo desse quadro. O host não tem código para isso,
 
 ## 3. Compilação
 
-1. `cli.ts compile <entrada>` descobre o provider pelo `package.json` do `ts-native-ui-engine` (`nativeCompiler.virtualModuleProvider`). O
+1. `cli.ts compile <entrada>` descobre o provider pelo `package.json` do `ts-native-ui-app` (`nativeCompiler.virtualModuleProvider`). O
    compilador não conhece o nome do framework; o contrato está em [ARCHITECTURE.md](ARCHITECTURE.md).
 2. `program.ts` (`ts-native-ui-app`) escreve UM módulo: importa as páginas de `app/` (ou o componente exportado), junta os CSS importados
    para no CSS que o motor ignoraria (`check-css.ts`, com arquivo e linha; §695 de KNOWN_ISSUES) e os LÊ ali mesmo (`write-sheet.ts`: o app leva tabelas, e não o texto; `ready-sheet.ts` as relê), assa as fontes de `@font-face`, embute os SVG citados e gera as funções que o host chama (`nativeRenderFrame` no Android,
@@ -86,7 +86,7 @@ margens automáticas é repartida em unidades inteiras, sem perder nenhuma: por 
 | Tabela | Arquivo | Registro | Quem escreve | Quem lê |
 | --- | --- | --- | --- | --- |
 | Nós | `tables.ts` | 64 B por caixa: estilo, texto, tamanho da subárvore, distância ao pai, posição, medidas | `compose`, `tree`, `layout` | `layout`, `paint`, `scroll`, `screen` |
-| Estilos | `tables.ts`, escrita em `styles.ts` | 256 B por estilo distinto | `styles`, `transitions`, `keyframes` | `layout`, `paint` |
+| Estilos | `tables.ts`, escrita em `styles.ts` | 264 B por estilo distinto | `styles`, `transitions`, `keyframes` | `layout`, `paint` |
 | Textos e pedaços | `text.ts` | 32 B por texto, 16 B por pedaço entre quebras possíveis | `text` | `layout`, `paint` |
 | Fragmentos | `fragments.ts` | uma linha de um texto ou parte de uma caixa em linha | `layout` | `paint`, `scroll` |
 | Glifos | `ink.ts` | 32 B por letra, tamanho e parte de px: o quad dela e onde está na folha | `ink` | `paint` |
@@ -293,6 +293,10 @@ captureWindow ─► QuadWindow.paint ─► record numa textura ─► copyText
 
 ### Parâmetros e guardas de uma rota
 
+O que o app usa está em `documentation/guide/routes.md`.
+
+- **Qual página** (`routeAt`, em `routes.tsx`): de todas em que o endereço cabe, a que tem a parte escrita antes da parte aberta, da esquerda para a direita, qualquer que seja a ordem dos arquivos.
+  `cleanPath` (`router.ts`) já tirou `.` e `..` do endereço.
 - **Parâmetros** (`paramsAfter` e `setRouteParam`, em `router.ts`; as partes abertas vêm de `RouteHost.paramsOf`): `useParams` e `useLocalSearchParams` dão, pelo nome que têm no endereço, as partes abertas (`/terminal/[terminalId]`) e a consulta, já
   decodificadas. Com o mesmo nome nos dois, fica o do caminho. O que está malformado (`100%`) chega como está. `usePathname`, `useSegments` e o histórico continuam com o endereço como foi escrito.
 - **Guardas:** `Stack.Protected` diz o que está aberto quando o layout roda, e ele só roda de novo no quadro seguinte. Se algo mudou no mesmo passo (`hasChangedWatchers`) e o endereço pedido está
@@ -437,7 +441,7 @@ Só o app cujo texto importa `native-background`, ou que depende dele e usa `nav
 4. **O que se vê por cima recebe o toque.** Pintura e busca usam o mesmo percurso.
 5. **Trabalho segue a mudança.** Teste de custo conta nós escritos e caixas arrumadas (`expectWorkToRespect`), não tempo.
 6. **Nenhum nome de UI no compilador nem em `native-webgpu`.**
-7. **Uma página por processo.** As tabelas são do módulo; duas janelas pedem outro desenho.
+7. **As tabelas são uma só por processo.** Cada janela tem um pedaço delas e só uma trabalha por vez (§9.1).
 
 ## 12. Onde procurar um defeito
 

@@ -1,6 +1,6 @@
 import {
-  __ntsc_number_ge_native,
   __ntsc_number_sub_native,
+  __ntsc_perf_append,
   __ntsc_perf_now_value,
   __ntsc_perf_time_origin,
   type __NtscPerformanceEntry,
@@ -16,244 +16,126 @@ type __NtscPerformanceList = {
   ) => __NtscPerformanceEntry[];
 };
 
-let __ntsc_perf_mark_count = 0;
-let __ntsc_perf_mark_name_0 = "";
-let __ntsc_perf_mark_name_1 = "";
-let __ntsc_perf_mark_time_0 = 0;
-let __ntsc_perf_mark_time_1 = 0;
+/** What was measured and not cleared, by `startTime`. */
+let __ntsc_perf_entries: __NtscPerformanceEntry[] = [];
+/** What came since the observer was last told. Only kept while one observes. */
+let __ntsc_perf_news: __NtscPerformanceEntry[] = [];
 
-let __ntsc_perf_entry_count = 0;
-let __ntsc_perf_entry_name_0 = "";
-let __ntsc_perf_entry_name_1 = "";
-let __ntsc_perf_entry_type_0 = "";
-let __ntsc_perf_entry_type_1 = "";
-let __ntsc_perf_entry_start_0 = 0;
-let __ntsc_perf_entry_start_1 = 0;
-let __ntsc_perf_entry_duration_0 = 0;
-let __ntsc_perf_entry_duration_1 = 0;
-
-let __ntsc_perf_notify_pending = 0;
 let __ntsc_perf_observer_active = 0;
+/** 1 from an entry on, until the observer is told. */
+let __ntsc_perf_notify_pending = 0;
 let __ntsc_perf_observer_cb:
   | ((list: __NtscPerformanceList, observer: unknown) => void)
   | undefined = undefined;
 let __ntsc_perf_observer_ref: unknown = undefined;
 
-function __ntsc_perf_find_mark(name: string): number {
-  if (__ntsc_perf_mark_count > 0 && __ntsc_perf_mark_name_0 === name) {
-    return __ntsc_perf_mark_time_0;
+/** The time of the last mark with this name. */
+function __ntsc_perf_time_of_mark(name: string): number {
+  let i = __ntsc_perf_entries.length - 1;
+  while (i >= 0) {
+    const entry = __ntsc_perf_entries[i] as __NtscPerformanceEntry;
+    if (entry.entryType === "mark" && entry.name === name) return entry.startTime;
+    i = i - 1;
   }
-  if (__ntsc_perf_mark_count > 1 && __ntsc_perf_mark_name_1 === name) {
-    return __ntsc_perf_mark_time_1;
-  }
-  return -1;
+  throw new Error("performance.measure: no mark is named " + name);
 }
 
-function __ntsc_perf_set_mark(name: string, t: number) {
-  if (__ntsc_perf_mark_count <= 0) {
-    __ntsc_perf_mark_name_0 = name;
-    __ntsc_perf_mark_time_0 = t;
-    __ntsc_perf_mark_count = 1;
-    return;
+function __ntsc_perf_push_entry(entry: __NtscPerformanceEntry): void {
+  // A measure starts before what is already there: it goes to its place.
+  __ntsc_perf_append(__ntsc_perf_entries, entry);
+  let i = __ntsc_perf_entries.length - 1;
+  while (i > 0) {
+    const before = __ntsc_perf_entries[i - 1] as __NtscPerformanceEntry;
+    if (before.startTime <= entry.startTime) break;
+    __ntsc_perf_entries[i] = before;
+    i = i - 1;
   }
-  if (__ntsc_perf_mark_name_0 === name) {
-    __ntsc_perf_mark_time_0 = t;
-    return;
-  }
-  if (__ntsc_perf_mark_count === 1) {
-    __ntsc_perf_mark_name_1 = name;
-    __ntsc_perf_mark_time_1 = t;
-    __ntsc_perf_mark_count = 2;
-    return;
-  }
-  if (__ntsc_perf_mark_name_1 === name) {
-    __ntsc_perf_mark_time_1 = t;
-    return;
-  }
-  __ntsc_perf_mark_name_1 = name;
-  __ntsc_perf_mark_time_1 = t;
-}
-
-function __ntsc_perf_push_entry(
-  name: string,
-  entryType: string,
-  startTime: number,
-  duration: number,
-) {
-  if (__ntsc_perf_entry_count <= 0) {
-    __ntsc_perf_entry_name_0 = name;
-    __ntsc_perf_entry_type_0 = entryType;
-    __ntsc_perf_entry_start_0 = startTime;
-    __ntsc_perf_entry_duration_0 = duration;
-    __ntsc_perf_entry_count = 1;
-  } else {
-    __ntsc_perf_entry_name_1 = name;
-    __ntsc_perf_entry_type_1 = entryType;
-    __ntsc_perf_entry_start_1 = startTime;
-    __ntsc_perf_entry_duration_1 = duration;
-    __ntsc_perf_entry_count = 2;
-  }
+  __ntsc_perf_entries[i] = entry;
+  if (__ntsc_perf_observer_active === 0) return;
+  __ntsc_perf_append(__ntsc_perf_news, entry);
   __ntsc_perf_notify_pending = 1;
 }
 
-function __ntsc_perf_entry_obj_0(): __NtscPerformanceEntry {
-  return {
-    name: __ntsc_perf_entry_name_0,
-    entryType: __ntsc_perf_entry_type_0,
-    startTime: __ntsc_perf_entry_start_0,
-    duration: __ntsc_perf_entry_duration_0,
-  };
-}
-
-function __ntsc_perf_entry_obj_1(): __NtscPerformanceEntry {
-  return {
-    name: __ntsc_perf_entry_name_1,
-    entryType: __ntsc_perf_entry_type_1,
-    startTime: __ntsc_perf_entry_start_1,
-    duration: __ntsc_perf_entry_duration_1,
-  };
-}
-
-function __ntsc_perf_get_entries_all(): __NtscPerformanceEntry[] {
-  if (__ntsc_perf_entry_count <= 0) return [];
-  if (__ntsc_perf_entry_count === 1) return [__ntsc_perf_entry_obj_0()];
-  return [__ntsc_perf_entry_obj_0(), __ntsc_perf_entry_obj_1()];
-}
-
-function __ntsc_perf_get_entries_by_type(
-  entryType: string,
+function __ntsc_perf_pick(
+  from: __NtscPerformanceEntry[],
+  name: string | undefined,
+  entryType: string | undefined,
 ): __NtscPerformanceEntry[] {
-  if (__ntsc_perf_entry_count <= 0) return [];
-  if (__ntsc_perf_entry_count === 1) {
-    return __ntsc_perf_entry_type_0 === entryType
-      ? [__ntsc_perf_entry_obj_0()]
-      : [];
+  const out: __NtscPerformanceEntry[] = [];
+  let i = 0;
+  while (i < from.length) {
+    const entry = from[i] as __NtscPerformanceEntry;
+    if ((name === undefined || entry.name === name) && (entryType === undefined || entry.entryType === entryType)) __ntsc_perf_append(out, entry);
+    i = i + 1;
   }
-  if (
-    __ntsc_perf_entry_type_0 === entryType &&
-    __ntsc_perf_entry_type_1 === entryType
-  ) {
-    return [__ntsc_perf_entry_obj_0(), __ntsc_perf_entry_obj_1()];
-  }
-  if (__ntsc_perf_entry_type_0 === entryType) return [__ntsc_perf_entry_obj_0()];
-  if (__ntsc_perf_entry_type_1 === entryType) return [__ntsc_perf_entry_obj_1()];
-  return [];
+  return out;
 }
 
-function __ntsc_perf_get_entries_by_name(
-  name: string,
-  entryType?: string,
-): __NtscPerformanceEntry[] {
-  if (entryType) {
-    return __ntsc_perf_get_entries_by_type(entryType);
+function __ntsc_perf_clear(entryType: string, name: string | undefined): void {
+  const left: __NtscPerformanceEntry[] = [];
+  let i = 0;
+  while (i < __ntsc_perf_entries.length) {
+    const entry = __ntsc_perf_entries[i] as __NtscPerformanceEntry;
+    if (entry.entryType !== entryType || (name !== undefined && entry.name !== name)) __ntsc_perf_append(left, entry);
+    i = i + 1;
   }
-  if (__ntsc_perf_entry_count <= 0) return [];
-  if (__ntsc_perf_entry_count === 1) {
-    return __ntsc_perf_entry_name_0 === name
-      ? [__ntsc_perf_entry_obj_0()]
-      : [];
-  }
-  if (
-    __ntsc_perf_entry_name_0 === name &&
-    __ntsc_perf_entry_name_1 === name
-  ) {
-    return [__ntsc_perf_entry_obj_0(), __ntsc_perf_entry_obj_1()];
-  }
-  if (__ntsc_perf_entry_name_0 === name) return [__ntsc_perf_entry_obj_0()];
-  if (__ntsc_perf_entry_name_1 === name) return [__ntsc_perf_entry_obj_1()];
-  return [];
+  __ntsc_perf_entries = left;
 }
 
-function __ntsc_perf_api_mark(name: string) {
-  const t = __ntsc_perf_now_value();
-  __ntsc_perf_set_mark(name, t);
-  __ntsc_perf_push_entry(name, "mark", t, 0);
+function __ntsc_perf_api_mark(name: string): void {
+  __ntsc_perf_push_entry({ name, entryType: "mark", startTime: __ntsc_perf_now_value(), duration: 0 });
 }
 
 function __ntsc_perf_api_measure(
   name: string,
   startMark?: string,
   endMark?: string,
-) {
-  let start = 0;
-  if (startMark) {
-    const foundStart = __ntsc_perf_find_mark(startMark);
-    if (__ntsc_number_ge_native(foundStart, 0)) start = foundStart;
-  }
-  let end = __ntsc_perf_now_value();
-  if (endMark) {
-    const foundEnd = __ntsc_perf_find_mark(endMark);
-    if (__ntsc_number_ge_native(foundEnd, 0)) end = foundEnd;
-  }
-  __ntsc_perf_push_entry(
-    name,
-    "measure",
-    start,
-    __ntsc_number_sub_native(end, start),
-  );
+): void {
+  const end = endMark === undefined ? __ntsc_perf_now_value() : __ntsc_perf_time_of_mark(endMark);
+  const start = startMark === undefined ? 0 : __ntsc_perf_time_of_mark(startMark);
+  __ntsc_perf_push_entry({ name, entryType: "measure", startTime: start, duration: __ntsc_number_sub_native(end, start) });
 }
 
-function __ntsc_perf_api_clear_marks(name?: string) {
-  if (!name) {
-    __ntsc_perf_mark_count = 0;
-    __ntsc_perf_mark_name_0 = "";
-    __ntsc_perf_mark_name_1 = "";
-    return;
-  }
-  if (__ntsc_perf_mark_name_0 === name) __ntsc_perf_mark_name_0 = "";
-  if (__ntsc_perf_mark_name_1 === name) __ntsc_perf_mark_name_1 = "";
+function __ntsc_perf_api_clear_marks(name?: string): void {
+  __ntsc_perf_clear("mark", name);
 }
 
-function __ntsc_perf_api_clear_measures(_name?: string) {
-  __ntsc_perf_entry_count = 0;
+function __ntsc_perf_api_clear_measures(name?: string): void {
+  __ntsc_perf_clear("measure", name);
 }
 
 function __ntsc_perf_api_get_entries(): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_all();
+  return __ntsc_perf_pick(__ntsc_perf_entries, undefined, undefined);
 }
 
 function __ntsc_perf_api_get_entries_by_type(
   entryType: string,
 ): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_by_type(entryType);
+  return __ntsc_perf_pick(__ntsc_perf_entries, undefined, entryType);
 }
 
 function __ntsc_perf_api_get_entries_by_name(
   name: string,
   entryType?: string,
 ): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_by_name(name, entryType);
+  return __ntsc_perf_pick(__ntsc_perf_entries, name, entryType);
 }
 
-function __ntsc_perf_observe(_options?: unknown) {
+function __ntsc_perf_observe(_options?: unknown): void {
   __ntsc_perf_observer_active = 1;
 }
 
-function __ntsc_perf_disconnect() {
+function __ntsc_perf_disconnect(): void {
   __ntsc_perf_observer_active = 0;
+  __ntsc_perf_news = [];
   __ntsc_perf_observer_cb = undefined;
   __ntsc_perf_observer_ref = undefined;
 }
 
 function __ntsc_perf_take_records(): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_all();
-}
-
-function __ntsc_perf_list_get_entries(): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_all();
-}
-
-function __ntsc_perf_list_get_entries_by_type(
-  entryType: string,
-): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_by_type(entryType);
-}
-
-function __ntsc_perf_list_get_entries_by_name(
-  name: string,
-  entryType?: string,
-): __NtscPerformanceEntry[] {
-  return __ntsc_perf_get_entries_by_name(name, entryType);
+  const news = __ntsc_perf_news;
+  __ntsc_perf_news = [];
+  return news;
 }
 
 export function PerformanceObserver(
@@ -269,17 +151,23 @@ export function PerformanceObserver(
   return observer;
 }
 
+function __ntsc_perf_notify(): void {
+  if (!__ntsc_perf_observer_cb) return;
+  const news = __ntsc_perf_take_records();
+  if (news.length === 0) return;
+  const list: __NtscPerformanceList = {
+    getEntries: () => __ntsc_perf_pick(news, undefined, undefined),
+    getEntriesByType: (entryType: string) => __ntsc_perf_pick(news, undefined, entryType),
+    getEntriesByName: (name: string, entryType?: string) => __ntsc_perf_pick(news, name, entryType),
+  };
+  __ntsc_perf_observer_cb(list, __ntsc_perf_observer_ref);
+}
+
+/** Runs in every loop, those of the allocator included: it allocates nothing before it knows that there is news, and says so first. */
 export function __ntsc_performance_tick() {
   if (__ntsc_perf_notify_pending === 0) return;
   __ntsc_perf_notify_pending = 0;
-  if (__ntsc_perf_observer_active === 0) return;
-  if (!__ntsc_perf_observer_cb) return;
-  const list: __NtscPerformanceList = {
-    getEntries: __ntsc_perf_list_get_entries,
-    getEntriesByType: __ntsc_perf_list_get_entries_by_type,
-    getEntriesByName: __ntsc_perf_list_get_entries_by_name,
-  };
-  __ntsc_perf_observer_cb(list, __ntsc_perf_observer_ref);
+  __ntsc_perf_notify();
 }
 
 function __ntsc_perf_api_now() {

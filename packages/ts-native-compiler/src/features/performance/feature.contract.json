@@ -17,11 +17,14 @@
   ],
   "fixtures": [
     "fixtures/checks/native-performance/native_performance_basic.ts",
+    "fixtures/checks/native-performance/native_performance_entries.ts",
     "fixtures/checks/native-performance/native_performance_measure_smoke.ts",
     "fixtures/checks/runtime-core/runtime_minimal_performance_now.ts"
   ],
   "matrixIds": [
     "native_performance_basic",
+    "native_performance_entries",
+    "native_performance_entries_o2",
     "runtime_minimal_performance_now"
   ],
   "tests": [

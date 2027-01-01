@@ -65,7 +65,6 @@ vault/
 
 `cli.ts` concatena em `clangArgs` quando ele mesmo linka (macOS, iOS, Linux).
 
-**Android é a exceção que importa:** lá quem linka o `.s` é o `CMakeLists.txt`
-do app, não o CLI. Para aquele alvo o requisito precisa sair em forma legível
-por CMake — ainda não implementado; hoje o Android continua declarando suas
-bibliotecas em `find_library`/`target_link_libraries`.
+No Android quem linka o `.s` é o `CMakeLists.txt` do app: o compilador escreve os
+requisitos em `<programa>.link.json`, ao lado do programa, e o CMake do host lê dali
+(`packages/ts-native-ui-android/host/app/CMakeLists.txt`).

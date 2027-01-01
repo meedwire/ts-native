@@ -52,7 +52,7 @@ ciclo (o check cobra). Arquivo de outro pacote que não é módulo (host, fonte)
 ## 2.2) WebGPU (`native-webgpu`, `ts-native-ui-gpu`)
 
 `packages/native-webgpu` é WebGPU para o ts-native (tradutor WGSL→MSL/SPIR-V/HLSL; Metal, Vulkan e Direct3D 12) e **não conhece a UI**: nenhuma
-menção a `ntui`/`ts-native-ui` ali. Quem usa é `packages/ts-native-ui-gpu`, o ÚNICO renderer da UI nos três sistemas. Não reintroduzir OpenGL nem
+menção a `ntui`/`ts-native-ui` ali. Quem usa é `packages/ts-native-ui-gpu`, o ÚNICO renderer da UI nos quatro sistemas (macOS, iOS, Android e Windows). Não reintroduzir OpenGL nem
 desenho no host. Antes de mexer, leia `documentation/reference/WEBGPU_BACKEND.md`. Mudou o tradutor, um backend ou `quad-shader.ts`:
 `bun test --preload ./scripts/dev/bun-engine-preload.ts ./packages/native-webgpu ./packages/ts-native-ui-gpu` (os testes de Vulkan rodam com um aparelho ou emulador no `adb`).
 
@@ -78,7 +78,7 @@ O lugar de cada coisa está em `documentation/governance/STANDARDS.md`; `bun run
     - `documentation/reference/KNOWN_ISSUES.md`
 - Para `packages/ts-native-compiler/src/llvm/emitter/*`, respeitar os contratos de `packages/ts-native-compiler/src/llvm/emitter/README.md`.
 - Para tarefas que toquem `packages/ts-native-ui*/**`, hosts ou testes de cena, ler antes `documentation/reference/TS_NATIVE_UI_API_FLOW.md`; e o do assunto: `TS_NATIVE_UI_SCROLL_FLOW.md` (rolagem), `TS_NATIVE_UI_TEXT_FLOW.md` (texto, fonte), `TS_NATIVE_UI_IMAGE_FLOW.md`, `TS_NATIVE_UI_INPUT_FLOW.md` (campo e teclado).
-- Mudança visual ou de layout começa por um teste que falha: fixture `run` de cena (posição, tamanho, fluxo, crescimento ao entrar filho, custo com `expectWork`) ou tela em `fixtures/screens/<nome>/screens.json`, comparada ao Chrome. Captura de tela é diagnóstico, não aceite.
+- Mudança visual ou de layout começa por um teste que falha: fixture `run` de cena (posição, tamanho, fluxo, crescimento ao entrar filho, custo com `expectWorkToRespect`) ou tela em `fixtures/screens/<nome>/screens.json`, comparada ao Chrome. Captura de tela é diagnóstico, não aceite.
 - Teste de UI no dia a dia: `bun run test:ui` (Bun, sem compilar; ver §5). Fixture nova de UI `mode: run` entra sozinha nesse ciclo; se ela diverge no Bun por semântica legítima, registre em `scripts/dev/bun-engine-native-only.json` com o motivo.
 - Para a API de testes de cena, seguir `documentation/reference/SCENE_TEST_API.md`: o fluxo `.tsx -> compile -> lower -> emit -> createScene -> layout/paint/hit -> assertions/actions` deve permanecer testável por unidade, sem stubs, sem chamadas manuais de handlers e sem hacks específicos no compilador.
 - Para defeitos da UI, identificar primeiro o estágio que diverge (árvore, estilo, layout, pintura, GPU, host) e corrigir nele. Certo no Bun e errado compilado é defeito do compilador.
@@ -91,6 +91,7 @@ Para qualquer tarefa que toque pipeline de renderização TS Native UI, incluind
 - `packages/ts-native-ui-engine/**`
 - `packages/ts-native-ui-android/**`
 - `packages/ts-native-ui-macos/**`
+- `packages/ts-native-ui-ios/**`
 - `packages/ts-native-ui-windows/**`
 - `packages/ts-native-ui-gpu/**`
 - `packages/ts-native-ui-test/**`
@@ -123,7 +124,7 @@ Para bugs complexos, regressões, problemas de performance, observabilidade, int
 Esta skill é transversal. Ela não substitui skills específicas; deve ser usada em conjunto com `compiler-maintainer`, `ts-native-ui-render-pipeline-guardian` e `ts-native-ui-css-migration` quando os escopos se sobrepõem.
 
 Para **executar/abrir um exemplo** (`examples/*`) num host nativo ou gerar um screenshot do app, usar:
-- `documentation/skills/run-example-apps/SKILL.md` — atalho: `bun run scripts/run-example.ts --example=<nome> [--screenshot]`.
+- `documentation/skills/run-example-apps/SKILL.md` — atalho: `bun run scripts/run-example.ts --example=<nome> [--shot=<arquivo.png>]`.
 
 ## 5) Checks obrigatórios
 Fluxo mínimo local:

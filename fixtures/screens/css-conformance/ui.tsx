@@ -1,6 +1,6 @@
 // Visual face of the CSS conformance harness: one colored row per case
 // (green=pass, red=fail, amber=error) with its area, id and status. Renders via
-//   bun run scripts/run-example.ts --example=css-conformance --screenshot --no-launch
+//   bun run scripts/run-example.ts --example=css-conformance --shot=out/css-conformance.png
 // It also dogfoods the engine (the grid itself is laid out by ts-native-ui).
 //
 // Cases are evaluated at module load (before App runs) so the per-case sub-renders

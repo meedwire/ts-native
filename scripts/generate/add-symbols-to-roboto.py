@@ -17,7 +17,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
 SYMBOLS = "⌘⌥⇧⌃⏎⌫✓✕⋮⋯★☆●○▶◀☰♥∞←↑→↓↔■▲▼"
-FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "ts-native-ui-engine", "fonts")
+FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "ts-native-ui-app", "fonts")
 PAIRS = [("Roboto-Regular.ttf", "DejaVuSans.ttf"), ("Roboto-Bold.ttf", "DejaVuSans-Bold.ttf")]
 
 for target_name, source_name in PAIRS:

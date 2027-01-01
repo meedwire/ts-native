@@ -10,10 +10,10 @@ Sem C, sem Dawn nem wgpu, sem OpenGL.
 
 ## 1. Quem escolhe o quê
 
-| | macOS | Android | Windows |
+| | macOS e iOS | Android | Windows |
 | --- | --- | --- | --- |
 | Backend (`src/platform.<sistema>.ts`) | `metal/` por `apple:Metal` | `vulkan/` | `d3d12/` |
-| Programa da GPU | WGSL → MSL ao abrir | SPIR-V pronto (`ts-native-ui-gpu/src/generated/quad-spirv.ts`) | WGSL → HLSL → `D3DCompile` ao abrir |
+| Programa da GPU | WGSL → MSL ao abrir | SPIR-V pronto (`ts-native-ui-gpu/src/generated/quad-spirv.ts`) | DXBC pronto (`ts-native-ui-gpu/src/generated/quad-dxbc.ts`); outro programa: WGSL → HLSL → `D3DCompile` ao abrir |
 | Superfície | `CAMetalLayer` | `ANativeWindow` | `HWND` |
 | Processador | arm64 | arm64 | x64 |
 

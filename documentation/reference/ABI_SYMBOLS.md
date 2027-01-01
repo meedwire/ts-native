@@ -31,7 +31,7 @@ cobre ARM64 e x86_64; ARMv7 recebe erro de compilação explícito.
 
 ### Annotation de entrada nativa
 
-`@abi("c")` e `@abi("value", "raw-return", "raw-param")` são annotations
+`@abi("value", "raw-return", "raw-param")` são annotations
 de funções nomeadas de topo, importadas de `native:ffi` (alias permitido).
 Flags raw só são válidas em modo value. Collector e lowering compartilham o
 mesmo parser/validador; o checker admite o placement somente do nó comprovado.
@@ -337,7 +337,7 @@ declarado no programa — e preenche o bloco com `this` e a contagem. Serve
   descritor próprio do objeto. Chamada por `ntsc_set_property` quando o shape
   não tem a chave. Existe só em executável que escreve por receptor com
   assinatura de índice ou que chama `__ntsc_json_plain_set_property_api` ou
-  `__ntsc_json_set_property_api` (o `Object.assign` e o spread de objeto).
+  `__ntsc_json_plain_set_property_api` (o `Object.assign` e o spread de objeto).
   Ao gravar por nome uma chave que tem bit de presença (campo opcional de um
   layout tipado), `ntsc_set_property` também liga o bit, como faz a escrita do
   campo. Descritor dinâmico: `descriptor - word` = buffer dos
@@ -490,10 +490,6 @@ Contrato completo em `packages/ts-native-compiler/src/features/crypto/README.md`
 - `__ntsc_json_clone_schema_*`
 - `__ntsc_json_quote_string_api`
 - `__ntsc_json_stringify_fail_api`
-- `__ntsc_json_get_property_api`
-- `__ntsc_json_set_property_api`
-- `__ntsc_json_get_index_api`
-- `__ntsc_json_set_index_api`
 - `__ntsc_json_other_kind_api`, `__ntsc_json_missing_field_api`, `__ntsc_json_refused_field_api` (a recusa de uma leitura tipada, com o caminho) e `__ntsc_json_field_names` (os campos das formas do programa)
 - `__ntsc_json_*_cursor_api` (o cursor de um `JSON.parse<T>`; `skip_value` passa por um campo que o `T` de um `JsonReader` não cita)
 - `__ntsc_json_reader_*` (um por forma lida; `__ntsc_json_reader_api` recusa a falta dele)
@@ -537,7 +533,7 @@ Observação:
 - `native:threads` não tem símbolo público. O sufixo `__thread` é reservado: a cópia de uma função para as threads se chama `<função>__thread`, é local ao arquivo e só existe em programa que usa `native:threads`. No programa de `ts-native dev`, a cópia que uma troca traz se chama `<função>__thread<n>`, e a tabela dela, `ntsc_threads_table_<n>`. Os nomes `__ntsc_threads_*` são do runtime da feature e podem mudar.
 
 Observação:
-- `native:timers` V1 reserva os símbolos `ntsc_timer_*_runtime` para a ponte entre o runtime TS e o TimerKernel C interno. O kernel usa `pthread`, mutex, condvar e clock monotônico como detalhe de implementação da feature, sem expor esses primitives para app code.
+- `native:timers` V1 reserva os símbolos `ntsc_timer_*_runtime` para a ponte entre o runtime TS e o TimerKernel interno, em TypeScript (`features/timers/runtime/kernel.ts`). O kernel usa `pthread`, mutex, condvar e `CLOCK_REALTIME` como detalhe de implementação da feature, sem expor esses primitives para app code.
 - `ntsc_timer_wait_ready_host` e `ntsc_timer_shutdown_waiters` são helpers de host para artifacts `shared`/UI: o waiter nativo bloqueia até haver timer pronto ou shutdown e o host apenas agenda o próximo frame/tick. Callback TS continua restrito ao runtime thread por `ntui_tick`/drain.
 - `ntsc_host_wait_start`, `ntsc_host_wait_next` e `ntsc_host_wait_main` são do runtime de `native:process` num artifact `shared` que vigia descritores: a thread que dorme até um deles ficar pronto e chama `ntsc_timer_signal`. O host não os chama.
 - Os intrínsecos `__ntsc_timer_*_native` pertencem ao catálogo `native:ts`, mas a surface pública recomendada é `native:timers`. App code não deve chamar os intrínsecos diretamente para bypassar a tabela TS de callbacks.
@@ -556,7 +552,7 @@ Observação:
 - entradas da JNI table não recebem símbolo global próprio; quando app code usa `foreign.table("jni", { receiver })`, o acesso acontece por slot de `JNIEnv*` via catálogo gerado.
 - no contrato JNI V1, `JavaVM*`, `JNIEnv*`, `jobject`, `jclass`, `jstring` e `const char*` vindo de `GetStringUTFChars` são tratados como ponteiros/handles opacos.
 - ownership de `NewGlobalRef/DeleteGlobalRef`, `DeleteLocalRef` e do par `GetStringUTFChars/ReleaseStringUTFChars` é manual; wrappers FFI com retorno `utf8` copiam bytes para `String` TS e não fazem `ReleaseStringUTFChars` automaticamente.
-- planner de layout FFI, callback registry e callback selftest permanecem fora do ABI ativo; eles só travam invariantes preparatórias enquanto `.var<T>(...)`, layouts foreign, arrays automáticos e callbacks retidos seguem abertos.
+- o planner de layout FFI permanece fora do ABI ativo; ele só trava invariantes preparatórias enquanto `.var<T>(...)`, layouts foreign e arrays automáticos seguem abertos.
 
 Observação:
 - no modo de artifact compartilhado (`shared`), funções top-level exportadas podem gerar símbolos globais estáveis para integração host-runtime (`registerExportedSymbolPrefix`);
@@ -565,7 +561,7 @@ Observação:
 
 Observação:
 Observação:
-- `native:date` é externo e instalável; símbolos `__ntsc_date_*` pertencem ao pacote da feature e não ao contrato mínimo reservado do core.
+- os símbolos `__ntsc_date_*` são da feature `native:date`, não do contrato mínimo reservado do core.
 
 ## Contrato de Value/Heap
 - O contrato canônico de `Value` e header de heap é descrito em `VALUE_ABI.md`.
@@ -583,6 +579,8 @@ Observação:
   - `4 = Error`
   - `5 = String`
   - `6 = Number`
+  - `7 = AsyncFrame`
+  - `8 = ForeignHandle`
 - `Value` efetivo:
   - `ref` com bits baixos `000`
   - `int` com bits baixos `001`

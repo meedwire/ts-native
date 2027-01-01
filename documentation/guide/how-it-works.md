@@ -100,7 +100,7 @@ uma opção, não o caminho.
 
 ## A tela
 
-`ts-native-ui` usa TSX, sinais e CSS. O mesmo código abre no macOS, no Android e no Windows.
+`ts-native-ui` usa TSX, sinais e CSS. O mesmo código abre no macOS, no Windows, no Android e no iOS (por ora, no simulador).
 
 - **A tela mora em tabelas de números, fora do heap.** Uma caixa ocupa 64 bytes, e estilos iguais são divididos. Não há objeto por elemento, então não há lixo por
   quadro, e o custo de uma mudança é o do que mudou.

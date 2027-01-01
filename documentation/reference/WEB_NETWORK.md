@@ -13,7 +13,7 @@ camada em TypeScript** igual em todas.
 | programa mínimo (`console.log`) | 50 KB | referência |
 | `native:timers` | 131 KB | referência: o laço que a rede reaproveita |
 | `native:http` (API do Node) | 3,4 MB | sem TLS |
-| `native:https` (API do Node) | 6,4 MB | TLS em TypeScript: só 1.3, P-256 e AES-128; não lê os certificados do sistema; sem auditoria |
+| `native:https` (API do Node) | 6,4 MB | TLS em TypeScript: 1.2 e 1.3, só com AES-128-GCM, sobre X25519 ou P-256; lê os certificados do sistema só no macOS e no Linux; sem auditoria |
 | **cliente do sistema, só o transporte** | **225 KB** | TLS, certificados, proxy, HTTP/2 e 3, conexões e descompressão já vêm prontos e atualizados pelo sistema |
 
 | Sistema | Cliente |

@@ -78,7 +78,7 @@ The role of every file is in `documentation/reference/TS_NATIVE_UI_MODULE_MAP.md
 ## Visual view
 
 ```bash
-bun run scripts/run-example.ts --example=css-conformance --screenshot --no-launch
+bun run scripts/run-example.ts --example=css-conformance --shot=out/css-conformance.png
 ```
 Renders a colored row per case (green=pass, red=fail, amber=error) — the grid is
 itself laid out by the engine, so it doubles as a smoke test.
@@ -87,11 +87,7 @@ itself laid out by the engine, so it doubles as a smoke test.
 
 `cases.ts` is consumed **only** by the oracle (under bun). The compiled runner and
 fixture read `cases.generated.ts` + `expected.ts` + `baseline.ts`, which are **flat
-primitive arrays** (`string[]` / `number[]`), never object arrays. This is
-deliberate: ts-native currently miscompiles cross-module object **property access**
-when two imported object-array modules share a field name (e.g. both have `id`) —
-it returns garbage or segfaults. A minimal reproducer: two modules each exporting
-`{ id, ... }[]` with a third module reading `.id` on both. Primitive-array access
-(array-slot codegen) is stable, so the runner is written to touch only primitives
+primitive arrays** (`string[]` / `number[]`), never object arrays. This
+dates from a cross-module property miscompile that no longer happens. The runner is written to touch only primitives
 and reach engine state through accessor functions that return primitives. If you
 extend the runner, keep it object-property-free in compiled code.

@@ -22,12 +22,11 @@ TS → JVM por `CallStaticIntMethodA`, exceção Java preservada. Inicializar um
 usar o mesmo thread e não manter referências JNI após o retorno. Não é uma
 biblioteca pronta para concorrência, Unicode geral, OOM ou callbacks retidos.
 
-Há um probe boolean que **falha no estado auditado do compilador**:
+Há também um probe de boolean:
 
 ```sh
 bun run scripts/android/check-native-jvm-interop.ts --probe-boolean
 ```
 
-Ele registra uma limitação real; não deve ser removido para declarar paridade.
 Análise completa, Swift, JSI e plano Android:
 [NATIVE_INTEROP.md](../../../documentation/reference/NATIVE_INTEROP.md).

@@ -169,7 +169,7 @@ O host deve declarar métodos com nomes e descritores compatíveis.
 | --- | --- | --- |
 | Java `int` / Kotlin `Int` | `number` no método JNI; `i32` no retorno FFI | Negativos e `INT_MIN` |
 | Java/Kotlin `String` | `string` no método JNI | ASCII com cópia/conversão |
-| Java `boolean` / Kotlin `Boolean` | `boolean` | Probe com falha; não aprovado |
+| Java `boolean` / Kotlin `Boolean` | `boolean` | Probe aprovado na JVM |
 | Objeto/classe/método JNI | `Env`/`ObjectRef` na entrada, `ptr` no FFI deste exemplo | Handles opacos; sem acesso ao layout JVM |
 
 O significado de `number` na assinatura JNI deste exemplo é `jint`; isso não
@@ -220,7 +220,7 @@ que usa Fabric, o host/renderer também precisa sair de Fabric ou ser substituí
 apenas alterar o module kit seria insuficiente. O host Android do TS Native UI já
 segue outra rota: uma Activity Kotlin e o `.so` do app, sem C++ (`packages/ts-native-ui-android/host`).
 
-Antes de uma migração de produção: resolver o canário boolean; fixar contrato
+Antes de uma migração de produção: fixar contrato
 Unicode; gerar/verificar descritores Kotlin/Java; preservar classes/métodos no
 R8; validar initialization/ownership e threads; executar smoke no ART real e
 inspecionar dependências do APK. Esses itens são trabalho pendente, não suporte

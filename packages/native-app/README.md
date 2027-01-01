@@ -9,6 +9,8 @@ O app diante do sistema, em macOS, Windows, Android e iOS, só em TypeScript. Ca
 | `localStorage`, `sessionStorage` | sem import, como no navegador |
 | `native-app/activity` | `isActive()`, `onActiveChange(fn)` |
 | `native-app/links` | `onLink(fn)`: os endereços `meuapp://...` do app |
+| `native-app/files` | `privateFolder(id?)`, `fileAt(pasta, nome)`, `atEnd(fn)`: um arquivo na pasta do app, sem o armazenamento |
+| `native-app/win32` | só Windows: `childWindow`, `destroyWindow`, `sendMessage`, `enableWindow`, `onControl`, para um `nativeView` |
 
 ```ts
 import { openStore } from "@meedwire/native-app/storage";

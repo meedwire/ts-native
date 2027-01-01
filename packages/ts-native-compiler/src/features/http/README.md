@@ -45,8 +45,8 @@ Módulos do runtime (`runtime/`):
 Fronteira:
 - IPv4 e IPv6 (ver `process/runtime/tcp.ts`, KNOWN_ISSUES §124); sem `insecureHTTPParser` completo
   (o parser leniente cobre só parte das tolerâncias do llhttp);
-- `socketPath`, `lookup`, `signal`/`AbortController` e `setHeaders(Headers)`
-  ainda não;
+- sem `ServerResponse.setHeaders(Headers | Map)`; `socketPath`, `lookup` e `signal`
+  funcionam;
 - objetos vindos do usuário (opções, erros) são lidos pelo nome
   (`__ntsc_http_get`): um cast para interface leria os slots dela
   (KNOWN_ISSUES §61); valores de outros runtimes chegam sem tipo e são anotados

@@ -13,7 +13,7 @@ Esta página é gerada por `bun run support-map`. Só a nota sobre o Windows, no
 O que "ainda não" quer dizer:
 
 - **Em JavaScript, o compilador recusa** e diz a linha, em vez de gerar um programa que faz outra coisa. Onde ele compila e responde diferente, a tabela diz isso.
-- **Em CSS, a declaração não tem efeito**, ou o resultado sai diferente do Chrome. O compilador não avisa.
+- **Em CSS, o build do app para** e diz o arquivo, a linha e o que escrever no lugar. O pouco que ainda passa calado (KNOWN_ISSUES §695) não tem efeito, ou sai diferente do Chrome.
 
 ## A linguagem
 
@@ -245,19 +245,21 @@ Numa folha do app, a propriedade ou o valor que o motor não lê para a compila�
 
 **Igual ao Chrome:** `width: 50%`, `height: 30px`, `min-width: 80px`, `max-width: 20px`, `min-height: 50px`, `max-height: 10px`, `margin: 4px 8px`, `margin: 0 auto`, `margin-left: -10px`, `margin-inline: 12px`, `margin-block-start: 9px`, `padding: 10px`, `padding-inline-start: 14px`, `box-sizing: border-box; padding: 20px`, `aspect-ratio: 3 / 1; height: auto`, `width: calc(100% - 30px)`, `width: min(70px, 90%)`, `width: max(20px, 60%)`, `width: clamp(10px, 70%, 60px)`, `width: 3rem`, `width: 2em`, `width: 10vw`, `height: 5vh`, `width: 6vmin`, `width: 6vmax`, `height: 4dvh`, `width: 4ch`, `width: 4ex`, `width: 2cm`, `width: 1in`, `width: 40pt`, `inline-size: 70px`, `block-size: 12px`, `border: 3px solid #0a7`, `border-width: 1px 6px; border-style: solid`, `border-top: 5px solid #d20`, `border-inline-start: 5px solid #d20`, `border: 4px dashed #000`, `border: 4px dotted #000`, `border: 6px double #000`, `border: 6px groove #888`, `border: 6px inset #888`, `border-radius: 12px`, `border-radius: 50%`, `border-radius: 20px 4px`, `border-start-start-radius: 14px`, `outline: 3px solid #d20`, `outline: 2px dashed #d20; outline-offset: 4px`, `visibility: hidden`, `opacity: 0.4`, `width: fit-content`, `width: min-content`, `width: max-content`.
 
-**Ainda não:** `border-radius: 30px / 10px` (sai diferente), `zoom: 1.5`.
+**Ainda não, e o build recusa:** `border-radius: 30px / 10px`, `zoom: 1.5`.
 
 ### Posição e camadas
 
 **Igual ao Chrome:** `position: relative; top: 6px; left: 9px`, `position: absolute; right: 4px; bottom: 6px`, `position: absolute; inset: 8px; width: auto; height: auto`, `position: absolute; inset-inline-start: 40px`, `position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%)`, `position: sticky`, `z-index`, `overflow: hidden; height: 20px`, `overflow: clip; height: 20px`.
 
-**Ainda não:** `float: right`, `clear: both`.
+**Ainda não, e o build recusa:** `float: right`, `clear: both`.
 
 ### Display
 
 **Igual ao Chrome:** `display: none`, `display: flex`, `display: inline-flex`, `display: grid; grid-template-columns: 1fr 1fr`, `display: inline-grid; grid-template-columns: 20px 20px`, `display: inline-block; width: auto`, `display: flow-root`, `display: table`, `display: inline-block (filhos)`, `display: table-cell (filhos)`.
 
-**Ainda não:** `display: contents`, `display: list-item` (sai diferente), `columns: 2`.
+**Ainda não, e o build recusa:** `display: contents`, `columns: 2`.
+
+**Ainda não, e passa sem aviso:** `display: list-item` (sai diferente).
 
 ### Flexbox
 
@@ -271,55 +273,67 @@ Numa folha do app, a propriedade ou o valor que o motor não lê para a compila�
 
 **Igual ao Chrome:** `text-decoration: underline`, `text-decoration: line-through #d20`, `text-decoration: overline`, `text-decoration: underline wavy`, `text-decoration: underline dotted`, `text-decoration-thickness: 10px; text-decoration-line: underline`, `text-underline-offset: 14px; text-decoration-line: underline`, `color: #d20`, `font-size: 20px`, `font-size: larger`, `font-weight: 700`, `font: 700 18px/1.2 Roboto`, `line-height: 2`, `line-height: 24px`, `letter-spacing: 3px`, `text-align: center`, `text-align: right`, `text-align: end`, `text-align: justify; width: 90px`, `text-align-last: right`, `text-indent: 14px`, `text-transform: uppercase`, `text-transform: capitalize`, `text-shadow: 2px 3px 0 #d20`, `white-space: nowrap`, `white-space: pre`, `white-space: pre-wrap; width: 90px`, `overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 60px`, `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden`, `word-break: break-all; width: 34px`, `overflow-wrap: anywhere; width: 30px`, `vertical-align: middle`, `vertical-align: super`.
 
-**Ainda não:** `font-style: italic, com fonte sem letra itálica`, `word-spacing: 9px`, `text-wrap: nowrap`, `font-variant: small-caps`, `direction: rtl`, `writing-mode: vertical-rl`, `-webkit-text-stroke: 1px #d20`, `text-emphasis: dot`.
+**Ainda não, e o build recusa:** `word-spacing: 9px`, `text-wrap: nowrap`, `font-variant: small-caps`, `direction: rtl`, `writing-mode: vertical-rl`, `-webkit-text-stroke: 1px #d20`, `text-emphasis: dot`.
+
+**Ainda não, e passa sem aviso:** `font-style: italic, com fonte sem letra itálica`.
 
 ### Fundo
 
 **Igual ao Chrome:** `background: #0a7`, `background-color: transparent`, `background: linear-gradient(#d20, #02d)`, `background: linear-gradient(45deg, #d20 20%, #02d 80%)`, `background: linear-gradient(to right, #d20, #fff, #02d)`, `background: repeating-linear-gradient(90deg, #d20 0 6px, #fff 6px 12px)`, `background: radial-gradient(#d20, #02d)`, `background: radial-gradient(circle at top left, #d20, #02d)`, `background: conic-gradient(#d20, #02d)`, `background: repeating-radial-gradient(#d20 0 5px, #fff 5px 10px)`, `background: linear-gradient(#d20, #d20) no-repeat 5px 5px / 12px 9px`, `background: linear-gradient(#d20, #d20) repeat-x 0 5px / 12px 9px`, `background: linear-gradient(90deg, #d20, #fff) 0 0 / 10px 10px space`, `background: linear-gradient(#d20, #d20) no-repeat 0 0 / 10px 50%, #02d`, `background: linear-gradient(#d20, #02d) content-box; padding: 8px`, `background-clip: content-box; padding: 8px`, `background: linear-gradient(#d20, #02d); background-origin: content-box; padding: 9px; background-repeat: no-repeat`.
 
-**Ainda não:** `background: linear-gradient(90deg, #d20, #fff); background-attachment: fixed` (sai diferente), `background: linear-gradient(#d20, #02d), #0a7; background-blend-mode: multiply` (sai diferente), `background: linear-gradient(90deg, #d20, #02d); background-clip: text; color: transparent` (sai diferente).
+**Ainda não, e o build recusa:** `background: linear-gradient(90deg, #d20, #fff); background-attachment: fixed`, `background: linear-gradient(#d20, #02d), #0a7; background-blend-mode: multiply`.
+
+**Ainda não, e passa sem aviso:** `background: linear-gradient(90deg, #d20, #02d); background-clip: text; color: transparent` (sai diferente).
 
 ### Efeitos
 
 **Igual ao Chrome:** `box-shadow: 4px 6px 0 #d20`, `box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6)`, `box-shadow: 0 0 0 5px #0a7`, `box-shadow: inset 0 0 8px #000`, `box-shadow: 3px 3px 0 #d20, -3px -3px 0 #02d`, `filter: blur(3px)`, `filter: brightness(0.5)`, `filter: contrast(0.4)`, `filter: grayscale(1)`, `filter: hue-rotate(120deg)`, `filter: invert(1)`, `filter: opacity(0.4)`, `filter: saturate(0.2)`, `filter: sepia(1)`, `filter: drop-shadow(4px 4px 0 #d20)`, `clip-path: circle(12px)`, `clip-path: inset(6px 10px round 4px)`, `backdrop-filter: blur(4px)`.
 
-**Ainda não:** `clip-path: polygon(50% 0, 100% 100%, 0 100%)`, `mask-image: linear-gradient(#000, transparent)`, `mix-blend-mode: multiply` (sai diferente).
+**Ainda não, e o build recusa:** `clip-path: polygon(50% 0, 100% 100%, 0 100%)`, `mask-image: linear-gradient(#000, transparent)`, `mix-blend-mode: multiply`.
 
 ### Transformação
 
 **Igual ao Chrome:** `transform: translate(12px, 8px)`, `transform: translateX(50%)`, `transform: rotate(20deg)`, `transform: scale(1.4)`, `transform: scale(0.5, 1.2)`, `transform: skewX(20deg)`, `transform: skew(10deg, 8deg)`, `transform: matrix(1, 0.2, 0.1, 1, 5, 4)`, `transform: rotate(30deg); transform-origin: top left`, `transform: translate3d(9px, 9px, 0)`, `translate: 10px 6px`, `rotate: 25deg`, `scale: 1.3`.
 
-**Ainda não:** `transform: perspective(90px) rotateY(50deg)`, `transform: rotateX(60deg)`, `offset-path: path('M0 0 L40 20'); offset-distance: 50%`.
+**Ainda não, e o build recusa:** `offset-path: path('M0 0 L40 20'); offset-distance: 50%`.
+
+**Ainda não, e passa sem aviso:** `transform: perspective(90px) rotateY(50deg)`, `transform: rotateX(60deg)`.
 
 ### Cores
 
 **Igual ao Chrome:** `background: red`, `background: #0a7c`, `background: rgb(200 40 10)`, `background: rgba(200, 40, 10, 0.5)`, `background: hsl(140 80% 40%)`, `background: hwb(200 20% 10%)`, `background: lab(50% 60 30)`, `background: lch(50% 80 40)`, `background: oklab(60% 0.1 0.1)`, `background: oklch(60% 0.2 140)`, `background: color(display-p3 0.2 0.7 0.3)`, `background: color-mix(in srgb, #d20, #02d)`, `background: color-mix(in oklch, #d20 30%, #02d)`, `background: rgb(from #d20 r g 200)`, `color: #0a7; background: currentColor`, `background: light-dark(#d20, #02d)`.
 
-**Ainda não:** `background: Highlight` (sai diferente).
+**Ainda não, e passa sem aviso:** `background: Highlight` (sai diferente).
 
 ### Valores
 
 **Igual ao Chrome:** `var(--cor)`, `var(--falta, #0a7)`, `env(safe-area-inset-top, 12px)`, `inherit`, `initial`, `unset`, `revert`, `all: unset`, `!important`, `width: round(47px, 10px)`, `width: calc(10px * sin(90deg) + 50px)`, `width: calc(sqrt(16) * 5px)`, `width: abs(-70px)`, `attr(id)`.
 
-**Ainda não:** `@property` (sai diferente), `width: if(media(width > 1px): 80px; else: 10px)` (sai diferente).
+**Ainda não, e o build recusa:** `@property`.
+
+**Ainda não, e passa sem aviso:** `width: if(media(width > 1px): 80px; else: 10px)` (sai diferente).
 
 ### Seletores
 
 **Igual ao Chrome:** `> filho`, `descendente`, `+ vizinho`, `~ irmãos`, `*`, `:first-child`, `:last-child`, `:nth-child(2n+1)`, `:nth-child(2 of .b)`, `:nth-last-child(1)`, `:nth-of-type(2)`, `:first-of-type`, `:only-child`, `:empty`, `:not(:first-child)`, `:is(.a, .b)`, `:where(.b)`, `:root`, `[class]`, `[class~="b"]`, `[class^="b"]`, `[class*="b"]`, `[class="B" i]`, `:dir(ltr)`, `:lang(pt)`, `::before`, `::after`, `aninhado: & > div`, `aninhado sem &`.
 
-**Ainda não:** `:has(.b)`, `::first-line`, `::first-letter`, `::marker` (sai diferente).
+**Ainda não, e passa sem aviso:** `:has(.b)`, `::first-line`, `::first-letter`, `::marker` (sai diferente).
 
 ### Regras com @
 
 **Igual ao Chrome:** `@media (min-width: 100px)`, `@media (width >= 100px)`, `@media (max-width: 100000px) and (orientation: portrait)`, `@media not print`, `@media (prefers-reduced-motion: no-preference)`, `@supports (display: grid)`, `@supports selector(:is(a))`, `@layer base`, `ordem de @layer`, `@keyframes`, `animation-fill-mode: forwards`, `@starting-style`.
 
-**Ainda não:** `@supports not (display: nada)`, `@container (min-width: 50px)`, `@scope`.
+**Ainda não, e o build recusa:** `@container (min-width: 50px)`, `@scope`.
+
+**Ainda não, e passa sem aviso:** `@supports not (display: nada)`.
 
 ### Listas, tabelas e imagem
 
 **Igual ao Chrome:** `border-collapse: collapse`.
 
-**Ainda não:** `list-style: square` (sai diferente), `counter()` (sai diferente), `border-image: linear-gradient(#d20, #02d) 4; border-style: solid; border-width: 4px` (sai diferente), `resize: both; overflow: auto`, `content-visibility: hidden`.
+**Ainda não, e o build recusa:** `counter()`, `border-image: linear-gradient(#d20, #02d) 4; border-style: solid; border-width: 4px`, `resize: both; overflow: auto`, `content-visibility: hidden`.
+
+**Ainda não, e passa sem aviso:** `list-style: square` (sai diferente).
 
 <!-- /map:css -->
 

@@ -121,12 +121,10 @@ Isso impede medir semântica TypeScript usando diretamente essas entradas.
 Depois desse bloqueio existem lacunas distintas a avaliar:
 
 - `require`, `module.exports` e o harness `test/common` dependem do ambiente Node;
-- o alias explícito atual `node:net` não representa todos os builtins;
+- não há alias `node:`; o import é `native:<módulo>`;
 - `native:buffer`, `native:events`, `native:stream` e `native:timers` têm contratos
   próprios, que não garantem equivalência automática com suas APIs Node;
-- o transporte de `native:net` usa registry em processo, conforme seu README;
-  não demonstra sockets reais do Node;
-- `native:timers` exclui globals, `node:timers`, microtasks e `ref/unref`.
+- `native:timers` não instala globals de timer nem atende `node:timers`.
 
 Para medir avanço da linguagem hoje, mantenha os fixtures executáveis da matriz
 do compilador como evidência principal. Uma futura trilha de testes adaptados
@@ -158,7 +156,7 @@ dinamismo do Node, ou por API que o ts-native decidiu NÃO oferecer, fica fora d
 - Regra de entrada: só com decisão registrada (KNOWN_ISSUES) ou quando a ÚNICA causa restante é interna/dinâmica,
   conferida com os erros completos de `compileToAssembly({ diagnosticsOnly: true })`. Trabalho de porte pendente
   (tipo implícito, `unknown`, d.ts que falta, runtime que não implementa) NÃO é fora da meta. Módulo inexistente
-  (`async_hooks`, `dgram`, `cluster`, `perf_hooks`, `domain`) e API ausente no runtime seguem na meta.
+  (`async_hooks`, `cluster`, `perf_hooks`, `domain`) e API ausente no runtime seguem na meta.
 - `scripts/node-compat/node-compat-ported.ts`: os testes da lista NÃO são executados (saem como `skip (out of scope: <categoria>)`);
   `--include-out-of-scope` os executa mesmo assim (diagnóstico). Tabela final: total (upstream), fora da meta, na meta,
   passam na meta, `% in-scope` (sobre os na meta) e `% raw` (sobre o total; sem `--include-out-of-scope` ele não conta

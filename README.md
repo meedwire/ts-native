@@ -4,10 +4,10 @@ TypeScript compiled to a native binary. No Node, no V8, no JavaScript engine ins
 
 And `ts-native-ui`: screens in TSX and CSS, drawn on the GPU, from the same code on macOS, iOS, Android and Windows. No WebView, no DOM.
 
-> **0.0.13-beta.** The API can change, and there are bugs. Read [what is supported](documentation/guide/support.md) before you choose it for something serious.
+> **0.0.14-beta.** The API can change, and there are bugs. Read [what is supported](documentation/guide/support.md) before you choose it for something serious.
 > The guides are in Portuguese for now.
 
-[How it works](documentation/guide/how-it-works.md) · [How to use it](documentation/guide/using.md) · [What is supported](documentation/guide/support.md) · [Calling the system](documentation/guide/native.md) · [What was hard](documentation/guide/challenges.md) · [Versions](documentation/guide/versions.md)
+[How it works](documentation/guide/how-it-works.md) · [How to use it](documentation/guide/using.md) · [Routes](documentation/guide/routes.md) · [What is supported](documentation/guide/support.md) · [Calling the system](documentation/guide/native.md) · [What was hard](documentation/guide/challenges.md) · [Versions](documentation/guide/versions.md)
 
 ## Start
 
@@ -66,7 +66,7 @@ const battery = activity.registerReceiver(null, new IntentFilter(Intent.ACTION_B
 const level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
 ```
 
-The whole example, for macOS and Android: [examples/battery](examples/battery). A `.swift` or `.kt` file can also be imported, when you want one.
+The whole example, for macOS, iOS and Android: [examples/battery](examples/battery). A `.swift` or `.kt` file can also be imported, when you want one.
 
 ## Libraries
 
@@ -74,6 +74,7 @@ With the API of the ones you know, written in TypeScript. Who does not import on
 
 | For | Packages | Guide |
 | --- | --- | --- |
+| expo-router: a page per file, `Stack`, `Tabs`, `Drawer` | `ts-native-ui` | [routes](documentation/guide/routes.md) |
 | React hooks, React Native components | `ts-native-ui-react`, `ts-native-ui-react-native` | [react](documentation/guide/react.md) |
 | axios | `native-axios` | [axios](documentation/guide/axios.md) |
 | zustand | `native-store`, `ts-native-ui-store` | [state](documentation/guide/state.md) |

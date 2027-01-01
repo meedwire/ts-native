@@ -72,7 +72,7 @@ fast-path guard must never overwrite the right operand before consuming it.
 Preserve the existing release/return order: globally recycling the destination
 into the oldest operand changes legacy lifetimes and was proven to regress ARM
 layout fixtures. `x86-nested-binary.test.ts` executes 155 dynamic rotations through
-the generated C ABI; `ts_native_ui_web_display_none_not_flex_item` is the ARM
+the generated C ABI; `ts_native_ui_display_none_not_flex_item` is the ARM
 compatibility canary for this seam.
 
 ### Temporaries of the module and the value of a `return`

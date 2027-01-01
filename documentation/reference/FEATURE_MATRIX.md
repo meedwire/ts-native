@@ -4,7 +4,7 @@ Windows x86_64 shared COFF possui canário real de montagem em
 `packages/ts-native-asm/src/arch/windows.test.ts`. O runtime usa adaptadores Win32
 e ABI interna SysV; entradas C e chamadas FFI usam transições Microsoft ABI
 geradas pelo compilador. A entrada
-`windows_shared_c_abi` permanece parcial: DLL TOTP passou 600 vetores em Wine
+`windows_shared_abi.ts` permanece parcial: DLL TOTP passou 600 vetores em Wine
 com CHECK não eliminável por NDEBUG; cofre passou persistência/isolamento em Wine; host RN Windows ainda pende. Ver [contrato Windows](WINDOWS_ABI.md).
 
 Fonte machine-readable: `feature-matrix.json`.
@@ -15,7 +15,7 @@ SysV/visibilidade privada e helpers sem seções Mach-O. O módulo RN gerado foi
 linkado com NDK real para arm64-v8a e x86_64; isso não substitui execução ART.
 
 
-O canário `ios_shared_c_abi` compila a fronteira C; `bun test packages/ts-native-compiler/src/ios-target.test.ts`
+O canário `ios_shared_abi.ts` compila a fronteira C; `bun test packages/ts-native-compiler/src/ios-target.test.ts`
 valida adicionalmente o CLI, link Apple real, símbolos exportados e `LC_BUILD_VERSION`
 IOS/IOSSIMULATOR com deployment target explícito. Suporte: ARM64 shared Mach-O,
 SDK instalado no macOS; não promete simulator x86_64. Um app com tela é um programa iOS arm64 (`packages/ts-native-ui-ios`), visto no simulador; as fixtures desta
@@ -104,7 +104,7 @@ Observação das linhas `ts_native_ui_*`:
 | `template_literal_console` | Template literal em console com interpolação | `supported` | `run` | `fixtures/checks/language/template_literal_console.ts` |
 | `native_performance_basic` | `native:performance` com `now/timeOrigin/mark/measure/getEntries` no subset estável, validado por fixture standalone sem depender de `native:test` | `partial` | `run` | `fixtures/checks/native-performance/native_performance_basic.ts` |
 | `runtime_minimal_performance_now` | Runtime mínimo de `native:performance` com `performance.now()` monotônico e sub-ms | `supported` | `compile` | `fixtures/checks/runtime-core/runtime_minimal_performance_now.ts` |
-| `tagged_template_basic` | Tagged template com acesso a `strings` e `strings.raw` | `partial` | `run` | `fixtures/checks/language/tagged_template_basic.ts` |
+| `tagged_template_basic` | Tagged template com acesso a `strings` e `strings.raw` | `supported` | `run` | `fixtures/checks/language/tagged_template_basic.ts` |
 | `native_map_optional_receiver` | native:map com base opcional e receptor opcional em get/has (O0) | `supported` | `run` | `fixtures/checks/native-map/native_map_optional_receiver.ts` |
 | `native_map_optional_receiver_o2` | native:map com base opcional e receptor opcional em get/has (O2) | `supported` | `run` | `fixtures/checks/native-map/native_map_optional_receiver.ts` |
 | `native_map_basic` | `native:map` com `size/set/get/has/delete/clear` | `supported` | `run` | `fixtures/checks/native-map/native_map_basic.ts` |
@@ -303,7 +303,7 @@ Observação das linhas `ts_native_ui_*`:
 | `ts_native_ui_scene_input_password_caret` | Cursor, clique-para-posicionar e seleção de um campo de senha caem sobre os pontos DESENHADOS (a medida do marcador U+2022 usa o avanço do próprio glifo da fonte, não o do asterisco). Roda no nativo: o Bun mede U+2022 como UTF-16. | `supported` |
 | `ts_native_ui_flex_percent_basis` | porcentagem de `width`/`min-width`/`max-width`/`margin` de item de flex resolve sobre a largura do bloco contêiner (não sobre o tamanho externo do item nem largura − margem), em coluna e linha, com margem/padding/borda; medido no Chrome | supported | run | `fixtures/checks/ts-native-ui/ts_native_ui_flex_percent_basis.tsx` |
 | `ts_native_ui_inline_style` | Estilo por objeto em View, Pressable e TextInput com :hover, :active, @media e eventos. | `supported` |
-| `ts_native_ui_flex_shrink_column_row_child` | Coluna que encolhe ao conteúdo (item de linha flex, com wrap) mede o filho flex row de altura explícita pelo max-content (`buildFlexLines`, `shrinkToFit`), não pelos insets (26). | `supported` |
+| `ts_native_ui_flex_shrink_column_row_child` | Coluna que encolhe ao conteúdo (item de linha flex, com wrap) mede o filho flex row de altura explícita pelo max-content, não pelos insets (26). | `supported` |
 | `ts_native_ui_scene_input_type_swap` | Trocar `<input type=password>` por `<input type=text>` de mesmo id (olho de mostrar a senha) mostra o campo novo no mesmo quadro do clique; o valor persiste. | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_scene_input_type_swap.tsx` |
 | `ts_native_ui_scene_form_controls` | `<input type=checkbox\|radio>` e `<label>`: padrao do UA medido no Chrome, clique alterna, radio exclusivo por `name`, label encaminha o clique, `disabled`, `checked` por signal, `onChange` com `event.target.checked`. | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_scene_form_controls.tsx` |
 | `ts_native_ui_scene_form_controls_incremental` | `checked` troca so cor e sai por patch no modo incremental (paridade com o quadro do zero). | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_scene_form_controls_incremental.tsx` |
@@ -509,7 +509,7 @@ Observação das linhas `ts_native_ui_*`:
 | `ts_native_ui_signals_owner_scope` | `ts-native-ui/reactivity`: posse por escopo; signal/computed/effect criados num escopo saem do registro e desassinam das fontes quando o escopo e descartado (registro, assinantes e escopos voltam ao ponto de partida) | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_signals_owner_scope.ts` |
 | `ts_native_ui_signals_transaction_basic` | Transações reativas coalescem `Signal.set/update`, `computed`/`effect`/listeners e `contentRevision` sem estado intermediário. | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_signals_transaction_basic.ts` |
 | `ts_native_ui_signals_transaction_non_reentrant` | Transações aninhadas e listeners derivados não reentram flush, publicam só valor final e fecham corretamente quando handler lança. | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_signals_transaction_non_reentrant.ts` |
-| `ts_native_app_router_v1` | `tsNativeAppRouter` V1: descoberta file-based, validação de manifestos e surface pública de navegação via `ts-native-ui` (`push`/`replace`/`back`/`preload`/params) | `partial` | `compile` | `fixtures/checks/ts-native-ui/ts_native_app_router_minimal.ts` |
+| `ts_native_app_router_v1` | `tsNativeAppRouter`: descoberta das páginas de `app/`, com o que é recusado, e a navegação de `ts-native-ui`; falta `[...rest].tsx` e o tipo dos parâmetros pela rota (`documentation/guide/routes.md`) | `partial` | `compile` | `fixtures/checks/ts-native-ui/ts_native_app_router_minimal.ts` |
 | `ts_native_ui_router_preload_is_not_navigation` | `ts-native-ui/router`: preload é hint idempotente, não altera pathname/stack e não dispara callback de navegação | `supported` | `run` | `fixtures/checks/ts-native-ui/ts_native_ui_router_preload_is_not_navigation.ts` |
 | `events_basic` | Native Events (scaffold) | `partial` | `run` | `fixtures/checks/native-events/events_basic.ts` |
 | `buffer_basic` | Native Buffer (scaffold) | `partial` | `run` | `fixtures/checks/native-buffer/buffer_basic.ts` |
@@ -1018,6 +1018,12 @@ Todos os gates do núcleo de criptografia e TLS: `bun run scripts/network/check-
 | `language_intl_words_o2` | `Intl.PluralRules`, `Intl.RelativeTimeFormat` e `Intl.ListFormat` iguais ao Node: plural, ordinal, unidades, `numeric: "auto"`, partes e a troca de `y` e `o` do espanhol (O2); §742 | `supported` | `run` | `fixtures/checks/language/language_intl_words.ts` |
 | `language_intl_names` | `Intl.Collator` e `Intl.DisplayNames` iguais ao Node: ordem em português, inglês e espanhol (ñ), `compare` como função, `numeric` e `sensitivity`; nomes de países, moedas e línguas; §743 | `supported` | `run` | `fixtures/checks/language/language_intl_names.ts` |
 | `language_intl_names_o2` | `Intl.Collator` e `Intl.DisplayNames` iguais ao Node: ordem em português, inglês e espanhol (ñ), `compare` como função, `numeric` e `sensitivity`; nomes de países, moedas e línguas (O2); §743 | `supported` | `run` | `fixtures/checks/language/language_intl_names.ts` |
+| `tagged_template_length` | Tagged template: `strings.length` e `strings.raw` (lista de verdade) como no JavaScript | `supported` | `run` | `fixtures/checks/language/tagged_template_length.ts` |
+| `tagged_template_length_o2` | o mesmo em O2 | `supported` | `run` | `fixtures/checks/language/tagged_template_length.ts` |
+| `native_json_stringify_not_finite` | `JSON.stringify` grava `NaN` e infinitos como `null` em campo, lista e raiz | `supported` | `run` | `fixtures/checks/native-json/native_json_stringify_not_finite.ts` |
+| `native_json_stringify_not_finite_o2` | o mesmo em O2 | `supported` | `run` | `fixtures/checks/native-json/native_json_stringify_not_finite.ts` |
+| `native_performance_entries` | `performance` guarda todas as marcas e medidas, na ordem do tempo; limpa por nome; marca desconhecida lança | `supported` | `run` | `fixtures/checks/native-performance/native_performance_entries.ts` |
+| `native_performance_entries_o2` | o mesmo em O2 | `supported` | `run` | `fixtures/checks/native-performance/native_performance_entries.ts` |
 | `native_buffer_blob_import` | `Blob` e `File` importados do native:buffer são os globais, com qualquer nome | `supported` | `run` | `fixtures/checks/native-buffer/buffer_blob_import.ts` |
 | `native_buffer_blob_import_o2` | `Blob` e `File` importados do native:buffer (O2) | `supported` | `run` | `fixtures/checks/native-buffer/buffer_blob_import.ts` |
 | `native_buffer_text_tools` | `atob`, `btoa`, `isUtf8`, `isAscii` e `transcode` do native:buffer: cada erro, todos os caracteres e sequências ao acaso; igual ao Node | `supported` | `run` | `fixtures/checks/native-buffer/buffer_text_tools.ts` |

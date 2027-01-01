@@ -15,13 +15,7 @@ O que mudou para quem usa está em [versions.md](../guide/versions.md). Aqui, a 
 - **Uma tag publicada não muda de lugar nem se apaga.** Quem fixou a versão conta com isso.
 - Vem depois do npm: ela diz o que saiu, e não o que ia sair.
 
-| Tag | Commit |
-| --- | --- |
-| `v0.0.3-beta` | `85c61d4` |
-| `v0.0.2-beta` | `498eb69` |
-| `v0.0.1-beta` | `9ef1dec` |
-
-Daqui em diante a lista é a do git: `git tag`.
+A lista é a do git: `git tag`.
 
 ## Publicar uma versão
 

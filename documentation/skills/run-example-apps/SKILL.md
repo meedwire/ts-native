@@ -1,6 +1,6 @@
 ---
 name: run-example-apps
-description: Como abrir qualquer app de examples/* no macOS, no Android ou no Windows, e como tirar uma imagem dele.
+description: Como abrir qualquer app de examples/* no macOS, no Android, no iOS ou no Windows, e como tirar uma imagem dele.
 ---
 
 # Rodar os exemplos
@@ -35,7 +35,7 @@ bun run scripts/run-example.ts --example=ts-native-ui-example --platform=ios   #
 | `--out=<pasta>` | `artifacts/<exemplo>/<sistema>` |
 | `--name`, `--id` | `title` e `id` do `ts-native.json` do exemplo; sem ele, o nome da pasta e `dev.nativets.example.<nome>` |
 | `--no-launch` | constrói e abre |
-| `--live` | não fica olhando os arquivos; com ela, macOS e Android recebem o que for salvo no app aberto (`HOT_RELOAD.md`) |
+| `--live` | não fica olhando os arquivos; com ela, macOS, Android e o simulador do iOS recebem o que for salvo no app aberto (`HOT_RELOAD.md`) |
 
 O nome e o ícone que aparecem no aparelho vêm do `ts-native.json` do exemplo (`title`, `icon`): exemplo que vai para um celular tem o seu.
 

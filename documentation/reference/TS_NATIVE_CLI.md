@@ -8,11 +8,13 @@ o host da plataforma para dentro do projeto:
 ts-native create-rn-module <nome> [--platforms=android,ios,windows,macos]
 ts-native prepare-rn-module
 ts-native init <nome> [--template lib|app] [--platform macos,linux,windows,android,ios] [--dir <pasta>] [--no-install]
-ts-native build [--platform a,b] [-O0|-O1|-O2]
-ts-native run   [--platform macos|android|windows] [--screenshot[=WxH]] [--no-launch] [--release]
-ts-native dev   [--platform macos|android]
+ts-native build [--platform a,b] [-O0|-O1|-O2] [--release] [--device]
+ts-native run   [--platform macos|android|windows|ios] [--screenshot[=WxH]] [--no-launch] [--release]
+ts-native dev   [--platform macos|android|ios]
 ts-native types
 ts-native eject --platform macos|android
+ts-native update <o que>
+ts-native cache [clean]
 ```
 
 `ts-native types` escreve `native-modules.d.ts` na raiz do projeto: os tipos de `apple:`, `android:` e `c:` que ele importa, para o editor. Rode de novo ao importar
@@ -81,7 +83,7 @@ qualquer subpasta: o manifesto é procurado subindo a árvore até a raiz.
 
 - `-O0` (default), `-O1`, `-O2` — a flag pode vir em qualquer posição;
 - `--release` (vale para `run` também): no Android gera o app final, que não se abre por depuração; sem ela sai o de
-  depuração. Os dois usam a chave de depuração desta máquina: a da loja é de quem publica;
+  depuração. Sem `NTUI_ANDROID_SIGNING`, os dois usam a chave de depuração desta máquina; para a loja, ela aponta para a chave de quem publica ([usar](../guide/using.md));
 - `--device`: no iOS, o app para um iPhone, sem assinatura; sem ela, o do simulador ([usar](../guide/using.md#ios));
 - uma plataforma que falha não esconde as outras: as que deram certo são
   impressas com o caminho do artefato, e só no fim o comando falha listando as
@@ -191,17 +193,17 @@ editor e o `bunx tsc`.
 ```
 ui.tsx                                        contador com `signal`
 app.css                                       estilo (fonte do sistema, sem @font-face)
-tsconfig.json                                 uma linha: extends "@meedwire/ts-native-ui/app.tsconfig.json"
+tsconfig.json                                 extends "@meedwire/ts-native-ui/app.tsconfig.json"; types: ["app", "@meedwire/native-app/globals"]
 .gitignore
 README.md
-package.json    dependencies: { "@meedwire/ts-native-ui", "@meedwire/ts-native-ui-app" }
+package.json    dependencies: { "@meedwire/native-app", "@meedwire/ts-native-ui", "@meedwire/ts-native-ui-app" }
                 scripts: build + uma por plataforma (`ts-native run --platform <p>`)
 ts-native.json
 ```
 
-Plataformas: `macos`, `android` e `windows`. As outras são recusadas com mensagem: não há janela para elas; para código sem UI, `--template lib`.
+Plataformas: `macos`, `windows`, `android` e `ios`. `linux` é recusado com mensagem: não há janela para ele; para código sem UI, `--template lib`.
 
-- **Duas dependências.** `ts-native-ui` é o que o código importa. `ts-native-ui-app` declara `nativeCompiler.virtualModuleProvider`: é ele que monta o
+- **Três dependências.** `ts-native-ui` é o que o código importa. `native-app` dá o `localStorage` e o que o app pede ao sistema. `ts-native-ui-app` declara `nativeCompiler.virtualModuleProvider`: é ele que monta o
   programa do app, e sem ele o programa sai só com runtime. Ver [a trava do app vazio](#a-trava-do-app-vazio).
 - **`app.tsconfig.json`** traz tudo o que um app precisa: `jsxImportSource`, os tipos de `native:*` e os de `*.css`. Com
   `jsxImportSource`, um `.tsx` não importa o runtime do JSX: o compilador faz isso (`pipeline/jsx-runtime-import.ts`).
@@ -213,10 +215,12 @@ O que o app pede ao sistema está em `native-clipboard` (área de transferência
 | plataforma | molde `lib` | quem linka | molde `app` |
 | --- | --- | --- | --- |
 | `macos` | `dist/macos/<nome>` (executável) ou `dist/macos/lib<nome>.dylib` | `cli.ts` (clang); só a partir do macOS | `.app` |
-| `android` | `dist/android/arm64-v8a/lib<nome>.so` (sempre shared) | clang do NDK, via `ts-native-module-kit` (`-O2` fixo) | APK de debug pelo Gradle do host |
-| `ios` | `dist/ios/lib<nome>.dylib` (sempre shared, arm64) | `xcrun` pelo `cli.ts`; exige Xcode com SDK `iphoneos` | **recusado** (não há host de UI) |
-| `windows` | `dist/windows/<nome>.exe` ou `.dll` (x86_64) | `zig cc -target x86_64-windows-gnu`, via `ts-native-module-kit` (`-O2` fixo) | pasta com o `.exe` e `resources/` |
+| `android` | `dist/android/arm64-v8a/lib<nome>.so` (sempre shared) | clang do NDK, via `ts-native-module-kit` | APK de debug pelo Gradle do host |
+| `ios` | `dist/ios/lib<nome>.dylib` (sempre shared, arm64) | `xcrun` pelo `cli.ts`; exige Xcode com SDK `iphoneos` | `.app` do simulador; com `--device`, o de um iPhone, sem assinatura |
+| `windows` | `dist/windows/<nome>.exe` ou `.dll` (x86_64) | `zig cc -target x86_64-windows-gnu`, via `ts-native-module-kit` | pasta com o `.exe` e `resources/` |
 | `linux` | `dist/linux/<nome>` ou `dist/linux/lib<nome>.so` | host Linux: `cli.ts`. Fora dele: cross com `zig cc -target <arch>-linux-gnu` | **recusado** (não há host de UI) |
+
+O `-O0|-O1|-O2` do `build` vale em todas.
 
 **Linux, estado real (2026-12-11).** O executável montado num host Linux liga com a CRT e a libc padrão e foi
 executado de verdade em arm64 musl (KNOWN_ISSUES §63). O runtime Linux cobre `process`, `os`, rede (TCP), timers,
@@ -308,25 +312,14 @@ instalado com o mesmo nome: é assim que se usa o fork de um pacote do npm
 
 O `init` NÃO escreve `"workspaces"` no `package.json` do projeto — o projeto
 externo não deve precisar declarar a estrutura interna do compilador. Para isso
-valer, os pacotes do workspace do próprio compilador têm de servir de fallback de
-resolução por nome; essa correção está sendo feita em
-`packages/ts-native-compiler/src/pipeline/workspace-modules.ts` /
-`external-features.ts` nesta mesma rodada. Se um `build` do molde `app` falhar
-com dezenas de erros de TS Native Strong porque `UINode` e amigos viraram `any`,
-é este o ponto: confira se a correção está no checkout antes de procurar em outro
-lugar.
+valer, os pacotes do workspace do próprio compilador servem de fallback de
+resolução por nome (`packages/ts-native-compiler/src/pipeline/workspace-modules.ts`).
 
 ## Defeitos que atingem projeto novo
 
 Registrados com repro em [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
 
-- Linux executável do `cli.ts` sai com `e_entry = 0` (`-nostdlib` + entry `start`);
-  o `ts-native build` contorna linkando com a CRT normal;
-- `--platform=linux --artifact=shared` não linka (`_itoa_buf` sem `.hidden`,
-  `R_AARCH64_ADR_PREL_PG_HI21 ... recompile with -fPIC`);
-- `String(x)` não resolve e `(x).toString()` miscompila; `"" + x` funciona;
-- `align-items: center` não encolhe item de largura automática;
-- `native:net` não tem transporte real (registry em processo);
+- `--platform=linux --artifact=shared` não liga (§64);
 - não há host de UI para Linux.
 
 ## Próximos passos honestos
@@ -334,8 +327,6 @@ Registrados com repro em [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
 - **Host de UI para Linux.** Hoje `init --template app` recusa
   essa plataforma porque não existe código de host no repositório — não é
   limitação de CLI.
-- **Transporte de `native:net`.** Enquanto `Server`/`Socket` usarem o registry em
-  processo, um servidor "escuta" no nada. Por isso o molde `lib` não promete rede.
 - **Ícone no `eject` do Android.** O `ts-native build` passa o ícone à cópia; o Android Studio sozinho mostra o do sistema.
 - **Executar o ELF cross-linkado num host Linux.** Hoje a evidência é estática.
 - **`bun link` do checkout** como caminho documentado para `ts-native` global,

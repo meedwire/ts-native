@@ -22,10 +22,6 @@ O canário `in_operator_basic` cobre objetos e arrays
 em ARM64/x86_64; não promete cadeia de protótipos fora do modelo de objetos
 do compilador.
 
-Na investigação HTTP, um arrow capturando variável declarada em try top-level
-produziu Unresolved identifier. Esse seam de captura de escopo ainda precisa de
-canário e correção próprios; não foi suprimido na fonte ou no checker.
-
 Array.splice e Array.length usam arrays densos: não há paridade de holes,
 property-presence, species ou accessors. Comprimento inválido lança Error, ainda
 não RangeError. A ordem geral preexistente do emitter de Assignment é RHS antes
@@ -37,37 +33,19 @@ specifier's numeric formatting mode, so they do not match Node/Bun for -0.
 Direct Number output and template/concat/JSON coercion have separate canaries;
 these do not claim complete Node console formatting parity.
 
-## JNI boolean: inversão retorna true para ambas as entradas (2026-09-25)
+## JNI boolean: inversão retornava true para as duas entradas (2026-09-25, CORRIGIDO)
 
-No smoke macOS ARM64 com JDK 17, `@jni.method() invert(value: boolean): boolean`
-com corpo `return !value` produziu `true` tanto para `false` quanto para `true`.
-Reprodução: `bun run scripts/android/check-native-jvm-interop.ts --probe-boolean`.
-O processo JVM falha na assertion que exige `true/false`; o smoke padrão cobre
-somente inteiros, string ASCII e chamadas de retorno à JVM. A causa exata ainda
-não foi isolada; não há correção aplicada nem alegação de paridade boolean.
-Contexto e limites: [NATIVE_INTEROP.md](NATIVE_INTEROP.md).
+`@jni.method() invert(value: boolean): boolean` dava `true` para `false` e para `true`. Hoje `bun run scripts/android/check-native-jvm-interop.ts
+--probe-boolean` passa na JVM (macOS arm64, JDK 17, conferido em 2027-01-01). Contexto: [NATIVE_INTEROP.md](NATIVE_INTEROP.md).
 
-## Contador de alocação inexistente em executável de host — ABERTO
+## Windows: o que não há
 
-`_ntsc_memory_snapshot_allocations` só é definido nas imagens shared. Um executável de host
-que o referencia **não linka** (`Undefined symbols for architecture arm64`). Como o teste de
-cena roda como executável de host, `performance.allocations` fica explicitamente não
-suportado ali. Reprodução: `git show ac13ce1f:scratchpad/c02/alloc-counter.ts`. Isto importa diretamente para o
-item do painel acima, porque GC é um dos candidatos que sobram.
+O alvo é x86_64: programa `.exe`, biblioteca e app. ARM64 não existe. A chamada entre C e TypeScript usa a ABI da Microsoft, gerada pelo compilador;
+ver [Windows ABI](WINDOWS_ABI.md).
 
-## Windows x86_64 shared — validação em andamento
+## Colisão de símbolo de topo entre módulos (CORRIGIDO pelo rename, menos o que ele recusa)
 
-COFF e DLL real linkam. O primeiro harness externo usava assert e foi invalidado
-porque Zig -O2 define NDEBUG. A rodada válida usa CHECK não eliminável: Wine 11.16
-portátil em macOS/Rosetta executou a DLL Windows com 600 vetores RFC TOTP e três
-entradas inválidas, todos aprovados. O controle Credential Manager nativo também
-executou Write/Read/Delete. O cofre TypeScript passou cinco processos separados:
-provisionar, gerar, remover com isolamento de finalidade, confirmar ausência e
-limpar. Não declarar suporte ao host RN Windows com essa evidência. Windows ARM64 e executáveis permanecem fora deste slice. Entradas C,
-endereços de callbacks e chamadas FFI usam Microsoft ABI gerada pelo compilador.
-Ver [Windows ABI](WINDOWS_ABI.md).
-
-## Colisão de símbolo de topo entre módulos
+O exemplo abaixo dá 4 e 64 hoje (conferido em 2027-01-01); a explicação fica porque o emissor é o mesmo, e quem separa os nomes é o rename.
 
 O escopo de topo do emissor é **global e plano**. `packages/ts-native-compiler/src/llvm/emitter/scope.ts`
 é um `Map` com last-write-wins, e `program.ts` emite todo o top-level antes de todas as funções.
@@ -149,18 +127,10 @@ e `ts_native_ui_web_reuse_keeps_sentinel` vermelhos. Com a correção os dois pa
 Canário: `fixtures/checks/language/function_default_parameters.ts` (reprova sem a correção; o
 fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 
-## 1) Runtime de exceção ainda não estável em todos os cenários
-- Sintoma:
-  - `throw`/`try` em combinações específicas ainda pode divergir da semântica JS completa.
-  - O caminho canônico de `Error` (`throw new Error(...)`, `e.message`, `instanceof Error`) está estável no subset coberto, mas payloads não-`Error` continuam com serialização defensiva.
-- Escopo afetado:
-  - Fluxos complexos de controle de exceção, especialmente quando encadeados.
-  - Inspeção textual detalhada de payloads como `throw 42`, `throw {}`, `throw []`.
-- Workaround:
-  - Para checks automáticos, preferir fixtures determinísticos sem dependência de propagação complexa de exceção.
-  - Em fixtures, validar estabilidade (continuidade/exit code/branch) sem depender de stringificação rica de payload.
-- Status:
-  - Aberto. Planejado para fase dedicada de runtime de exceção.
+## 1) Exceções (CORRIGIDO)
+
+`throw` de número, texto, `null`, objeto e lista chega ao `catch` com o valor e o texto do Node (conferido em 2027-01-01). O que `finally` faz com erro, `return`, `break` e
+`continue` está em `try_catch_rethrow_finally`, `try_catch_jump_finally` e `try_finally_return_jump`.
 
 ## 1.1) Dispatch de evento UI podia expor `longjmp` inválido em Android
 - Sintoma:
@@ -205,66 +175,31 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 ## 3) `parser/index.ts`: removido (2026-12-23)
 - O parser da pipeline é `parser/lower.ts`, chamado por `compile`.
 
-## 4) Semântica numérica ainda parcial
-- Sintoma:
-  - O `Value` efetivo desta fase usa lane inteiro imediato como fast path dominante.
-  - Existe um lane fracionário canônico e limitado via `HeapKind.Number`.
-  - `ToInt32`/`ToUint32` de heap-double fracionário está suportado para bitwise/shift e marshal FFI inteiro.
-  - Aritmética/comparação JS de `number` preserva `HeapKind.Number` para divisão, módulo (`%`), comparação, compound assignment e fluxos de layout cobertos por fixtures.
-  - `f64` completo, lib `Math` ampla e bordas ECMAScript não cobertas por fixture continuam fora do contrato.
-  - Módulo ECMAScript completo de `ToInt32`/`ToUint32` para finitos enormes fora do intervalo de conversao inteiro do backend ainda não está no subset estável.
-- Impacto:
-  - Cenários que dependem de float real amplo permanecem fora do subset estável.
-  - Probes e FFI `i32` podem escalar frações para inteiro desde que cruzem `Value -> ToInt32` seguro.
-- Workaround:
-  - Para caminhos críticos e checks automáticos, preferir contratos explícitos de coerção e fixtures de matriz.
-- Status:
-  - Parcial: coerções `ToInt32`/`ToUint32` e aritmética/comparação/módulo fracionário do subset suportadas; `f64` amplo segue aberto.
+## 4) Números (CORRIGIDO)
 
-## 5) Limitações remanescentes de módulos no P2
-- Sintoma:
-  - O compilador suporta `named/default/namespace` import e `re-export named from`, porém ainda rejeita:
-    - ciclos de import,
-    - `export * from`,
-    - `export default <expressão>`.
-- Impacto:
-  - Parte da sintaxe ESM continua fora do subset oficial.
-- Workaround:
-  - Usar grafos acíclicos e as formas já suportadas de export/import no P2.
-- Status:
-  - Aberto. Ampliação completa de ESM fica para fase dedicada.
+`number` é o `f64` do JavaScript. Soma e divisão com fração, `%`, `Math.hypot`/`cbrt`/`atan2`/`fround`/`clz32`, `1e20 | 0`, `1e300 >>> 0` e `5e-324` dão o mesmo que o
+Node (conferido em 2027-01-01).
 
-## 6) Comparação de string ainda parcial em caminhos genéricos de runtime
-- Sintoma:
-  - `===/!==` de string está suportado no caminho tipado do emitter (operandos string conhecidos), porém pode divergir quando o valor percorre slots genéricos sem tipo conclusivo.
-- Impacto:
-  - Cenários genéricos (ex.: valores `unknown` em runtime de teste) podem não atingir comparação textual completa.
-- Workaround:
-  - Preferir asserts explícitos no código do usuário (`exprString === "literal"`) em vez de depender de comparação indireta em slots genéricos.
-- Status:
-  - Aberto. Resolvido por completo na fase de type-tags/runtime typing.
+## 5) Módulos: o que é recusado
 
-## 7) `native:performance` ainda em subset
-- Sintoma:
-  - `performance.now()` agora é monotônico e sub-ms real, e `timeOrigin` usa realtime capturado no bootstrap.
-  - A API principal está disponível com slicing por capability, porém o subset estável hoje cobre `now`, `timeOrigin`, `mark`, `measure` e `getEntries`.
-  - `PerformanceObserver`, `getEntries*` avançado e `clearMeasures` ainda não têm cobertura completa do comportamento Web/Node.
-- Impacto:
-  - Casos avançados de observação/filtro podem divergir do Node ou permanecer fora do subset suportado do gate.
-- Workaround:
-  - Para validação automatizada, usar cenários determinísticos do subset atual (`fixtures/checks/native-performance/native_performance_basic.ts`) e o caso mínimo `fixtures/checks/runtime-core/runtime_minimal_performance_now.ts`.
-- Status:
-  - Aberto.
+`export * from` e ciclos de import param a compilação com uma mensagem que diz o arquivo. `export default <expressão>` funciona.
 
-## 8) Tagged template em subset
-- Sintoma:
-  - Tagged template compila e executa, com suporte canônico para `length` e `raw.length`, mas sem paridade total de index access/coerções em todos os caminhos.
-- Impacto:
-  - Funções tag complexas podem observar diferenças em relação ao JS completo.
-- Workaround:
-  - Preferir uso de tagged template no subset coberto por `fixtures/checks/language/tagged_template_basic.ts` e `fixtures/checks/runtime-core/runtime_core_tagged_template.ts`.
-- Status:
-  - Aberto.
+## 6) Comparação de string em valor sem tipo (CORRIGIDO)
+
+`===` entre textos compara o conteúdo também quando o valor é `unknown` (conferido em 2027-01-01).
+
+## 7) `native:performance`: o que falta
+
+`now`, `timeOrigin`, `mark`, `measure`, `clearMarks`, `clearMeasures` e as três leituras de entradas são as do Node, sem limite de quantidade (§821). Falta:
+
+- `mark` e `measure` não recebem opções (`{ detail, startTime }`) nem devolvem a entrada;
+- `PerformanceObserver` é chamado sem `new`, há um por programa, e `observe` não filtra por `entryTypes`: o filtro é de quem lê a lista;
+- só existem entradas de `mark` e `measure`.
+
+## 8) Tagged template: as partes não são uma lista
+
+`strings[0]`, `strings.length` e `strings.raw` são os do JavaScript (§821), e `strings.raw` é uma lista de verdade. `strings` é um objeto: `strings[i]` com índice variável,
+`for...of` e métodos de lista sobre ele são erro de compilação. Quem precisa percorrer usa `strings.raw`.
 
 ## 9) Optimizer O2 ainda em subset de loops contados
 - Sintoma:
@@ -276,17 +211,10 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Status:
   - Aberto. Expansão de cobertura de passes (`LICM/GVN/inline`) para casos gerais fica para fase dedicada.
 
-## 10) `native:map` em subset canônico (sem paridade JS total)
-- Sintoma:
-  - `native:map` cobre API canônica (`new`, `size`, `set/get/has/delete/clear`, `keys/values/entries`, `forEach`, `for...of`) no subset TS Native Strong.
-  - Corrigida a chamada dinâmica indevida de `get` e `has` em receptores opcionais tipados. As fixtures `native_map_optional_receiver` e `native_map_optional_receiver_o2` cobrem campos encadeados, identidade da chave objeto e supressão dos efeitos da chave quando falta o receptor.
-  - Não há objetivo de paridade completa com o `Map` global de JS (symbol/reflexão/protocolos avançados).
-- Impacto:
-  - Bibliotecas que dependem de semântica completa do `Map` global podem divergir.
-- Workaround:
-  - Usar `import { Map } from "native:map"` e o subset validado na matriz de features.
-- Status:
-  - Aberto (subset estável nesta fase).
+## 10) `native:map`
+
+API do `Map`, com `Map.groupBy`, métodos por campo de objeto e receptor opcional. Pede `import { Map } from "native:map"`. Não há subclasse que mude o protocolo nem reflexão por
+`Symbol`.
 
 ## 10.1) `native:set` em subset canônico (sem paridade JS total)
 - Sintoma:
@@ -299,16 +227,10 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Status:
   - Aberto (subset estável nesta fase).
 
-## 10.2) `native:string` em subset canônico ASCII (sem paridade JS total)
-- Sintoma:
-  - `native:string` cobre apenas o subset canônico (`length`, `charCodeAt`, `charAt`, `slice`, `substring`, `indexOf`, `lastIndexOf`, `startsWith`, `endsWith`, `includes`) com ativação explícita por import.
-  - Não há objetivo de paridade completa com `String` global, UTF-16 completo, regex, locale ou métodos amplos como `trim/replace/split`.
-- Impacto:
-  - Código que dependa de Unicode complexo, APIs completas de `String` ou uso sem `import "native:string"` pode divergir ou falhar em compilação.
-- Workaround:
-  - Usar `import "native:string"` e restringir o código ao subset validado na matriz de features.
-- Status:
-  - Aberto (subset estável nesta fase).
+## 10.2) `native:string`
+
+API de string do JavaScript, com posições em UTF-16: `trim`, `replace`, `split`, `at`, `normalize`, `localeCompare`, expressão regular e emoji dão o mesmo que o Node (conferido em 2027-01-01).
+Pede `import "native:string"`.
 
 ## 10.2.3) TOTP app canaries e concat numerico em texto
 - Sintoma:
@@ -323,33 +245,19 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Status:
   - Fechado em 2026-05-20 para o subset `number + string`/packed text.
 
-## 10.3) `native:json` em V2 pragmático (sem JSON JS completo)
-- Sintoma:
-  - `native:json` cobre `JSON.stringify(value, replacer?, space?)`, `JSON.parse(text, reviver?)` e `JSON.parse<T>(text)` com import explícito.
-  - `stringify` mantém fast path para o overload simples; `replacer`/`space` ficam no caminho estendido, sem promessa de hot path.
-  - `parse` cobre `object/array/string/int/decimal/exponent/bool/null`, escapes canônicos e `\uXXXX` BMP estável; `reviver` é suportado apenas no caminho dinâmico.
-- `JSON.parse<T>` fechado materializa objeto/array tipado e reentra no caminho canônico de acesso por slot no código do usuário.
-  - O caminho tipado atual usa `__ntsc_json_parse_typed_native(text, schemaBlob)` e já bate o gate de performance do corpus principal.
-  - Validação fail-fast de mismatch cobre forma estrutural (`object/array`, campo obrigatório ausente, campo extra) e folhas primitivas do subset canônico; o principal gap restante está em compatibilidade de JSON completo, não no caminho tipado principal do corpus.
-- Impacto:
-  - Código que dependa de compatibilidade completa de `JSON`, `toJSON`, ciclos, `BigInt`, `Symbol`, `Date`, `Map`, `Set` ou `JSON.parse<T>(text, reviver)` continua fora do contrato.
-  - O corpus principal está coberto pelo parse tipado nativo, mas casos fora do subset continuam fail-fast ou fora do contrato.
-- Workaround:
-  - Usar `import { JSON } from "native:json"` e restringir o código ao corpus validado na matriz de features.
-- Status:
-  - Aberto (V2 pragmático estável; compatibilidade total com JSON JS continua fora de escopo).
+## 10.3) `native:json`
 
-## 10.4) `native:async` em subset de coroutine frame (sem Promise JS completo)
-- Sintoma:
-  - `async/await` usa lowering para coroutine frame stackless e não implementa semântica completa de `Promise`/microtask.
-  - O subset estável atual aceita `await` apenas como statement top-level de função async (`const x = await ...`, `await ...`, `return await ...`).
-  - Declaração local de função (`function inner() {}`) ainda não entra no caminho canônico do compilador; por isso `async function` aninhada continua bloqueada.
-- Impacto:
-  - `await` embutido em expressões maiores ou dentro de blocos de controle aninhados (`if/for/while/switch/try`) falha em compilação no modo `TS Native Strong`.
-- Workaround:
-  - Reescrever a função async em passos lineares top-level, ou introduzir helper async separado antes do bloco de controle.
-- Status:
-  - Aberto (subset estável nesta fase).
+`JSON.stringify` cobre `replacer`, `space`, `toJSON`, `Date`, `NaN` e infinitos (§821) e lança `TypeError` em ciclo; `JSON.parse` cobre expoente, escapes e pares de
+emoji, com `reviver` só na leitura sem tipo. Pede `import { JSON } from "native:json"`. Fica de fora:
+
+- `JSON.stringify` de um valor do tipo `Map` ou `Set` é erro de compilação; dentro de `unknown` sai `{}`, como no JavaScript;
+- `JSON.parse<T>(texto, reviver)`;
+- `JSON.stringify(undefined)` e de função lança em vez de dar `undefined`.
+
+## 10.4) `async`/`await`: o que falta
+
+`await` vale em qualquer ponto do corpo, e a ordem das microtarefas é a do JavaScript. Só `for...in` com `await` no corpo é recusado. Detalhe em
+`packages/ts-native-compiler/src/features/async/README.md`.
 
 ## 10.5) `native:ts` é surface avançada, não ergonomia padrão de app code
 - Sintoma:
@@ -372,20 +280,13 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Status:
   - Aberto por decisão (`documentation/reference/THREADS.md`).
 
-## 10.5.2) `native:timers` V1 é explícito e não cobre APIs Node/browser completas
-- Sintoma:
-  - `native:timers` expõe apenas `NativeTimeout`, `setTimeout`, `setInterval`, `clearTimeout` e `clearInterval` via import explícito.
-  - Não há globals, `node:timers`, libuv, browser event loop, Promise/microtask queue, `ref/unref/hasRef`, Windows/iOS, nem APIs baseadas em `Symbol`.
-  - `[Symbol.toPrimitive]` e `[Symbol.dispose]` ficam fora do V1 porque o subset TS Native Strong ainda rejeita computed class members e não tem contrato de `Symbol.dispose`.
-  - A matriz `native_timers_no_globals_compile` é um canário de compile positivo porque o runner de matriz atual não modela fixture de falha esperada; a falha real de `setTimeout` global sem import é coberta por `packages/ts-native-compiler/src/features/timers/timers.test.ts`.
-- Impacto:
-  - Código portado de Node/browser precisa trocar globals por imports de `native:timers` e não deve assumir semântica de event loop JS completo.
-  - Integrações UI/shared dependem do waiter de host para acordar `ntui_tick`; o TimerThread nativo nunca executa callback TS diretamente.
-- Workaround:
-  - Usar `import { setTimeout, setInterval, clearTimeout, clearInterval } from "native:timers"` e manter callbacks compatíveis com execução no runtime thread.
-  - Em UI, validar fluxo por fixture de cena/packed e por smoke de host quando o comportamento depender de Android/macOS.
-- Status:
-  - Aberto (V1 suportado no subset documentado; APIs Node/browser completas ficam para fases posteriores).
+## 10.5.2) `native:timers`: o que falta
+
+`setTimeout`, `setInterval`, os dois `clear` e `ref`/`unref`/`hasRef` vêm de `native:timers`. Os nomes globais e `node:timers` não existem: a falta do import é erro de
+compilação. `[Symbol.toPrimitive]` e `[Symbol.dispose]` ficam de fora.
+
+O prazo segue o relógio do sistema (`CLOCK_REALTIME`, `features/timers/runtime/kernel.ts`), não um relógio que só anda para a frente: acertar a hora do aparelho para trás atrasa os
+timers que esperam, e para a frente os adianta. No Node isso não acontece. **ABERTO.**
 
 ## 10.6) `native:ffi` com `native:jni` decorator API agora estável
 
@@ -395,7 +296,7 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
   - `native:jni` agora expõe a surface decorator-first `@jni.class` + `@jni.method` totalmente funcional, além dos aliases/branded refs JVM (`JNIEnv`, `ObjectRef`, `StringRef`, `JInt` e correlatos); o lowering sintetiza exports `Java_*` sem runtime `__decorate`.
   - a API decorator-first de `native:jni` permanece funcional e é validada por fixtures/suíte dedicadas, sem depender de scaffolds específicos de UI.
   - o planner de layout FFI já existe isolado para inventário/testes, e o callback registry + selftest já existem como preparação de contrato, mas nenhuma dessas peças habilita suporte user-facing sozinha.
-  - o V1 ainda não cobre arrays automáticos, `.var<T>(...)`, `foreign.struct<T>()`, `foreign.array(...)`, callbacks TS-native para C, `dlopen/dlsym` explícito nem funções C variadic; `f32/f64` escalares são suportados por wrappers FFI.
+  - o V1 ainda não cobre arrays automáticos, `.var<T>(...)`, `foreign.struct<T>()`, `foreign.array(...)`, `dlopen/dlsym` explícito nem variádica com argumento float; callback do C para TS é `abi.c(fn)` com `foreign.addressOf(fn)`, variádica de inteiros é `variadicFixedArity`, e `f32/f64` escalares são suportados por wrappers FFI.
   - no caminho JNI, `foreign.table("jni", ...)` não é mais explicitamente necessário para exports de métodos diretos, mas o catálogo TS em `packages/ts-native-compiler/src/features/ffi/jni-table.generated.ts` continua sendo a fonte de verdade para FFI gerado.
   - no host Android do exemplo principal, o caminho compartilhado já saiu do host C manual e agora é TS-first; `CMake` pode permanecer como linker/integrador, mas não como contrato do host principal.
   - a documentação não deve presumir migração completa de subsistemas C auxiliares que ainda existam no scaffold ou no toolchain.
@@ -421,8 +322,9 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
   - `native:jni` reutiliza essa base, mas o contrato continua explícito e não deve vender features fora do subset.
 - Workaround:
   - usar o subset aprovado e manter o restante fora do contrato até existir prova específica.
+- `instanceof` e `C.prototype` funcionam.
 - Fora do contrato:
-  - `instanceof`, identidade/mutação observável de `.prototype` e decorators fora de `native:jni`.
+  - decorators fora de `native:jni`.
 - Status:
   - Resolvido para o subset aprovado; o que está fora segue fora por contrato.
 
@@ -438,23 +340,12 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Status:
   - Aberto. Sensibilidade de threshold em ambiente local.
 
-## 12) `tsNativeAppRouter` V1 limitações
-- Sintoma:
-  - a capacidade `tsNativeAppRouter` V1 inclui descoberta de rotas file-based (`app/`), validação de compilação de manifestos, e runtime de navegação in-memory com stack exposto por `ts-native-ui` (`useRouter`, `usePathname`, `useParams`, `push`, `replace`, `back`, `preload`);
-  - parâmetros dinâmicos têm surface pública em `useParams()`, mas o contrato ainda é conservador e limitado ao match file-based atual;
-  - layouts (`_layout.tsx`) são descobertos mas não há injeção automática de children/slots — o wiring de layout é manual no app;
-  - o componente `Link` não renderiza mais `jsx("a", {...})` no caminho nativo; links internos viram um nó clicável compatível com o renderer Android, enquanto links externos continuam sem fallback nativo nesta fase;
-  - não há middleware, deep links nativos, tab bars, cache/SSR, prefetch de dados ou animações de transição.
-- Impacto:
-  - projetos que esperam navegação funcional completa precisam de wiring manual de layout e devem tratar parâmetros dinâmicos como V1 limitado.
-  - `Link` para rotas internas pode ser usado no V1; para links externos, usar handlers explícitos enquanto não existir integração nativa de abertura externa.
-- Workaround:
-  - preferir `useParams()` para parâmetros cobertos pelo matcher atual e manter fallback com `usePathname()` quando necessário;
-  - preferir `push(pathname)` e `back()` em handlers explícitos quando o fluxo precisar de fallback externo ou lógica adicional antes da navegação;
-  - compor layouts manualmente no app module;
-  - limitar a validação à `route table` estática/dinâmica em compile/check.
-- Status:
-  - Parcial (V1 com runtime básico de navegação; `preload()` existe na API e não faz nada: não há cache de rota a aquecer).
+## 12) Rotas: o que ainda não há
+
+- O que existe está em `documentation/guide/routes.md`. Esta entrada ficou até 2027-01-01 negando o que já havia: layouts, `Tabs`, `Drawer`, modal, animação de troca e `meuapp://`.
+- Falta: `[...rest].tsx` (o arquivo é ignorado, sem aviso), o tipo dos parâmetros pela rota, `loader`, middleware e o gesto de voltar do iOS.
+- `<Link>` para um endereço de fora (`https:`, `mailto:`) só chama os handlers do app; quem abre é `openLink`, de `native-app`.
+- `preload()` não faz nada: as páginas já estão no programa.
 
 ## 13) Backend arm64: endereçamento de offset de frame grande (corrigido) + reciclagem silenciosa de temp (aberto)
 
@@ -469,7 +360,7 @@ fixture do M8 volta a `FALHOU 8` com o desaçúcar desligado).
 - Limitação relacionada ainda ABERTA (item de arquitetura dedicado):
   - O alocador de temp do emissor (`packages/ts-native-asm/src/index.ts`, `nextTemp`/`nextVarReg`) ainda recicla silenciosamente registradores quando uma única instrução excede `tempLimit=9` temps ou `numVarRegs=8` var-regs simultâneos (comentário "Fallback to recycling"). Hoje a maioria dos casos é segura por sorte (o registrador reciclado já está morto), mas qualquer função que mantenha um valor vivo num registrador através do ponto de reciclagem pode corromper. Não fazer spill correto é dívida de arquitetura: o caminho de fix é spill com rastreamento de lifetime (ou disciplina de pressão por função), validado isoladamente. Até lá, código de hot path com expressões muito densas deve manter pressão de temp baixa (arg regs + disciplina LIFO).
 
-## native:performance no Android — 2 defeitos (1 corrigido, 1 ABERTO)
+## native:performance no Android — 2 defeitos (corrigidos; falta a prova em aparelho)
 
 **Corrigido:** o backend arm64 emitia `clock_gettime_nsec_np`, uma extensão
 **exclusiva do Darwin**. Qualquer app Android que importasse `native:performance`
@@ -481,19 +372,8 @@ coincidem nas duas plataformas (4 = CLOCK_MONOTONIC_RAW, 0 = CLOCK_REALTIME).
 Ver `packages/ts-native-asm/src/arch/arm64.ts`, `emitRuntimePerformanceHelpers` e
 `emitRuntimePerformanceNowHelper`.
 
-**ABERTO (mais grave):** com o shim, o link passa — mas o app **SIGSEGVa em
-`ntsc_counter_read`** (`packages/ts-native-compiler/src/runtime/gc/kernel.ts:272`) com fault
-addr 0x0, que é `mem.readUsize(mem.readUsize(cb, slotOff), 0)` com o endereço do
-contador valendo 0. Isto é: **emitir os helpers de performance num build
-shared-Android perturba o layout de BSS e quebra a resolução dos contadores
-dlsym do GC**. Os helpers emitem 3 símbolos BSS
-(`_ntsc_perf_origin_initialized/_mono_ns/_real_ns`) e nunca haviam sido emitidos
-no Android (nada usava `performance.now()` lá), então o caminho nunca foi
-exercitado. Repro: importar `performance` de `native:performance` em qualquer
-código que entre no `.so` do app e abrir o app.
-
-**Contorno em uso:** para medir tempo dentro do `.so` Android, chame
-`clock_gettime` por FFI direto. Isso não puxa a emissão dos perf helpers.
+**O SIGSEGV em `ntsc_counter_read`:** a causa era uma constante embrulhada num módulo `"use raw"`, corrigida pelo `rawLane` do IR (`ir/nodes.ts`). Falta a prova num
+aparelho Android com `performance.now()` dentro do app.
 
 ## Chave inteira em objeto com shape: escrita e leitura sao no-op (divergencia de JS)
 
@@ -542,20 +422,9 @@ Varios comentarios no codigo ainda descrevem o contorno adotado na epoca
 contornos continuam **corretos**, so nao sao mais **obrigatorios** — nao ha
 necessidade de os replicar em codigo novo.
 
-## Metodos de `Map` acessados atraves de CAMPO de objeto viram lookup dinamico de nao-funcao (ABERTO)
+## Metodos de `Map` por um CAMPO de objeto (CORRIGIDO)
 
-`new Map<number, number>()`
-funciona quando o mapa vive numa VARIAVEL de modulo (o features/map/resolve-pass.ts
-canonicaliza para `__ntsc_map_*`), mas quando o mapa e guardado num CAMPO de
-interface/objeto e chamado por cadeia (`obj.campo.get(k)`), o resolve nao pega e
-a chamada cai em `_ntsc_get_property(map, "get")` → `[runtime] attempted to call
-non-function` (medido: ~1 erro por chamada, 11k+ por bench).
-
-Reproducao minima: interface com campo `m: Map<number, number>`, criar com
-`new Map()`, chamar `x.m.set(1, 2)` num binario compilado.
-
-Contorno adotado (M8): o memo de medicao vive em variaveis de modulo com uma
-tag de dono (`__ntui_web_measure_memo_owner`), nunca em campo de sidecar.
+`obj.campo.get(k)` com `campo: Map<number, number>` virava leitura dinâmica e `attempted to call non-function`. Funciona (conferido em 2027-01-01).
 
 ## `(x as Record<uniao-literal, T>)[chave]` com CHAVE VARIAVEL retorna undefined (CORRIGIDO, conferido em 2026-12-25 em O0 e O2)
 
@@ -652,60 +521,10 @@ codigo, que continua usando a forma inline livremente.
 - Status:
   - FECHADO em 2026-09-13 (ver o topo desta entrada).
 
-## 61) 🔴 ABERTO: tipo estrutural mais estreito que o valor real le SLOT ERRADO (subtipagem estrutural)
+## 61) Tipo estrutural mais estreito que o valor lia o campo errado (CORRIGIDO)
 
-- Sintoma:
-  - Uma função com parâmetro de tipo estrutural anônimo (ex.: `{ bounds: Rect;
-    clipBounds: Rect }`) recebe um valor de um tipo NOMEADO maior, com vários
-    campos ANTES de `bounds`/`clipBounds` (ex.: `index, depth, order,
-    parentIndex, node, tagName, idText, classNameText, bounds, clipBounds`).
-    Isso é subtipagem estrutural TypeScript válida (o valor maior tem todos os
-    campos exigidos pelo tipo menor) — não é erro de uso. A leitura de
-    `entry.bounds.x` dentro da função crasha com `EXC_BAD_ACCESS` num endereço
-    pequeno/inválido (não nulo — ex.: `0x341`), em vez de ler o campo correto.
-  - Reproduzido tanto em host (arm64 darwin) quanto no SUNMI P2 (armeabi-v7a
-    real) — não é ARMv7-específico.
-- Causa suspeita (não confirmada por leitura de ASM/emitter ainda):
-  - O compilador provavelmente computa o offset de `bounds` a partir do tipo
-    DECLARADO do parâmetro (2 campos, `bounds` no offset 0) em vez do shape
-    REAL do valor passado (10 campos, `bounds` bem mais adiante) — mesma
-    família já registrada em memórias de sessão anteriores como
-    "shape-slot union misread"/"structural subtype slot miscompile" (causa
-    geral em aberto, não fechada por este achado).
-- Escopo afetado:
-  - Genérico, no compilador (`packages/ts-native-compiler`/emitter), não específico de
-    `ts-native-ui`. Encontrado originalmente num teste de
-    `ts-native-ui-engine` (comparação de `HitTestEntry` real contra um parâmetro
-    tipado com um subconjunto estrutural dos mesmos campos).
-- Reprodução mínima (compiler-only, sem ts-native-ui):
-  - `fixtures/labs/armv7/structural_type_shape_slot_offset_armv7.ts` —
-    roda via `bun run cli.ts compile ... --platform=darwin --format=macho
-    --artifact=executable` (host) e `bun run
-    scripts/android/armv7-device-run.ts fixtures/labs/armv7/structural_type_shape_slot_offset_armv7.ts`
-    (P2 real). Crasha (`EXIT=139`) nas duas plataformas.
-- Workaround (observabilidade, NÃO é correção do compilador):
-  - Usar o tipo NOMEADO real (importado) como parâmetro em vez de um tipo
-    estrutural ad-hoc, nos sites onde isso for possível — evita o sintoma
-    nesses call-sites específicos, mas não fecha o defeito do compilador, que
-    continua existindo para qualquer código (inclusive de terceiros) que use
-    tipagem estrutural legítima do TypeScript.
-- Status:
-  - ABERTO. Sem canário de correção — só o reprodutor de falha acima. Não
-    tentar corrigir na origem (emitter) sem repro/ASM adicional; contexto
-    completo em `artifacts/pos-fix-20260905/cause.md` §4 (commit 771f624a).
-
-The x86 nested-binary operand alias is fixed by excluding the live right operand
-when allocating the destination and restored left operand. Legacy lifetimes are
-preserved; globally changing Binary result ownership regressed ARM layout. The
-shared TOTP C ABI executed 600 RFC checks and three invalid inputs on Darwin
-x86_64/Rosetta using non-eliminable checks. Windows PE TOTP execution now passes in Wine 11.16; the RN Windows host remains
-a separate pending gate. The old assertion-only Windows harness result is not
-accepted as evidence.
-
-The property-lookup helper now branches directly on strcmp's return register.
-Allocating a zero temporary after the call could reuse RAX and turn every key
-comparison into equality, dispatching the first method instead of the requested
-one. This was reproduced in the compiled Windows vault before the correction.
+Um valor de dez campos passado a um parâmetro de tipo `{ bounds: Rect; clipBounds: Rect }` lia pela posição do tipo declarado e caía com endereço inválido. A guarda de forma do
+§178 resolveu: `fixtures/labs/armv7/structural_type_shape_slot_offset_armv7.ts` imprime certo no macOS (conferido em 2027-01-01). No ARMv7, que está fora de foco, não foi conferido.
 
 ## 62) `native:date` reescrito sobre aritmética própria (libc só para relógio e zona)
 
@@ -813,22 +632,12 @@ one. This was reproduced in the compiled Windows vault before the correction.
     `[runtime] attempted to call non-function` seguido de `undefined`;
   - `console.log("" + 6 * 7)` → imprime `42`.
 - O segundo caso é o perigoso: compila limpo e só erra em tempo de execução.
-- Contorno: concatenar com string vazia.
-- Status: ABERTO.
+- Status: CORRIGIDO; conferido em 2027-01-01: as três linhas imprimem `42`.
 
-## 67) `native:net` não tem transporte real
+## 67) `native:net` não tinha transporte real · CORRIGIDO
 
-- `Server` e `Socket` se falam por um registry EM PROCESSO. Não há `socket`,
-  `bind`, `listen` nem `accept` no runtime: um servidor "escuta" no nada e
-  nenhum cliente de fora do processo se conecta.
-- Não é defeito escondido, é a fronteira declarada da feature
-  (`packages/ts-native-compiler/src/features/net/README.md`): "`Server` e `Socket` usam um
-  registry em processo para conexões determinísticas" e "backends POSIX/lwIP
-  futuros devem trocar a camada de transporte sem mudar a API pública".
-- Consequência prática: o molde `lib` do `ts-native init` não promete rede — um
-  projeto novo que tentasse servir HTTP passaria no teste e não atenderia
-  ninguém.
-- Status: ABERTO por desenho; falta o backend de transporte.
+- `Server` e `Socket` falavam por um registry no próprio processo. Hoje abrem sockets do sistema nos cinco alvos (`packages/ts-native-compiler/src/features/process/runtime/tcp.ts`,
+  §82, §124 e §541). O texto ficou aqui até 2027-01-01 dizendo que não.
 
 ## Chamada de método opcional em `finally` — corrigido
 
@@ -2529,7 +2338,9 @@ num único `'data'`. Sem `_writev`, chegavam em 2, em 10 de 10 rodadas.
 - Fixture `native_array_push_many` (+`_o2`): igual ao Node em arm64/x86_64, O0/O2.
 - Fora do escopo desta correção: `xs.push()` sem argumentos (devolveria o comprimento).
 
-## 145) `arr[i] = v` com `i >= arr.length` é no-op; o JS estende o array (2026-10-03, ABERTO)
+## 145) `arr[i] = v` com `i >= arr.length` é no-op; o JS estende o array (2026-10-03, CORRIGIDO)
+
+A lista cresce, com o `length` certo, em variável, campo e lista de texto (conferido em 2027-01-01). O resto da entrada é o registro de então.
 
 - Sintoma: `const a: number[] = []; a[0] = 5; a[1] = 6;` deixa `a.length === 0` no binário
   e as leituras dão `undefined`. No Node: `length 2`, `5`, `6`. O mesmo vale para
@@ -5002,8 +4813,7 @@ Diagnosticadas, NÃO corrigidas (fora de `features/net`):
   em tempo de execução: heap `Object` lê a propriedade de nome `String(índice)` (rótulo estático, sem conversão em runtime) por
   `ntsc_get_property`; array, string, função e não-referência seguem `getIndex` como antes. Custo: 5 instruções no caminho de receptor desconhecido; receptor inferido `array` não muda.
   Prova: `tagged_template_basic` igual ao Node em O0 e O2 (Linux arm64, celular); antes `undefined` em lugar de `hello-`.
-- **Limites (não corrigidos).** `strings.length` de um template tagged devolve a CONTAGEM de propriedades do objeto (`4`; Node `2`) e
-  `strings.raw.length` `3` (Node `2`): o literal ainda é um objeto com a chave `length`, não um array com `raw`. Índice DINÂMICO
+- **Limites.** `strings.length` e `strings.raw.length` contavam as propriedades do objeto; corrigido em §821. Índice DINÂMICO
   (`strings[i]`) é rejeitado no strict (`acesso dinâmico por chave só é permitido com chave literal`) e, fora dele, segue por `getIndex`
   (só `Array`). Tagged template com paridade total pede um objeto-array com propriedade nomeada (decisão de ABI), ver §8.
 - **`typed_invalid_optional_return`** não é bug: é fixture de erro esperado (`compileFails`, TS2322) e nunca gera binário.
@@ -6224,7 +6034,7 @@ fora: escreva o objeto.
 - O esquema do parse tipado ganhou o registro de chaves livres e a referência ao tipo que está em volta. Um `Record` lido é dado para percorrer (`Object.entries`, `keys`,
   `values`); `registro[chave]` com chave que muda continua recusado. Fixture `native_json_parse_record_recursive`.
 
-## 447) Recusado com aviso: função geradora e `[Symbol.iterator]` próprio · 2026-12-25 (ABERTO)
+## 447) Função geradora e `[Symbol.iterator]` próprio eram recusados · 2026-12-25 (CORRIGIDO por §464, §468 e §470)
 
 - **Geradora (`function*`, `yield`) e iterador próprio.** Não existem no compilador: uma função que para no meio e volta precisa de um lugar próprio para guardar o que
   estava fazendo. É peça de projeto, não ajuste. Até lá, devolva uma lista.
@@ -6987,7 +6797,7 @@ Fixture `native_threads_read_file` (sem Node: ele não tem `native:threads`) e `
   ignorada. O programa pede de novo.
 - **Host tirado antes.** Um projeto que fez `ts-native eject` antes desta data não tem `onActivityResult`: o pedido lança e diz a função que falta em `MainActivity.kt`.
 - **ABERTO:** a resposta de `activity.requestPermissions` continua sem chegar como evento.
-- **ABERTO:** `native-file-picker` não existe no iOS.
+- `native-file-picker` existe no iOS (`picker.ios.ts`).
 
 ## 538) `const { 0: primeiro } = lista` dava `undefined` · 2026-12-27 (CORRIGIDO)
 
@@ -8887,3 +8697,24 @@ lugar, e só depois embaixo.
 por cima do novo, que ainda entrava. A passagem de estado (rolagem, animação) já sabia que era o mesmo.
 **Correção:** a saída usa a mesma resposta (`Tree.goesOn`): quem ficou no lugar, com o mesmo `leaveClassName`, e não estava ao lado antes, é o mesmo elemento.
 Testes: `small-cases.test.ts` e a fixture `ts_native_ui_scene_leave_animation`.
+
+## 820) O roteador abria a página errada em dois casos · 2027-01-01 (CORRIGIDO)
+
+- **Parte aberta ganhava da escrita.** Com `orders/[id]/[tab].tsx` e `orders/[id]/edit.tsx`, `/orders/7/edit` abria `[tab]`: `routeAt` só preferia o nome escrito quando o endereço inteiro era
+  escrito, e no resto valia a ordem dos arquivos. Agora compara parte por parte, da esquerda para a direita, como o Expo Router.
+- **`push("./x")` e `push("../x")` não achavam a página.** O tipo `Href` os aceita, mas `.` e `..` ficavam no endereço (`/orders/./x`). `cleanPath` os resolve, como na web.
+- Testes: `packages/ts-native-ui-engine/src/box-tree/routes.test.ts`.
+
+## 821) Três respostas erradas sem aviso: `performance`, `JSON.stringify` e tagged template · 2027-01-01 (CORRIGIDO)
+
+Achados ao conferir as entradas antigas deste texto contra o Node. Os três compilavam e respondiam errado.
+
+- **`performance` guardava duas entradas.** O runtime tinha duas variáveis por campo, e a terceira marca apagava a segunda; `getEntriesByName(nome, tipo)` ignorava o nome, e `clearMeasures()` apagava
+  também as marcas. Agora é uma lista, na ordem de `startTime`, com limpeza por tipo e nome. `measure` com uma marca que não existe lança, como no Node (antes usava 0).
+- **Argumento omitido em `performance.*`.** A chamada vai direto à função, e o que faltava não era preenchido: a função lia o que havia no registrador. Agora recebe `undefined`
+  (`NATIVE_PERFORMANCE_ARITY`, `llvm/emitter/expr.ts`).
+- **`JSON.stringify({ n: NaN })` tirava o campo.** `NaN` e os infinitos são imediatos, não números do heap, e caíam em "não tem forma em JSON". Saem `null`, também na raiz, que lançava.
+- **`strings.length` de um tagged template contava propriedades** (5 em vez de 3): `TemplateStringsArray` estende `Array` na declaração de tipos, e a leitura usava o campo de tamanho de lista num
+  objeto. O tipo deixou de contar como lista (`features/array/resolve-pass.ts`), e `raw` passou a ser uma lista de verdade.
+
+Fixtures: `native_performance_entries`, `native_json_stringify_not_finite` e `tagged_template_length`, iguais ao Node em arm64 e x86_64, O0 e O2.

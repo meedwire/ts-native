@@ -1,8 +1,7 @@
 # native:gc
 
-Self-hosted GC/allocator. When `selfHostRuntime.gc` is enabled on a shared-GC
-build, the compiler weaves `runtime/gc/kernel.ts` in place of the C file
-`ntsc_gc_runtime.c`. The kernel keeps all state in a malloc'd control block
+Self-hosted GC/allocator. Every image, executable or shared library, weaves
+`src/runtime/gc/kernel.ts`. The kernel keeps all state in a malloc'd control block
 accessed via `native:mem`, calls libc `mmap`/`munmap` via `native:ffi`, and
 exports the exact allocator/GC symbol contract (`ntsc_gc_alloc_heap_impl`,
 `ntsc_gc_collect`, `ntsc_is_heap_payload`, …). The register-spill alloc shims and

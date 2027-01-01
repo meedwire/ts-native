@@ -196,10 +196,21 @@ export function pathOnly(pathname: string): string {
   const query = pathname.indexOf("?"), hash = pathname.indexOf("#"), end = query < 0 ? hash : hash < 0 || query < hash ? query : hash;
   return end < 0 ? pathname : pathname.slice(0, end);
 }
+// `.` and `..`, as in an address of the web: nothing is above the first folder.
+function withoutDots(path: string): string {
+  if (path.indexOf("/.") < 0) return path;
+  const kept: string[] = [];
+  for (const part of path.slice(1).split("/")) {
+    if (part === "..") kept.pop();
+    else if (part !== ".") kept.push(part);
+  }
+  return "/" + kept.join("/");
+}
 function cleanPath(pathname: string): Pathname {
   const trimmed = pathname.trim(), whole = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
   let path = pathOnly(whole);
   const rest = whole.slice(path.length);
+  path = withoutDots(path);
   while (path.length > 1 && path.endsWith("/")) path = path.slice(0, path.length - 1);
   return (path === "/" && routeRedirect !== "" ? routeRedirect : path) + rest;
 }

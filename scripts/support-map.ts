@@ -11,6 +11,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratchFolder } from "../packages/ts-native-compiler/src/pipeline/cache-root.ts";
+import { unsupportedCss } from "../packages/ts-native-ui-app/src/engine-in-bun.ts";
 import { CSS } from "./support-map/css.ts";
 import type { Drawn } from "./support-map/drawn.ts";
 import { htmlSupport } from "./support-map/html.ts";
@@ -36,12 +37,15 @@ function pieces(groups: readonly Group[], answers: Map<Piece, Answer>): string[]
       ...(not.length > 0 ? ["| Ainda não | O que acontece |", "|---|---|", ...[...Map.groupBy(not, (one) => { const { state, why } = answers.get(one)!; return cell(state === "refused" ? said(why) : `compila e responde outra coisa (${why})`); })].map(([why, all]) => `| ${all.map((one) => written(one.name)).join(", ")} | ${why} |`), ""] : [])];
   });
 }
+/** If the sheet of an app with this would stop the build. A drawing writes `&` for its box. */
+const refusedInBuild = (css: string): boolean => unsupportedCss(css.includes("&") ? css.replaceAll("&", ".box") : `.box { ${css} }`).length > 0;
 function drawings(seen: readonly Seen[]): string[] {
   let at = 0;
   return CSS.flatMap((group) => {
-    const all = group.drawings.map((one) => ({ name: one.name, seen: seen[at++]! })), yes = all.filter((one) => one.seen.state === "yes"), not = all.filter((one) => one.seen.state !== "yes");
+    const all = group.drawings.map((one) => ({ name: one.name, refused: refusedInBuild(one.css), seen: seen[at++]! })), yes = all.filter((one) => one.seen.state === "yes"), not = all.filter((one) => one.seen.state !== "yes");
     return [`### ${group.title}`, "", ...(yes.length > 0 ? [`**Igual ao Chrome:** ${yes.map((one) => code(one.name)).join(", ")}.`, ""] : []),
-      ...(not.length > 0 ? [`**Ainda não:** ${not.map((one) => `${code(one.name)}${one.seen.state === "different" ? " (sai diferente)" : ""}`).join(", ")}.`, ""] : [])];
+      ...(not.some((one) => one.refused) ? [`**Ainda não, e o build recusa:** ${not.filter((one) => one.refused).map((one) => code(one.name)).join(", ")}.`, ""] : []),
+      ...(not.some((one) => !one.refused) ? [`**Ainda não, e passa sem aviso:** ${not.filter((one) => !one.refused).map((one) => `${code(one.name)}${one.seen.state === "different" ? " (sai diferente)" : ""}`).join(", ")}.`, ""] : [])];
   });
 }
 const propertiesOf = (css: string): string[] => [...css.matchAll(/(?:^|[{;])\s*([a-z-]+)\s*:/g)].map((found) => found[1]!);

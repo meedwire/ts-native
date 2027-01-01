@@ -36,7 +36,7 @@ Quando uma mudança afetar decisões de produto, TSX, UI, surface React-like, re
   - bypass de helpers canônicos (`emitTruthyFlag`/`emitNullishFlag`) é proibido fora do contrato de `value-tags.ts` (com allowlist técnica explícita apenas para pontos legados controlados);
   - caches legados de string (`varStringData`, `varStringKnownLength`, `varStringFromPtrBySlot`) só podem existir na allowlist de arquivos de hint.
 - TS Native Strong hard rules:
-  - `any`, index signature aberta, `eval`, `with`, `__proto__` e `Object.setPrototypeOf` devem falhar em compilação;
+  - `any`, index signature aberta, `eval`, `with`, `__proto__` e um `Object.setPrototypeOf` que muda a classe de um objeto já criado devem falhar em compilação;
   - acesso dinâmico por chave em objeto deve ser literal (ou união literal fechada);
   - `delete` só pode ocorrer em campo opcional.
   - caminho tipado de propriedade deve passar por `resolve-typed-layout-pass` e IR canônica (`LoadField/StoreField/CheckPresence/SetPresence/ClearPresence`), evitando lookup dinâmico em casos resolvidos.
@@ -50,7 +50,7 @@ Quando uma mudança afetar decisões de produto, TSX, UI, surface React-like, re
 - Uma feature é a sua pasta inteira. Fora de `features/`, nenhum arquivo do compilador importa `bindings.ts`, `*-pass.ts` ou `runtime/` de uma feature: use o `index.ts` dela ou o registry (regra `feature-internals-private` do `check:architecture`).
 - Toda nova feature nativa precisa entrar no registry canônico com ordem explícita e determinística.
 - Nova feature deve entrar via gerador `bun run feature:new ...` para evitar divergência de padrão.
-- Features canônicas atuais no registry: `native:test`, `native:performance`, `native:map`, `native:set`, `native:time`, `native:string`, `native:json`, `native:ts`, `native:console`, `native:objects`, `native:async`.
+- A lista canônica das features é `packages/ts-native-compiler/src/features/registry.ts`.
 - `native:date` é feature do compilador (`features/date/`). Feature de terceiros entra como pacote instalável com contrato `nativeCompiler` em `package.json`.
 - UI não deve ser acoplada ao core do compilador.
 - A direção oficial é manter UI como família de features/bibliotecas instaláveis (`ts-native-ui` e dependências correlatas), preservando `ts-native` como linguagem/plataforma neutra para backend e frontend.
@@ -101,7 +101,7 @@ Quando uma mudança afetar decisões de produto, TSX, UI, surface React-like, re
 
 ## 5) Gating e enforcement
 - `check:ai`:
-  - executa `check-architecture` e `check-guardrails`;
+  - executa `check-architecture`, `check-structure` e `check-guardrails`;
   - bloqueante por padrão (strict) desde 14/03/2026;
   - `check:ai:warning` existe apenas para diagnóstico local opcional.
 - `check:ai:strict` é sempre bloqueante.
@@ -122,11 +122,10 @@ Quando uma mudança afetar decisões de produto, TSX, UI, surface React-like, re
 ## 6) Contrato de módulos locais (P2)
 - Suporte obrigatório:
   - `import { a }`, `import { a as b }`, `import x`, `import * as ns`
-  - `export const/function`, `export { local as exposed }`, `export default function Nomeada`, `export { local as default }`, `export { a as b } from "./m"`.
+  - `export const/function`, `export { local as exposed }`, `export default function Nomeada`, `export default <expressão>`, `export { local as default }`, `export { a as b } from "./m"`.
 - Fail-fast obrigatório:
   - ciclos de import,
-  - `export * from`,
-  - `export default <expressão>`.
+  - `export * from`.
 
 ## 8) Evidence-Gated Contract Architecture
 Mudanças em contrato público, ABI, runtime capability, feature contract, feature registry, observabilidade, performance ou arquitetura devem usar `documentation/skills/evidence-gated-contract-architecture/SKILL.md`.

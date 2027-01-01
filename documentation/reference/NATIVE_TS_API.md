@@ -49,10 +49,6 @@ registro TLS, arquivo) ou varre texto por delimitador ASCII usa só a primeira. 
 - `__ntsc_json_parse_typed_native` — `internal-abi-bridge`
 - `__ntsc_json_quote_string_api` — `compiler-lowered-api`
 - `__ntsc_json_stringify_fail_api` — `compiler-lowered-api`
-- `__ntsc_json_get_property_api` — `compiler-lowered-api`
-- `__ntsc_json_set_property_api` — `compiler-lowered-api`
-- `__ntsc_json_get_index_api` — `compiler-lowered-api`
-- `__ntsc_json_set_index_api` — `compiler-lowered-api`
 
 ### Number / Value
 - `__ntsc_number_*_native` — `compiler-lowered-api`
@@ -89,7 +85,7 @@ registro TLS, arquivo) ou varre texto por delimitador ASCII usa só a primeira. 
 - `__ntsc_timer_active_count_native` — `internal-abi-bridge` (timers armados mais os já disparados na fila de prontos e ainda não retirados)
 - `__ntsc_timer_shutdown_native` — `internal-abi-bridge`
 
-Esses intrínsecos são usados pelo runtime de `native:timers` para conversar com o TimerKernel C interno. A API de aplicação é `import { setTimeout, setInterval, clearTimeout, clearInterval } from "native:timers"`; chamadas diretas aos intrínsecos não devem guardar callbacks nem executar código TS fora do runtime thread.
+Esses intrínsecos são usados pelo runtime de `native:timers` para conversar com o TimerKernel interno (TypeScript). A API de aplicação é `import { setTimeout, setInterval, clearTimeout, clearInterval } from "native:timers"`; chamadas diretas aos intrínsecos não devem guardar callbacks nem executar código TS fora do runtime thread.
 
 ### FFI de sistema no Windows (`native:ffi`)
 - `foreign.lib("<dll>").fn<(…) => T>("Simbolo")`: qualquer DLL do sistema por nome (alvo `windows`; outros alvos recusam). Assinatura

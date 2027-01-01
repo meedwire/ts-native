@@ -19,13 +19,12 @@ Definir o contrato efetivo de `Value` e do header de heap usado pelo compilador,
 - `false = 0x12`
 - `true = 0x1A`
 - `NaN = 0x22` (uso canônico em caminhos numéricos/temporais que propagam inválido)
-- `+Infinity = 0x2A` (reservado)
-- `-Infinity = 0x32` (reservado)
+- `+Infinity = 0x2A`
+- `-Infinity = 0x32`
 
 ## Lane numérico
-- O lane numérico efetivo desta fase é inteiro imediato.
-- Existe um lane fracionário canônico e limitado via `HeapKind.Number`, usado pelos caminhos de `native:performance` e pela aritmética/comparação JS de `number` no subset suportado.
-- `f64` completo ainda não está ativo para toda a linguagem; `NaN` imediato existe para propagação canônica de inválido.
+- `number` é o `f64` do JavaScript. O inteiro imediato é o caminho rápido; o que não cabe nele é `HeapKind.Number`, ou um double sem caixa na pista numérica.
+- `NaN` e os infinitos são imediatos.
 - O payload inteiro é transportado com shift de `3` bits.
 - Operadores bitwise/shift continuam aplicando coerções explícitas `ToInt32`/`ToUint32` no emitter.
 - `0`, `false`, `null` e `undefined` são distintos no runtime; `??` e truthiness não dependem mais do sentinela `0`.
@@ -46,6 +45,8 @@ Definir o contrato efetivo de `Value` e do header de heap usado pelo compilador,
 - `4 = Error`
 - `5 = String`
 - `6 = Number`
+- `7 = AsyncFrame`
+- `8 = ForeignHandle`
 
 ## String canônica
 - `String` é `ref` canônica de heap.
@@ -69,18 +70,18 @@ Definir o contrato efetivo de `Value` e do header de heap usado pelo compilador,
 - Layout do header:
   - header padrão em `+0..+24` (`kind=2`, `size=elemento count`)
   - `capacity @ +32` (slot 0 — número máximo de elementos no buffer atual)
-  - `dataPtr @ +40` (slot 1 — ponteiro para buffer separado de `malloc`)
+  - `dataPtr @ +40` (slot 1 — ponteiro para um buffer RAW separado, no heap do coletor)
 - Buffer de dados:
-  - alocado via `malloc(capacity * 8)`
+  - `capacity * 8` bytes
   - cada elemento ocupa 8 bytes (um `Value`)
   - acesso ao elemento `i`: `*(dataPtr + i * 8)`
 - Crescimento (push além da capacidade):
-  - `newCap = cap * 2`, novo buffer via `malloc(newCap * 8)`
+  - `newCap = cap * 2`, novo buffer de `newCap * 8` bytes
   - conteúdo copiado via `memcpy`
   - header atualizado com novo `dataPtr` e `capacity`
-  - buffer antigo não é liberado nesta fase (sem GC)
+  - o buffer antigo é coletado quando deixa de ser alcançável
 - `size` (em `+24`) é o número de elementos atualmente presentes.
-- Literais com elementos iniciam com `capacity = max(len, 4)` e buffer pré-alocado.
+- Literais com elementos iniciam com `capacity = len` e buffer pré-alocado.
 - O literal VAZIO `[]` nasce SEM backing: `capacity = 0`, `dataPtr = 0` (uma alocação, não duas). Contrato:
   toda escrita cresce pelo teste de capacidade (`push` com piso de 4 slots, escrita além do fim, `splice`,
   `length =`), toda leitura é limitada por `size`, e o GC já ignora `dataPtr` nulo. Código novo que escreve
@@ -125,7 +126,6 @@ Definir o contrato efetivo de `Value` e do header de heap usado pelo compilador,
 - `ToInt32` e `ToUint32` são coerções explícitas de linguagem usadas por operadores bitwise/shift e pelo marshal FFI inteiro.
 - A coerção aceita `int` imediato e `HeapKind.Number` fracionário, truncando para inteiro antes do wrap de 32 bits.
 - `ntsc_number_normalize_int_runtime` não é conversor geral; ele apenas troca um heap `Number` integral por int-tag quando a representação exata permite.
-- Esse suporte não amplia o contrato para semântica `f64` completa em toda a linguagem.
 - Módulo ECMAScript completo para finitos enormes fora do intervalo de conversao inteiro do backend permanece fora do subset ate existir fixture dedicada.
 
 ## Exception slot

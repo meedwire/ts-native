@@ -28,19 +28,26 @@ function parts(path: string): string[] {
   return all;
 }
 function isOpen(part: string): boolean { return part.charCodeAt(0) === 91 && part.charCodeAt(part.length - 1) === 93; }
-function fits(route: string[], path: string[], exact: boolean): boolean {
+function fits(route: string[], path: string[]): boolean {
   if (route.length !== path.length) return false;
-  for (let i = 0; i < route.length; i++) if (route[i] !== path[i] && (exact || !isOpen(route[i]!))) return false;
+  for (let i = 0; i < route.length; i++) if (route[i] !== path[i] && !isOpen(route[i]!)) return false;
   return true;
+}
+// Of two that fit the same path: whether ROUTE is the one with the name written at the first part where they are not the same.
+function isCloser(route: string[], other: string[]): boolean {
+  for (let i = 0; i < route.length; i++) if (isOpen(route[i]!) !== isOpen(other[i]!)) return isOpen(other[i]!);
+  return false;
 }
 
 let routes: Route[] = [];
 // The parts of the path of each one.
 let split: string[][] = [];
-// The one that shows at an address. A page with that very name comes before one with an open part.
+// The one that shows at an address. A part with that very name comes before an open one, from the left: `/orders/[id]/edit` before `/orders/[id]/[tab]`.
 export function routeAt(pathname: string): Route {
   const path = parts(pathname);
-  for (const exact of [true, false]) for (let i = 0; i < routes.length; i++) if (routes[i]!.path !== "" && fits(split[i]!, path, exact)) return routes[i]!;
+  let found = -1;
+  for (let i = 0; i < routes.length; i++) if (routes[i]!.path !== "" && fits(split[i]!, path) && (found < 0 || isCloser(split[i]!, split[found]!))) found = i;
+  if (found >= 0) return routes[found]!;
   for (const route of routes) if (route.path === "") return route;
   return routes[0]!;
 }

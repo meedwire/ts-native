@@ -90,8 +90,9 @@ interface ArraySourceLookup {
 
 function isArrayLikeType(checker: ts.TypeChecker, type: ts.Type): boolean {
   // An interface that extends Array (RegExpMatchArray, RegExpExecArray) is an array too.
+  // Not the strings of a tagged template: an object with indices, `length` and `raw` (strict/unfaithful-syntax.ts).
   return typeIs(type, (part) => checker.isArrayType(part) || checker.isTupleType(part) ||
-    (part.isClassOrInterface() && checker.getBaseTypes(part).some((base) => isArrayLikeType(checker, base))));
+    (part.isClassOrInterface() && part.symbol.name !== "TemplateStringsArray" && checker.getBaseTypes(part).some((base) => isArrayLikeType(checker, base))));
 }
 
 function getArrayPropertyName(astNode: AstMember): string | null {

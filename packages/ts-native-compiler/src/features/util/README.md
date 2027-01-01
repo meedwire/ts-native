@@ -16,7 +16,7 @@ Fronteira:
 - `runtime/brand.ts` diz de que espécie da biblioteca é um valor (`Map`, `Set`, data, expressão regular, lista de bytes, promessa); `inspect`, `types` e `isDeepStrictEqual` perguntam só a ele;
 - `runtime/tty.ts` e `tty.windows.ts` respondem se a saída é um terminal;
 - não transforma IR;
-- fora do contrato: nome de classe e de função (o ts-native não tem `name`: `Foo { a: 1 }` sai `{ a: 1 }`, e função sai `[Function (anonymous)]`), getters, `showHidden`, cores no `inspect`, `util.inspect.custom`, `debuglog(...).enabled`, e `stack` de erro (sai `[Error: msg]`).
+- fora do contrato: nome de classe e de função no `inspect` (`Foo { a: 1 }` sai `{ a: 1 }`, e função sai `[Function (anonymous)]`), getters, `showHidden`, cores no `inspect`, `util.inspect.custom`, `debuglog(...).enabled`, e `stack` de erro (sai `[Error: msg]`).
 
 Contrato:
 - este módulo deve cumprir o contrato em `feature.contract.json`.

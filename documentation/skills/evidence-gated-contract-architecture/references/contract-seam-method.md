@@ -34,7 +34,7 @@
 
 ## Anti-padroes proibidos
 
-- Corrigir renderer quando `cmd_snapshot` ja esta errado.
+- Corrigir renderer quando a pintura que ele recebe ja esta errada.
 - Corrigir runtime web quando fixture runtime passa e bridge diverge.
 - Aceitar screenshot como prova unica.
 - Usar log multi-arg/string dinamica sem selftest quando o log e evidencia causal.

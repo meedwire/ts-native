@@ -70,10 +70,9 @@ uma escrita no slot e resultado cru da atribuição. O canário
 
 ## Nós de Expressão (IRNode)
 - Literais: `Literal`, `StringLiteral`, `BooleanLiteral`, `NullLiteral`, `UndefinedLiteral`.
-- Acesso e referência: `Identifier`, `MemberAccess`, `OptionalChain`.
-  - Em `Call` intrínseco com `guardOptionalReceiver` e sem `thisArg`, o primeiro argumento é um `OptionalChain`. O emissor avalia sua base uma vez e a guarda em um slot do frame. Base nula ou indefinida produz `undefined` antes de ler a propriedade e os argumentos restantes. O passe de `native:map` usa essa guarda para métodos e tamanho de um campo de base opcional.
-  - Em `map?.get(k)` e `map?.has(k)`, `guardOptionalReceiver` com `thisArg` guarda o próprio mapa. O emissor avalia `thisArg` uma vez, inclusive em `obj?.map?.get(k)`, e só insere o receptor como primeiro argumento do intrínseco e avalia a chave se o valor estiver presente.
-  - Em `Call` com `callee: OptionalChain` e `thisArg`, a emissão avalia o receiver uma vez; receiver nulo produz `undefined` sem avaliar argumentos, e receiver presente mantém o vínculo de `this` durante a chamada. `finally` não altera essa regra.
+- Acesso e referência: `Identifier`, `MemberAccess`.
+  - `a?.b` não tem nó próprio: o lowering guarda a base uma vez num temporário e gera um `Conditional`. Base nula ou indefinida dá `undefined`, sem ler o resto da cadeia nem avaliar argumentos.
+  - `a?.()` é um `Call` com `optionalCall`; o receptor presente mantém o vínculo de `this` durante a chamada.
   - `Call.optionalCall` representa `fn?.(args)` ou `obj.fn?.(args)`. Na chamada de closure o alvo já resolvido é testado antes do vínculo e dos argumentos. Ausência retorna `undefined`. Pode coexistir com `callee: OptionalChain` em `obj?.fn?.(args)`.
 - Acesso tipado por layout: `LoadField`, `StoreField`, `CheckPresence`, `SetPresence`, `ClearPresence`. Um `LoadField`/`StoreField` resolvido de um tipo estrutural (interface, literal de tipo) leva `shapeKeys`/`shapePresence`, o shape do layout: o emitter só usa o offset fixo quando o shape do objeto é esse, e senão acessa por nome (KNOWN_ISSUES §178). Sem esses campos (JSON nativo), o offset é usado direto. O passe não põe os campos quando o objeto tem origem exata (literal com o layout, `const` iniciado por um, função cujos `return` são todos um) ou quando o tipo é reservado do runtime (`__Ntsc*` de `features/*/runtime/`, salvo num cast). `Call` de `__ntsc_layout_is_native<T>(v)` leva `layoutShape` (`keys`/`presence` do layout de `T`), posto pelo passe; o emitter compara o shape de `v` (só se for referência do heap) e devolve um booleano.
   - `MemberAccess`/`OptionalChain` podem carregar `typedDispatch` para `obj[k]` com chave em união literal fechada.
@@ -83,7 +82,7 @@ uma escrita no slot e resultado cru da atribuição. O canário
 - Dobra de literais no lowering (`parser/lower.ts`, `foldNumericBinary`): `-lit`, `+lit`, `~lit` e `!lit` viram `Literal`/`BooleanLiteral`; `lit op lit` com `+ - * / % & | ^ << >> >>>` vira um `Literal` (avaliado pelo próprio JS: IEEE-754 e ToInt32/ToUint32 do ECMAScript). Não dobra: resultado NaN/Infinity (segue em tempo de execução), `**` (é `Call`), módulo `"use raw"`, comparação e `&&`/`||`. `-0` continua `Literal(-0)` (ver "signed zero" abaixo). Fixture: `codegen_literal_constant_folding`.
 - Templates: `TemplateLiteral`, `TaggedTemplate`.
 - Chamada e função: `Call`, `Closure`.
-  - JSX intrínseco minúsculo (`<div>`, `<span>`, ...) baixa para `Call` de `jsx`/`jsxs` do pacote de JSX do projeto, com `type` como `StringLiteral`; expressão reativa de filho ou atributo vira `reactive(() => ...)`.
+  - JSX intrínseco minúsculo (`<div>`, `<span>`, ...) baixa para `Call` de `__ntsc_jsx_runtime_jsx`/`__ntsc_jsx_runtime_jsxs` (o `jsx`/`jsxs` do pacote de JSX do projeto), com `type` como `StringLiteral`; expressão reativa de filho ou atributo vira `reactive(() => ...)`.
   - `native:map` canônico é reescrito para `Call` em intrínsecos `__ntsc_map_*`.
   - `native:set` canônico é reescrito para `Call` em intrínsecos `__ntsc_set_*`.
   - `native:string` canônico é reescrito para `Call` em helpers/intrínsecos `__ntsc_string_*`.
@@ -94,7 +93,7 @@ uma escrita no slot e resultado cru da atribuição. O canário
   - aliases de `native:ts` são normalizados para os nomes canônicos do catálogo antes da emissão.
 - Estruturas: `ObjectLiteral`, `ArrayLiteral`.
 - `tsNativeAppRouter` V1 não introduz nós novos no IR canônico; os manifests de rotas estáticas e dinâmicas são representados com `ObjectLiteral`/`ArrayLiteral` já existentes, mantendo o contrato de linguagem estável.
-- Subset suportado de classes: baixa para `ObjectLiteral` com `__classKind`, `constructor`, `prototype`, `static` e `__classMeta`; o emitter usa a metadata para contexto de classe, e `IRThisExpression`/`IRSuperExpression` preservam o vínculo semântico com a classe atual. Esse subset cobre top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, export/import; `instanceof`, `.prototype` observável e decorators fora de `native:jni` ficam fora do contrato.
+- Subset suportado de classes: baixa para `ObjectLiteral` com `__classKind`, `__constructor`, `__prototype`, `__staticMembers` e `__instanceMembers`. Esse subset cobre top-level/class expression, `new`, campos/métodos de instância e estáticos, `extends` simples, `super(...)`, `super.method()`, `this`, `instanceof`, `C.prototype`, export/import; decorators fora de `native:jni` ficam fora do contrato.
 - Nome privado (`#x`): é um membro comum cuja chave é `__ntsc_#x@<classe>` (`parser/private-name.ts`), resolvida pela classe mais interna que o declara. Não há nó próprio na IR: leitura, escrita, método e acessor são os de um membro `private`, com o mesmo custo; `#x in v` é o `in` dessa chave.
 - `get b()`/`set b(v)` de um `ObjectLiteral` são duas propriedades vizinhas, `__ntsc_get_b` e `__ntsc_set_b` (`UndefinedLiteral` na que falta), no lugar da primeira escrita. `o.b` continua um `MemberAccess` por nome, e o runtime acha o par (ABI_SYMBOLS); só quando `o` é uma constante feita por aquele literal é que o lowering chama a função direto. Um literal desses não recebe `typedLayout`.
 - `__instanceMembers` e `__staticMembers` são só do compilador: o objeto da classe no binário tem os dois lugares, vazios. Em `__instanceMembers` um campo não tem função de valor inicial: quem o escreve é o construtor.
@@ -157,7 +156,7 @@ uma escrita no slot e resultado cru da atribuição. O canário
 - Decisões de `truthy/nullish` são de responsabilidade do emitter (`value-tags.ts`), não da IR.
 - O emitter assume `Value` canônico low-tagged para primitivas/refs; a IR permanece agnóstica a layout físico.
 - O IR do core não transporta contrato de métricas específicas de plataforma (`boxWidth`/fallback de viewport/pixel, snapshot Android ou raster metadata). Esses valores pertencem ao contrato de comando da camada UI/host e não alteram a IR canônica.
-- contracts preparatórios de layout FFI e de callback retido ainda não participam da IR ativa; continuam isolados até a integração real de `.var<T>(...)`, arrays/layout foreign e callbacks.
+- o planner de layout FFI ainda não participa da IR ativa; continua isolado até a integração real de `.var<T>(...)` e arrays/layout foreign.
 - Em `TS Native Strong`, o pass pós-lowering `resolve-typed-layout-pass` reescreve acesso tipado (`obj.prop`) para nós de campo com `layoutId`/`fieldOffset`/metadados de presença.
 - `ObjectLiteral` tipado pode carregar `typedLayout` com ordem canônica de campos, offsets e presença inicial para alocação previsível no emitter. As `properties` ficam nessa ordem; os valores rodam na ordem de `writtenOrder` (a do texto), que se lê por `ir/object-literal.ts`. Passagem nova que separa ou emite os valores usa `writtenOrder`.
 - Em `O1/O2`, o optimizer pode reescrever/normalizar nós mantendo equivalência semântica.
@@ -310,9 +309,8 @@ integer Value. `from` checks the numeric range at the API boundary, including
 boxed inputs; hot operations never invoke the dynamic Number runtime.
 
 
-O receptor que o lowering reescreveu (`String(x)` → `Binary`) não bate com o
-tipo do receptor do AST (`Call`). O `findMemberSource` aceita então o candidato
-**único** da posição com mesma profundidade, forma e propriedade (KNOWN_ISSUES §105).
+Um passe que precisa do tipo acha o AST pelo nó guardado no próprio IR (`ir/source-node.ts`,
+`memberSourceOf` em `optimizer/member-source.ts`), não por linha e coluna.
 
 ## `new Error(expr)` com mensagem não-literal (2026-09-28)
 

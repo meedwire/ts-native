@@ -51,8 +51,8 @@ Fronteira e invariantes:
   do laço; no máximo 32 leituras por volta do laço, para os
   outros descritores não esperarem;
 - `runtime/udp-os*.ts`: constantes e layout de `sockaddr` por plataforma.
-  Linux (musl arm64) medido; **macOS e Android pela leitura dos cabeçalhos,
-  NÃO validados em máquina**; as demais plataformas usam `udp-os.ts` (UDP
+  Linux (musl arm64) medido; **macOS, iOS (o mesmo do macOS) e Android pela
+  leitura dos cabeçalhos, NÃO validados em máquina**; as demais plataformas usam `udp-os.ts` (UDP
   indisponível: `bind` falha com `EAFNOSUPPORT`).
 
 Contrato:

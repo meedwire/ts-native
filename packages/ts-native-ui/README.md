@@ -19,4 +19,6 @@ A project with everything in place:
 bunx @meedwire/ts-native@latest init my-app --template app --platform macos,android
 ```
 
+Pages go one per file in `app/`, with the names of Expo Router (`Stack`, `Tabs`, `Drawer`, `Link`, `useParams`): [routes](https://github.com/meedwire/ts-native/blob/main/documentation/guide/routes.md).
+
 Guides, examples and what is supported: [github.com/meedwire/ts-native](https://github.com/meedwire/ts-native). This is a beta: the API can change.

@@ -17,6 +17,7 @@
   "fixtures": [
     "fixtures/checks/native-json/native_json_object_keys_allocation.ts",
     "fixtures/checks/native-json/native_json_stringify_basic.ts",
+    "fixtures/checks/native-json/native_json_stringify_not_finite.ts",
     "fixtures/checks/native-json/native_json_stringify_replacer_array.ts",
     "fixtures/checks/native-json/native_json_stringify_replacer_fn.ts",
     "fixtures/checks/native-json/native_json_stringify_space.ts",
@@ -36,6 +37,8 @@
   "matrixIds": [
     "native_json_object_keys_allocation",
     "native_json_stringify_basic",
+    "native_json_stringify_not_finite",
+    "native_json_stringify_not_finite_o2",
     "native_json_stringify_replacer_array",
     "native_json_stringify_replacer_fn",
     "native_json_stringify_space",

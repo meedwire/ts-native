@@ -8,7 +8,8 @@
     "mode": "none"
   },
   "docs": [
-    "packages/ts-native-compiler/src/features/router/README.md"
+    "packages/ts-native-compiler/src/features/router/README.md",
+    "documentation/guide/routes.md"
   ],
   "fixtures": [
     "fixtures/checks/ts-native-ui/ts_native_app_router_minimal.ts",

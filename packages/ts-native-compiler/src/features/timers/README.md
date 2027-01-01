@@ -3,14 +3,12 @@
 `native:timers` exposes explicit timer APIs for TS Native programs. It does not
 install `setTimeout` or `setInterval` as globals.
 
-V1 uses an internal POSIX timer kernel and dispatches TypeScript callbacks only
+An internal timer kernel (a thread of its own, on POSIX and on Windows) dispatches TypeScript callbacks only
 from the runtime thread through `__ntsc_timers_drain_turn()` (host) or
 `__ntsc_timers_run_until_idle()`. The native TimerThread never stores TS
 closures and never calls TS callbacks directly.
 
-Unsupported in V1: browser event loop semantics,
-promise timers, `Symbol.toPrimitive` and
-`Symbol.dispose`.
+Promise timers are in `native:timers/promises`. Unsupported: `Symbol.toPrimitive` and `Symbol.dispose` on the handle.
 
 ## Cost
 

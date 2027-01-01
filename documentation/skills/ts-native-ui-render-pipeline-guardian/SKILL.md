@@ -36,7 +36,7 @@ Captura de tela confirma a percepção; não fecha causa e não é aceite.
 ## 3. Corrigir
 
 - No estágio onde o dado diverge primeiro. Nada de atraso, coordenada fixa ou caso especial.
-- **O custo segue o que mudou.** Um clique que troca um texto não pode percorrer a página. Prenda o custo com `expectWork` na fixture.
+- **O custo segue o que mudou.** Um clique que troca um texto não pode percorrer a página. Prenda o custo com `expectWorkToRespect` na fixture.
 - **Nada de objeto por elemento nem por quadro.** O dado mora nas tabelas de `tables.ts`; campo novo entra lá, e quem o altera marca o que ficou sujo.
 - Uma mudança parcial tem que dar o mesmo que a página feita do zero. É o que `as-new.ts` confere depois de cada ação de cena.
 - Mexeu em `quad-shader.ts`: `bun run scripts/generate/gen-quad-spirv.ts` e, com um PC, `gen-quad-dxbc.ts`; o modelo em `raster.ts` muda junto.

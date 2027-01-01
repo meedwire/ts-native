@@ -62,7 +62,7 @@ A linguagem não conhece a UI (`AGENTS.md` §2.1) e as bibliotecas também não.
 ## Quem depende de quem
 
 ```
-@meedwire/ts-native ──► ts-native-ui-app ──► os três hosts ──► ts-native-ui-gpu ──► ts-native-ui-engine ──► ts-native-ui
+@meedwire/ts-native ──► ts-native-ui-app ──► os quatro hosts ──► ts-native-ui-gpu ──► ts-native-ui-engine ──► ts-native-ui
       │                  │                                      │                      └──► ts-native-ui-css
       └──► ts-native-module-kit ──► ts-native-compiler          └──► native-webgpu ──► native-win32
                                         └──► ts-native-asm, ts-native-types

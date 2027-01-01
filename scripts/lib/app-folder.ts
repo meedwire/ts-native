@@ -16,8 +16,9 @@ export function appFolders(): Map<string, string> {
   return found;
 }
 
+/** By name, or by its path in the repository: `benchmarks/native-parity/ts`. */
 export function appFolder(name: string): string {
-  const folder = appFolders().get(name);
+  const folder = name.includes("/") ? resolve(ROOT, name) : appFolders().get(name);
   if (folder === undefined || !existsSync(folder)) throw new Error(`no app named ${name} in ${APP_ROOTS.join(" nor ")}`);
   return folder;
 }

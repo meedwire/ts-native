@@ -139,7 +139,7 @@ da área de uso privado: essas são ícones, e seguem a regra abaixo.
 Um código que só existe em dado (vindo da rede, de um banco) não é visto na compilação e aparece como `?`: cite-o no código. Cada ícone citado custa o contorno dele, uns 100 a 300 bytes.
 
 No motor esses pontos (`AppFontBake.points`) são letras como as outras: `pointTable` leva do ponto ao glifo com uma leitura, para qualquer ponto a partir de U+0180, e os glifos do app
-ficam depois dos 249 comuns nas mesmas tabelas. São 4 MB reservados, dos quais só ocupam memória as páginas de 16 KB que têm algum ponto. Quem não tem ícone paga o mesmo de antes.
+ficam depois dos 244 comuns nas mesmas tabelas. São 4 MB reservados, dos quais só ocupam memória as páginas de 16 KB que têm algum ponto. Quem não tem ícone paga o mesmo de antes.
 
 **Ícone pelo nome** (`<i class="material-icons">home</i>`). A fonte tem o nome como ligadura (GSUB tipo 4, em `liga` ou `rlig`). É fonte de ícones a que tem alguma com mais de 4 letras.
 

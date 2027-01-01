@@ -1,6 +1,6 @@
 # Proposta: falar com Swift, Kotlin e C como se fosse TypeScript
 
-**Estado: os passos 1 a 3 estão feitos, e o 4 em parte (2026-12-23): `apple:` e `android:` chamam o sistema, o programa importa `.swift` e `.kt`, e `--module` escreve o módulo de Swift ou de Kotlin do que ele exporta. Do passo 4: `c:` chama o C, o Metal usa `apple:` e saíram `objc.ts` e `java.android.ts`. Falta tirar `@jni.*`: o host Android da UI ainda entra por ele (`ts-native-ui-engine/src/compiler-provider/program.ts`) e tem de passar antes para funções exportadas (`--module`).** As regras de hoje, onde mudaram em relação a este texto, estão nos
+**Estado: os passos 1 a 3 estão feitos, e o 4 em parte (2026-12-23): `apple:` e `android:` chamam o sistema, o programa importa `.swift` e `.kt`, e `--module` escreve o módulo de Swift ou de Kotlin do que ele exporta. Do passo 4: `c:` chama o C, o Metal usa `apple:` e saíram `objc.ts` e `java.android.ts`. Falta tirar `@jni.*`: o host Android da UI ainda entra por ele (`ts-native-ui-app/src/program.ts`) e tem de passar antes para funções exportadas (`--module`).** As regras de hoje, onde mudaram em relação a este texto, estão nos
 README de `features/apple`, `features/android`, `features/c`, `features/native-object` e `features/exports`.
 
 ## O problema

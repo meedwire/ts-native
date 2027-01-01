@@ -439,6 +439,12 @@ function __ntsc_json_stringify_value(
     return true;
   }
 
+  // NaN and the infinities, which are not numbers of the heap nor integers.
+  if (typeof current === "number") {
+    __ntsc_json_put(out, "null");
+    return true;
+  }
+
   // Undefined, a function and what JSON has no form for.
   if (context === __NTSC_JSON_CONTEXT_OBJECT) return false;
   if (context === __NTSC_JSON_CONTEXT_TOP) __ntsc_json_stringify_fail_api();

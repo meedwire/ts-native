@@ -24,11 +24,12 @@ Feature built-in para interoperabilidade outbound `ts-native -> C/C++` com surfa
 
 - `lib.fn<T>(symbol, { variadicFixedArity: N })`: prefixo fixo literal de 1 até a aridade, parâmetros integer/pointer/utf8/bool; Apple ARM64 coloca cauda na pilha, AMD64 zera AL. Canary `native_ffi_variadic_integer` executa `snprintf` sem adaptador C. O wrapper TS continua com assinatura fixa.
 
+- callback do sistema (o C chamando TS): `abi.c(nome)` e `foreign.addressOf(nome)`, abaixo em Observações.
+
 ## Fora do V1
 - `.var<T>(...)`
 - `foreign.struct<T>()`
 - `foreign.array(...)`
-- callbacks TS-native para C
 - runtime lookup/dlopen explícito
 - variádicas com argumentos float, chamadas indiretas/por tabela e targets fora de POSIX LP64/ARMv7 (Windows)
 

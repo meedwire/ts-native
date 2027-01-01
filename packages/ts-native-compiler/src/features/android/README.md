@@ -100,7 +100,7 @@ JobServiceOfProgram.answer(JobServiceCalls.implement({ onStartJob: (service, job
 
 ## Fora, por ora
 
-Classe abstrata que o Java chama de volta (`BroadcastReceiver`, `WebViewClient`): só interface. `char[]`, `boolean[]`, `short[]` e lista de listas (o parâmetro só aceita `null`).
+`char[]`, `boolean[]`, `short[]` e lista de listas (o parâmetro só aceita `null`). Uma classe abstrata (`BroadcastReceiver`, `WebViewClient`) se faz com `android:extends`, acima; passar a função direto só vale para interface.
 
 ## Medidas (2026-12-23, emulador arm64, SDK 36)
 

@@ -111,6 +111,13 @@ function exhaustsTempPool(value: unknown): boolean {
   return false;
 }
 
+/** How many arguments each function of the clock reads, for those with optional ones. */
+const NATIVE_PERFORMANCE_ARITY: Readonly<Record<string, number>> = {
+  __ntsc_perf_api_measure: 3,
+  __ntsc_perf_api_clear_marks: 1,
+  __ntsc_perf_api_clear_measures: 1,
+  __ntsc_perf_api_get_entries_by_name: 2,
+};
 const RUNTIME_APPLY_CALL_SYMBOL = "ntsc_apply_call";
 /** Number::toString of doubles (features/globals/runtime/number-format.ts), woven into executables. */
 const NUMBER_FORMAT_RUNTIME = "ntsc_number_format_runtime";
@@ -7118,7 +7125,10 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
 
         const nativePerformanceCall = resolveNativePerformanceCallSymbol(n.callee);
         if (nativePerformanceCall) {
-          const args = emitOperandsAcrossCalls(ctx, n.args, symtab);
+          // The call goes straight to the function: what it leaves out is `undefined`, not what the register had.
+          const given: IRNode[] = [...n.args];
+          while (given.length < (NATIVE_PERFORMANCE_ARITY[nativePerformanceCall] ?? 0)) given.push({ kind: "UndefinedLiteral", loc: n.loc });
+          const args = emitOperandsAcrossCalls(ctx, given, symtab);
           const out = emitDirectHelperFunctionCall(nativePerformanceCall, args);
           for (const arg of args) {
             ctx.asm.releaseTemp(arg);
@@ -7503,19 +7513,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
         return emitErrorAlloc(ctx, n.message, n.name ?? "Error");
       }
       case "TaggedTemplate": {
-        const rawObj: IRNode = {
-          kind: "ObjectLiteral",
-          properties: [
-            ...n.raw.map((piece, i) => ({
-              key: String(i),
-              value: { kind: "StringLiteral" as const, value: piece },
-            })),
-            {
-              key: "length",
-              value: { kind: "Literal" as const, value: n.raw.length },
-            },
-          ],
-        };
+        const raw: IRNode = { kind: "ArrayLiteral", elements: n.raw.map((value) => ({ kind: "StringLiteral", value })) };
         const cookedObj: IRNode = {
           kind: "ObjectLiteral",
           properties: [
@@ -7527,7 +7525,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
               key: "length",
               value: { kind: "Literal" as const, value: n.quasis.length },
             },
-            { key: "raw", value: rawObj },
+            { key: "raw", value: raw },
           ],
         };
         const taggedCall: IRNode = {

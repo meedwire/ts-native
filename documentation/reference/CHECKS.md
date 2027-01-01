@@ -101,8 +101,8 @@ O `check:compiler` usa um cache persistente da máquina, o mesmo para todos os w
 - **Compilador quente (opcional, `NTSC_CHECK_COMPILER_WARM=1`):** workers que
   carregam o `cli.ts` uma vez e compilam vários fixtures, rastreando cada
   pedido à parte (`scripts/build-cache/compile-pool.ts`). Só liga quando o
-  `cli.ts` exporta `runCompileCommand`; worker que morre cai para o processo
-  novo. O estado de módulo mutado do compilador (que passaria de uma
+  `cli.ts` da raiz exporta `runCompileCommand`, e hoje ele não exporta: a opção
+  está desligada. O estado de módulo mutado do compilador (que passaria de uma
   compilação para a outra) é vigiado por um teste-guarda em
   `scripts/build-cache/build-cache.test.ts` (`process-state.ts`).
 

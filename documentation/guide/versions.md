@@ -1,12 +1,23 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.13-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.14-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.13-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.14-beta init meu-app --template app
 ```
+
+## 0.0.14-beta · 2027-01-01
+
+- **Guia de [rotas](routes.md):** páginas, `Stack`, `Tabs`, `Drawer`, modal, janela, guardas e endereços. O README do roteador ainda negava quase tudo isso.
+- **Corrigido nas rotas:** com `orders/[id]/[tab].tsx` e `orders/[id]/edit.tsx`, `/orders/7/edit` abre `edit.tsx`; antes abria `[tab].tsx`.
+- **Corrigido nas rotas:** `push("./x")` e `push("../x")` chegam à página, como na web.
+- **Corrigido:** `performance.mark` e `measure` guardavam só duas entradas; agora guardam todas, e `clearMarks`, `clearMeasures` e `getEntriesByName` respeitam o nome. Medir a partir de uma marca que
+  não existe lança, como no Node.
+- **Corrigido:** `JSON.stringify` tirava do objeto o campo com `NaN` ou infinito; agora escreve `null`, como no JavaScript.
+- **Corrigido:** `strings.length` num tagged template vinha errado, e `strings.raw` agora é uma lista de verdade.
+- **Documentação conferida contra o código:** o que os textos ainda negavam, ou ainda prometiam, foi corrigido.
 
 ## 0.0.13-beta · 2027-01-01
 

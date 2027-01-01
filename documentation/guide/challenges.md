@@ -59,4 +59,4 @@ E o que não roda não prova: ao arrumar a casa para a beta, 157 arquivos de tes
 - **Ler ou escrever fora da lista, em dois níveis** (`tabela[9]![0]`): a leitura dá `undefined` e a escrita se perde, sem aviso.
 - **JavaScript do npm não entra.** É decisão, não falta: ele quebraria as garantias do Strong. Bibliotecas precisam de uma versão em TypeScript.
 - **Alterar no lugar o que está num sinal não atualiza a tela**, e o compilador ainda não avisa (§417).
-- **É uma beta.** A API pode mudar, e há lugares que ainda respondem errado sem avisar; os que conhecemos estão no §418.
+- **É uma beta.** A API pode mudar, e há lugares que ainda respondem errado sem avisar; os que conhecemos estão em [KNOWN_ISSUES](../reference/KNOWN_ISSUES.md), marcados como abertos.

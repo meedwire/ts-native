@@ -1,11 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { clearTree } from "./compose";
 import { mem } from "native:mem";
-import { back, canGoBack, push, replace, signal, useParams, type UINode, type UIScrollEvent } from "@meedwire/ts-native-ui";
+import { back, canGoBack, push, replace, resolveLinkPathname, signal, useParams, type UINode, type UIScrollEvent } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { FlatList } from "@meedwire/ts-native-ui-react-native";
 import { parse } from "@meedwire/ts-native-ui-css";
-import { RoutedPage, setRoutes } from "./routes";
+import { RoutedPage, routeAt, setRoutes } from "./routes";
 import { loadSheet } from "./cascade";
 import { StyleBook } from "./styles";
 import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen } from "./screen";
@@ -138,4 +138,19 @@ test("a long list comes back at the rows it showed", () => {
     back(); frame(); frame();
     expect(top()).toBe(before);
   });
+});
+
+test("a part with the very name comes before an open one, whatever the order of the files", () => {
+  const paths = ["/", "/orders/[id]", "/orders/[id]/[tab]", "/orders/[id]/edit", "/orders/new", "/orders/new/[tab]", "/[a]/new"];
+  for (const all of [paths, [...paths].reverse()]) {
+    setRoutes(all.map((path) => ({ path, layouts: [], page: () => "" })), "");
+    expect(["/orders/7", "/orders/new", "/orders/7/edit", "/orders/7/notes", "/orders/new/edit", "/x/new"].map((path) => routeAt(path).path))
+      .toEqual(["/orders/[id]", "/orders/new", "/orders/[id]/edit", "/orders/[id]/[tab]", "/orders/new/[tab]", "/[a]/new"]);
+  }
+});
+
+test("an address that starts from the page is the one the web has", () => {
+  const from = (to: string): string => resolveLinkPathname(to, "/orders/7/edit");
+  expect(["notes", "./notes", "../8", "../../menu", "../../../../menu", ".", "..", "/a/./b/../c?x=../y", "?tab=1", "/.well-known"].map(from))
+    .toEqual(["/orders/7/notes", "/orders/7/notes", "/orders/8", "/menu", "/menu", "/orders/7", "/orders", "/a/c?x=../y", "/orders/7/edit?tab=1", "/.well-known"]);
 });

@@ -81,6 +81,8 @@ Compilar um app inteiro leva de segundos a minutos, e o terminal diz em que pont
 - O CSS é CSS: flex, grid, `position: sticky`, transições, filtros, `@media`. Onde o resultado difere do Chrome, é defeito nosso.
 - `title`, `id`, `version`, `icon`, `scheme` (o endereço próprio, `meuapp://`) e as permissões do Android ficam no `ts-native.json`: [TS_NATIVE_CLI.md](../reference/TS_NATIVE_CLI.md).
 
+Um app de mais de uma tela põe uma página por arquivo em `app/`: [Rotas](routes.md).
+
 ## A barra do app
 
 `<AppBar>` é a faixa de cima da janela, pintada pelo CSS do app. O sistema só ocupa o pedaço dele, e o conteúdo fica com o resto:

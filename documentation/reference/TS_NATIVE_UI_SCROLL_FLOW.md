@@ -5,7 +5,7 @@ Visão geral em [TS_NATIVE_UI_API_FLOW.md](TS_NATIVE_UI_API_FLOW.md). Arquivos: 
 
 ## 1. Rolar é mudar um número
 
-O lugar que rola guarda `x` e `y` em unidades de 1/1024 px. A pintura soma esse número ao entrar na caixa. **Rolar não compõe, não aplica CSS e
+O lugar que rola guarda `x` e `y` em unidades de 1/64 px. A pintura soma esse número ao entrar na caixa. **Rolar não compõe, não aplica CSS e
 não faz layout.** O quadro de rolagem custa o mesmo que qualquer outro: pintar o que está à vista.
 
 ```text
@@ -71,7 +71,7 @@ conteúdo; `flex: N` do React Native é `N 1 0px`.
 (`position`, `z-index`, `opacity`), depois da última delas (`endBars`). O que é de fora e fica sobre a caixa, como um menu, cobre a barra. `scrollbar-width` e `scrollbar-color` valem;
 `none` tira a barra. Ela não ocupa largura do conteúdo.
 
-Uma só aparência nos três sistemas, a de indicador de celular: 4 px de largura (`thin`: 3), pontas redondas, 2 px de folga da borda, comprimento mínimo
+Uma só aparência em todos os sistemas, a de indicador de celular: 4 px de largura (`thin`: 3), pontas redondas, 2 px de folga da borda, comprimento mínimo
 de 32 px, cinza médio translúcido (`#808080a0`, visto no claro e no escuro) e sem trilho. O trilho só existe quando `scrollbar-color` lhe dá uma cor.
 Com as duas barras à vista, nenhuma chega ao canto da outra.
 
@@ -131,7 +131,7 @@ como um menu do layout, fica onde está.
 | Causa | Como se vê | Correção |
 | --- | --- | --- |
 | Regra com `+`, `~` ou `:nth-of-type()` em qualquer folha do app | `Tree.passRows` devolve `false`; o quadro em que entra linha custa todas as que existem | uma classe na linha, ou `:nth-child()` |
-| Linha muito cara de compor | `nodesWritten` por passo alto em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
+| Linha muito cara de compor | nós escritos por passo (`composer.newNode`) altos em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
 | `onScroll` que muda um sinal lido por componente grande | quadro com composição durante o arrasto | ler o sinal só no texto ou em um componente pequeno |
 | Sombras grandes e transparências sobrepostas | tempo de GPU, não de CPU | menos camadas |
 | Filtro refeito sem ter mudado | `QuadFilters.remade` acima do que entrou ou está cortado pela borda (`quad-kept.native.test.ts`) | no motor: a figura de um filtro vale onde quer que esteja na tela (`UI_FILTERS_DECISION.md`, item 6) |

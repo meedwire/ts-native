@@ -1,12 +1,12 @@
 import {
-  __ntsc_number_ge_native as __ntsc_number_ge_native_impl,
+  __ntsc_array_push_native as __ntsc_array_push_native_impl,
   __ntsc_number_sub_native as __ntsc_number_sub_native_impl,
   __ntsc_perf_now_native as __ntsc_perf_now_native_impl,
   __ntsc_perf_time_origin_native as __ntsc_perf_time_origin_native_impl,
 } from "native:ts";
 
-export function __ntsc_number_ge_native(left: number, right: number): boolean {
-  return __ntsc_number_ge_native_impl(left, right);
+export function __ntsc_perf_append(to: __NtscPerformanceEntry[], entry: __NtscPerformanceEntry): void {
+  __ntsc_array_push_native_impl(to, entry);
 }
 
 export function __ntsc_number_sub_native(left: number, right: number): number {
