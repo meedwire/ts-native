@@ -41,6 +41,8 @@ export interface ModuleVariable {
   readonly mode: "raw" | "value";
   /** Nothing writes it after its declaration. */
   readonly constant: boolean;
+  /** An address of C that no number holds may be in it (`mayBeIn` of `foreign-values.ts`): the entries check that none is, and so does each read. */
+  readonly guarded?: true;
 }
 /** The program checks and publishes it after its declaration, and the lane relies on that. */
 export function isPublished(module: ModuleVariable): boolean { return module.constant && (module.mode === "raw" || module.type === "string" || module.type === "array"); }

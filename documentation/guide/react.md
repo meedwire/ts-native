@@ -60,6 +60,7 @@ fora, e `useLayoutEffect` termina antes de a tela aparecer. Um mesmo roteiro rod
 | `StrictMode` | roda tudo duas vezes no desenvolvimento | não existe; tire do código |
 | Barreira de erro | uma classe | o componente `ErrorBoundary` |
 | `onChange` de um `<input>` | a cada letra | ao sair do campo, como no HTML; a cada letra é `onInput`, ou `onChangeText` no `TextInput` |
+| `event.target.value` | o campo na hora em que se lê | o texto do momento do evento, só para ler; para mudar o campo, mude o `value` dele |
 
 ## O que fica de fora
 

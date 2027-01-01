@@ -9,7 +9,7 @@ import {
 } from "./grid-tracks";
 import {
   A_JUSTIFY_SELF, F_GRID, GRID_AREA_COLUMNS, GRID_AREA_ROWS, GRID_AUTO, GRID_COLUMNS, GRID_COUNT, GRID_FIRST, GRID_FLOW, GRID_JUSTIFY, GRID_REPEAT, GRID_ROWS, GRID_TRACK, GT_MAX, GT_MIN,
-  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_GRID, RARE_PLACE_X, RARE_PLACE_Y, S_PICTURE, gridTable, rareOf,
+  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_TALL, RARE_GRID, RARE_PLACE_X, RARE_PLACE_Y, S_PICTURE, gridTable, rareOf,
   AUTO, A_AROUND, A_AUTO, A_BASELINE, A_BETWEEN, A_CENTER, A_CONTENT, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_RAISE, A_SAFE_END, A_SELF, A_START, A_STRETCH,
   A_TEXT, B_BREAK, B_ELEMENT, B_LENDS, B_ESCAPES, B_FORCED, B_FREE, B_LEARNED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_USED, FIT_CONTENT, F_ABSOLUTE, F_ATOMIC,
   F_BOTTOM_BASELINE, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_INLINE, F_MIDDLE, F_NONE, F_NOWRAP, F_PERCENT_EDGES, F_PLAIN_ITEM, F_PLAIN_LINE, F_RATIO_BORDER, F_RELATIVE, F_TALL_APART,
@@ -17,7 +17,7 @@ import {
   N_MAX, N_MIN, N_SPAN, N_TEXT, N_UP, N_W, N_X, N_Y, R_BASELINE, R_BOTTOM, R_MIDDLE, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ASCENT, S_BASIS, S_BOTTOM, S_BT,
   S_COLUMN_GAP, S_DESCENT, S_DOWN, S_FLAGS, S_GROW, S_H, S_IB, S_IL, S_INDENT, S_IR, S_IT, S_LEFT, S_LINE, S_MAX_H, S_MAX_W, S_MB, S_MIN_H, S_MIN_W,
   S_ML, S_MR, S_MT, S_ORDER, S_RAISE, S_RATIO, S_RIGHT, S_ROW_GAP, S_SHRINK, S_TOP, S_UP, S_W, S_X_HALF, A_WHITE, clampSize, field, marginTable, newMargins,
-  F_TABLE, PART_BITS, PART_CAPTION, PX, S_PART, nodeTable, resolve, resolveFixed, styleOf, styleTable, whole,
+  F_TABLE, PART_BITS, PART_CAPTION, PX, S_PART, besideSides, nodeTable, resolve, resolveFixed, styleOf, styleTable, whole,
 } from "./tables";
 import { HOLE } from "./pictures";
 import {
@@ -38,7 +38,7 @@ export function sizes(n: number): void {
     return;
   }
   const s = styleOf(n), flags = mem.readI32(s, S_FLAGS), text = mem.readI32(n, N_TEXT);
-  const insets = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)), framed = frames !== undefined && frames.hide(n);
+  const insets = fixedSides(s), framed = frames !== undefined && frames.hide(n);
   let least = 0, most = 0;
   if ((flags & F_YIELDS) !== 0) {
     most = mem.readI32(rareOf(s), RARE_NATURAL);
@@ -47,7 +47,11 @@ export function sizes(n: number): void {
   else if (text !== 0) {
     const record = textTable + text * TEXT, gaps = (flags & F_TABLE) !== 0 && tables !== undefined ? tables.around(s) : 0;
     most = textLength(mem.readI32(record, T_WIDTH), mem.readI32(record, T_LETTERS), s) + gaps;
-    least = (flags & F_NOWRAP) !== 0 ? most : widestWord(record, s) + gaps;
+    if ((flags & F_NOWRAP) === 0) least = widestWord(record, s) + gaps;
+    else {
+      if ((flags & F_KEEPS) !== 0) most = Math.ceil(most / PX) * PX;
+      least = most;
+    }
   } else if ((flags & F_GRID) !== 0) {
     gridSizes(n, s);
     least = gridLeast;
@@ -69,7 +73,11 @@ export function sizes(n: number): void {
         if (widestLine > most) most = widestLine;
         continue;
       }
-      const edges = fixedMargins(cs), low = contribution(c, cs, true) + edges, high = contribution(c, cs, false) + edges;
+      const edges = fixedMargins(cs);
+      let low = contribution(c, cs, true), high = contribution(c, cs, false);
+      if (sum && mem.readI32(cs, S_BASIS) !== AUTO * 2) { low = withBasis(c, cs, low); high = withBasis(c, cs, high); }
+      low += edges;
+      high += edges;
       if (sum) {
         most += high;
         if ((flags & F_WRAP) !== 0) { if (low > least) least = low; } else least += low;
@@ -91,6 +99,20 @@ export function sizes(n: number): void {
   if (framed) frames?.widen(n, insets);
 }
 
+// What an item asks of its row when it says `flex-basis`: no more than it when it does not grow, no less when it does not shrink, within its limits.
+function withBasis(c: number, cs: number, asked: number): number {
+  const basis = resolve(mem.readI32(cs, S_BASIS), AUTO), v = basis > FIT_CONTENT && mem.readF32(cs, asked > basis ? S_GROW : S_SHRINK) === 0 ? basis : asked;
+  if (v === asked) return v;
+  const min = usedWidth(c, mem.readI32(cs, S_MIN_W), AUTO, 0), max = usedWidth(c, mem.readI32(cs, S_MAX_W), AUTO, 0);
+  let least = min;
+  if (min === AUTO) {
+    sizes(c);
+    least = clipsContents(cs) ? 0 : Math.min(asked, mem.readI32(c, (mem.readI32(cs, S_FLAGS) & F_YIELDS) !== 0 ? N_MAX : N_MIN));
+  }
+  return Math.max(max >= 0 && v > max ? max : v, fixedSides(cs), least);
+}
+
+function fixedSides(s: number): number { return resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)); }
 export function fixedMargins(s: number): number {
   const left = resolveFixed(mem.readI32(s, S_ML)), right = resolveFixed(mem.readI32(s, S_MR));
   return (left === AUTO ? 0 : left) + (right === AUTO ? 0 : right);
@@ -98,20 +120,24 @@ export function fixedMargins(s: number): number {
 
 // What a box asks of the intrinsic size of its parent. A percentage behaves as auto.
 export function contribution(n: number, s: number, least: boolean): number {
-  let w = resolve(mem.readI32(s, S_W), AUTO);
-  if (w === AUTO && mem.readF32(s, S_RATIO) > 0) {
-    const h = resolveTall(n, s, mem.readI32(s, S_H), AUTO);
-    if (h > FIT_CONTENT) w = ratioWidth(s, h);
+  const said = mem.readI32(s, S_W);
+  let w = (said & 1) === 0 ? said >> 1 : besideSides(s, said);
+  const from = w === MIN_CONTENT || (least && w !== MAX_CONTENT) ? N_MIN : N_MAX;
+  if (w <= FIT_CONTENT && mem.readF32(s, S_RATIO) > 0) {
+    // The percentages of its sides are of a width that is still to be known.
+    const container = mem.readI32(n, N_CONTAINER);
+    mem.writeI32(n, N_CONTAINER, AUTO);
+    if (resolveTall(n, s, mem.readI32(s, S_H), AUTO) > FIT_CONTENT) w = widthByRatio(n, s, AUTO, 0, AUTO);
+    else { sizes(n); w = byLimits(n, s, mem.readI32(n, from), AUTO); }
+    mem.writeI32(n, N_CONTAINER, container);
   }
   if (w <= FIT_CONTENT) {
     sizes(n);
-    if (w === MIN_CONTENT) w = mem.readI32(n, N_MIN);
-    else if (w === MAX_CONTENT) w = mem.readI32(n, N_MAX);
-    else w = mem.readI32(n, least ? N_MIN : N_MAX);
+    w = mem.readI32(n, from);
   } else if (least && (mem.readI32(s, S_FLAGS) & F_YIELDS) !== 0) w = 0;
   else if (tables !== undefined) w = withBeyond(n, w, false);
   w = clampSize(w, usedWidth(n, mem.readI32(s, S_MIN_W), AUTO, 0), usedWidth(n, mem.readI32(s, S_MAX_W), AUTO, 0));
-  const edges = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR));
+  const edges = fixedSides(s);
   return w < edges ? edges : w;
 }
 
@@ -126,40 +152,62 @@ export function resolveTall(n: number, s: number, word: number, base: number): n
   if ((mem.readI32(s, S_FLAGS) & F_TABLE) !== 0) return withBeyond(n, v + tallEdges(n, s), true);
   return v + tallEdges(n, s);
 }
-function tallEdges(n: number, s: number): number {
+// Padding and border of two sides of a box, with the percentages of its container.
+function padsOf(n: number, a: number, b: number): number {
   const container = mem.readI32(n, N_CONTAINER), width = container === AUTO ? 0 : container;
-  return resolve(mem.readI32(s, S_IT), width) + resolve(mem.readI32(s, S_IB), width);
+  return resolve(a, width) + resolve(b, width);
 }
+function tallEdges(n: number, s: number): number { return padsOf(n, mem.readI32(s, S_IT), mem.readI32(s, S_IB)); }
+function wideEdges(n: number, s: number): number { return padsOf(n, mem.readI32(s, S_IL), mem.readI32(s, S_IR)); }
 
+// The part of the sides of a box that is in percentages. Its intrinsic sizes leave it out: it is only known with the width of the container.
+function percentSides(n: number): number {
+  const s = styleOf(n);
+  return (mem.readI32(s, S_FLAGS) & F_PERCENT_EDGES) === 0 ? 0 : wideEdges(n, s) - fixedSides(s);
+}
 // A width word as a number; keywords read the intrinsic sizes. AUTO stays AUTO.
 export function usedWidth(n: number, word: number, base: number, available: number): number {
   const v = resolve(word, base);
-  if (v === AUTO) return v;
+  if (v === AUTO) return base === AUTO && word !== AUTO * 2 ? besideSides(styleOf(n), word) : v;
   if (v > FIT_CONTENT) return tables === undefined ? v : withBeyond(n, v, false);
   sizes(n);
-  const least = mem.readI32(n, N_MIN), most = mem.readI32(n, N_MAX);
+  const sides = base === AUTO ? 0 : percentSides(n), least = mem.readI32(n, N_MIN) + sides, most = mem.readI32(n, N_MAX) + sides;
   if (v === MIN_CONTENT) return least;
   if (v === MAX_CONTENT || most < available) return most;
   return available > least ? available : least;
 }
 export function shrinkWidth(n: number, available: number): number {
   sizes(n);
-  const least = mem.readI32(n, N_MIN), most = mem.readI32(n, N_MAX);
+  const sides = percentSides(n), least = mem.readI32(n, N_MIN) + sides, most = mem.readI32(n, N_MAX) + sides;
   if (most < available) return most;
   return available > least ? available : least;
 }
 
-export function ratioWidth(s: number, h: number): number {
+export function ratioWidth(n: number, s: number, h: number): number {
   const ratio = mem.readF32(s, S_RATIO);
-  if ((mem.readI32(s, S_FLAGS) & F_RATIO_BORDER) !== 0) return whole(h * ratio);
-  const tall = h - resolveFixed(mem.readI32(s, S_IT)) - resolveFixed(mem.readI32(s, S_IB));
-  return whole(tall * ratio) + resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR));
+  return (mem.readI32(s, S_FLAGS) & F_RATIO_BORDER) !== 0 ? whole(h * ratio) : whole((h - tallEdges(n, s)) * ratio) + wideEdges(n, s);
 }
-export function ratioHeight(s: number, w: number): number {
+export function ratioHeight(n: number, s: number, w: number): number {
   const ratio = mem.readF32(s, S_RATIO);
-  if ((mem.readI32(s, S_FLAGS) & F_RATIO_BORDER) !== 0) return whole(w / ratio);
-  const wide = w - resolveFixed(mem.readI32(s, S_IL)) - resolveFixed(mem.readI32(s, S_IR));
-  return whole(wide / ratio) + resolveFixed(mem.readI32(s, S_IT)) + resolveFixed(mem.readI32(s, S_IB));
+  return (mem.readI32(s, S_FLAGS) & F_RATIO_BORDER) !== 0 ? whole(w / ratio) : whole((w - wideEdges(n, s)) / ratio) + tallEdges(n, s);
+}
+// A width within what the limits of the height say of it through the ratio.
+function byLimits(n: number, s: number, w: number, base: number): number {
+  const min = resolveTall(n, s, mem.readI32(s, S_MIN_H), base), max = resolveTall(n, s, mem.readI32(s, S_MAX_H), base);
+  return min <= 0 && max < 0 ? w : clampSize(w, min > 0 ? ratioWidth(n, s, min) : AUTO, max >= 0 ? ratioWidth(n, s, max) : AUTO);
+}
+// The width of a box with a ratio that does not say one. Its height gives it, or else it is as wide as `w` (AUTO = as its contents) and a picture as
+// itself; one with only its proportions takes all there is. BASE: of the percentages of the height.
+export function widthByRatio(n: number, s: number, w: number, available: number, base: number): number {
+  const h = resolveTall(n, s, mem.readI32(s, S_H), base), picture = (mem.readI32(s, S_FLAGS) & F_YIELDS) !== 0;
+  if (h > FIT_CONTENT) {
+    const v = ratioWidth(n, s, clampSize(h, resolveTall(n, s, mem.readI32(s, S_MIN_H), base), resolveTall(n, s, mem.readI32(s, S_MAX_H), base)));
+    if (picture || clipsContents(s) || mem.readI32(s, S_MIN_W) >> 1 !== AUTO) return v;
+    sizes(n);
+    return Math.max(v, mem.readI32(n, N_MIN));
+  }
+  if (picture) { sizes(n); return byLimits(n, s, mem.readI32(rareOf(s), RARE_NATURAL) > 0 ? mem.readI32(n, N_MAX) + percentSides(n) : available, base); }
+  return byLimits(n, s, w === AUTO ? shrinkWidth(n, available) : w, base);
 }
 export function clipsContents(s: number): boolean { return (mem.readI32(s, S_FLAGS) & F_CLIPS) !== 0; }
 
@@ -245,7 +293,7 @@ export function settleStyled(n: number, s: number, w: number, base: number): num
   const min = resolveTall(n, s, mem.readI32(s, S_MIN_H), base), max = resolveTall(n, s, mem.readI32(s, S_MAX_H), base);
   let h = resolveTall(n, s, mem.readI32(s, S_H), base);
   if (h <= FIT_CONTENT && mem.readF32(s, S_RATIO) > 0) {
-    h = ratioHeight(s, w);
+    h = ratioHeight(n, s, w);
     if (min === AUTO && !clipsContents(s)) {
       const natural = naturalHeight(n, w);
       if (natural > h) h = natural;
@@ -316,7 +364,7 @@ function flow(n: number, s: number, flags: number, w: number, h: number): number
       above = 0;
       below = 0;
       blank = false;
-      y += layoutRun(n, s, c, end, width, left, y);
+      y += layoutRun(n, s, c, end, width, height, left, y);
       if (first === AUTO) first = runBaseFirst;
       if (runBaseLast !== AUTO) last = runBaseLast;
       c = runEnd(c, end);
@@ -327,7 +375,7 @@ function flow(n: number, s: number, flags: number, w: number, h: number): number
     let mt = resolve(mem.readI32(cs, S_MT), width), mb = resolve(mem.readI32(cs, S_MB), width);
     if (mt === AUTO) mt = 0;
     if (mb === AUTO) mb = 0;
-    const cw = blockWidth(c, cs, width, height, (ml === AUTO ? 0 : ml) + (mr === AUTO ? 0 : mr));
+    const cw = widthIn(c, cs, width, width - edgeOf(ml) - edgeOf(mr), height, true);
     if (ml === AUTO || mr === AUTO) {
       const free = width - cw - (ml === AUTO ? 0 : ml) - (mr === AUTO ? 0 : mr);
       if (ml !== AUTO) mr = free;
@@ -395,6 +443,7 @@ function flow(n: number, s: number, flags: number, w: number, h: number): number
   }
   mem.writeI32(n, N_BASE, first);
   mem.writeI32(n, N_LAST, last);
+  if (h === AUTO && (flags & F_KEEPS) !== 0) { const own = mem.readI32(rareOf(s), RARE_TALL); if (own > 0) return top + own + bottom; }
   return (y > top ? y : top) + bottom;
 }
 
@@ -416,16 +465,16 @@ export function shiftFragments(n: number, shift: number): void {
   for (let c = n + NODE, end = n + mem.readI32(n, N_SPAN) * NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) shiftFragments(c, shift);
 }
 
-export function blockWidth(c: number, cs: number, width: number, height: number, margins: number): number {
-  let w = usedWidth(c, mem.readI32(cs, S_W), width, width - margins);
-  if (w === AUTO) {
-    w = width - margins;
-    if (mem.readF32(cs, S_RATIO) > 0) {
-      const h = resolveTall(c, cs, mem.readI32(cs, S_H), height);
-      if (h > FIT_CONTENT) w = ratioWidth(cs, h);
-    }
-  }
-  return edgedWidth(c, cs, w, width, width - margins);
+// The width of a box: what its style says, or else all that is AVAILABLE when it FILLS it, or as its contents. What goes by the contents, and what
+// says nothing, goes by the height before, through a ratio. WIDTH and HEIGHT: of the percentages.
+export function widthIn(c: number, cs: number, width: number, available: number, height: number, fills: boolean): number {
+  const word = mem.readI32(cs, S_W);
+  let w = usedWidth(c, word, width, available);
+  const open = w === AUTO || word <= FIT_CONTENT * 2;
+  if (w === AUTO && fills) w = available;
+  if (open && mem.readF32(cs, S_RATIO) > 0) w = widthByRatio(c, cs, w, available, height);
+  else if (w === AUTO) w = shrinkWidth(c, available);
+  return edgedWidth(c, cs, w, width, available);
 }
 // The width after min-width and max-width, never less than padding and border.
 export function edgedWidth(c: number, cs: number, w: number, width: number, available: number): number {
@@ -433,18 +482,10 @@ export function edgedWidth(c: number, cs: number, w: number, width: number, avai
   const v = clampSize(w, usedWidth(c, mem.readI32(cs, S_MIN_W), width, available), usedWidth(c, mem.readI32(cs, S_MAX_W), width, available));
   return v < edges ? edges : v;
 }
-export function floatWidth(c: number, cs: number, width: number, height: number, margins: number): number {
-  let w = usedWidth(c, mem.readI32(cs, S_W), width, width - margins);
-  if (w === AUTO) {
-    const h = mem.readF32(cs, S_RATIO) > 0 ? resolveTall(c, cs, mem.readI32(cs, S_H), height) : AUTO;
-    w = h > FIT_CONTENT ? ratioWidth(cs, h) : shrinkWidth(c, width - margins);
-  }
-  return edgedWidth(c, cs, w, width, width - margins);
-}
 // Shrink-to-fit boxes in a line.
 export function settleFloat(n: number, s: number, width: number, height: number, margins: number): void {
   prepare(n, s, width);
-  settleStyled(n, s, floatWidth(n, s, width, height, margins), height);
+  settleStyled(n, s, widthIn(n, s, width, width - margins, height, false), height);
 }
 export function edgeOf(v: number): number { return v === AUTO ? 0 : v; }
 
@@ -679,7 +720,7 @@ function collect(items: number, block: number, c: number, end: number, box: numb
       const at = newItem(K_ATOMIC, n, s, box, 0);
       if (mode !== 0) mem.writeI32(at, I_WIDTH, contribution(n, s, mode === 1) + ml + mr);
       else {
-        settleFloat(n, s, width, height, ml + mr);
+        settleFloat(n, s, width, percentHeight(s) ? heightFor(n, height) : height, ml + mr);
         mem.writeI32(at, I_WIDTH, mem.readI32(n, N_W) + ml + mr);
         const mt = edgeOf(resolve(mem.readI32(s, S_MT), width)), mb = edgeOf(resolve(mem.readI32(s, S_MB), width)), tall = mem.readI32(n, N_H);
         let baseline = (f & (F_FLEX | F_GRID)) !== 0 ? mem.readI32(n, N_BASE) : mem.readI32(n, N_LAST);
@@ -702,6 +743,13 @@ function collect(items: number, block: number, c: number, end: number, box: numb
     n = next;
   }
   return n;
+}
+// What the percentages of the height of a box in a line are of: the height of the block around the line, that is arranged again when it changes.
+function heightFor(n: number, height: number): number {
+  let block = n;
+  do block -= mem.readI32(block, N_UP) * NODE; while ((mem.readI32(styleOf(block), S_FLAGS) & (F_INLINE | F_ATOMIC)) === F_INLINE);
+  mem.writeI32(block, N_BITS, mem.readI32(block, N_BITS) | B_PERCENT);
+  return height === AUTO || onlyLimited(block, height) ? AUTO : height;
 }
 // A text node of its own has the style of an inline box without edges; it needs no box when it raises nothing.
 function hasElement(n: number, s: number): boolean { return (mem.readI32(n, N_BITS) & B_ELEMENT) !== 0 || field(s, A_RAISE) !== R_BASELINE; }
@@ -936,8 +984,8 @@ function widen(n: number, left: number, top: number, right: number, bottom: numb
 }
 
 // Lays out the run that starts at `c` inside the block `n`, from (left, top) of its border box. Returns its height.
-export function layoutRun(n: number, s: number, c: number, end: number, width: number, left: number, top: number): number {
-  const mark = scratchMark(), items = scratch + mark, stop = collect(items, s, c, end, -1, width, AUTO, 0, false);
+export function layoutRun(n: number, s: number, c: number, end: number, width: number, height: number, left: number, top: number): number {
+  const mark = scratchMark(), items = scratch + mark, stop = collect(items, s, c, end, -1, width, height, 0, false);
   const itemsEnd = scratchMark() - mark, entries = entryRoom(items, itemsEnd);
   for (let i = c; i < stop; i += NODE) {
     const f = mem.readI32(styleOf(i), S_FLAGS);
@@ -1144,7 +1192,7 @@ export function flex(n: number, s: number, w: number, h: number): number {
     if (how === A_STRETCH || how === A_AUTO) {
       if (free > 0) for (let l = 0; l < lineCount; l++) mem.writeI32(lines + l * LINE_BYTES, L_CROSS, mem.readI32(lines, l * LINE_BYTES + L_CROSS) + partAfter(free, lineCount, l + 1));
     } else {
-      start = spaceStart(how, free, lineCount);
+      start = free < 0 && (flags & F_WRAP_REVERSE) !== 0 && (how === A_AROUND || how === A_EVENLY) ? free : spaceStart(how, free, lineCount);
       open = free;
       parts = partsOf(how, free, lineCount);
     }
@@ -1155,14 +1203,14 @@ export function flex(n: number, s: number, w: number, h: number): number {
     const line = lines + l * LINE_BYTES, tall = mem.readI32(line, L_CROSS);
     const where = (flags & F_WRAP_REVERSE) !== 0 ? crossSize - at - tall : at;
     placeLine(s, items, line, column, (flags & F_REVERSE) !== 0, (flags & F_WRAP_REVERSE) !== 0, mainSize, where, between, width, height, left, top);
-    // The baseline: of the first item aligned to it, or of the first item.
+    // The baseline: of the first item aligned to it, or of the one that is first on the screen.
     const from = mem.readI32(line, L_FIRST), to = mem.readI32(line, L_END);
-    let chosen = from;
+    let chosen = (flags & F_REVERSE) !== 0 ? to - 1 : from;
     for (let k = to - 1; k >= from; k--) if (mem.readI32(items, k * ITEM_BYTES + Q_ALIGN) === A_BASELINE) chosen = k;
     const c = nodeTable + mem.readI32(items, chosen * ITEM_BYTES + Q_NODE), inner = mem.readI32(c, N_BASE);
     const base = mem.readI32(c, N_Y) + (inner === AUTO ? mem.readI32(c, N_H) : inner);
-    if (firstBase === AUTO) firstBase = base;
-    lastBase = base;
+    if (firstBase === AUTO || (flags & F_WRAP_REVERSE) !== 0) firstBase = base;
+    if (lastBase === AUTO || (flags & F_WRAP_REVERSE) === 0) lastBase = base;
     at += tall + apart + partAfter(open, parts, l + 1);
   }
   mem.writeI32(n, N_BASE, firstBase);
@@ -1219,7 +1267,7 @@ function plainFlex(n: number, s: number, flags: number, w: number, h: number): n
     if (basis !== AUTO) {
       const from = overEdges(basis, cs, S_IL, S_IR);
       mem.writeI32(q, 12, from);
-      own = heldOver(from, leastWidth(c, own, AUTO), cs, cf, S_MIN_W, S_MAX_W, S_IL, S_IR);
+      own = heldOver(from, leastWidth(c, own, AUTO, false), cs, cf, S_MIN_W, S_MAX_W, S_IL, S_IR);
     } else {
       if (own === AUTO) { sizes(c); own = mem.readI32(c, N_MAX); }
       mem.writeI32(q, 12, own);
@@ -1352,6 +1400,13 @@ function plainClamp(v: number, s: number, min: number, max: number, near: number
   return r < edges ? edges : r;
 }
 
+// Whether the height a box has inside is only one that its own limits gave it: its contents do not go by it.
+function onlyLimited(n: number, inside: number): boolean {
+  const s = styleOf(n), tall = overEnds(n, s, 0) + inside;
+  if (mem.readI32(s, S_H) >> 1 !== AUTO || mem.readF32(s, S_RATIO) > 0) return false;
+  if ((mem.readI32(s, S_FLAGS) & (F_ABSOLUTE | F_FIXED)) !== 0 && mem.readI32(s, S_TOP) >> 1 !== AUTO && mem.readI32(s, S_BOTTOM) >> 1 !== AUTO) return false;
+  return tall === resolveTall(n, s, mem.readI32(s, S_MIN_H), AUTO) || tall === resolveTall(n, s, mem.readI32(s, S_MAX_H), AUTO);
+}
 // Reads the style of an item: its basis, its limits, its margins.
 function collectItem(q: number, c: number, cs: number, column: boolean, wraps: boolean, width: number, height: number, alignItems: number): void {
   const ml = resolve(mem.readI32(cs, S_ML), width), mr = resolve(mem.readI32(cs, S_MR), width), mt = resolve(mem.readI32(cs, S_MT), width), mb = resolve(mem.readI32(cs, S_MB), width);
@@ -1366,61 +1421,64 @@ function collectItem(q: number, c: number, cs: number, column: boolean, wraps: b
   mem.writeI32(q, Q_AUTOS, (before === AUTO ? M_BEFORE : 0) | (after === AUTO ? M_AFTER : 0) | (above === AUTO ? M_ABOVE : 0) | (below === AUTO ? M_BELOW : 0));
   mem.writeI32(q, Q_ORDER_KEY, mem.readI32(cs, S_ORDER));
   mem.writeI32(q, Q_ASCENT, AUTO);
-  const ratio = mem.readF32(cs, S_RATIO) > 0, clips = clipsContents(cs);
+  const ratio = mem.readF32(cs, S_RATIO) > 0, clips = clipsContents(cs), room = width - edgeOf(ml) - edgeOf(mr);
   if (column) {
     const inset = resolve(mem.readI32(cs, S_IT), width) + resolve(mem.readI32(cs, S_IB), width);
-    let own = resolveTall(c, cs, mem.readI32(cs, S_H), height), wide = usedWidth(c, mem.readI32(cs, S_W), width, width - edgeOf(ml) - edgeOf(mr));
-    if (wide === AUTO) {
-      if (ratio && own > FIT_CONTENT) wide = ratioWidth(cs, own);
-      else if (align === A_STRETCH && above !== AUTO && below !== AUTO && !wraps) wide = width - ml - mr;
-      else wide = shrinkWidth(c, width - edgeOf(ml) - edgeOf(mr));
-    } else if (align === A_STRETCH) align = A_START;
-    wide = edgedWidth(c, cs, wide, width, width - edgeOf(ml) - edgeOf(mr));
+    const own = resolveTall(c, cs, mem.readI32(cs, S_H), height), said = resolve(mem.readI32(cs, S_W), width) !== AUTO;
+    const filled = !said && align === A_STRETCH && above !== AUTO && below !== AUTO && !wraps && !(ratio && own > FIT_CONTENT);
+    const wide = filled ? edgedWidth(c, cs, room, width, room) : widthIn(c, cs, width, room, height, false);
+    if (said && align === A_STRETCH) align = A_START;
     if (align === A_STRETCH && ratio && own > FIT_CONTENT) align = A_START;
     let base = resolveTall(c, cs, mem.readI32(cs, S_BASIS), height), min = resolveTall(c, cs, mem.readI32(cs, S_MIN_H), height);
     const fromOwn = base === AUTO;
     if (fromOwn) base = own;
-    if (base <= FIT_CONTENT) base = ratio ? ratioHeight(cs, wide) : naturalHeight(c, wide);
+    if (base <= FIT_CONTENT) base = ratio ? ratioHeight(c, cs, wide) : naturalHeight(c, wide);
     const max = resolveTall(c, cs, mem.readI32(cs, S_MAX_H), height);
     if (min <= FIT_CONTENT) {
       if (clips) min = inset;
       else if (fromOwn && own > FIT_CONTENT) min = LATE;
-      else { min = naturalHeight(c, wide); if (own > FIT_CONTENT && own < min) min = own; if (max >= 0 && max < min) min = max; }
+      else { min = ratio && (mem.readI32(cs, S_FLAGS) & F_YIELDS) !== 0 ? ratioHeight(c, cs, wide) : naturalHeight(c, wide); if (own > FIT_CONTENT && own < min) min = own; if (max >= 0 && max < min) min = max; }
     }
     if (min !== LATE && min < inset) min = inset;
     mem.writeI32(q, Q_CROSS, wide);
     writeSizes(q, base < inset ? inset : base, min, max, inset, align);
     return;
   }
-  const inset = resolve(mem.readI32(cs, S_IL), width) + resolve(mem.readI32(cs, S_IR), width), own = usedWidth(c, mem.readI32(cs, S_W), width, width - edgeOf(ml) - edgeOf(mr));
-  let base = resolve(mem.readI32(cs, S_BASIS), width), definite = AUTO;
+  const inset = resolve(mem.readI32(cs, S_IL), width) + resolve(mem.readI32(cs, S_IR), width), word = mem.readI32(cs, S_W);
+  let own = usedWidth(c, word, width, room), base = resolve(mem.readI32(cs, S_BASIS), width), definite = AUTO, stretched = false;
   if (ratio) {
+    if (own !== AUTO && word <= FIT_CONTENT * 2) own = widthByRatio(c, cs, own, room, height);
     definite = resolveTall(c, cs, mem.readI32(cs, S_H), height);
-    if (definite === AUTO && align === A_STRETCH && height !== AUTO && !wraps && mt !== AUTO && mb !== AUTO) definite = height - mt - mb;
+    if (definite === AUTO && align === A_STRETCH && height !== AUTO && !wraps && mt !== AUTO && mb !== AUTO && !onlyLimited(c - mem.readI32(c, N_UP) * NODE, height)) { definite = height - mt - mb; stretched = true; }
+    if (definite > FIT_CONTENT) definite = clampSize(definite, resolveTall(c, cs, mem.readI32(cs, S_MIN_H), height), resolveTall(c, cs, mem.readI32(cs, S_MAX_H), height));
   }
   const fromOwn = base === AUTO;
   if (fromOwn) base = own;
   else if (base > FIT_CONTENT && tables !== undefined) base = withBeyond(c, base, false);
   if (base <= FIT_CONTENT) {
-    if (definite > FIT_CONTENT) base = ratioWidth(cs, definite);
-    else { sizes(c); base = mem.readI32(c, base === MIN_CONTENT ? N_MIN : N_MAX); }
+    if (definite > FIT_CONTENT) base = ratioWidth(c, cs, definite);
+    else if (ratio && base === AUTO) { sizes(c); base = widthByRatio(c, cs, mem.readI32(c, N_MAX), room, height); }
+    else { sizes(c); base = mem.readI32(c, base === MIN_CONTENT ? N_MIN : N_MAX) + percentSides(c); }
   }
   const max = usedWidth(c, mem.readI32(cs, S_MAX_W), width, width);
   let min = usedWidth(c, mem.readI32(cs, S_MIN_W), width, width);
   if (min === AUTO) {
     if (clips) min = inset;
     else if (fromOwn && own > FIT_CONTENT) min = LATE;
-    else { min = leastWidth(c, own, ratio && definite > FIT_CONTENT ? ratioWidth(cs, definite) : AUTO); if (max >= 0 && max < min) min = max; }
+    else { min = leastWidth(c, own, ratio && definite > FIT_CONTENT ? ratioWidth(c, cs, definite) : AUTO, stretched); if (ratio && definite <= FIT_CONTENT) min = byLimits(c, cs, min, height); if (max >= 0 && max < min) min = max; }
   }
   if (min !== LATE && min < inset) min = inset;
   writeSizes(q, base < inset ? inset : base, min, max, inset, align);
 }
-function leastWidth(c: number, own: number, ratio: number): number {
+// RATIO: its width by its height, or AUTO. STRETCHED: the height comes from the line, and then the contents do not make it wider than that.
+function leastWidth(c: number, own: number, ratio: number, stretched: boolean): number {
   sizes(c);
-  let v = mem.readI32(c, N_MIN);
-  if (own > FIT_CONTENT && own < v) v = own;
-  else if (ratio !== AUTO && ratio < v) v = ratio;
-  return v;
+  const s = styleOf(c);
+  // A picture takes its own there, however little it asks of what is around it.
+  const picture = (mem.readI32(s, S_FLAGS) & F_YIELDS) !== 0, v = mem.readI32(c, picture ? N_MAX : N_MIN) + percentSides(c);
+  if (own > FIT_CONTENT) return own < v ? own : v;
+  if (ratio === AUTO) return v;
+  return ratio < v ? (stretched || picture ? ratio : v) : picture && mem.readI32(rareOf(s), RARE_NATURAL) > 0 ? ratio : v;
 }
 function writeSizes(q: number, base: number, min: number, max: number, inset: number, align: number): void {
   mem.writeI32(q, Q_BASE, base);
@@ -1521,7 +1579,7 @@ function resolveLine(items: number, first: number, end: number, column: boolean,
 function lateMinimum(q: number, c: number, column: boolean): void {
   const own = mem.readI32(q, Q_BASE);
   let v = 0;
-  if (column) { v = naturalHeight(c, mem.readI32(q, Q_CROSS)); if (own < v) v = own; } else v = leastWidth(c, own, AUTO);
+  if (column) { v = naturalHeight(c, mem.readI32(q, Q_CROSS)); if (own < v) v = own; } else v = leastWidth(c, own, AUTO, false);
   const max = mem.readI32(q, Q_MAX);
   mem.writeI32(q, Q_MIN, max >= 0 && max < v ? max : v);
 }
@@ -1539,7 +1597,7 @@ function measureCross(items: number, line: number, column: boolean, width: numbe
       size = resolveTall(c, cs, mem.readI32(cs, S_H), height);
       if (size > FIT_CONTENT) { if (mem.readI32(q, Q_ALIGN) === A_STRETCH) mem.writeI32(q, Q_ALIGN, A_START); }
       else if (mem.readF32(cs, S_RATIO) > 0) {
-        size = ratioHeight(cs, w);
+        size = ratioHeight(c, cs, w);
         if (min === AUTO && !clipsContents(cs)) { const natural = naturalHeight(c, w); if (natural > size) size = natural; }
       } else size = naturalHeight(c, w);
       size = clampSize(size, min, max);
@@ -1589,7 +1647,7 @@ function placeLine(s: number, items: number, line: number, column: boolean, reve
     if ((a & M_AFTER) !== 0) autos += 1;
   }
   const shares = free > 0 ? autos : 0, how = autos > 0 && free > 0 ? A_START : field(s, A_JUSTIFY);
-  let at = spaceStart(how, free, end - first);
+  let at = free < 0 && reverse && (how === A_AROUND || how === A_EVENLY) ? free : spaceStart(how, free, end - first);
   const parts = partsOf(how, free, end - first);
   let k = 0;
   for (let i = first; i < end; i++) {
@@ -1675,7 +1733,7 @@ function sortGrid(items: number, count: number): void {
 function askColumns(items: number, count: number): void {
   for (let i = 0; i < count; i++) {
     const q = items + i * GRID_ITEM, c = nodeTable + mem.readI32(q, GI_NODE), cs = styleOf(c), edges = fixedMargins(cs), small = contribution(c, cs, true) + edges;
-    const floor = resolveFixed(mem.readI32(cs, S_IL)) + resolveFixed(mem.readI32(cs, S_IR)) + edges, own = resolve(mem.readI32(cs, S_W), AUTO), min = usedWidth(c, mem.readI32(cs, S_MIN_W), AUTO, 0);
+    const floor = fixedSides(cs) + edges, own = besideSides(cs, mem.readI32(cs, S_W)), min = usedWidth(c, mem.readI32(cs, S_MIN_W), AUTO, 0);
     let least = small, bare = 0;
     if (own === AUTO) {
       if (min !== AUTO) least = Math.max(floor, min + edges);
@@ -1731,10 +1789,8 @@ function grid(n: number, s: number, w: number, h: number): number {
     const q = items + i * GRID_ITEM, c = nodeTable + mem.readI32(q, GI_NODE), cs = styleOf(c), area = areaSize(tracks, mem.readI32(q, GI_COLUMN), mem.readI32(q, GI_COLUMNS));
     prepare(c, cs, area);
     const ml = resolve(mem.readI32(cs, S_ML), area), mr = resolve(mem.readI32(cs, S_MR), area), mt = resolve(mem.readI32(cs, S_MT), area), mb = resolve(mem.readI32(cs, S_MB), area);
-    const room = Math.max(0, area - edgeOf(ml) - edgeOf(mr)), ratio = mem.readF32(cs, S_RATIO) > 0, own = resolveTall(c, cs, mem.readI32(cs, S_H), AUTO);
-    let wide = usedWidth(c, mem.readI32(cs, S_W), area, room);
-    if (wide === AUTO) wide = ratio && own > FIT_CONTENT ? ratioWidth(cs, own) : mem.readI32(q, GI_JUSTIFY) === A_STRETCH && ml !== AUTO && mr !== AUTO ? room : shrinkWidth(c, room);
-    wide = edgedWidth(c, cs, wide, area, room);
+    const room = Math.max(0, area - edgeOf(ml) - edgeOf(mr)), own = resolveTall(c, cs, mem.readI32(cs, S_H), AUTO);
+    const wide = widthIn(c, cs, area, room, AUTO, mem.readI32(q, GI_JUSTIFY) === A_STRETCH && ml !== AUTO && mr !== AUTO);
     mem.writeI32(q, GI_WIDTH, wide);
     mem.writeI32(q, GI_ML, ml); mem.writeI32(q, GI_MR, mr); mem.writeI32(q, GI_MT, mt); mem.writeI32(q, GI_MB, mb);
     const inset = resolve(mem.readI32(cs, S_IT), area) + resolve(mem.readI32(cs, S_IB), area), min = resolveTall(c, cs, mem.readI32(cs, S_MIN_H), AUTO), edges = edgeOf(mt) + edgeOf(mb);
@@ -1807,7 +1863,7 @@ function gridHeight(c: number, cs: number, wide: number, own: number, min: numbe
   let v = own;
   if (v <= FIT_CONTENT) {
     if (mem.readF32(cs, S_RATIO) > 0) {
-      v = ratioHeight(cs, wide);
+      v = ratioHeight(c, cs, wide);
       if (min === AUTO && !clipsContents(cs)) v = Math.max(v, naturalHeight(c, wide));
     } else v = naturalHeight(c, wide);
   }

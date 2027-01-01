@@ -4,7 +4,7 @@ import { mem } from "native:mem";
 import { TABLE_STYLES, TAG_STYLES } from "@meedwire/ts-native-ui-css";
 import { FRAGMENT, G_BASE, G_NEXT, G_Y, fragmentTable, scratch, scratchMark, scratchReset, scratchTake } from "./fragments";
 import {
-  blockWidth, contribution, edgeOf, inlineSizes, layoutRun, naturalHeight, place, placeStatic, prepare, runBaseFirst, runEmpty, runEnd, setTables, settle, settleStyled, shiftFragments,
+  widthIn, contribution, edgeOf, inlineSizes, layoutRun, naturalHeight, place, placeStatic, prepare, runBaseFirst, runEmpty, runEnd, setTables, settle, settleStyled, shiftFragments,
   resolveTall, sizes, textLines, usedWidth, widestLine, type TableLayout,
 } from "./layout";
 import { setParts } from "./styles";
@@ -503,7 +503,7 @@ function pile(n: number, from: number, stop: number, width: number, left: number
     if ((flags & F_INLINE) !== 0) {
       const next = runEnd(c, stop);
       if (!runEmpty(c, stop)) {
-        y += margin + layoutRun(n, s, c, stop, width, left, y + margin);
+        y += margin + layoutRun(n, s, c, stop, width, AUTO, left, y + margin);
         margin = 0;
         if (base === AUTO) base = runBaseFirst;
       }
@@ -513,7 +513,7 @@ function pile(n: number, from: number, stop: number, width: number, left: number
     prepare(c, cs, width);
     const ml = edgeOf(resolve(mem.readI32(cs, S_ML), width)), mr = edgeOf(resolve(mem.readI32(cs, S_MR), width));
     y += Math.max(margin, edgeOf(resolve(mem.readI32(cs, S_MT), width)));
-    const tall = settleStyled(c, cs, blockWidth(c, cs, width, AUTO, ml + mr), AUTO), inner = mem.readI32(c, N_BASE);
+    const tall = settleStyled(c, cs, widthIn(c, cs, width, width - ml - mr, AUTO, true), AUTO), inner = mem.readI32(c, N_BASE);
     place(c, cs, left + ml, y, width, AUTO);
     if (base === AUTO && inner !== AUTO) base = y + inner;
     y += tall;
@@ -772,7 +772,7 @@ function stackCaptions(n: number, w: number, top: number, below: boolean): numbe
     prepare(c, s, w);
     const left = edgeOf(resolve(mem.readI32(s, S_ML), w)), right = edgeOf(resolve(mem.readI32(s, S_MR), w));
     y += edgeOf(resolve(mem.readI32(s, S_MT), w));
-    const tall = settleStyled(c, s, blockWidth(c, s, w, AUTO, left + right), AUTO);
+    const tall = settleStyled(c, s, widthIn(c, s, w, w - left - right, AUTO, true), AUTO);
     place(c, s, left, y, w, AUTO);
     y += tall + edgeOf(resolve(mem.readI32(s, S_MB), w));
   }

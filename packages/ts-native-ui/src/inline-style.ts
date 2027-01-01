@@ -85,7 +85,7 @@ function inlineMedia(key: string): boolean {
 function inlineUnitless(name: string): boolean {
   return name === "opacity" || name === "flex" || name === "flex-grow" ||
     name === "flex-shrink" || name === "font-weight" || name === "z-index" ||
-    name === "order" || name === "aspect-ratio" || name === "scale" ||
+    name === "order" || name === "aspect-ratio" || name === "line-height" || name === "scale" ||
     name === "line-clamp" || name === "-webkit-line-clamp" || name === "column-count";
 }
 

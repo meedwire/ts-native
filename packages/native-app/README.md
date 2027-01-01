@@ -6,6 +6,7 @@ O app diante do sistema, em macOS, Windows, Android e iOS, só em TypeScript. Ca
 | --- | --- |
 | `native-app` | `openLink(endereço)`, `quitApp()` (no iOS lança: um app não se encerra) |
 | `native-app/storage` | `dataFolder(id?)`, `openStore(nome, id?)`, `deleteStore(nome, id?)`, `createKv({ id, appId? })`, `existsKv(id, appId?)`, `deleteKv(id, appId?)` |
+| `localStorage`, `sessionStorage` | sem import, como no navegador |
 | `native-app/activity` | `isActive()`, `onActiveChange(fn)` |
 | `native-app/links` | `onLink(fn)`: os endereços `meuapp://...` do app |
 
@@ -36,6 +37,16 @@ onLink((address: string): void => { /* "meuapp://pedido/7" */ });
 - O que não se entende no fim de um arquivo vai para `<arquivo>.bad`, e o que veio antes fica.
 - A escrita é na thread do programa, e um valor é gravado inteiro: para uma coleção, use uma chave por documento.
 - No Android, abra de um componente ou evento, não no topo de um módulo.
+
+## `localStorage` e `sessionStorage`
+
+Basta o pacote nas dependências do app (o `init` já o põe): os nomes existem sem import, com `getItem`, `setItem`, `removeItem`, `clear`, `key(i)` e `length`. Quem não os escreve não leva nada deles.
+Para o editor: `"types": ["app", "@meedwire/native-app/globals"]` no `tsconfig.json`.
+
+- `localStorage` fica em `local.storage`, na pasta do app, à parte dos `createKv` e `openStore`. Cada `setItem` já está no sistema quando volta. `sessionStorage` fica só na memória.
+- `localStorage.tema` e `localStorage["tema"]` não compilam, nem `"tema" in localStorage` ou `Object.keys(localStorage)`: use os métodos.
+- É da janela do app, como na web: no processo que o sistema abre para o segundo plano (macOS e Windows), e num segundo processo do app, ele lança e diz o que usar.
+- O que difere do navegador está em `KNOWN_ISSUES.md` §755.
 
 ## Primeiro plano
 

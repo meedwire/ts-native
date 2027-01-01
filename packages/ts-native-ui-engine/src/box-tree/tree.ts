@@ -7,27 +7,27 @@ import {
   attributeOn, attributeText, isComponentNode, isElement, isListContent, isSignal, newOwnerScope, nodeFromSignal, ownsSomething, releaseOwnerScope, runComponent, sameComponent, takeChangedWatchers,
   unwatchSignals, watchSignals, type OwnerScope, type UIComponentNode, type UIElement, type UINode, type OwnedRun, type SignalCell,
 } from "@meedwire/ts-native-ui";
-import { cased, classText, dropEarlyRuns, earlyAround, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, ownsNode, startsLooks, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
+import { cased, classText, dropEarlyRuns, earlyAround, fieldShows, shownLines, signalsOf, Composer, holdsBlock, isLink, newNodes, openOf, nodeEnd, ownsNode, startsLooks, nodeKinds, onlySpaces, releaseExtra, releaseNodes, resetLooks, sayText, takeEarlyRun, undoNodes, type NodeListener } from "./compose";
 import { forgetLastFragment, scratchMark, scratchReset, scratchTake } from "./fragments";
 import { forgetList, layoutTree } from "./out-of-flow";
-import { clearScrolls, setPageScroll, setScroll } from "./paint";
+import { clearScrolls, largerBy, setPageScroll, setScroll } from "./paint";
 import { anchorAt, anchored, forgetHeights, measured, newSpacers, openRows, rowsFor, writeSpacers, type ListRows } from "./lists";
 import { forgetRooms, pageRoom, snapPoint, snaps, withinRoom } from "./scroll";
 import { backgrounds } from "./backgrounds";
 import { carryNative, newNative, type NativeHeld } from "./natives";
-import { pictureLost, pictureWanted, pictures, picturesSettled } from "./pictures";
+import { boxTakes, nextShown, pictureLost, pictureTakes, pictureWanted, pictures, picturesSettled } from "./pictures";
 import { unmarked, forgetInk, kindOfNode, restyle, restyleText, sameLayout, samePicture, staleUpTo, unplace } from "./restyle";
 import { matchedRules, placeBits, sameAround, type CascadeRule } from "./cascade";
 import { isMade, leaveClassOf, mayStay, sameElement, twinOf, type Leaver } from "./leaving";
-import { freeLooks, keepLooksIn, newLooks } from "./looks";
+import { freeLooks, keepLooksIn, newLooks, TRANSFORM, transformTable } from "./looks";
 import { NTUI_WEB_MOTION_PHASE_AFTER, NTUI_WEB_MOTION_PHASE_BEFORE, ntuiWebMotionSample, ntuiWebMotionSampleOut } from "../motion-timing";
 import { E_ANIMATION, E_ANIMATION_END, E_ITERATION, changesFor, changesInside, changesText, showChanges, writeChanges, type Changes, type Words } from "./transitions";
 import { anySnaps, bareTextStyle, hintTextStyle, lineHintTextStyle, lineTextStyle, firstStyle, kindList, pictureKnown, pictureStylesAgain, splitStyle, withStates, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
   AUTO, B_ELEMENT, B_ESCAPES, B_FORCED, B_LEARNED, B_LEAVING, B_MOVED, B_OUTSIDE, B_PERCENT, B_SIZES, B_STALE, B_THROUGH, B_TOP, B_USED, F_ABSOLUTE, F_ATOMIC, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_TABLE, F_INLINE, F_NONE, F_PAN_X, F_PAN_Y, N_AUTO, N_BASE, N_BITS, N_CONTAINER, N_EXTRA, N_H, N_LAST, N_MAX, N_MIN, N_SPAN, N_STYLE, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX,
-  L_PICTURE, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable, keptScroll,
+  L_MOVED, L_PICTURE, S_TRANSFORM, freeStyle, newStyle, S_BB, S_BT, S_FLAGS, S_GRADIENT, S_IT, S_OPACITY, S_PAINT, S_PICTURE, S_ROW_GAP, STYLE, nodeTable, resolveFixed, styleOf, styleTable, keptScroll,
 } from "./tables";
-import { measureText, textContent } from "./text";
+import { textContent } from "./text";
 import { layoutChange } from "./update";
 
 // A modal <dialog>: its place, what had the focus when it opened, and whether it is open for the app and not only for the page.
@@ -177,6 +177,16 @@ export type Numbering = (tree: Tree, touched: number[]) => void;
 export type Markers = (tree: Tree, from: number, start: number) => void;
 let numbering: Numbering | undefined, markersWanted: Markers | undefined;
 export function setNumbering(number: Numbering, wanted: Markers): void { numbering = number; markersWanted = wanted; }
+// Whether a transform of a node, or of what is around it, makes it larger.
+function enlarged(n: number, root: number): boolean {
+  let larger = false;
+  for (let at = n; !larger; at -= mem.readI32(at, N_UP) * NODE) {
+    const s = styleOf(at);
+    larger = (mem.readI32(s, S_PAINT) & L_MOVED) !== 0 && largerBy(transformTable + mem.readI32(s, S_TRANSFORM) * TRANSFORM) > 1.001;
+    if (at === root) break;
+  }
+  return larger;
+}
 export class Tree {
   book: StyleBook;
   composer: Composer;
@@ -682,16 +692,27 @@ export class Tree {
   // By picture, the last time it was seen in a box that is not hidden.
   shown: number[] = [];
   showing = 0;
-  // Finds which pictures the page shows now, all of them in one pass, for `pictureShows`.
-  seePictures(): void {
-    this.showing += 1;
-    while (this.shown.length < pictures.length) this.shown.push(0);
-    const end = this.root + mem.readI32(this.root, N_SPAN) * NODE;
-    for (let n = this.root; n < end; n += NODE) {
-      const s = styleOf(n), background = -mem.readI32(s, S_GRADIENT);
-      if ((mem.readI32(s, S_FLAGS) & F_NONE) !== 0) { n += (mem.readI32(n, N_SPAN) - 1) * NODE; continue; }
-      if ((mem.readI32(s, S_PAINT) & L_PICTURE) !== 0) this.shown[mem.readI32(s, S_PICTURE)] = this.showing;
-      if (background > 0) for (const layer of backgrounds[background]!.layers) if (layer.picture > 0) this.shown[layer.picture] = this.showing;
+  // Finds which pictures the page shows now, all of them in one pass, for `pictureShows`, and how many device px each file of the app takes: all it
+  // has where the box waits for its size, and where a transform may make it larger.
+  seePictures(scale: number): void {
+    const root = this.root, end = root + mem.readI32(root, N_SPAN) * NODE, shown = this.shown, now = this.showing + 1;
+    this.showing = now;
+    while (shown.length < pictures.length) shown.push(0);
+    for (let n = nextShown(root, end, 0); n < end; n = nextShown(n + NODE, end, 0)) {
+      const s = styleOf(n), behind = -mem.readI32(s, S_GRADIENT);
+      if ((mem.readI32(s, S_PAINT) & L_PICTURE) !== 0) {
+        const id = mem.readI32(s, S_PICTURE), picture = pictures[id];
+        if (picture !== undefined) {
+          shown[id] = now;
+          if (!picture.far && picture.asked === 0) boxTakes(picture, n, enlarged(n, root) ? Infinity : scale / PX);
+        }
+      }
+      if (behind > 0) for (const layer of backgrounds[behind]!.layers) {
+        const id = layer.picture, picture = pictures[id];
+        if (id === 0 || picture === undefined) continue;
+        shown[id] = now;
+        if (!picture.far) pictureTakes(picture, Infinity, Infinity);
+      }
     }
   }
   // WRITTEN: its nodes are written again even if it gives the same.
@@ -721,7 +742,7 @@ export class Tree {
     if (!place.text || place.count !== 1 || (typeof value !== "string" && typeof value !== "number")) return false;
     const at = addressOf(place.node), t = mem.readI32(at, N_TEXT), text = "" + value, style = place.inside.style;
     if (t === 0 || text.length === 0 || (style.flex && onlySpaces(text))) return false;
-    measureText(t, cased(text, style.letterCase), style.face, style.white);
+    sayText(t, text, style);
     if (!this.composer.plain) place.content = value;
     this.touched.push(place.node);
     this.choices?.rewritten(place.node, 1);
@@ -1150,10 +1171,10 @@ export class Tree {
     const shown = fieldShows(e, value), n = addressOf(place.node), at = n + NODE;
     this.setState(place, shown.hint && shown.text !== " " ? SELECTOR_STATE_PLACEHOLDER_SHOWN : 0, SELECTOR_STATE_PLACEHOLDER_SHOWN);
     if (e.tagName === "textarea") return this.showLines(place, shown.text, shown.hint);
-    const own = kindOfNode(n).style, style = shown.hint ? hintTextStyle(own) : bareTextStyle(own), t = mem.readI32(at, N_TEXT), text = cased(shown.text, own.letterCase);
-    if (textContent[t] === text && mem.readI32(at, N_STYLE) === style) return false;
+    const own = kindOfNode(n).style, style = shown.hint ? hintTextStyle(own) : bareTextStyle(own), t = mem.readI32(at, N_TEXT);
+    if (textContent[t] === cased(shown.text, own.letterCase) && mem.readI32(at, N_STYLE) === style) return false;
     mem.writeI32(at, N_STYLE, style);
-    measureText(t, text, own.face, own.white);
+    sayText(t, shown.text, own);
     this.touched.push(place.node + 1);
     return true;
   }
@@ -1161,10 +1182,10 @@ export class Tree {
   // come or go are those of the paragraphs that came or went.
   showLines(place: Place, text: string, hint: boolean): boolean {
     const n = addressOf(place.node), own = kindOfNode(n).style, style = hint ? lineHintTextStyle(own) : lineTextStyle(own);
-    const had = mem.readI32(n, N_SPAN) - 1, lines = shownLines(cased(text, own.letterCase));
+    const had = mem.readI32(n, N_SPAN) - 1, lines = shownLines(text);
     const same = (node: number, line: number): boolean => {
       const c = n + (1 + node) * NODE;
-      return mem.readI32(c, N_STYLE) === style && textContent[mem.readI32(c, N_TEXT)] === lines[line]!;
+      return mem.readI32(c, N_STYLE) === style && textContent[mem.readI32(c, N_TEXT)] === cased(lines[line]!, own.letterCase);
     };
     const most = Math.min(had, lines.length);
     let head = 0, tail = 0;
@@ -1175,7 +1196,7 @@ export class Tree {
     for (let i = head; i < head + kept; i++) {
       const c = n + (1 + i) * NODE;
       mem.writeI32(c, N_STYLE, style);
-      measureText(mem.readI32(c, N_TEXT), lines[i]!, own.face, own.white);
+      sayText(mem.readI32(c, N_TEXT), lines[i]!, own);
       this.touched.push(place.node + 1 + i);
     }
     if (olds === news) return true;

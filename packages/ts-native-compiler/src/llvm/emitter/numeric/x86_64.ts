@@ -7,7 +7,7 @@
  */
 import { VALUE } from "./tree.ts";
 import { TAG_SHIFT, type Condition, type FloatOp, type Instruction, type InstructionOf, type IntegerOp, type Reg, type Test } from "./code.ts";
-import { hexBits, inOrder, KIND_STRING, NUMBER_PAYLOAD, type RegisterFile, type Symbols } from "./machine.ts";
+import { hexBits, inOrder, KIND_ADDRESS, KIND_STRING, NUMBER_PAYLOAD, type RegisterFile, type Symbols } from "./machine.ts";
 import { argumentIndex, type Allocation, type Place } from "./registers.ts";
 
 const INTEGERS = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9", "%rbx", "%r12", "%r13", "%r14", "%r15"] as const;
@@ -346,7 +346,7 @@ class Emission {
         case "toFloat": this.out(...toDouble(this.source(a, 0), to)); return;
         case "toInteger": this.toInteger(to, this.use(a, 0)); return;
         case "toInt32": this.toInt32(to, this.use(a, 0)); return;
-        case "unbox": this.unbox(to, this.use(a, 0)); return;
+        case "unbox": this.unbox(to, this.use(a, 0), i.checked); return;
         case "box": this.box(to, this.use(a, 0)); return;
       }
     });
@@ -449,10 +449,12 @@ class Emission {
     );
   }
 
-  private unbox(to: string, value: string): void {
-    const slow = this.fresh(), done = this.fresh();
+  private unbox(to: string, value: string, checked: boolean): void {
+    const slow = this.fresh(), done = this.fresh(), address = this.fresh(), number = this.fresh();
     this.out(`testb $1, ${low8(value)}`, `je ${slow}`, `movq ${value}, %rax`, `sarq $${TAG_SHIFT}, %rax`, ...toDouble("%rax", to), `${done}:`);
-    this.cold.push(`${slow}:`, ...unboxHeap(to, value, () => this.fresh(), done), `jmp ${done}`);
+    this.cold.push(`${slow}:`, ...(checked ? checkKind(value, KIND_ADDRESS, number) : []));
+    if (checked) this.cold.push(...(value === "%rdi" ? [] : [`movq ${value}, %rdi`]), `call ${this.symbols.doubleFromValue}`, "ud2", `${number}:`);
+    this.cold.push(...unboxHeap(to, value, () => this.fresh(), done), `jmp ${done}`);
   }
 
   private box(to: string, value: string): void {

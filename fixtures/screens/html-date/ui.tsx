@@ -9,6 +9,7 @@ export default function App(): UINode {
     <input id="off" type="date" value="2026-03-15" disabled />
     <input id="styled" type="date" className="big" />
     <input id="wide" type="time" className="wide" />
+    <div id="blocks"><input id="block" type="date" /><input id="flex" type="time" /></div>
     <div id="row"><input id="inline" type="time" /> <span id="after">after</span></div>
   </div>;
 }

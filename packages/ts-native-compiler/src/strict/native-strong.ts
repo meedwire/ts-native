@@ -16,6 +16,7 @@ import { typeIsString } from "../parser/string-iterable.ts";
 import { typeIs } from "../parser/type-is.ts";
 import { typeIsTypedArray } from "../parser/typed-array-type.ts";
 import { unsupportedLibMember } from "./lib-members.ts";
+import { keepsEntries, refusedEntry } from "./kept-entries.ts";
 import { refusedBigInt, refusedErrorOptions, refusedLibraryForm, refusedLibraryValue } from "./library-forms.ts";
 import { unsupportedLibraryValue } from "./library-values.ts";
 import { refusedIntl } from "../features/intl/calls.ts";
@@ -683,6 +684,7 @@ export function collectTsNativeStrongViolations(params: {
   };
 
   const validateDeleteOperand = (expr: ts.Expression): void => {
+    if (ts.isAccessExpression(expr) && keepsEntries(expr.expression, checker)) return;
     if (ts.isPropertyAccessExpression(expr)) {
       const prop = expr.name.text;
       const symbol = getPropertySymbol(checker, expr.expression, prop);
@@ -757,6 +759,7 @@ export function collectTsNativeStrongViolations(params: {
   };
 
   const validateTypedPropertyWrite = (target: ts.Expression): void => {
+    if (ts.isAccessExpression(target) && keepsEntries(target.expression, checker)) return;
     if ((ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) && matchReaderAt(target, checker) !== null) {
       push(target, `"index", "indices" e "groups" do resultado de uma RegExp só podem ser lidos no modo TS Native Strong; copie para uma variável`);
       return;
@@ -936,6 +939,11 @@ export function collectTsNativeStrongViolations(params: {
   };
 
   const visit = (node: ts.Node, currentClass: ClassLikeNode | null = null): void => {
+    const entry = refusedEntry(node, checker);
+    if (entry !== null) {
+      push(node, entry);
+      return;
+    }
     if (isClassLikeNode(node)) {
       validateClassSubset(node);
       ts.forEachChild(node, (child) => visit(child, node));

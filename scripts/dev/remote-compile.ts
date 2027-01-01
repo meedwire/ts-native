@@ -5,13 +5,14 @@
  *   bun run scripts/dev/remote-compile.ts [compile] <entrada> -o <saida> [flags do cli.ts]
  *
  * Fluxo: escolhe um worker livre (trava por worker, sempre liberada) -> sincroniza a arvore de forma
- * incremental (manifesto de hash por worker em .cache/remote/) -> `cli.ts compile --no-link` la, com teto
+ * incremental (o manifesto de hash mora no worker, ao lado da arvore: varios worktrees usam o mesmo aparelho) -> `cli.ts compile --no-link` la, com teto
  * de tempo -> traz o `.s` comprimido + `.link.json` -> `cli.ts link` aqui (o MESMO codigo de montagem/link).
+ * App de janela para macOS, iOS e Android so compila no Mac (SDK da Apple, NDK): o worker recusa e o proximo da lista assume.
  * Erros de compilacao saem iguais aos locais (stderr com os caminhos do worker trocados pelos locais) e com o
  * mesmo codigo de saida. Se o worker cair, tenta o proximo; o ultimo e o Mac local sob `.cache/coord/cpu-lock.sh`.
  *
  * Configuracao (variaveis de ambiente ou flags `--remote-*`, que NAO vao para o cli.ts):
- *   NTSC_REMOTE_WORKERS=phone1,phone2,win,local   ordem de escolha (`--remote-workers=`)
+ *   NTSC_REMOTE_WORKERS=phone1,phone2,mi9t,win,local   ordem de escolha (`--remote-workers=`)
  *   NTSC_REMOTE_LINK_LOCK=1                       liga no Mac sob .cache/coord/cpu-lock.sh (padrao: fora da trava; o numero de processos do
  *                                                 assembler ja se adapta a carga da maquina)
  *   NTSC_REMOTE_TIMEOUT=600                       teto de tempo da compilacao remota, em segundos
@@ -46,11 +47,14 @@ interface Worker {
   lock?: string;
   /** Onde copiar `node_modules` na primeira vez (so posix). */
   seed?: string;
+  /** O Bun do worker, quando nao e o do PATH. */
+  bun?: string;
 }
 
 const WORKERS: Record<string, Worker> = {
   phone1: { id: "phone1", kind: "ssh", host: "taoyao", os: "posix", root: "/root/ntsc-rc1", outRoot: "/root/ntsc-rc1/.rc-out", lock: "/tmp/ntsc.lock1", seed: "/root/ntsc" },
   phone2: { id: "phone2", kind: "ssh", host: "taoyao", os: "posix", root: "/root/ntsc-rc2", outRoot: "/root/ntsc-rc2/.rc-out", lock: "/tmp/ntsc.lock2", seed: "/root/ntsc" },
+  mi9t: { id: "mi9t", kind: "ssh", host: "mi9t-ntsc", os: "posix", root: "/opt/ntsc/rc1", outRoot: "/opt/ntsc/rc1/.rc-out", lock: "/tmp/ntsc.lock1", seed: "/opt/ntsc/seed", bun: "/opt/ntsc/bin/bun" },
   win: { id: "win", kind: "ssh", host: "win", os: "win", root: "C:\\rnw088\\ntsc", outRoot: "C:\\rnw088\\ntsc-out", lock: "C:\\rnw088\\ntsc-out\\rc.lock" },
   local: { id: "local", kind: "local" },
 };
@@ -283,18 +287,23 @@ function mapEntry(): { remoteRel: string; extra: { rel: string; abs: string }[];
   return { remoteRel: `${base}/${basename(entry)}`, extra: list.map((r) => ({ rel: `${base}${r}`, abs: join(dir, r.slice(1)) })), external: true };
 }
 
-function loadManifest(w: Worker): Record<string, string> | null {
+const MANIFEST = ".sync-manifest.json";
+/** O que esta na arvore do worker agora. Mora la, sob a trava: cada worktree que usa o aparelho ve o que o anterior deixou. */
+async function loadManifest(w: Worker): Promise<Record<string, string> | null> {
   if (options.resync) return null;
-  try { return JSON.parse(readFileSync(join(STATE, `manifest-${w.id}.json`), "utf8")); } catch { return null; }
+  const r = await ssh(hostFor(w), w.os === "win" ? winCmd(`type ${w.root}\\${MANIFEST}`) : `cat ${shq(`${w.root!}/${MANIFEST}`)}`);
+  try { return JSON.parse(r.stdout) as Record<string, string>; } catch { return null; }
 }
-function saveManifest(w: Worker, index: FileIndex, external: string): void {
+/** Falhou ao gravar: o worker fica sem manifesto e o proximo sync reenvia tudo. */
+async function saveManifest(w: Worker, index: FileIndex): Promise<void> {
   const files: Record<string, string> = {};
   for (const [rel, info] of index) files[rel] = info.hash;
-  // As pastas _ext de outras entradas permanecem no worker mas fora do manifesto: o proximo sync as ignora.
-  writeFileSync(join(STATE, `manifest-${w.id}.json`), JSON.stringify(files));
-  void external;
+  const folder = join(stage, "manifest"), tgz = join(stage, "manifest.tgz");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, MANIFEST), JSON.stringify(files));
+  if (Bun.spawnSync(["tar", "--format", "gnutar", "-czf", tgz, "-C", folder, MANIFEST], { env: { ...process.env, COPYFILE_DISABLE: "1" }, stdout: "ignore", stderr: "inherit" }).exitCode !== 0) return;
+  await ssh(hostFor(w), w.os === "win" ? winCmd(`tar -xzf - -C ${w.root}`) : `tar -xzf - -C ${shq(w.root!)}`, { stdin: tgz });
 }
-function dropManifest(w: Worker): void { rmSync(join(STATE, `manifest-${w.id}.json`), { force: true }); }
 
 // ---------------------------------------------------------------- comandos no worker
 
@@ -330,7 +339,7 @@ function jobScript(w: Worker, remoteEntry: string): string {
     `cd ${shq(w.root!)} || exit 99`,
     `mkdir -p ${shq(outDir)}`,
     ...env.map(([k, v]) => `export ${k}=${shq(v)}`),
-    `timeout -s KILL ${options.timeoutS + 30} bun run cli.ts compile ${shq(remoteEntry)} -o ${shq(outBase)} ${flags.map(shq).join(" ")} >${shq(`${outDir}/stdout.txt`)}`,
+    `timeout -s KILL ${options.timeoutS + 30} ${w.bun ?? "bun"} run cli.ts compile ${shq(remoteEntry)} -o ${shq(outBase)} ${flags.map(shq).join(" ")} >${shq(`${outDir}/stdout.txt`)}`,
     `echo $? > ${shq(`${outDir}/rc.txt`)}`,
     "",
   ].join("\n");
@@ -425,7 +434,7 @@ async function runOnWorker(w: Worker, mapped: ReturnType<typeof mapEntry>): Prom
   lastTree = treeHash(index, mapped.external ? "" : mapped.remoteRel);
 
   // --- sync
-  const manifest = loadManifest(w);
+  const manifest = await timed("manifest", () => loadManifest(w));
   const changed: string[] = [];
   const removed: string[] = [];
   for (const [rel, info] of index) if (!manifest || manifest[rel] !== info.hash) changed.push(rel);
@@ -451,9 +460,10 @@ async function runOnWorker(w: Worker, mapped: ReturnType<typeof mapEntry>): Prom
   if (tar.exitCode !== 0) return { kind: "infra-fail", rc: 1, stdout: "", note: "tar local falhou" };
   const syncBytes = statSync(tgz).size;
 
+  // O manifesto sai antes de a arvore mudar e volta inteiro depois: um envio cortado nunca passa por completo.
   const extractCmd = w.os === "win"
-    ? winCmd(`tar -xzf - -C ${w.root}`)
-    : `mkdir -p ${shq(w.root!)} && tar -xzf - -C ${shq(w.root!)}`;
+    ? winCmd(`(if exist ${w.root}\\${MANIFEST} del /q ${w.root}\\${MANIFEST}) & tar -xzf - -C ${w.root}`)
+    : `mkdir -p ${shq(w.root!)} && rm -f ${shq(`${w.root!}/${MANIFEST}`)} && tar -xzf - -C ${shq(w.root!)}`;
   const up = await timed("sync", async () => {
     const r = await ssh(host, extractCmd, { stdin: tgz });
     if (r.code === 0 && removed.length > 0) {
@@ -466,12 +476,12 @@ async function runOnWorker(w: Worker, mapped: ReturnType<typeof mapEntry>): Prom
     }
     return r;
   });
-  if (up.code !== 0) { dropManifest(w); return { kind: "infra-fail", rc: up.code, stdout: "", note: "sync falhou" }; }
+  if (up.code !== 0) return { kind: "infra-fail", rc: up.code, stdout: "", note: "sync falhou" };
   // Arquivo que mudou entre o hash e o tar nao entra no manifesto como enviado: o proximo sync o reenvia.
   for (const rel of changed) {
     try { const st = statSync(join(ROOT, rel)); const info = index.get(rel)!; if (st.size !== info.size || st.mtimeMs !== info.mtimeMs) index.set(rel, { ...info, hash: "stale" }); } catch { index.delete(rel); }
   }
-  saveManifest(w, index, "");
+  await timed("manifest", () => saveManifest(w, index));
   phases.syncFiles = changed.length;
   phases.syncKB = Math.round(syncBytes / 1024);
 
@@ -601,7 +611,7 @@ async function main(): Promise<void> {
       held.push(w);
       try {
         const out = await runOnWorker(w, mapped);
-        const retryable = out.kind === "infra-fail" || (out.kind === "compile-error" && /TS2307|ENOENT|no such file|Cannot find (module|file)|could not (read|open)/i.test(stderrSeen));
+        const retryable = out.kind === "infra-fail" || (out.kind === "compile-error" && /TS2307|ENOENT|no such file|Cannot find (module|file)|could not (read|open)|is not on this machine/i.test(stderrSeen));
         if (out.kind === "ok") { emitStderr(); finish(id, await linkHere()); }
         if (out.kind === "timeout") { emitStderr(); console.error(`Compilation failed: worker ${id} passou do teto (${out.note})`); finish(id, 124); }
         if (!retryable) {
@@ -613,7 +623,6 @@ async function main(): Promise<void> {
         stderrSeen = "";
       } catch (e) {
         log(`${id}: ${(e as Error).message}; proximo worker`);
-        dropManifest(w);
       } finally {
         const idx = held.indexOf(w);
         if (idx >= 0) { held.splice(idx, 1); cleanupSync(w); unlockSync(w); }

@@ -210,6 +210,7 @@ function emitNumeric(ctx: EmitterContext, plan: NumericPlan, machine: Machine): 
       text: (value) => getOrCreateStaticStringObject(ctx, value).objectLabel,
       host: (label, callee, integers) => asm.hostCallLines(label, callee, integers),
       numberFromDouble: spell("ntsc_number_from_f64"),
+      doubleFromValue: spell("ntsc_value_to_double"),
       get textLength() { return called(NATIVE_TS_STRING_INTRINSICS.byteLengthApi); },
       get textByte() { return called(NATIVE_TS_STRING_INTRINSICS.byteAtApi); },
     },

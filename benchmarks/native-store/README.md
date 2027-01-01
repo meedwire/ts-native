@@ -10,7 +10,7 @@
 | --- | ---: |
 | `by-hand`: um `Set` de ouvintes e `{ ...estado, ...mudança }` | 167 KB |
 | `store`: o mesmo com `createStore` | 183 KB |
-| `store-persist`: com `createStore` e `persist` | 382 KB |
+| `store-persist`: com `createStore` e `persist` | 896 KB |
 
 O binário do macOS cresce em páginas de 16 KB: uma mudança pequena aparece como 0 ou como 16 KB.
 

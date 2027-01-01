@@ -7427,8 +7427,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Correção.** `quad-pictures.ts` decide o que trazer e `far-pictures.ts` baixa; o leitor de ImageIO em TypeScript que era do iOS serve os dois sistemas e
   aceita o que foi baixado (`TS_NATIVE_UI_IMAGE_FLOW.md` §1). O leitor em Swift do macOS saiu. No Windows e no Android o leitor aceita os bytes, decodifica no tamanho
   pedido e respeita a orientação da foto (`quad-picture-file.windows.ts`, `quad-picture-file.android.ts`); a do app também, que antes era lida inteira.
-- **Falta.** Guardar em disco: cada abertura do app baixa de novo. No macOS e no iOS a imagem do app ainda é
-  decodificada inteira. Um `transform` que aumenta a caixa não conta no tamanho pedido.
+- **Falta.** Guardar em disco: cada abertura do app baixa de novo ([IMAGE_CACHE_PROPOSAL.md](IMAGE_CACHE_PROPOSAL.md)). O resto está em §815.
 
 ## 557) Trabalho cortado em fatias rodava todo num quadro só, e a janela parava · 2026-12-27 (CORRIGIDO)
 
@@ -7521,7 +7520,7 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Medido** (PC Windows com placa Intel, loja de 200 produtos). Na mesma execução, da primeira para a segunda volta à página inicial, depois dos 30 s: a memória do processo desce 13 a 14 MB
   em três execuções, e sem a mudança sobe 1. A memória de vídeo desce de 41 para 27 MB. Num app mínimo, só a de vídeo desceu quando a textura saiu; a do processo não mexeu.
 - **Provado** em Metal, em Vulkan (Redmi) e no Windows (Direct3D 12): a foto sai, a textura volta para a placa, e ela é desenhada de novo quando reaparece, com a vizinha no lugar.
-- **Limites.** A devolução espera um quadro depois dos 30 s: num app em que nada muda na tela, a textura fica. Não há cópia em disco: uma foto da rede que saiu é baixada de novo. As texturas de um SVG girado ou escalado continuam guardadas, até 16 por desenho.
+- **Limites.** A devolução espera um quadro depois dos 30 s: num app em que nada muda na tela, a textura fica. Não há cópia em disco: uma foto da rede que saiu é decodificada dos últimos 8 MB baixados, e baixada de novo se já não está neles (§815). As texturas de um SVG girado ou escalado continuam guardadas, até 16 por desenho.
 - Testes: `packages/ts-native-ui-gpu/src/quad-pictures.test.ts` e `quad-away.native.test.ts`.
 
 ## 575) macOS e iOS: sem imagem da janela para desenhar, o programa terminava · 2026-12-28 (CORRIGIDO)
@@ -8178,11 +8177,12 @@ simulador com `examples/native-view`: depende do UIKit, e não há teste sem jan
 - **Sintoma.** A função que carrega o arquivo no `native-kv` ocupa 14,6 KB em macOS arm64 `-O2`, e escrevê-la de outro jeito não a encolheu (14.576 → 14.600 B).
   O resultado é certo; só o tamanho incomoda.
 - **O que se achou.**
-  1. `let at = EIGHT`, com `EIGHT` importado de outro arquivo, não é visto como número: `exactLiterals` (`optimizer/facts.ts`) só aceita o símbolo da variável,
-     e o do import é um apelido. Resolver o apelido tirou 540 B da função.
+  1. `let at = EIGHT`, com `EIGHT` importado de outro arquivo, não era visto como número: `exactLiterals` (`optimizer/facts.ts`) só aceitava o símbolo da variável,
+     e o do import é um apelido. **Corrigido em 2027-01-01:** o apelido é resolvido, em O1 e O2 (em O0, o modo da troca em execução, nada é dobrado). Um programa com a UI
+     perdeu de 100 a 160 KB de código. Testes: `language_imported_constants`, `language_imported_constants_o2` e `optimizer/closure-mutated-facts.test.ts`.
   2. `e.size += s` cria temporárias sem tipo (`llvm/emitter/expr.ts`). Dar o tipo não mudou o tamanho dela.
   3. `while (at < f.length)`, com `f: Uint8Array`, lê `length` pelo nome. O efeito não foi medido.
-- **Falta.** A causa da maior parte. As mudanças acima foram só sondagem, sem suíte rodada, e não estão no código.
+- **Falta.** A causa da maior parte. As mudanças 2 e 3 foram só sondagem, sem suíte rodada, e não estão no código.
 
 ## 673) Classe, função ou constante que ninguém usa ia para o binário · 2026-12-29 (CORRIGIDO)
 
@@ -8426,18 +8426,21 @@ Tela `fixtures/screens/html-wbr`.
 - **Limites.** Uma linha com `line-height: normal` não cresce pela letra de um arquivo mais alto. Numa cena de teste (`scene.fonts`), que recebe a fonte já gravada, vale o último bloco. A faixa entra inteira no programa, uns 200 bytes por letra: uma de chinês são megabytes.
 - **Prova.** `icon-fonts.test.ts` e a tela `ranges` de `fixtures/screens/icon-fonts`.
 
-## 705) `text-transform` trocado por uma classe em função não refaz o texto · 2026-12-31 (ABERTO)
+## 705) `text-transform` que chega ou sai por um estado (`:active`, `:hover`) não refazia o texto · 2026-12-31 (CORRIGIDO em 2027-01-01)
 
-- **Repetição.** `.up { text-transform: uppercase }` e `<span className={() => up.get() ? "up" : ""}>hello world</span>`: depois de `up.set(true)` o texto segue em minúsculas, com 78,5 px
-  em vez de 107,6. Com a mesma classe escrita por um componente que roda de novo (`className={up.get() ? "up" : ""}`), o texto muda.
-- **Onde.** A troca só da classe refaz o estilo, e não as letras já transformadas do texto.
-- **Por ora.** Ler o sinal no componente.
+- **O que era.** `.item:active { text-transform: uppercase }`: ao apertar, o texto seguia como estava, com a largura de antes. A troca por estado refaz só o estilo, e as letras já transformadas
+  ficavam. Por classe (sinal, `computed` ou componente que roda de novo) o texto já mudava.
+- **A repetição antiga estava errada.** Ela usava uma função em `className`, que não compila (§715). Foi vista no Bun, que não confere tipos: a função era ignorada, e por isso a classe não mudava.
+- **Entrou.** Quem muda de estilo por estado refaz as letras a partir do que o app escreveu, que só é guardado para os textos que aparecem em outra forma
+  (`letter-case.ts`). Esse código só entra no app que diz `text-transform` no CSS, num estilo ou num pacote.
+- **Custo.** macOS arm64, `-O2`: quem não a usa leva 552 bytes do ponto de ligação em 7,9 MB de código, nenhuma instrução a mais por texto e umas 4 por nó que muda de estado. Quem a usa leva 4,8 KB.
+- **Prova.** `ts_native_ui_scene_text_case` e `states.test.ts`, que compara 1.000 árvores ao acaso com a página feita do zero.
 
-## 706) `<button>` com `display: flex` ou `block` e largura automática ocupa a linha toda · 2026-12-31 (ABERTO)
+## 706) `<button>` com `display: flex` ou `block` e largura automática ocupava a linha toda · 2026-12-31 (RESOLVIDO em 2027-01-01)
 
-- **Repetição.** `<div style={{ width: 336 }}><button style={{ display: "flex" }}>Go</button></div>`: o botão sai com 336 px. No Chrome, um botão de largura automática tem a largura do que
-  há nele, também com esses dois.
-- **Por ora.** `display: inline-flex`, ou `width: fit-content`. A correção pode mudar a aparência de apps prontos: fica para uma versão que diga isso.
+- **Repetição.** `<div style={{ width: 336 }}><button style={{ display: "flex" }}>Go</button></div>`: o botão saía com 336 px. No Chrome, um botão de largura automática tem a largura do que
+  há nele, também com esses dois. O mesmo valia para `<select>` e para `<input type="date">` e `type="time"`.
+- **Correção.** `writeBox` (`styles.ts`) dá a esses controles `fit-content` quando são blocos e não são itens. Item de flex ou grade continua esticando. Testes: telas `html-select` e `html-date`.
 
 ## 707) No celular, a barra dentro de um modal de tela cheia sai mais escura atrás do relógio · 2026-12-31 (ABERTO)
 
@@ -8454,10 +8457,10 @@ Tela `fixtures/screens/html-wbr`.
 - **`openWindow` no computador.** Vale só a primeira janela. Um `<AppBar system>` dentro de outra não ocupa lugar e não pinta nada: a barra dela é a do sistema, com o `title` das opções.
   No celular a janela é um modal da página, e a cor vale enquanto ele está aberto.
 
-## 715. `className={() => sinal.get()}` não reage · 2026-12-31 (ABERTO)
+## 715. `className={() => sinal.get()}` · 2026-12-31 (NÃO É DEFEITO, revisto em 2027-01-01)
 
-Uma função sem componente num atributo comum (`className={() => up.get() ? "up" : ""}`) é lida uma vez: o sinal que ela lê muda e o elemento fica como estava. Contorno: passar o sinal direto
-(`className={classe}`) ou ler o sinal no componente. O defeito é anterior aos elementos de formulário e não foi corrigido.
+Uma função num atributo que não é evento não compila: `TS2322`, o atributo pede um valor ou um sinal. É assim também no React. A nota antiga veio de um teste no Bun, que não confere tipos.
+O que reage: o sinal (`className={classe}`), `className={computed(() => up.get() ? "up" : "")}`, ou ler o sinal no componente.
 
 ## 716) `<input type="date">` e `type="time"`: o que difere do navegador · 2026-12-31 (ENTROU)
 
@@ -8702,3 +8705,143 @@ Uma função sem componente num atributo comum (`className={() => up.get() ? "up
 - **Sintoma.** "o compilador não achou o valor de `__ntsc_ffi_drop`", num programa com `function drop()` e um `import type` de um arquivo que tem `const drop = lib.fn<...>("unlink")`.
 - **Causa.** O arquivo importado só pelos tipos não entra no programa, então a troca de nomes repetidos não o vê; mas a passada da FFI juntava as ligações de todos os arquivos, e pelo nome.
 - **Correção.** `features/ffi/transform.ts` usa só as ligações dos arquivos que são compilados. Teste: `features/ffi/collision.test.ts`.
+
+## 755) `localStorage` e `sessionStorage` (`native-app`): o que difere do navegador · 2027-01-01 (LIMITE)
+
+- **Só pelos métodos.** `localStorage.tema`, `localStorage["tema"]`, `delete`, `in`, `for...in`, `Object.keys` e `{ ...localStorage }` não compilam, e a mensagem manda usar `getItem`, `setItem`, `key(i)` e
+  `length`. Quem diz isso é a marca `@entries` no tipo `Storage` do pacote (`strict/kept-entries.ts`): o compilador não conhece o nome.
+- **Sem a cota de 5 MB**, e sem `QuotaExceededError`: o limite é o do `native-kv` e o do disco.
+- **Chave:** de 1 a 65535 bytes. Vazia, `setItem` lança `RangeError`; no navegador ela vale.
+- **Meio caractere UTF-16** (um par quebrado) volta como `\ufffd`, porque o texto é gravado em UTF-8.
+- **Sem o evento `storage`:** na web ele avisa as outras abas, e aqui só um processo tem o arquivo.
+- **Um processo por vez.** Num segundo processo do app, e no que o sistema abre para o segundo plano no macOS e no Windows (fila ou serviço), a primeira chamada lança e diz o que usar. No Android e no iOS
+  esse trabalho roda no processo do app, e o `localStorage` funciona.
+- **Num programa de terminal** não há id de app, e a primeira chamada lança. `sessionStorage` funciona em qualquer um.
+- **`window.localStorage`** não existe: escreva o nome solto.
+- **No Bun** (`test:ui`) os dois ficam na memória.
+- Testes: `native_app_web_storage`, `strict/kept-entries.test.ts`. Windows, Android, iOS e Linux foram só conferidos pelo compilador, não executados.
+
+## 756) `event.target` de um campo: o que difere do navegador · 2027-01-01 (LIMITE)
+
+- **É o campo no momento do evento.** Guardado para depois, `event.target.value` diz o que dizia, e não o que o campo tem agora. É só para ler: `event.target.value = ""` não compila. Para limpar o
+  campo, mude o sinal do `value`.
+- **Só em `onInput`, `onChange` e `onSubmit` do campo** (e `checked`, `name` e `value` nas caixas de marcar). Em `onFocus` e `onBlur` o `target` é o elemento, sem `value`.
+- **Sem `name` num campo de texto:** um tratador para vários campos os distingue por `event.target.id`.
+- **Entra em todo app de tela** (2,7 KB de código). Não dá para pôr só em quem lê `target`, como se faz com `text-transform`: a busca lê a pasta do app e os pacotes que citam a UI, e o evento pode ir para
+  uma função de outro lugar. Ali `event.target.value` daria `undefined` com o tipo `string`, sem erro ao compilar.
+- Teste: `ts_native_ui_field_event_target`.
+## 775) Nove grupos de tamanho saíam diferentes do Chrome sem aviso · 2027-01-01 (RESOLVIDO)
+
+- **`lineHeight: 1.5` no `style`** virava 1,5 px. É quantas vezes a fonte, como no React; no `StyleSheet` do `ts-native-ui-react-native` o número continua em pixels, como no React Native.
+- **Campo e `<textarea>`** não esticavam em `absolute` com os dois lados presos, nem o `<textarea>` em grade ou com `flex: 1`. Quem pode esticar guarda o tamanho próprio no registro raro
+  (`RARE_NATURAL`, `RARE_TALL`), e o layout decide.
+- **Imagem, `<svg viewBox>` e `aspect-ratio`:** a largura que vem da proporção era escolhida no estilo, antes de se saber a altura. Agora é `widthByRatio` (`layout.ts`), um lugar só para bloco, linha,
+  flex, grade e `absolute`, com os limites das duas direções.
+- **`padding` em %** não contava na largura de quem se ajusta ao conteúdo (`percentSides`), e **`height` em %** não valia em `inline-block` e `inline-flex` (`heightFor`, que marca o bloco para
+  ele arrumar a linha de novo quando a altura muda).
+- **Também:** `justify-self`, `align-self` e `<table>` em `absolute` com os dois lados; `flex-basis` na soma de uma linha que se ajusta ao conteúdo; linha de base de `column-reverse`, `row-reverse` e
+  `wrap-reverse`; `space-around` e `space-evenly` invertidos sem espaço; `<fieldset>` mais estreito que o conteúdo.
+- **`<button>` e `width: fit-content`, `min-content` ou `max-content` com `aspect-ratio`** seguem a altura quando ela é dita ou limitada (`widthIn`, `contribution`). Falta: em grade e em coluna flex,
+  com a altura automática, o Chrome mede a altura antes e a usa na largura (`<div style="width: fit-content; aspect-ratio: 4">` com uma linha de 21 px sai com 84 px); a nossa fica com a do conteúdo.
+- Testes: tela `image-sizes`, e na régua de CSS `svg-view-box-only`, `percent-height-in-a-line`, `percent-padding-with-own-width`, `absolute-own-alignment`, `flex-reverse-overflow-and-baseline`,
+  `flex-basis-in-a-shrunk-row`, `fieldset-holds-its-contents`, `button-by-its-ratio` e `width-by-contents-and-ratio`.
+
+## 776) Tamanhos que ainda diferem do Chrome, todos raros · 2027-01-01 (ABERTO)
+
+- **Checkbox e radio não esticam.** Num item de flex ou grade, ou em `absolute` com os dois lados, o Chrome estica a caixa e desenha a marca no meio dela; a nossa fica com 13 x 13. Esticar sem mudar o
+  desenho deformaria a marca, e por isso as duas coisas mudam juntas. Por ora: `align-items: center`.
+- **Borda e margem de um `<span>` com um `<div>` dentro** somem. O `<span>` vira um bloco sem lados (`splitStyle`); fazer como o Chrome pede três caixas para um elemento. `height` em % num bloco
+  dentro de `<span>` também não vale, pela mesma causa. Por ora: `display: inline-block` no `<span>`.
+- **`height` em % dentro de quem só tem `min-height` ou `max-height`** usa a altura que o limite deu. No Chrome conta como automática.
+- **`flex-direction: column` com quebra e altura dita:** a largura automática é a da coluna mais larga, e não a soma das colunas, quando a caixa se ajusta ao conteúdo.
+- **`<svg>` de largura dita numa linha flex sem espaço** guarda a largura; no Chrome encolhe até 0.
+- **`<progress>` e `<meter>` em `inline-flex`:** a linha sai com 24 px e não 21.
+
+## 777) `import * as` guarda o valor do início de um `export let` · 2027-01-01 (ABERTO)
+
+- **Sintoma.** Com `export let turns = 1` e uma função do mesmo módulo que soma nele, `import * as all from "./values.ts"; all.turns` continua 1 depois da chamada, em O0 e em O2. No padrão ES é o valor
+  atual. Compila sem aviso.
+- **Causa provável.** O objeto do `import * as` é feito uma vez, com os valores copiados. Não foi confirmado no código.
+- **Por ora.** `import { turns }` lê o valor atual.
+
+## 778) Ler a memória nativa no caminho geral copia a conversão do endereço em cada uso · 2027-01-01 (ABERTO)
+
+- **O que se mediu.** Cada `mem.readI32(ptr, CONST)` fora da pista numérica traz a conversão inteira de valor para endereço (`emitForeignPointerToRaw`, `llvm/emitter/ffi.ts`), uns 160 bytes. Um programa com
+  a UI tem cerca de 3.500 cópias. Com o caso raro numa rotina só, a estimativa é de 400 KB a menos; não foi feito.
+## 795) Um endereço de C passado a um parâmetro-função tirava o pintor da tela da pista numérica · 2027-01-01 (CORRIGIDO)
+
+- **Sintoma.** No Mac, cada quadro de rolagem criava de 100 a 460 KB de números no heap. O quadro do meio ficava dentro do prazo, e os piores não: a coleta entrava no meio da rolagem.
+- **Causa.** `giveBackDead(giveBack)`, de `native-object`, chama um parâmetro com um `ptr`. `foreign-values.ts` tomava então todo parâmetro do programa como possível endereço de mais de 61 bits; `Screen.paint(out)`
+  escreve um parâmetro em `quadAt`, e quem lê `quadAt` (`newQuad`, `paintGlyphs`, `paintLine`, `paintPage`) saía da pista. Nada disso dependia do app.
+- **Não é regressão da 0.0.6 à 0.0.9.** As quatro versões têm o defeito: 92.848 bytes por quadro na lista da 0.0.6, 93.006 na 0.0.7, 100.850 na 0.0.8 e na 0.0.9, com o mesmo tempo de processador. O aumento da 0.0.8 é o
+  `text-align: justify`, que pôs mais contas no pintor já fora da pista. Pela história do código, o defeito entrou em 23/12/2026, quando o Metal passou a usar `native-object`, antes da 0.0.1 (não medido).
+- **Correção, no compilador.** Uma variável que só por esse caminho receberia um endereço continua número, e a entrada de cada função que a lê confere a palavra; com um endereço, roda a versão geral
+  (`guarded`, na seção "Numeric lane" de `llvm/emitter/README.md`). O parâmetro de uma função que só é chamada pelo nome não é mais suspeito.
+- **Medido** (M1): bytes por quadro de rolagem de 102.327 para 12.796 na lista, de 462.721 para 12.820 numa tela de texto e de 291.804 para 13.415 numa tabela; processador de 2,12 para 0,77 ms no texto. As oito telas estão em
+  `TS_NATIVE_UI_SCROLL_FLOW.md` §7. O programa cresce 1%: as funções que entram na pista têm as duas formas.
+- **Limite.** Se um endereço assim chega à variável no meio de uma função da pista, por uma chamada que não se vê pelo nome, a leitura termina o programa com a mensagem que a soma já dava na versão geral. Antes, comparar
+  esse valor funcionava. Nunca se lê a memória do objeto como número.
+- Testes: `numeric-lane.test.ts`, os três de "address", em ARM64 e x86-64, com e sem a pista.
+
+## 796) Todo filtro da tela era refeito em cada quadro de rolagem · 2027-01-01 (CORRIGIDO)
+
+- **Sintoma.** No Mac, uma lista com `filter` e `backdrop-filter` em cada cartão gastava de 7 a 11 ms de GPU por quadro e perdia quadros ao rolar, mesmo sem nada mudar.
+- **Causa.** `QuadFilters` guarda a figura de cada filtro e a refaz quando a soma do conteúdo muda. A soma tinha a posição na tela e o número da região: rolar mudava as duas em todas.
+- **Não é regressão.** É assim desde que os filtros existem; da 0.0.6 à 0.0.9 o tempo de GPU da cena é o mesmo.
+- **Correção, no motor.** A soma conta as posições a partir do canto da região, tem 64 bits, e se procura entre todas as figuras do quadro anterior (`start`, em `quad-filters.ts`). O que está fora da região não conta,
+  uma sombra conta até onde chega, e um recorte ou fundo que passa da região conta como se acabasse logo depois dela. A conta roda na pista numérica: os endereços das tabelas passam por `mem.addr`, porque um campo com o nome de outro
+  que guarda um endereço de C tira da pista quem o lê.
+- **Medido** (M1, a lista acima): GPU de 10,81 para 4,51 ms por quadro, processador de 3,18 para 1,73 ms, e de 13 para 3 quadros perdidos em 15 rodadas em janela. Com a página rolando e nada entrando, 5 filtros refeitos por quadro viraram 0. O programa cresce 0,5%.
+- **Limite.** Um filtro cortado pela borda da tela é refeito enquanto está cortado, porque a região muda de tamanho a cada passo; é o que sobra de GPU na cena.
+- Teste: `quad-kept.native.test.ts` conta os filtros refeitos em três cenas e compara cada quadro com o mesmo feito do zero: no máximo 1 nível de 255, em menos de 10 bytes de 30 quadros (arredondamento da GPU em outra
+  posição). No código anterior ele falha: 5 refeitos em todo quadro.
+## 815) Imagens demoravam a aparecer: fila, tamanho e novo download · 2027-01-01 (CORRIGIDO, falta o disco)
+
+- **Sintoma.** As fotos entravam devagar ao abrir, ao rolar e ao voltar para uma tela, da rede e do próprio app.
+- **Causas, medidas por etapa** (app de prova com servidor local, macOS):
+  - No macOS e no iOS a imagem do app era decodificada inteira: duas de 24 megapixels levavam 470 ms e 600 MB de pico.
+  - O próximo download esperava um quadro, e eram seis por vez no total, não por servidor. Numa grade de 60 fotos, mais da metade do tempo era fila.
+  - A imagem pronta esperava a volta seguinte da tela para virar textura, uns 20 ms.
+  - Uma foto da rede só era pedida depois de pintada: ao rolar, todas apareciam vazias primeiro.
+  - A que perdia a textura era baixada de novo.
+  - Muitas texturas prontas juntas subiam no mesmo quadro: até 198 ms parado.
+- **Correção.** [TS_NATIVE_UI_IMAGE_FLOW.md](TS_NATIVE_UI_IMAGE_FLOW.md) §1: tamanho em que aparece, em degraus; seis por servidor, e o próximo sai quando um termina; pedida 1250 px
+  antes de aparecer, com teto de 16 MB; até 8 MB de texels por quadro; os últimos 8 MB baixados ficam na memória.
+- **Medido** (macOS arm64, `-O2`, mediana de três rodadas alternadas, servidor local com 50 ms de atraso e 200 Mbit/s; antes → depois):
+
+  | Caso | Última imagem na tela | Outro número | Pico de memória |
+  | --- | --- | --- | --- |
+  | 60 fotos da rede à vista | 1601 → 1352 ms | primeira 293 → 186 ms | 200 → 173 MB |
+  | 60 fotos de dois servidores | 1313 → 649 ms | | 204 → 183 MB |
+  | 200 ícones da rede | 2784 → 2481 ms | | 103 → 104 MB |
+  | Lista de 300 linhas, rolada devagar | | fotos vistas ainda vazias 55 → 7 | 139 → 148 MB |
+  | A mesma, rolada depressa | | a tela onde parou completa em 1836 → 1455 ms | 157 → 157 MB |
+  | Sair da tela e voltar | 1384 → 1254 ms | pedidos 78 → 60 | 221 → 178 MB |
+  | Uma foto de 24 megapixels da rede | 808 → 754 ms | | 139 → 134 MB |
+  | Duas de 24 megapixels do app | 470 → 175 ms | quadro mais lento 130 → 10 ms | 600 → 155 MB |
+  | 40 fotos do app | 382 → 355 ms | primeira 112 → 76 ms; quadro mais lento 94 → 69 ms | 442 → 244 MB |
+  | 12 que falham com 503 e depois vêm | 2390 → 2410 ms | | 125 → 118 MB |
+  | Página parada, sem imagem | | tempo médio de quadro 0,5 → 0,5 ms | 72 → 75 MB, dentro do ruído |
+
+  Da imagem pronta até a tela: 20 → 1 ms. Os tempos da rede variam uns 10% entre rodadas; os pedidos, as vistas vazias e a memória, não.
+- **O que custa.** Rolar devagar guarda fotos que ninguém viu ainda: 9 MB a mais no pico (o teto é 16). Ao rolar depressa, as que já passaram cedem o lugar e demoram uns 7% a mais para chegar.
+- **Por quadro.** A primeira versão custava em todo quadro, mesmo sem imagem nova. A pintura passou a guardar a caixa da última olhada e só olha de novo quando ela muda. Mil instruções por quadro
+  (macOS arm64, `-O2`, mínimo de três; 300 imagens na página):
+
+  | Cena | Antes | Primeira versão | Agora |
+  | --- | --- | --- | --- |
+  | Parada, da rede | 1394,6 | 1463,7 | 1197,2 |
+  | Rolando, da rede | 236,8 | 237,5 | 231,9 |
+  | Rolando, com a rede sem responder | 227,2 | 413,6 | 226,5 |
+  | Parada, do app | 1199,9 | 1469,8 | 1197,3 |
+  | Rolando, do app | 230,9 | 239,7 | 231,9 |
+  | Com imagens chegando | 541,1 | 658,0 | 506,6 |
+
+- **Tamanho.** Somado por símbolo, o app de prova, que mostra imagem da rede, cresceu 33,8 KB (41,5 KB no arquivo, de 12 MB); na primeira versão eram 97,6 KB no arquivo. Um app sem imagem da rede ficou 7,5 KB menor, também por símbolo:
+  a fila e a busca antecipada (`far-line.ts`, `near.ts`) não entram nele. O que engordava: campo de objeto lido e somado várias vezes, e a mesma conta de distância escrita para cada eixo.
+- **Descartado com número.** A conexão já era reaproveitada. A decodificação já usa os núcleos e não faz fila.
+- **Mudou para o app.** O `onLoad` de uma foto pouco abaixo da tela sai antes de ela aparecer, como no navegador. A ordem e a quantidade de `onLoad` e `onError` são as mesmas.
+- **Limites.** Nada vai para o disco: cada abertura baixa tudo de novo ([IMAGE_CACHE_PROPOSAL.md](IMAGE_CACHE_PROPOSAL.md)). Um 503 ainda espera 2 s para a primeira nova tentativa; o navegador
+  nem tenta, e encurtar mudaria quantos `onError` o app ouve. Numa rede com HTTP/2 caberiam mais de seis pedidos por servidor; não foi medido. O que passou da tela e já foi pedido não é cancelado.
+- **Provado** só no macOS. Para iOS e Windows só foi compilado até o assembly, sem rodar. Para Android o app de prova monta (APK arm64, release), mas não foi medido em aparelho: o Redmi 14C recusa instalar por cabo sem confirmação na tela (`INSTALL_FAILED_USER_RESTRICTED`). Para Linux o app de prova não compila: para em `apple:Foundation`, de `quad-surface.ts`, que não mudou.
+- Testes: `packages/ts-native-ui-gpu/src/quad-pictures.test.ts`.

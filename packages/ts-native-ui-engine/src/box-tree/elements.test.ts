@@ -275,7 +275,8 @@ test("any element with `tabIndex` takes the focus", () => {
     expect([now(), boxOf(screen, "box")[3]]).toEqual(["box", 30]);
     click(50, 65);
     expect(now()).toBe(undefined);
-    click(50, 30);
+    // One as a block is as wide as what is in it, not as the page.
+    click(5, 30);
     expect(now()).toBe("button");
     expect(did).toEqual(["out", "in", "box", "out", "inner", "button"]);
   });

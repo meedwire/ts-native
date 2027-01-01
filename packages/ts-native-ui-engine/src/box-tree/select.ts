@@ -2,11 +2,11 @@
 // shut, it has no height and only makes the <select> as wide as its widest option; open, it is over the page (`out-of-flow.ts`).
 // The same list shows the suggestions of an <input list>: there it is the <datalist> itself, under the field that keeps the focus.
 import "native:string";
-import { attributeOn, attributeText, controlKind, fieldHandler, isListContent, type UIElement, type UISvgNode } from "@meedwire/ts-native-ui";
+import { attributeOn, attributeText, controlKind, fieldEvent, fieldHandler, isListContent, type UIElement, type UISvgNode } from "@meedwire/ts-native-ui";
 import { SELECT_STYLES, tagStyle, SELECTOR_STATE_OWN_DISABLED, type SelectorNode, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_FILTERED, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_HOVER, SELECTOR_STATE_OPEN } from "@meedwire/ts-native-ui-css";
 import { mem } from "native:mem";
 import { C_APPEARANCE, addDefaults, declarationEntries, type CascadeEntry, type CascadeValues } from "./cascade";
-import { cased, madeElement, nodeEnd, nodeKinds, setChooser, type Composer } from "./compose";
+import { cased, madeElement, nodeEnd, nodeKinds, sayText, setChooser, type Composer } from "./compose";
 import { BAR, partRules } from "./gauge";
 import { edgedWidth, naturalHeight, prepare, settle, shrinkWidth } from "./layout";
 import { anchorList, pagePosition } from "./out-of-flow";
@@ -19,7 +19,7 @@ import {
 } from "../input/text-editing";
 import { bareTextStyle, setDrawnLists, type StyleKind } from "./styles";
 import { AUTO, B_ELEMENT, B_LENDS, B_TOP, F_FIXED, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, N_BITS, N_H, N_SPAN, N_TEXT, N_UP, N_W, N_X, N_Y, NODE, PX, S_FLAGS, nodeTable, styleOf } from "./tables";
-import { measureText, textContent } from "./text";
+import { textContent } from "./text";
 import { P_ELEMENT, addressOf, type Place, type Tree } from "./tree";
 
 // How long the letters typed are one word, as in Chrome.
@@ -143,9 +143,9 @@ function placeList(root: number, n: number, s: number): void {
 }
 // What a <select> shows: the label of its option, in the text of the box after its list.
 function showChoice(tree: Tree, place: Place, label: string): boolean {
-  const list = addressOf(place.node) + NODE, inner = list + mem.readI32(list, N_SPAN) * NODE, own = kindOfNode(inner).style, at = inner + NODE, t = mem.readI32(at, N_TEXT), text = label.length === 0 ? " " : cased(label, own.letterCase);
-  if (textContent[t] === text) return false;
-  measureText(t, text, own.face, own.white);
+  const list = addressOf(place.node) + NODE, inner = list + mem.readI32(list, N_SPAN) * NODE, own = kindOfNode(inner).style, at = inner + NODE, t = mem.readI32(at, N_TEXT), text = label.length === 0 ? " " : label;
+  if (textContent[t] === cased(text, own.letterCase)) return false;
+  sayText(t, text, own);
   tree.touched.push((at - nodeTable) / NODE);
   return true;
 }
@@ -477,8 +477,8 @@ export class Selects implements SelectLists {
     const value = valueOf(option), input = fieldHandler(e, "onInput"), change = fieldHandler(e, "onChange");
     if (!holdsValue(e)) place.field = "=" + value;
     this.stale.push(place);
-    if (input !== undefined) this.screen.tellApp(() => input({ type: "input", value, x: 0, y: 0, target: e, currentTarget: e }));
-    if (change !== undefined) this.screen.tellApp(() => change({ type: "change", value, x: 0, y: 0, target: e, currentTarget: e }));
+    if (input !== undefined) this.screen.tellApp(() => input(fieldEvent("input", value, e)));
+    if (change !== undefined) this.screen.tellApp(() => change(fieldEvent("change", value, e)));
     this.screen.settle();
   }
 }

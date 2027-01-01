@@ -6,7 +6,7 @@ import {
   SELECTOR_STATE_ACTIVE, SELECTOR_STATE_CHECKED, SELECTOR_STATE_DISABLED, SELECTOR_STATE_FOCUS, SELECTOR_STATE_FOCUS_VISIBLE, SELECTOR_STATE_FOCUS_WITHIN, SELECTOR_STATE_HOVER, SELECTOR_STATE_OPEN, SELECTOR_STATE_TAKES_FOCUS, type Stylesheet,
 } from "@meedwire/ts-native-ui-css";
 import {
-  attributeOn, attributeText, checkedHandler, controlKind, fieldHandler, isKeyHeard, runReactiveTransaction, takeFocusWanted, takeScrollWishes, tellError, tellKey, type UICheckedTarget, type UIElement, type UIErrorPlace, type UIEventHandler, type UINode, type UIPointerEvent, type UIProps,
+  attributeOn, attributeText, checkedHandler, controlKind, fieldEvent, fieldHandler, isKeyHeard, runReactiveTransaction, takeFocusWanted, takeScrollWishes, tellError, tellKey, type UICheckedTarget, type UIElement, type UIErrorPlace, type UIEventHandler, type UIFieldEventHandler, type UINode, type UIPointerEvent, type UIProps,
 } from "@meedwire/ts-native-ui";
 import {
   ntuiInputAnchor, ntuiInputBreakUndoGroup, ntuiInputCaret, ntuiInputCaretOn, ntuiInputClearMarkedText, ntuiInputBlinkTick, ntuiInputDisplayCaret, ntuiInputDisplayText, ntuiInputGetValue, ntuiInputHasMarkedText, ntuiInputHasValue, ntuiInputCount, ntuiInputMarkedAt,
@@ -931,7 +931,7 @@ export class Screen {
       else if (onClick !== undefined) callApp(() => onClick({ type: "click", x, y, target, currentTarget: e }));
       if (isLink(e)) callApp(() => followLink(attributeText(e, "href")));
       if (details !== undefined) this.unfold(details);
-      if (form !== undefined) tell(form, form.props.onSubmit, "submit", undefined);
+      if (form !== undefined) tell(form, form.props.onSubmit, "submit");
       break;
     }
     if (node !== 0) this.selects?.clicked(node);
@@ -961,7 +961,7 @@ export class Screen {
       if (sends(e)) return this.click(place.node, 0, 0);
       fields++;
     }
-    if (fields === 1) tell(form, form.props.onSubmit, "submit", undefined);
+    if (fields === 1) tell(form, form.props.onSubmit, "submit");
   }
   controlOf(label: Place, e: UIElement): Place | undefined {
     const name = attributeText(e, "htmlFor"), end = label.node + mem.readI32(addressOf(label.node), N_SPAN);
@@ -1066,8 +1066,8 @@ export class Screen {
     const old = this.told, place = this.focus;
     if (old === place) return;
     this.told = place;
-    if (old !== undefined && old.element !== undefined) tell(old.element, old.element.props.onBlur, "blur", undefined);
-    if (place !== undefined && place.element !== undefined) tell(place.element, place.element.props.onFocus, "focus", undefined);
+    if (old !== undefined && old.element !== undefined) tell(old.element, old.element.props.onBlur, "blur");
+    if (place !== undefined && place.element !== undefined) tell(place.element, place.element.props.onFocus, "focus");
   }
   // The value is another than when the person came in.
   change(field: Place): void {
@@ -1077,9 +1077,10 @@ export class Screen {
     this.report(field, fieldHandler(e, "onChange"), "change", value);
   }
   // Tells the app about a value. A field whose value the app gives shows what the app says after that.
-  report(field: Place, handler: UIEventHandler | undefined, type: "input" | "change", value: string): void {
+  report(field: Place, handler: UIFieldEventHandler | undefined, type: "input" | "change", value: string): void {
     if (handler === undefined) return;
-    tell(field.element!, handler, type, value);
+    const from = field.element!;
+    callApp(() => handler(fieldEvent(type, value, from)));
     if (this.tree.update()) this.dirty = true;
     const now = this.focus !== undefined && field.gone ? this.focus : field, e = now.element!;
     if (now.gone || e.props.value === undefined) return;
@@ -1183,7 +1184,8 @@ export class Screen {
       this.commit();
       this.change(field);
       const now = this.focus?.element ?? e;
-      tell(now, now.props.onSubmit, "submit", ntuiInputGetValue(field.field));
+      const send = fieldHandler(now, "onSubmit"), value = ntuiInputGetValue(field.field);
+      if (send !== undefined) callApp(() => send(fieldEvent("submit", value, now)));
       this.settle();
       if (!field.gone) this.enter(field);
       this.settle();
@@ -1453,8 +1455,8 @@ export function logRejection(error: unknown, place: string): void {
 export function logTimerError(error: unknown): void { sayError("uncaught (in a timer) " + errorText(error), error, "timer", ""); }
 // The drawing of the page. The caller ends the program after this.
 export function logFrameError(error: unknown): void { sayError("uncaught: " + errorText(error), error, "frame", ""); }
-function tell(e: UIElement, handler: UIEventHandler | undefined, type: UIPointerEvent["type"], value: string | undefined): void {
-  if (handler !== undefined) callApp(() => handler({ type, value, x: 0, y: 0, target: e, currentTarget: e }));
+function tell(e: UIElement, handler: UIEventHandler | undefined, type: UIPointerEvent["type"]): void {
+  if (handler !== undefined) callApp(() => handler({ type, x: 0, y: 0, target: e, currentTarget: e }));
 }
 // The value one step up or down, as `stepUp()` of HTML: in whole steps from `min` (or zero), never past `min` or `max`.
 function stepped(e: UIElement, value: string, toward: number): string {

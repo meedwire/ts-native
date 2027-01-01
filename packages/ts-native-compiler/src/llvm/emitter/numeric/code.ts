@@ -59,7 +59,8 @@ export type Instruction = Shape & (
   | { readonly op: "store"; readonly cell: MemoryCell; readonly offset: number; readonly indexed: boolean; readonly shift: number }
   | { readonly op: "loadModule"; readonly module: ModuleVariable }
   | { readonly op: "storeModule"; readonly module: ModuleVariable }
-  | { readonly op: "unbox" }
+  /** `checked`: it may be an address that no number holds, which ends the program with the message of the general version. */
+  | { readonly op: "unbox"; readonly checked: boolean }
   | { readonly op: "box" }
   /** Throws, as the general version does, when uses[0] is not a string. */
   | { readonly op: "checkText"; readonly of: "length" | "byte" }
@@ -386,9 +387,9 @@ class Lowering {
       case "variable": { const reg = this.variable(e.variable); return isIntegerVariable(e.variable) ? this.toFloat(reg) : reg; }
       case "module": {
         if (e.module.mode === "raw") break;
-        return this.unboxed(this.module(e.module));
+        return this.unboxed(this.module(e.module), e.module.guarded === true);
       }
-      case "outside": { const reg = this.outside(e); return e.callee.returnsReal ? reg : this.unboxed(reg); }
+      case "outside": { const reg = this.outside(e); return e.callee.returnsReal ? reg : this.unboxed(reg, false); }
       case "arithmetic": {
         if (this.wholeOperands(e, seen)) break;
         const [zeroLeft, zeroRight] = operandZeros(e, seen), a = this.held(this.float(e.left, zeroLeft), [e.right]), b = this.float(e.right, zeroRight);
@@ -566,7 +567,7 @@ class Lowering {
     return this.define(returnsReal, (def) => ({ op: "call", def, uses, callee: name, first: 1, outside: reals }));
   }
   private isTrue(value: Reg): Reg { return this.define(false, (def) => ({ op: "set", def, uses: [value], test: { kind: "immediate", value: TRUE }, condition: "eq" })); }
-  private unboxed(value: Reg): Reg { return this.define(true, (def) => ({ op: "unbox", def, uses: [value] })); }
+  private unboxed(value: Reg, checked: boolean): Reg { return this.define(true, (def) => ({ op: "unbox", def, uses: [value], checked })); }
   private text(value: string): Reg {
     const def = this.define(false, (reg) => ({ op: "text", def: reg, uses: [], value }));
     this.again.set(def, this.list[this.list.length - 1]!);

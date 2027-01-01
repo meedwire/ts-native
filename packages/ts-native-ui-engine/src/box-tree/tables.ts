@@ -62,6 +62,8 @@ export const RARE_WIDTH = 0, RARE_OFFSET = 4, RARE_LINE = 8, RARE_AUTO = 12, RAR
 export const RARE_SNAP = 40, RARE_ALIGN = 44, RARE_PADS = 48, RARE_MARGINS = 64, RARE_HAS = 80, RARE_GRID = 84, RARE_PLACE_X = 88, RARE_PLACE_Y = 92, RARE_CLAMP = 96, RARE_NATURAL = 100;
 // TOUCH: the axes `touch-action` keeps a finger from scrolling (`pointers.ts`).
 export const RARE_TOUCH = 104;
+// The size of a box that has one of its own: NATURAL across, TALL down, that only a textarea has.
+export const RARE_TALL = 108;
 export const PLACE_LINE = 1, PLACE_BACK = 2, PLACE_SPAN = 3, PLACE_PAST = 4, PLACE_SHIFT = 13;
 export const CLAMP_WIDE = 65536, CLAMP_LINES = 65535;
 export const HAS_CARET = 1, HAS_AT = 2, HAS_BAR = 4;
@@ -71,7 +73,8 @@ export const HAS_KEEPS_X = 8, HAS_KEEPS_Y = 16;
 // Above them, the shape of `clip-path` (`shapes.ts`).
 export const HAS_SHAPE_AT = 16;
 export const HAS_PAIRS_AT = 8, PAIR_DOUBLE = 0, PAIR_GROOVE = 1, PAIR_RIDGE = 2;
-export const RARE = 108, RARES = 4096;
+// As many as there may be styles: a picture may have its own.
+export const RARE = 112, RARES = 16384;
 export const FIT_FILL = 0, FIT_CONTAIN = 1, FIT_COVER = 2, FIT_NONE = 3, FIT_DOWN = 4;
 
 // Bits of S_PAINT. FILL, BORDER, SIDES (of different colors), ROUND, SHADOW and GRADIENT are painted by the box; UNDERLINE to
@@ -99,7 +102,8 @@ export const F_PLAIN_ITEM = 524288, F_PLAIN_LINE = 1048576;
 export const F_PERCENT_EDGES = 2097152, F_MIDDLE = 4194304, F_BOTTOM_BASELINE = 8388608;
 // The person moves the contents across or along.
 export const F_PAN_X = 16777216, F_PAN_Y = 33554432;
-// CUTS: a line may end in an ellipsis, by RARE_CLAMP.
+// CUTS: a line may end in an ellipsis, by RARE_CLAMP. YIELDS: a picture or a field, as wide as RARE_NATURAL where the contents are asked, and that gives
+// way to nothing; with KEEPS it does not give way. KEEPS in a text is its width in whole pixels.
 export const F_GRID = 67108864, F_CUTS = 134217728, F_YIELDS = 268435456, F_KEEPS = 536870912;
 // `line-height: normal`.
 export const F_LINE_NORMAL = 1073741824;
@@ -240,6 +244,13 @@ export function wordPercent(word: number): number {
   if ((word & 1) === 0) return 0;
   const at = expressionTable + (word >> 1) * EXPRESSION;
   return mem.readI32(at, 12) === 0 ? mem.readF32(at, 4) : -1e10;
+}
+
+// A width with nothing known around it: AUTO when it depends on the container, but not for the percentages of its sides alone, that count as nothing.
+export function besideSides(s: number, word: number): number {
+  if ((word & 1) === 0) return word >> 1;
+  const sides = wordPercent(mem.readI32(s, S_IL)) + wordPercent(mem.readI32(s, S_IR));
+  return (mem.readI32(s, S_FLAGS) & (F_PERCENT_EDGES | F_RATIO_BORDER)) === F_PERCENT_EDGES && Math.abs(wordPercent(word) - sides) < 0.001 ? resolveFixed(word) : resolve(word, AUTO);
 }
 
 // With no room left the last record is given again: wrong looks for a moment, and nothing written over other tables.

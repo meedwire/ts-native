@@ -3,7 +3,7 @@
 export { inlineStyleCss } from "./inline-style.ts";
 export type { InlineStyle } from "./inline-style.ts";
 export type {
-  UIAnimationEvent, UIAnimationEventHandler, UICheckedEvent, UICheckedEventHandler, UICheckedTarget, UIEventHandler, UIImageEvent, UIImageEventHandler, UICloseEvent, UICloseHandler, UIToggleEvent, UIToggleHandler,
+  UIAnimationEvent, UIAnimationEventHandler, UICheckedEvent, UICheckedEventHandler, UICheckedTarget, UIEventHandler, UIFieldEvent, UIFieldEventHandler, UIFieldTarget, UIImageEvent, UIImageEventHandler, UICloseEvent, UICloseHandler, UIToggleEvent, UIToggleHandler,
   UILayoutEvent, UILayoutEventHandler, UIPointerEvent, UIPointerInputEvent, UIPointerInputHandler, UIScrollEvent, UIScrollEventHandler, UITransitionEvent, UITransitionEventHandler,
 } from "./events.ts";
 export { computed, effect, getContentRevision, reactive, runReactiveTransaction, signal } from "./signals.ts";
@@ -17,7 +17,7 @@ export { isElement, isFragment, isSignal } from "./nodes.ts";
 export type { UIChildren } from "./jsx-types.ts";
 export type { NativeMount, UIComponent, UIElement, UIFragment, UINode, UIProps, UITextValue } from "./nodes.ts";
 export {
-  NODE_ELEMENT, NODE_LIST, attributeOn, attributeText, checkedHandler, controlKind, fieldHandler, isComponentNode, isListContent, nodeFromSignal, runComponent,
+  NODE_ELEMENT, NODE_LIST, attributeOn, attributeText, checkedHandler, controlKind, fieldEvent, fieldHandler, isComponentNode, isListContent, nodeFromSignal, runComponent,
   oneNode, sameComponent, sameProps, svgNodeOf, svgText, textOf, valueNow,
 } from "./nodes.ts";
 export type { UIComponentNode, UIListContent, UIPropChildren, UISvgNode } from "./nodes.ts";

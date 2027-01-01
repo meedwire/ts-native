@@ -139,6 +139,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/system-letters.ts` | A letra que nenhuma fonte do app tem: pergunta a medida e o desenho ao sistema uma vez, por quem se registrou | `text`, `ink`, `paint` |
 | `box-tree/soften.ts` | Desfoca um glifo ao levá-lo para a folha (`text-shadow`) | `sheet-texels` |
 | `box-tree/pictures.ts` | Imagens e SVG da página, por número: tamanho, leitura, o que está na GPU | `compose`, `paint`, `screen` |
+| `box-tree/near.ts` | Quais imagens da rede que ninguém viu estão perto de aparecer (a distância é `awayOf`, de `paint.ts`); só entra no app que mostra uma | `far-line.ts` |
 | `box-tree/solid.ts` | Diz, na thread que decodifica, se algo aparece através da imagem | `quad-picture-thread.android.ts`, `quad-picture-thread.windows.ts`, `picture-thread.ts` (macOS), `quad-pictures.ts` |
 | `box-tree/natives.ts` | Componentes do sistema: cria, atualiza, põe no lugar e tira, depois de cada pintura | `pictures`, `tree`, `quad-window` |
 | `box-tree/layout.ts` | Tamanho e posição de toda caixa: blocos, linhas, flex, grid | `tree`, `update` |
@@ -155,6 +156,7 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `box-tree/tree.ts` | A tela viva: lugares, troca de conteúdo, estados, o que manter | `screen` |
 | `box-tree/instances.ts` | A tela que diz qual componente continua, para quem guarda algo com cada um. Só entra no app que importa `ts-native-ui-react` | `ts-native-ui-react` |
 | `box-tree/update.ts` | Refaz o layout só até onde a mudança chega | `tree` |
+| `box-tree/letter-case.ts` | Refaz as letras de quem ganha ou perde um `text-transform` por um estado ou uma animação, a partir do que o app escreveu. Só entra no app que diz `text-transform` (`useLetterCases`) | `compose`, `restyle` (por `setLetterCases`) |
 | `box-tree/restyle.ts` | Dá a um elemento e ao seu conteúdo o estilo de outro estado | `tree`, `keyframes` |
 | `box-tree/transitions.ts` | `transition` | `tree` |
 | `box-tree/keyframes.ts` | `animation` | `tree` |
@@ -204,7 +206,8 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `quad-windows.ts` | As outras janelas do app: abre e fecha depois do que está rodando, e põe uma por vez a trabalhar |
 | `quad-surface.ts`, `quad-surface.android.ts`, `quad-surface.windows.ts` | A janela do sistema |
 | `quad-picture-file.android.ts`, `quad-picture-file.windows.ts` | Imagem do app ou baixada: o tamanho na hora, os pontos por uma thread |
-| `quad-pictures.ts` | Traz as imagens da página: quais pedir e quando, quantas por vez, de que tamanho, e o que falhou de novo mais tarde; devolve a textura das que saíram da tela |
+| `quad-pictures.ts` | Traz as imagens da página: abre as do app e as que chegaram, recolhe as decodificadas e devolve a textura das que saíram da tela |
+| `far-line.ts` | As imagens da rede: quais pedir e quando (à vista, depois as próximas), quantas por servidor, o que falhou de novo mais tarde, e os últimos bytes baixados; só entra no app que mostra uma |
 | `far-pictures.ts` | Baixa uma imagem da rede (`fetch`); só entra no app que mostra uma |
 | `quad-picture-thread.windows.ts`, `quad-picture-thread.android.ts` | Decodificação de imagem fora da thread da interface |
 | `quad-renderer.ts` | Envia as tabelas do quadro, faz os desenhos e cria cada programa quando é preciso |
@@ -212,12 +215,12 @@ Os hooks guardam o estado em `OwnerScope.state`; quem decide qual componente con
 | `bar-part.ts` | De um app com `AppBar`: o que um ponto da janela é da barra (arrasta, um botão, ou é da página) |
 | `bar-strips.ts` | De um app com `AppBar`: a cor da faixa atrás do relógio e da linha de gestos |
 | `system-bar.ts` | De um app com `<AppBar system>`: a cor, o contraste e o título da barra da janela, e quando mudaram |
-| `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou; só existe depois do primeiro filtro |
+| `quad-filters.ts` | Pinta a região de cada filtro numa textura, passa pelos passos e guarda o resultado que não mudou, também quando ele anda na tela; só existe depois do primeiro filtro |
 | `quad-shader.ts`, `generated/quad-spirv.ts`, `generated/filter-spirv.ts`, `generated/quad-dxbc.ts`, `generated/filter-dxbc.ts` | Os programas da GPU, os dos filtros num módulo à parte; deles prontos, o SPIR-V (`scripts/generate/gen-quad-spirv.ts`) e o DXBC do Windows (`scripts/generate/gen-quad-dxbc.ts`, que compila num PC) |
 | `quad-gc.ts` | Quando coletar o lixo |
 | `arena.ts`, `arena.macos.ts`, `arena.ios.ts`, `arena.windows.ts` | Memória bruta para envio |
 
-`packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android) e `away-scenes.tsx` tira e devolve uma foto (`quad-away*.ts`).
+`packages/ts-native-ui-gpu/tools/quad-page.ts` desenha na GPU do Mac um quadro guardado em arquivo (`scripts/ui-chrome.ts --gpu`); `emoji-scenes.tsx` compara o emoji na GPU com `raster.ts` (`quad-emoji.ts` no Mac, `quad-emoji-art.ts` no Android) `away-scenes.tsx` tira e devolve uma foto (`quad-away*.ts`) e `quad-kept.tsx` conta os filtros feitos de novo ao rolar.
 
 ## `ts-native-ui-app`: do app ao programa e ao pacote de cada sistema
 

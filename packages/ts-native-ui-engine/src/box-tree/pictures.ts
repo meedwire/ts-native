@@ -9,6 +9,7 @@ import type { NtuiSvgNode } from "../svg/svg-document.ts";
 import { MARK, MASK_WIDTH, forgetLayers, layMarks, markCount, markTable, maskHeight, maskRight, maskTable, shapeCount, writeColors } from "../svg/svg-marks.ts";
 import { ntuiSvgAssetDocument, ntuiSvgDataDocument, ntuiSvgDocNaturalHeight, ntuiSvgDocNaturalWidth, ntuiSvgDocSized, ntuiSvgDocUsesCurrentColor, ntuiSvgDocumentMark, ntuiSvgRegister } from "../svg/svg-registry.ts";
 import { reserveRegion } from "./memory";
+import { AUTO, F_NONE, FIT_NONE, L_PICTURE, N_H, N_SPAN, N_W, NODE, S_FIT, S_FLAGS, S_GRADIENT, S_H, S_PAINT, S_W, styleOf } from "./tables";
 
 // A picture at one size. IMAGE: the number of its texture, whose texels (rgba8) are at ADDRESS; 0 = it is painted with COUNT marks, at MARKS,
 // and the masks they are cut from are at ADDRESS, a byte per texel, ACROSS x DOWN. Those have SOURCE for a number in a copy, and PLACED is
@@ -35,8 +36,9 @@ export interface Picture {
   state: number;
   reason: string;
   covers: PictureCover[];
-  // Of the network. It is only asked for once a box that shows it was painted: SEEN is the last painting that did (0 = none), and ACROSS x DOWN
-  // the most device px it took, Infinity for all it has. ASKED: the largest side it was asked for with, 0 = not yet.
+  // Of the network. SEEN is the last painting of a box that shows it while it was not there (0 = none), and NEAR how many px a box of it was
+  // from being seen when the page was last looked at, Infinity for too many. Only one of those is asked for.
+  // Of any file, ACROSS x DOWN: the most device px it took, Infinity for all it has. ASKED: the largest side it was asked for with, 0 = not yet.
   far: boolean;
   seen: number;
   across: number;
@@ -44,7 +46,10 @@ export interface Picture {
   asked: number;
   // The last painting that showed a file, and when it was first found out of the page after that, -1 = not yet.
   painted: number;
+  // The last box that was looked at since its texels came: a number of its size, -1 = none.
+  box: number;
   away: number;
+  near: number;
 }
 // A file that was opened. It is WIDTH x HEIGHT, and its texels, ACROSS x DOWN of them, are known when it is decoded. ROOM: the bytes at ADDRESS.
 // JOB is where the thread says how it goes.
@@ -52,7 +57,7 @@ export interface PictureFile { width: number; height: number; across: number; do
 // A texture to make, in place of another one (0 = none).
 export interface PictureUpload { image: number; width: number; height: number; address: number; drops: number; solid: boolean }
 
-const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [], far: false, seen: 0, across: 0, down: 0, asked: 0, painted: 0, away: -1 };
+const NO_PICTURE: Picture = { id: 0, source: "", svg: -1, inked: false, width: 0, height: 0, sized: false, density: 1, state: 0, reason: "", covers: [], far: false, seen: 0, across: 0, down: 0, asked: 0, painted: 0, box: -1, away: -1, near: Infinity };
 // What an element that is a component of the system shows: the page is open there.
 export const HOLE = 1;
 export const pictures: Picture[] = [NO_PICTURE, { ...NO_PICTURE, id: HOLE, state: 1 }];
@@ -66,7 +71,7 @@ let coverTop = 0, imageCount = 0;
 // How many pictures are there or will never be.
 export let picturesSettled = 0;
 // How many times the page was painted, and how many times a painting found a picture of the network that has to be asked for.
-let paintings = 0;
+export let paintings = 0;
 export let picturesSeen = 0;
 // The covers in the sheet, by the number a copy has for them.
 export const sheetCovers: PictureCover[] = [];
@@ -76,7 +81,7 @@ function addPicture(key: string, source: string, svg: number, density: number): 
   pictures.push({
     id, source, svg, density, sized: svg < 0 || ntuiSvgDocSized(svg), state: svg >= 0 ? 1 : no.length > 0 ? -1 : 0, reason: no, inked: svg >= 0 && ntuiSvgDocUsesCurrentColor(svg),
     width: svg < 0 ? 0 : ntuiSvgDocNaturalWidth(svg), height: svg < 0 ? 0 : ntuiSvgDocNaturalHeight(svg), covers: [],
-    far: scheme === NTUI_IMAGE_SCHEME_HTTPS || scheme === NTUI_IMAGE_SCHEME_HTTP, seen: 0, across: 0, down: 0, asked: 0, painted: 0, away: -1,
+    far: scheme === NTUI_IMAGE_SCHEME_HTTPS || scheme === NTUI_IMAGE_SCHEME_HTTP, seen: 0, across: 0, down: 0, asked: 0, painted: 0, box: -1, away: -1, near: Infinity,
   });
   pictureIds.set(key, id);
   if (pictures[id]!.state === 0) wantedPictures.push(pictures[id]!); else picturesSettled += 1;
@@ -99,17 +104,45 @@ export function pictureSized(id: number, width: number, height: number): void {
   picture.height = height / picture.density;
 }
 export function paintingStarts(): void { paintings += 1; }
-// A box of ACROSS x DOWN device px shows a picture of the network: `sideFor` says how large it is asked for.
-export function seePicture(picture: Picture, across: number, down: number): void {
+// A box takes ACROSS x DOWN device px for a file: `sideFor` says how large it is asked for.
+export function pictureTakes(picture: Picture, across: number, down: number): void {
   if (across > picture.across) picture.across = across;
   if (down > picture.down) picture.down = down;
-  if (picture.state === 0) {
+}
+// The node from N on, before END, that shows a picture or may have some behind it. SKIP: what of its look leaves it out, with all in it.
+export function nextShown(n: number, end: number, skip: number): number {
+  while (n < end) {
+    const s = styleOf(n), look = mem.readI32(s, S_PAINT);
+    if ((mem.readI32(s, S_FLAGS) & F_NONE) !== 0 || (look & skip) !== 0) { n += mem.readI32(n, N_SPAN) * NODE; continue; }
+    if ((look & L_PICTURE) !== 0 || mem.readI32(s, S_GRADIENT) < 0) return n;
+    n += NODE;
+  }
+  return end;
+}
+// The box N takes that for its picture: all it has where the box waits for its size.
+export function boxTakes(picture: Picture, n: number, perUnit: number): void {
+  const s = styleOf(n);
+  if (perUnit === Infinity || mem.readI32(s, S_FIT) === FIT_NONE || (mem.readI32(s, S_W) === AUTO && mem.readI32(s, S_H) === AUTO)) pictureTakes(picture, Infinity, Infinity);
+  else pictureTakes(picture, mem.readI32(n, N_W) * perUnit, mem.readI32(n, N_H) * perUnit);
+}
+// The same, of a box that is painted. BOX: the number of its size, and the picture is looked at only when it is not the one of the last box.
+export function seePicture(picture: Picture, across: number, down: number, box: number): void {
+  const state = picture.state, grows = across > picture.across || down > picture.down;
+  pictureTakes(picture, across, down);
+  if (state === 0) {
+    if (!picture.far) return;
     if (picture.seen === 0) picturesSeen += 1;
     picture.seen = paintings;
     return;
   }
+  if (state < 0) return;
+  const first = picture.box < 0;
+  picture.box = box;
+  if (!first && !grows) return;
+  // One that came before it was seen.
+  if (picture.seen === 0) picture.seen = paintings;
   const cover = picture.covers[0];
-  if (picture.state < 0 || cover === undefined || picture.asked === 0) return;
+  if (cover === undefined || picture.asked === 0) return;
   const most = sideFor(picture, Math.round(picture.width * picture.density), Math.round(picture.height * picture.density));
   if (most <= picture.asked) return;
   picture.asked = most;
@@ -117,15 +150,19 @@ export function seePicture(picture: Picture, across: number, down: number): void
   picturesSeen += 1;
   wantedPictures.push(picture);
 }
-// The largest side to decode a file of WIDTH x HEIGHT to, so that it covers the boxes that show it. By powers of two: a box that grows does not
-// ask for a size a frame. A box that waits for the size of the file shows all of it.
+// The largest side to decode a file of WIDTH x HEIGHT to, so that it covers the boxes that show it. By steps: a box that grows does not
+// ask for a size a frame. A box that waits for the size of the file shows all of it, and one that waits for a side of it goes by the other.
 export function sideFor(picture: Picture, width: number, height: number): number {
   const whole = Math.max(width, height);
-  if (picture.across === 0 || picture.down === 0) return whole;
+  if (picture.across === 0 && picture.down === 0) return whole;
   const enough = whole * Math.min(1, Math.max(picture.across / width, picture.down / height));
-  let side = 64;
-  while (side < enough) side *= 2;
-  return Math.min(side, whole);
+  return Math.min(stepOver(enough), whole);
+}
+// The step a side goes up to: a power of two or three quarters of one, so that no picture has twice the texels it shows.
+export function stepOver(side: number): number {
+  let step = 64;
+  while (step < side) step *= 2;
+  return step > 64 && step * 0.75 >= side ? step * 0.75 : step;
 }
 // One that was lost is asked for again.
 export function pictureWanted(id: number): void {
@@ -146,6 +183,10 @@ export function pictureRead(id: number, width: number, height: number, address: 
   picture.state = 1;
   imageCount += 1;
   const drops = picture.covers[0]?.image ?? 0;
+  // What its boxes take is looked at again: it may have grown while this was decoded.
+  picture.box = -1;
+  // One that came before it was seen leaves as if it had been seen now.
+  if (picture.far && picture.seen === 0) picture.painted = paintings;
   picture.covers = [{ width: across, height: down, ink: 0, address, room: across * down * 4, image: imageCount, count: 0, marks: 0, across: 0, down: 0, apart: false, source: 0, placed: -1, left: 0, top: 0 }];
   pictureUploads.push({ image: imageCount, width: across, height: down, address, drops, solid });
 }
@@ -180,7 +221,7 @@ export function coverOf(picture: Picture, width: number, height: number): Pictur
 }
 const GONE = -1;
 // The texture of a file. One that gave it back, for being out of the page, is asked for again, once.
-function fileCover(picture: Picture): PictureCover | undefined {
+export function fileCover(picture: Picture): PictureCover | undefined {
   const cover = picture.covers[0];
   if (cover === undefined) {
     if (picture.painted !== GONE) return undefined;

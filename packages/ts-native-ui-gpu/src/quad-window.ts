@@ -126,6 +126,7 @@ export class QuadWindow {
       screen = new Screen(this.app(), this.sheet, this.width / this.scale, this.height / this.scale, this.scale, this.dark);
       this.screen = screen;
     }
+    this.pictures.arrive(screen);
     const looks = screen.frame(now);
     if (looks) this.stale = true;
     if (this.stale && this.surface !== undefined) this.draw(screen, this.surface);

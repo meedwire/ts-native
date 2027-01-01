@@ -1,0 +1,10 @@
+html, body { margin: 0; background-color: #ffffff; }
+#root { display: flex; flex-wrap: wrap; align-content: flex-start; width: 640px; height: 900px; }
+.place { width: 190px; height: 110px; margin: 4px; overflow: hidden; background-color: #eeeeee; }
+.row { display: flex; background-color: #c0d8f0; }
+.tall { height: 70px; }
+.side { width: 40px; height: 20px; flex-shrink: 0; background-color: #804000; }
+.grow { flex: 1; }
+.least { min-width: 0; }
+.held { position: absolute; left: 10px; right: 10px; top: 10px; }
+.grid { display: grid; justify-items: start; }

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { farPictures } from "./far-pictures.ts";
+import { network } from "./far-pictures.ts";
 
 const server = Bun.serve({
   port: 0,
@@ -12,7 +12,7 @@ const server = Bun.serve({
 });
 afterAll(() => server.stop(true));
 const bring = (path: string): Promise<{ bytes: number; reason: string; again: boolean }> =>
-  new Promise((done) => farPictures.get(path.startsWith("http") ? path : `http://localhost:${server.port}${path}`, (bytes, reason, again) => done({ bytes: bytes?.length ?? -1, reason, again })));
+  new Promise((done) => network.get(path.startsWith("http") ? path : `http://localhost:${server.port}${path}`, (bytes, reason, again) => done({ bytes: bytes?.length ?? -1, reason, again })));
 
 test("a picture of the network comes as bytes, or with why it did not and whether it may come later", async () => {
   expect(await bring("/a.png")).toEqual({ bytes: 3, reason: "", again: false });

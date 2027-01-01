@@ -1,13 +1,17 @@
 // The filters of a frame: each patch the painter left (`box-tree/paint.ts`) is painted in a texture of its own, goes through its steps and is put
 // on the screen by the quad that has it. Nothing of this exists before the first frame with a filter, and one without gives the textures back.
-// A patch that looks as in the last frame keeps its picture. A large blur is made on a picture that is 2, 4, 8... times smaller: it always
-// takes the same thirteen reads each way (documentation/reference/UI_FILTERS_DECISION.md has what that costs and how far it is from the exact one).
+// A patch that looks as one of the last frame keeps its picture, wherever on the screen it is now: what scrolls is not made again. A large blur
+// is made on a picture that is 2, 4, 8... times smaller: it always takes the same thirteen reads each way
+// (documentation/reference/UI_FILTERS_DECISION.md has what that costs and how far it is from the exact one).
 import type { ptr } from "native:ffi";
 import { mem } from "native:mem";
 import { GPUBufferUsage, GPUTextureUsage, bufferBinding } from "@meedwire/native-webgpu";
 import type { GPUBindGroup, GPUBuffer, GPUColor, GPUCommandEncoder, GPURenderPassEncoder, GPURenderPipeline, GPUShaderModule, GPUVertexAttribute } from "@meedwire/native-webgpu";
 import { P_ALPHA, P_BLUR, P_COLOR, P_DX, P_DY, P_KIND, P_MORE, P_NUMBERS, STEP_BYTES, STEP_BLUR, STEP_MATRIX } from "@meedwire/ts-native-ui-engine/box-tree/filters";
-import { BEHIND_CUT, G_PATCH, PATCH, PATCHES, PATCH_BEHIND, PT_BOX, PT_COUNT, PT_KIND, PT_PAGE, PT_STEPS, TINT_CUT } from "@meedwire/ts-native-ui-engine/box-tree/paint";
+import {
+  BEHIND_CUT, G_PATCH, M_CLIP, PATCH, PATCHES, PATCH_BEHIND, PT_BOX, PT_COUNT, PT_KIND, PT_PAGE, PT_STEPS, Q_BITS, Q_EDGES, Q_GROUP, Q_LINE, Q_PATCH, Q_RECT, Q_SHADOW, Q_SHAPE, S_CORNERS, S_MATRIX, S_ROUND,
+  S_ROUND_MOVED, TINT_CUT,
+} from "@meedwire/ts-native-ui-engine/box-tree/paint";
 import { arenaAllocate } from "./arena.ts";
 import { FILTER_WGSL } from "./quad-shader.ts";
 import { CUT_BYTES, GLOBAL_BYTES, GROUP_BYTES, MATRIX_BYTES, QUAD_INSTANCE_BYTES, SPACE_BYTES } from "./quad-frame.ts";
@@ -37,23 +41,112 @@ class Drawn {
   idle = 0;
   constructor(picture: QuadPicture, width: number, height: number) { this.picture = picture; this.width = width; this.height = height; }
 }
-// What is left of a patch. BY: how many times smaller than on the screen it is.
+// What is left of a patch. BY: how many times smaller than on the screen it is. KEY and OTHER say what it is made of.
 class Made {
   key = 0;
+  other = 0;
   drawn: Drawn | null = null;
   by = 1;
 }
-// Any change of one word gives another number.
-function keyWith(key: number, word: number): number {
-  let x = key ^ word;
+// Two numbers of 32 bits, each made in its own way of all the words it got: any change of one word gives another of both.
+let keyFirst = 0, keySecond = 0;
+const keyWord = mem.addr(arenaAllocate(4));
+// Those of each patch of the frame, and where the tables of the frame are. All this is done with numbers alone: it runs in every frame with a filter.
+const keyTable = mem.addr(arenaAllocate(PATCHES * 8));
+let keyQuads = 0, keySpaces = 0, keyMatrices = 0, keyGroups = 0, keyPatches = 0, keyCuts = 0, keyCutCount = 0;
+function keyAdd(value: number): void {
+  let x = keyFirst ^ value;
   x ^= x << 13;
   x ^= x >>> 17;
-  return x ^ (x << 5);
+  keyFirst = x ^ (x << 5);
+  let y = (keySecond + value) | 0;
+  y ^= y << 5;
+  y ^= y >>> 9;
+  keySecond = y ^ (y << 7);
 }
-function keyWithAll(key: number, address: number, bytes: number): number {
-  let out = key;
-  for (let i = 0; i < bytes; i += 4) out = keyWith(out, mem.readI32(address, i));
-  return out;
+function keyAddAll(address: number, bytes: number): void { for (let i = 0; i < bytes; i += 4) keyAdd(mem.readI32(address, i)); }
+function keyAddNumber(value: number): void { mem.writeF32(keyWord, 0, value); keyAdd(mem.readI32(keyWord, 0)); }
+// Where a side is from the start of a patch of SIZE pixels. All that are further than MORE from it are one: nothing of them is seen.
+function keyAddSide(value: number, from: number, size: number, more: number): void { keyAddNumber(Math.min(Math.max(value - from, -more), size + more)); }
+// Whether anything of a quad without a transform is in a part of the screen: a shadow is larger than its box.
+function quadTouches(quad: number, l: number, t: number, r: number, b: number): boolean {
+  let left = mem.readF32(quad, 0), top = mem.readF32(quad, 4), right = left + mem.readF32(quad, 8), bottom = top + mem.readF32(quad, 12);
+  if ((mem.readI32(quad, Q_BITS) & 255) === Q_SHADOW) {
+    const dx = mem.readI16(quad, Q_LINE) / 8, dy = mem.readI16(quad, Q_LINE + 2) / 8, grow = mem.readI16(quad, Q_LINE + 4) / 8 + Math.max(mem.readI16(quad, Q_LINE + 6) / 8, 0) + 3;
+    left += dx - grow; right += dx + grow; top += dy - grow; bottom += dy + grow;
+  }
+  return left < r && top < b && right > l && bottom > t;
+}
+// The clip of a space, for a patch at L and T of WIDTH by HEIGHT. With a transform, its quads are in px that are not those of the screen.
+function keyAddSpace(at: number, l: number, t: number, width: number, height: number): void {
+  const matrix = mem.readF32(at, S_MATRIX), rounded = mem.readF32(at, S_ROUND + 8) > mem.readF32(at, S_ROUND), moved = mem.readF32(at, S_ROUND_MOVED) !== 0;
+  keyAdd(matrix === 0 ? 0 : 1);
+  keyAdd(rounded ? moved ? 2 : 1 : 0);
+  if (matrix === 0) for (let i = 0; i < 16; i += 8) { keyAddSide(mem.readF32(at, i), l, width, 2); keyAddSide(mem.readF32(at, i + 4), t, height, 2); }
+  else {
+    const m = keyMatrices + matrix * MATRIX_BYTES;
+    keyAddAll(at, 16);
+    keyAddAll(m, 16);
+    keyAddNumber(mem.readF32(m, 16) - l);
+    keyAddNumber(mem.readF32(m, 20) - t);
+    keyAdd(mem.readI32(m, 24));
+    for (let i = M_CLIP; i < M_CLIP + 16; i += 8) { keyAddSide(mem.readF32(m, i), l, width, 2); keyAddSide(mem.readF32(m, i + 4), t, height, 2); }
+  }
+  if (!rounded) return;
+  keyAddAll(at + S_CORNERS, 16);
+  if (matrix !== 0 && moved) { keyAddAll(at + S_ROUND, 16); return; }
+  // Far enough, no pixel of the patch is near a corner.
+  const more = 2 + Math.max(Math.max(mem.readF32(at, S_CORNERS), mem.readF32(at, S_CORNERS + 4)), Math.max(mem.readF32(at, S_CORNERS + 8), mem.readF32(at, S_CORNERS + 12)));
+  for (let i = S_ROUND; i < S_ROUND + 16; i += 8) { keyAddSide(mem.readF32(at, i), l, width, more); keyAddSide(mem.readF32(at, i + 4), t, height, more); }
+}
+// All that the picture of a patch is made of, besides what `start` adds: its size and steps, and the quads of its group, from FIRST to END, that touch it, with
+// their clips and pictures. Where they are is said from the start of the patch.
+function keyAddPatch(index: number, first: number, end: number): void {
+  const patch = keyPatches + index * PATCH, l = mem.readI32(patch, PT_BOX), t = mem.readI32(patch, PT_BOX + 4), width = mem.readI32(patch, PT_BOX + 8), height = mem.readI32(patch, PT_BOX + 12), r = l + width, b = t + height;
+  keyAdd(width);
+  keyAdd(height);
+  keyAddAll(patch, PT_BOX);
+  keyAddAll(patch + PT_STEPS, mem.readI32(patch, PT_COUNT) * STEP_BYTES);
+  let space = -1;
+  for (let i = first; i < end; i++) {
+    const quad = keyQuads + i * QUAD_INSTANCE_BYTES, bits = mem.readI32(quad, Q_BITS), kind = bits & 15, at = keySpaces + (bits >>> 16) * SPACE_BYTES, still = mem.readF32(at, S_MATRIX) === 0;
+    // What is out of the patch may change. A transform takes it to another place.
+    if (still && !quadTouches(quad, l, t, r, b)) continue;
+    keyAdd(bits & 0xffff);
+    if (!still) keyAddAll(quad, Q_SHAPE);
+    else if (kind === Q_RECT) {
+      const x = mem.readF32(quad, 0), y = mem.readF32(quad, 4);
+      keyAddSide(x, l, width, 2);
+      keyAddSide(y, t, height, 2);
+      keyAddSide(x + mem.readF32(quad, 8), l, width, 2);
+      keyAddSide(y + mem.readF32(quad, 12), t, height, 2);
+    } else {
+      keyAddNumber(mem.readF32(quad, 0) - l);
+      keyAddNumber(mem.readF32(quad, 4) - t);
+      keyAddAll(quad + 8, 8);
+    }
+    keyAddAll(quad + Q_SHAPE, Q_LINE - Q_SHAPE);
+    // The numbers of groups and patches are of the whole screen: of a group, how much of what is before it it has; of a patch, its own key.
+    if (kind === Q_GROUP) keyAdd(i - mem.readI32(keyGroups, mem.readI32(quad, Q_LINE) * GROUP_BYTES));
+    else if (kind === Q_PATCH) {
+      const inner = mem.readI32(quad, Q_EDGES), box = keyPatches + inner * PATCH + PT_BOX;
+      keyAddAll(keyTable + inner * 8, 8);
+      keyAdd(mem.readI32(box, 0) - l);
+      keyAdd(mem.readI32(box, 4) - t);
+    } else keyAddAll(quad + Q_LINE, Q_BITS - Q_LINE);
+    if (bits >>> 16 === space) continue;
+    space = bits >>> 16;
+    keyAddSpace(at, l, t, width, height);
+  }
+  for (let i = 0; i < keyCutCount; i++) {
+    const at = keyCuts + i * CUT_BYTES, cut = mem.readI32(at, 0), image = mem.readI32(at, 4), tint = mem.readI32(at, 8), quad = keyQuads + cut * QUAD_INSTANCE_BYTES;
+    if (cut < first || cut >= end || (image <= 0 && image !== TINT_CUT)) continue;
+    if (mem.readF32(keySpaces + (mem.readI32(quad, Q_BITS) >>> 16) * SPACE_BYTES, S_MATRIX) === 0 && !quadTouches(quad, l, t, r, b)) continue;
+    keyAdd(image);
+    if (tint > 0) keyAddAll(keyPatches + (tint - 1) * PATCH + PT_STEPS, STEP_BYTES);
+  }
+  mem.writeI32(keyTable, index * 8, keyFirst);
+  mem.writeI32(keyTable, index * 8 + 4, keySecond);
 }
 const sideOf = (pixels: number, by: number): number => Math.max(1, Math.ceil(pixels / by));
 
@@ -74,6 +167,7 @@ export class QuadFilters {
   passCount = 0;
   pool: Drawn[] = [];
   made: Made[] = [];
+  last: Made[] = [];
   page: GPUColor = CLEAR_COLOR;
   // How many patches were made again in this frame.
   remade = 0;
@@ -144,8 +238,41 @@ export class QuadFilters {
     this.page = page;
     this.passCount = 0;
     this.remade = 0;
+    const last = this.made;
+    this.made = this.last;
+    this.last = last;
     while (this.made.length < frame.patchCount) this.made.push(new Made());
-    for (let i = frame.patchCount; i < this.made.length; i++) this.forget(this.made[i]!);
+    // By `mem.addr`: a field of the name of one that holds an address of C is no number for the numeric lane of the compiler, and the whole key would leave it.
+    keyQuads = mem.addr(frame.quads);
+    keySpaces = mem.addr(frame.spaces);
+    keyMatrices = mem.addr(frame.matrices);
+    keyGroups = mem.addr(frame.groups);
+    keyPatches = mem.addr(frame.patches);
+    keyCuts = mem.addr(frame.cuts);
+    keyCutCount = frame.cutCount;
+    // What a patch has of another is made before it.
+    for (let layer = 0; layer < frame.layerCount; layer++) for (let g = 0; g < frame.groupCount; g++) {
+      const group = frame.groups + g * GROUP_BYTES, index = mem.readI32(group, G_PATCH) - 1;
+      if (mem.readI32(group, 8) !== layer || index < 0) continue;
+      const one = this.made[index]!;
+      keyFirst = 1;
+      keySecond = 1;
+      keyAdd(frame.gradientTurn);
+      keyAdd(frame.sheetTurn);
+      keyAdd(this.renderer.imageTurn);
+      if (mem.readI32(frame.patches + index * PATCH, PT_PAGE) !== 0) { keyAdd(Math.round(page.r * 255)); keyAdd(Math.round(page.g * 255)); keyAdd(Math.round(page.b * 255)); }
+      keyAddPatch(index, mem.readI32(group, 0), mem.readI32(group, 4));
+      one.key = keyFirst;
+      one.other = keySecond;
+      for (const old of last) {
+        if (old.drawn === null || old.key !== one.key || old.other !== one.other) continue;
+        one.drawn = old.drawn;
+        one.by = old.by;
+        old.drawn = null;
+        break;
+      }
+    }
+    for (const old of last) this.forget(old);
     for (let i = this.pool.length - 1; i >= 0; i--) {
       const one = this.pool[i]!;
       if (one.busy) { one.idle = 0; continue; }
@@ -181,42 +308,13 @@ export class QuadFilters {
     return made;
   }
 
-  // All that the picture of a patch is made of: its place and steps, and the quads of its group that touch it, with their clips and pictures.
-  private keyOf(frame: QuadFrame, patch: number, first: number, end: number): number {
-    const l = mem.readI32(patch, PT_BOX), t = mem.readI32(patch, PT_BOX + 4), r = l + mem.readI32(patch, PT_BOX + 8), b = t + mem.readI32(patch, PT_BOX + 12);
-    let key = keyWithAll(keyWith(keyWith(keyWith(1, frame.gradientTurn), frame.sheetTurn), this.renderer.imageTurn), patch, PT_STEPS + mem.readI32(patch, PT_COUNT) * STEP_BYTES), space = -1;
-    if (mem.readI32(patch, PT_PAGE) !== 0) key = keyWith(keyWith(keyWith(key, Math.round(this.page.r * 255)), Math.round(this.page.g * 255)), Math.round(this.page.b * 255));
-    for (let i = first; i < end; i++) {
-      const quad = frame.quads + i * QUAD_INSTANCE_BYTES, bits = mem.readI32(quad, 36), at = frame.spaces + (bits >>> 16) * SPACE_BYTES, matrix = mem.readF32(at, 48);
-      // What is out of the patch may change. A shadow is larger than its quad, and a transform takes it to another place.
-      if (matrix === 0 && (bits & 15) !== 5
-        && (mem.readF32(quad, 0) >= r || mem.readF32(quad, 4) >= b || mem.readF32(quad, 0) - mem.readF32(quad, 8) * -1 <= l || mem.readF32(quad, 4) - mem.readF32(quad, 12) * -1 <= t)) continue;
-      key = keyWith(keyWithAll(key, quad, 36), bits & 0xffff);
-      if (bits >>> 16 !== space) {
-        space = bits >>> 16;
-        key = keyWithAll(key, at, SPACE_BYTES);
-        if (matrix > 0) key = keyWithAll(key, frame.matrices + matrix * MATRIX_BYTES, MATRIX_BYTES);
-      }
-      if ((bits & 15) === 10) key = keyWith(key, this.made[mem.readI32(quad, 32)]!.key);
-    }
-    for (let i = 0; i < frame.cutCount; i++) {
-      const at = frame.cuts + i * CUT_BYTES, quad = mem.readI32(at, 0), image = mem.readI32(at, 4), tint = mem.readI32(at, 8);
-      if (quad < first || quad >= end || (image <= 0 && image !== TINT_CUT)) continue;
-      key = keyWith(key, image);
-      if (tint > 0) key = keyWithAll(key, frame.patches + (tint - 1) * PATCH + PT_STEPS, STEP_BYTES);
-    }
-    return key;
-  }
-
   // Makes the picture of a patch, from the quads of its group.
   make(encoder: GPUCommandEncoder, frame: QuadFrame, sheet: QuadPicture, index: number, first: number, end: number): void {
-    const patch = frame.patches + index * PATCH, one = this.made[index]!, key = this.keyOf(frame, patch, first, end), count = mem.readI32(patch, PT_COUNT);
-    if (one.drawn !== null && one.key === key) return;
-    this.forget(one);
+    const patch = frame.patches + index * PATCH, one = this.made[index]!, count = mem.readI32(patch, PT_COUNT);
+    if (one.drawn !== null) return;
     this.remade += 1;
     const left = mem.readI32(patch, PT_BOX), top = mem.readI32(patch, PT_BOX + 4), width = mem.readI32(patch, PT_BOX + 8), height = mem.readI32(patch, PT_BOX + 12);
     const mirror = mem.readI32(patch, PT_KIND) === PATCH_BEHIND;
-    one.key = key;
     one.by = 1;
     let drawn = this.take(width, height);
     const pass = encoder.beginRenderPass({ colorAttachments: [{ view: drawn.picture.view, clearValue: mem.readI32(patch, PT_PAGE) !== 0 ? this.page : CLEAR_COLOR, loadOp: "clear", storeOp: "store" }] });

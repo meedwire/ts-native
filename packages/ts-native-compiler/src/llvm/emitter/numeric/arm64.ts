@@ -6,7 +6,7 @@
  */
 import { VALUE } from "./tree.ts";
 import { isFloatImmediate, TAG_SHIFT, type Condition, type Instruction, type InstructionOf, type Reg, type Test } from "./code.ts";
-import { hexBits, inOrder, KIND_STRING, NUMBER_PAYLOAD, type RegisterFile, type Symbols } from "./machine.ts";
+import { hexBits, inOrder, KIND_ADDRESS, KIND_STRING, NUMBER_PAYLOAD, type RegisterFile, type Symbols } from "./machine.ts";
 import { argumentIndex, type Allocation, type Place } from "./registers.ts";
 
 const span = (from: number, to: number): readonly number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -260,7 +260,7 @@ class Emission {
         case "toFloat": this.out(`scvtf ${to}, ${a}`); return;
         case "toInteger": this.out(`fcvtzs ${to}, ${a}`); return;
         case "toInt32": this.toInt32(to, a); return;
-        case "unbox": this.unbox(to, a); return;
+        case "unbox": this.unbox(to, a, i.checked); return;
         case "box": this.box(to, a); return;
       }
     });
@@ -276,13 +276,15 @@ class Emission {
     );
   }
 
-  private unbox(to: string, value: string): void {
-    const slow = this.fresh(), done = this.fresh(), special = this.fresh();
+  private unbox(to: string, value: string, checked: boolean): void {
+    const slow = this.fresh(), done = this.fresh(), special = this.fresh(), address = this.fresh();
     this.out(`tst ${value}, #1`, `b.eq ${slow}`, `asr x17, ${value}, #${TAG_SHIFT}`, `scvtf ${to}, x17`, `${done}:`);
     this.cold.push(
-      `${slow}:`, `tst ${value}, #7`, `b.ne ${special}`, `cbz ${value}, ${special}`, `ldr ${to}, [${value}, #${NUMBER_PAYLOAD}]`, `b ${done}`,
+      `${slow}:`, `tst ${value}, #7`, `b.ne ${special}`, `cbz ${value}, ${special}`, ...(checked ? [`ldr x17, [${value}]`, `cmp x17, #${KIND_ADDRESS}`, `b.eq ${address}`] : []),
+      `ldr ${to}, [${value}, #${NUMBER_PAYLOAD}]`, `b ${done}`,
       `${special}:`, ...moveBits("x17", hexBits(NaN)), `fmov ${to}, x17`,
       `cmp ${value}, #${VALUE.infinity}`, `b.lo ${done}`, ...moveBits("x17", hexBits(Infinity)), `fmov ${to}, x17`, `b.eq ${done}`, `fneg ${to}, ${to}`, `b ${done}`,
+      ...(checked ? [`${address}:`, ...(value === "x0" ? [] : [`mov x0, ${value}`]), `bl ${this.symbols.doubleFromValue}`, "brk #1"] : []),
     );
   }
 

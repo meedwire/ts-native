@@ -3,6 +3,7 @@ import { console } from "native:console";
 import { JSON } from "native:json";
 import type { JsonReader } from "native:json";
 import { Set } from "native:set";
+import { localStorage } from "@meedwire/native-app/local-storage";
 import type { Change, SetState, StateCreator, StoreMutatorList, Whole } from "./index.ts";
 import type { KeptForm } from "./kept-form.ts";
 
@@ -20,7 +21,7 @@ export interface PersistStorage<S, R = unknown> {
 export interface PersistOptions<S, PersistedState = S, PersistReturn = unknown> {
   /** The name it has in the storage, which no other store uses. */
   name: string;
-  /** Without one nothing is kept, and each change warns. */
+  /** Left out, it is the `localStorage` of the app. Written and `undefined`, nothing is kept and each change warns. */
   storage?: PersistStorage<PersistedState, PersistReturn> | undefined;
   /** The part of the state to keep. */
   partialize?: (state: S) => PersistedState;
@@ -88,6 +89,18 @@ export function createJSONStorage(getStorage: () => StateStorage, options?: JSON
   };
 }
 
+/** The `localStorage` of the app, or nothing in a program that has none: one that is not an app, or the work of an app in the background. */
+function ofTheApp(): PersistStorage<unknown> | undefined {
+  try {
+    // Asked for here, it opens here: a storage that cannot be opened is a warning, and the state goes on in memory.
+    void localStorage.length;
+  } catch (error) {
+    console.warn(`[zustand persist middleware] ${error instanceof Error ? error.message : "localStorage is not available"}`);
+    return undefined;
+  }
+  return createJSONStorage(() => localStorage);
+}
+
 function takesPlace<T>(change: Change<T>, replace: boolean | undefined): change is Whole<T> { return replace === true; }
 /** Gives to `set` what another `setState` was given. */
 function pass<T>(set: SetState<T>, change: Change<T>, replace: boolean | undefined): void {
@@ -123,7 +136,7 @@ export function persist<T, Mps extends StoreMutatorList = [], Mcs extends StoreM
 export function persist<T>(create: StateCreator<T, [], StoreMutatorList>, given: PersistOptions<T, unknown>, read?: JsonReader<unknown>): StateCreator<T, [], StoreMutatorList> {
   return (set, get, store) => {
     let options: PersistOptions<T, unknown> = { partialize: (state) => state, version: 0, merge: mergeFields, ...given };
-    let storage = options.storage;
+    let storage = "storage" in given ? given.storage : ofTheApp();
     if (storage === undefined) {
       return create((change: Change<T>, replace?: boolean): void => {
         console.warn(`[zustand persist middleware] Unable to update item '${options.name}', the given storage is currently unavailable.`);

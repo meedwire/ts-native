@@ -1,8 +1,7 @@
 // A LaunchAgent for each service: launchd opens it now and at each login, and again when it dies.
 import { agentOf, type Agent } from "./agent.macos.ts";
 import { onLeave } from "./process.ts";
-import { SERVICE } from "./opened.ts";
-import { WOKEN } from "./woken.ts";
+import { SERVICE, WOKEN } from "@meedwire/native-app/opened";
 
 const ALWAYS = "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>";
 function agentFor(written: string): Agent { return agentOf("service." + written, WOKEN + SERVICE + written); }

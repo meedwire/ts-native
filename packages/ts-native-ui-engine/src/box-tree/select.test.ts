@@ -56,8 +56,8 @@ test("shut, it is as wide as its widest option and shows the one chosen", () => 
     const [first, second] = [select(screen, 0), select(screen, 1)];
     expect(first[2]).toBe(second[2]);
     expect(first[2]).toBeGreaterThan(100);
-    // Chrome: 119.33 of the widest text, 16 and the border; 19 high with its line of 15.
-    expect(first[2]).toBeCloseTo(137.5, 0);
+    // Chrome: the widest text is 119.33 and counts as 120, with 16 and the border; 19 high with its line of 15.
+    expect(first[2]).toBe(138);
     expect(first[3]).toBe(19);
     expect([shown(screen, 0), shown(screen, 1), shown(screen, 2)]).toEqual(["abacate", "manga", "zimbro"]);
     // As Chrome has it: 16 of its own and the border.

@@ -34,15 +34,15 @@ import {
   GRID_TRACK, GT_FR, GT_LIMIT, GT_MAX, GT_MIN, PLACE_BACK, PLACE_LINE, PLACE_PAST, PLACE_SHIFT, PLACE_SPAN, RARE_GRID, RARE_PLACE_X, RARE_PLACE_Y, gridTable, knownGrid, newGrid,
   A_AROUND, A_AUTO, A_BASELINE, A_BETWEEN, A_CENTER, A_CONTENT, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_RAISE, A_SAFE_END, A_SELF, A_START, A_STRETCH, A_TEXT, A_WHITE, AUTO, F_ABSOLUTE,
   F_ATOMIC, F_BOTTOM_BASELINE, F_CLIPS, F_COLUMN, F_FIXED, F_FLEX, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_INLINE, F_MIDDLE, F_NONE, F_NOWRAP, F_PERCENT_EDGES, F_PLAIN_ITEM, F_PLAIN_LINE, F_RATIO_BORDER,
-  S_BOTTOM, S_LEFT, S_RIGHT, F_RELATIVE, F_REVERSE, F_ROOT, F_STICKY, F_WRAP, F_WRAP_REVERSE, FIT_CONTENT, MAX_CONTENT, MIN_CONTENT, O_ABS, O_ADD, O_CLAMP, O_DIVIDE, O_LENGTH, O_MAX, O_MIN, O_MULTIPLY,
+  S_BOTTOM, S_LEFT, S_RIGHT, F_RELATIVE, F_REVERSE, F_ROOT, F_STICKY, F_WRAP, F_WRAP_REVERSE, MAX_CONTENT, MIN_CONTENT, O_ABS, O_ADD, O_CLAMP, O_DIVIDE, O_LENGTH, O_MAX, O_MIN, O_MULTIPLY,
   O_NUMBER, O_ROUND, O_SUBTRACT, PX, R_BASELINE, R_BOTTOM, R_LENGTH, R_MIDDLE, R_SUB, R_SUPER, R_TEXT_BOTTOM, R_TEXT_TOP, R_TOP, S_ALIGN, S_ASCENT, S_BASIS, S_BT, S_COLUMN_GAP,
   S_DESCENT, S_DOWN, S_FACE, S_FLAGS, S_GROW, S_H, S_INDENT, S_IT, S_LINE, S_MAX_H, S_MAX_W, S_MIN_H, S_MIN_W, S_MT, S_ORDER, S_RAISE, S_RATIO, S_ROW_GAP, S_SHRINK,
   S_SIZE, S_SPACING, S_SPLIT, S_TOP, S_UP, S_W, S_X_HALF, STYLE,
   HAS_SHAPE_AT, L_SHAPED, L_BEHIND, L_BORDER, L_CHECK, L_DASH_AT, L_DOT, L_FILL, L_GHOST, L_GRADIENT, L_GROUP, L_HIDDEN, L_LAYER, L_MOVED, L_OVAL, L_OVERLINE, L_ROUND, L_SHADOW, L_SIDES, L_STRIKE, L_UNDERLINE, S_FILL, S_GRADIENT, S_INK,
   S_LINES, S_MARK, S_OPACITY, S_PAINT, S_RADII, S_FILTER, S_GLOW, S_SHADOW, S_TRANSFORM, S_Z,
-  addExpression, addOperation, lengthWord, sumWord, newStyle, resolveFixed, styleTable, wordPercent, F_TALL_APART,
+  addExpression, addOperation, besideSides, lengthWord, sumWord, newStyle, resolveFixed, styleTable, wordPercent, F_TALL_APART,
   F_PAN_X, F_PAN_Y, FIT_CONTAIN, FIT_COVER, FIT_DOWN, FIT_FILL, FIT_NONE, L_PICTURE, S_FIT, S_LINED, LINED_ZERO, S_IB, S_IL, S_IR, S_PICTURE, field, HAS_AT, HAS_BAR, HAS_CARET, HAS_KEEPS_X, HAS_KEEPS_Y, HAS_PAIRS_AT, L_OUTLINE, RARE, RARE_ALIGN, RARE_AT_X, RARE_AT_Y, RARE_AUTO, RARE_BAR, RARE_CARET, RARE_HAS, RARE_LINE, RARE_MARGINS,
-  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_TOUCH, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
+  CLAMP_LINES, CLAMP_WIDE, F_CUTS, F_KEEPS, F_LINE_NORMAL, F_YIELDS, RARE_CLAMP, RARE_NATURAL, RARE_TALL, RARE_TOUCH, FINE, rareOf, RARE_OFFSET, RARE_PADS, RARE_SNAP, RARE_THUMB, RARE_TRACK, RARE_WIDTH, S_RARE, newRare, rareTable, resolve, whole,
 } from "./tables";
 import { CUT_ALL, CUT_ANY, CUT_WORD, WHITE_KIND, WHITE_NORMAL, WHITE_PRE, WHITE_PRE_LINE, WHITE_PRE_WRAP } from "./text";
 
@@ -169,14 +169,15 @@ export function firstStyle(): ComputedStyle {
     track: undefined, origin: "", clock: undefined, turns: undefined, turn: "", shadow: "", filter: "", backdrop: "", says: 0, pictures: [], table: undefined,
   };
 }
-// A record of a style for one picture: its size comes from it. HINT: the size in the attributes of the element, 0 = none.
-export interface PictureStyle { id: number; picture: number; hintW: number; hintH: number }
+// A record of a style for one picture: its size comes from it. HINT: the size in the attributes of the element, 0 = none. RARE: its own record of what few styles have, 0 = none.
+export interface PictureStyle { id: number; picture: number; hintW: number; hintH: number; rare: number }
 
 export interface StyleViewport { width: number; height: number; rootFontSize: number; time: number; }
 
 // The names and the numbers of the lines of a grid, for its items.
 interface GridTemplate { columns: GridTrackList; rows: GridTrackList; areas: GridAreas }
-export const AUTO_WORD = lengthWord(AUTO);
+// Written as numbers, which the compiler puts in the code: AUTO and FIT_CONTENT as words.
+export const AUTO_WORD = -2147483648, FIT_WORD = -2147483642;
 let boxFont = 16, boxView: StyleViewport = { width: 0, height: 0, rootFontSize: 16, time: 0 };
 
 export function wordOf(v: ParsedValue | undefined): string { return v !== undefined && (v.kind === "keyword" || v.kind === "string") ? v.value : ""; }
@@ -238,7 +239,7 @@ export function lengthOf(v: ParsedValue | undefined, fallback: number): number {
     if (v.value === "auto" || v.value === "none") return AUTO_WORD;
     if (v.value === "min-content") return lengthWord(MIN_CONTENT);
     if (v.value === "max-content") return lengthWord(MAX_CONTENT);
-    if (v.value === "fit-content") return lengthWord(FIT_CONTENT);
+    if (v.value === "fit-content") return FIT_WORD;
     return fallback;
   }
   if (v.kind === "length") {
@@ -299,7 +300,7 @@ const mathUnits: string[] = ["", "", "px", "%", "em", "rem", "vw", "vh", "vmin",
 function mathAt(index: number, base: number): number { return evaluateMathValue(index, base, boxFont, boxView.rootFontSize, boxView.width, boxView.height, mathUses(index, 17) ? zeroWidth() : 0, mathUses(index, 18) ? lineHeight() : 0, mathUses(index, 21) ? xHeight() : 0); }
 
 function sumOf(a: number, b: number): number {
-  if (a === AUTO_WORD || (a & 1) === 0 && a <= lengthWord(FIT_CONTENT)) return a;
+  if (a === AUTO_WORD || (a & 1) === 0 && a <= FIT_WORD) return a;
   if (b === 0) return a;
   if ((a & 1) === 0 && (b & 1) === 0) return a + b;
   const pa = wordPercent(a), pb = wordPercent(b);
@@ -511,7 +512,7 @@ export function hintTextStyle(c: ComputedStyle): number {
 // The style of an element that shows a picture. NATURAL: the size of the picture in px, 0 = not known yet.
 export function pictureStyle(c: ComputedStyle, picture: number, naturalW: number, naturalH: number, hintW: number, hintH: number): number {
   for (const known of c.pictures) if (known.picture === picture && known.hintW === hintW && known.hintH === hintH) return known.id;
-  const made: PictureStyle = { id: newStyle(), picture, hintW, hintH };
+  const made: PictureStyle = { id: newStyle(), picture, hintW, hintH, rare: 0 };
   c.pictures.push(made);
   writePictureStyle(c, made, naturalW, naturalH);
   return made.id;
@@ -526,11 +527,11 @@ export function pictureStylesAgain(c: ComputedStyle): void { for (const known of
 function writePictureStyle(c: ComputedStyle, to: PictureStyle, naturalW: number, naturalH: number): void {
   const s = styleTable + to.id * STYLE;
   mem.copy(s, styleTable + c.id * STYLE, STYLE);
-  if (to.picture === AREA) { writeAreaSize(s, c, to.hintW, to.hintH); return; }
+  if (to.picture === AREA) { writeAreaSize(s, c, to); return; }
   if (to.picture === SPANS) { if (parts !== undefined) parts.spans(s, to.hintW, to.hintH); return; }
   mem.writeI32(s, S_PICTURE, to.picture);
   mem.writeI32(s, S_PAINT, mem.readI32(s, S_PAINT) | L_PICTURE);
-  if (to.picture !== HOLE) writeNatural(s, c, naturalW, naturalH, to.hintW, to.hintH);
+  if (to.picture !== HOLE) writeNatural(s, c, to, naturalW, naturalH, to.hintW, to.hintH, pictures[to.picture]!.sized);
 }
 // A picture whose size is known now: its styles are written again, also those of the elements in MOVING, that have their own. Returns their numbers.
 export function pictureKnown(picture: number, naturalW: number, naturalH: number, moving: ComputedStyle[]): number[] {
@@ -546,11 +547,18 @@ export function pictureKnown(picture: number, naturalW: number, naturalH: number
   for (const style of moving) write(style);
   return out;
 }
-function ensureRare(s: number, c: ComputedStyle): void {
-  if (mem.readI32(s, S_RARE) !== 0) return;
-  if (c.rare === 0) c.rare = newRare();
-  mem.fill(rareTable + c.rare * RARE, 0, RARE);
-  mem.writeI32(s, S_RARE, c.rare);
+// The first picture of a style has the record of the style, and each one after it its own: they have other sizes.
+function ensureRare(s: number, c: ComputedStyle, of: PictureStyle | undefined): void {
+  const from = mem.readI32(s, S_RARE), own = of !== undefined && c.pictures[0] !== of ? of : undefined;
+  if (own === undefined && from !== 0) return;
+  let id = own === undefined ? c.rare : own.rare;
+  if (id === 0) {
+    id = newRare();
+    if (own === undefined) c.rare = id; else own.rare = id;
+  }
+  const to = rareTable + id * RARE;
+  if (from !== 0) mem.copy(to, rareOf(s), RARE); else mem.fill(to, 0, RARE);
+  mem.writeI32(s, S_RARE, id);
 }
 // Twenty letters, as Chrome counts them: an "x", or its whole pixels if that is more, and what the ascent of the font is over one.
 function fieldWidth(face: number, size: number, ascent: number): number {
@@ -558,59 +566,89 @@ function fieldWidth(face: number, size: number, ascent: number): number {
   return Math.round(Math.ceil(letter * 20) + ascent - letter);
 }
 // `cols` letters wide and `rows` lines high, unless CSS says otherwise or the size follows the content.
-function writeAreaSize(s: number, c: ComputedStyle, cols: number, rows: number): void {
+function writeAreaSize(s: number, c: ComputedStyle, of: PictureStyle): void {
+  const flags = mem.readI32(s, S_FLAGS), axis = c.axis, stretched = c.stretched, freeW = mem.readI32(s, S_W) === AUTO_WORD, freeH = mem.readI32(s, S_H) === AUTO_WORD;
   if (c.grows) {
     // `field-sizing: content`: as wide as what is written asks, in a block too.
-    if (mem.readI32(s, S_W) === AUTO_WORD && !(c.axis === 2 && c.stretched)) { mem.writeI32(s, S_FLAGS, mem.readI32(s, S_FLAGS) | F_ROOT); mem.writeI32(s, S_W, lengthWord(FIT_CONTENT)); }
+    if (freeW && !(axis === 2 && stretched)) { mem.writeI32(s, S_FLAGS, flags | F_ROOT); mem.writeI32(s, S_W, FIT_WORD); }
     return;
   }
-  const across = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)), along = resolveFixed(mem.readI32(s, S_IT)) + resolveFixed(mem.readI32(s, S_IB));
   const x = letterWidth(c.face, 120, c.fontSize), letter = Math.max(x, Math.round(x));
   // As Chrome sizes it: a box that may scroll down also has the width of a scroll bar, whether or not it shows one.
-  const flags = mem.readI32(s, S_FLAGS), bar = (flags & F_PAN_Y) !== 0 ? AREA_BAR : 0;
-  mem.writeI32(s, S_FLAGS, flags | F_ROOT);
-  if (mem.readI32(s, S_W) === AUTO_WORD && !(c.axis === 2 && c.stretched)) mem.writeI32(s, S_W, lengthWord((Math.ceil(letter * cols) + bar) * PX + across));
-  if (mem.readI32(s, S_H) === AUTO_WORD && !(c.axis === 1 && c.stretched)) mem.writeI32(s, S_H, lengthWord(mem.readI32(s, S_LINE) * rows + along));
+  const wide = (Math.ceil(letter * of.hintW) + ((flags & F_PAN_Y) !== 0 ? AREA_BAR : 0)) * PX, tall = mem.readI32(s, S_LINE) * of.hintH;
+  const fillsW = freeW && (axis === 3 || (axis === 2 && stretched) || (c.outside && heldBy(s, S_LEFT, S_RIGHT))), fillsH = freeH && (axis === 3 || (axis === 1 && stretched) || (c.outside && heldBy(s, S_TOP, S_BOTTOM)));
+  let more = F_ROOT;
+  // What may stretch it says its size, and where nothing does it has its own.
+  if (fillsW || fillsH) {
+    ensureRare(s, c, of);
+    const rare = rareOf(s);
+    more |= F_KEEPS;
+    if (fillsW) { mem.writeI32(rare, RARE_NATURAL, wide); more |= F_YIELDS; }
+    if (fillsH) mem.writeI32(rare, RARE_TALL, tall);
+  }
+  mem.writeI32(s, S_FLAGS, flags | more);
+  if (freeW && !fillsW) mem.writeI32(s, S_W, sumOf(lengthWord(wide), sumOf(mem.readI32(s, S_IL), mem.readI32(s, S_IR))));
+  if (freeH && !fillsH) mem.writeI32(s, S_H, lengthWord(tall + edgesAlong(s)));
 }
 
+// What the height words have over the contents: nothing in a box with percentages above or below (TALL_APART).
+function edgesAlong(s: number): number { return (mem.readI32(s, S_FLAGS) & F_TALL_APART) !== 0 ? 0 : resolveFixed(mem.readI32(s, S_IT)) + resolveFixed(mem.readI32(s, S_IB)); }
+// Whether a box out of the flow is held at both ends.
+function heldBy(s: number, from: number, to: number): boolean { return mem.readI32(s, from) !== AUTO_WORD && mem.readI32(s, to) !== AUTO_WORD; }
 // The size of a box that has one of its own, like a picture or a field (that has no height, its text gives it): what CSS leaves out
-// comes from it. A stretched item keeps the size across from its container.
-function writeNatural(s: number, c: ComputedStyle, naturalW: number, naturalH: number, hintW: number, hintH: number): void {
-  const across = resolveFixed(mem.readI32(s, S_IL)) + resolveFixed(mem.readI32(s, S_IR)), along = resolveFixed(mem.readI32(s, S_IT)) + resolveFixed(mem.readI32(s, S_IB));
-  const rowStretch = c.axis === 1 && c.stretched, columnStretch = c.axis === 2 && c.stretched, ratio = naturalW > 0 && naturalH > 0 ? naturalW / naturalH : hintW > 0 && hintH > 0 ? hintW / hintH : 0;
-  const wideWord = (px: number): number => lengthWord(px * PX + across), tallWord = (px: number): number => lengthWord(px * PX + along), known = mem.readF32(s, S_RATIO) > 0;
+// comes from it. A stretched item keeps the size across from its container. SIZED: false for a svg that only has proportions. What depends on
+// the layout stays automatic, with the ratio: `layout.ts` takes the size from there (`widthByRatio`).
+function writeNatural(s: number, c: ComputedStyle, of: PictureStyle | undefined, naturalW: number, naturalH: number, hintW: number, hintH: number, sized: boolean): void {
+  const sides = sumOf(mem.readI32(s, S_IL), mem.readI32(s, S_IR)), across = resolveFixed(sides), along = edgesAlong(s), axis = c.axis, stretched = c.stretched;
+  const given = mem.readF32(s, S_RATIO), known = given > 0, ratio = known ? given : naturalW > 0 && naturalH > 0 ? naturalW / naturalH : hintW > 0 && hintH > 0 ? hintW / hintH : 0;
   let w = mem.readI32(s, S_W), h = mem.readI32(s, S_H), keepsRatio = false, flags = mem.readI32(s, S_FLAGS) | F_ROOT;
-  if (hintW > 0 && !c.wide) w = wideWord(hintW);
-  if (hintH > 0 && !c.tall) h = tallWord(hintH);
-  const loose = mem.readI32(s, S_MIN_W) === AUTO_WORD && mem.readI32(s, S_MAX_W) === AUTO_WORD && mem.readI32(s, S_MIN_H) === AUTO_WORD && mem.readI32(s, S_MAX_H) === AUTO_WORD;
-  const fixed = (word: number): boolean => word !== AUTO_WORD && isPlainLength(word);
-  if (w === AUTO_WORD && !columnStretch) {
-    if (h === AUTO_WORD || ratio === 0) w = wideWord(naturalW);
-    else if (loose && fixed(h)) w = wideWord((resolveFixed(h) - along) / PX * ratio);
+  const hinted = hintW > 0 && !c.wide;
+  if (hinted) w = sumOf(lengthWord(hintW * PX), sides);
+  if (hintH > 0 && !c.tall) h = lengthWord(hintH * PX + along);
+  const minW = mem.readI32(s, S_MIN_W), maxW = mem.readI32(s, S_MAX_W), minH = mem.readI32(s, S_MIN_H), maxH = mem.readI32(s, S_MAX_H), tall = isFixed(h);
+  const loose = minW === AUTO_WORD && maxW === AUTO_WORD && minH === AUTO_WORD && maxH === AUTO_WORD;
+  // Its width when nothing says another: of its height, or its own within the limits of its height. LESS: what its edges take of that.
+  const less = known && (flags & F_RATIO_BORDER) !== 0 ? across : along * ratio;
+  let own = sized ? naturalW : 0;
+  if (ratio > 0) {
+    if (tall) own = ((h >> 1) * ratio - less) / PX;
+    else if (own > 0) {
+      if (isFixed(maxH)) own = Math.min(own, ((maxH >> 1) * ratio - less) / PX);
+      if (isFixed(minH)) own = Math.max(own, ((minH >> 1) * ratio - less) / PX);
+    }
+  }
+  // An item that is as large along the line as it asks.
+  const steady = (flags & F_PERCENT_EDGES) === 0 && (axis !== 1 || (!stretched && loose && (flags & F_CLIPS) === 0 && !(mem.readF32(s, S_GROW) > 0) && mem.readI32(s, S_BASIS) === AUTO_WORD && (w === AUTO_WORD || mem.readF32(s, S_SHRINK) === 0 || (isFixed(w) && (w >> 1) <= own * PX + across))));
+  const ownWord = lengthWord(own * PX);
+  if (w === AUTO_WORD && !(axis === 2 && stretched)) {
+    if (ratio === 0) { if (!c.outside || !heldBy(s, S_LEFT, S_RIGHT)) w = sumOf(lengthWord(naturalW * PX), sides); }
+    else if (h === AUTO_WORD ? steady && ((minH | maxH) & 1) === 0 && sized : tall && loose && !known && (flags & F_PERCENT_EDGES) === 0) w = sumOf(ownWord, sides);
     else keepsRatio = true;
   }
-  if (h === AUTO_WORD && !rowStretch && ratio > 0) {
-    if (loose && fixed(w)) h = tallWord((resolveFixed(w) - across) / PX / ratio);
+  if (h === AUTO_WORD && ratio > 0) {
+    if (loose && isFixed(w) && !known && steady && !(axis === 1 && stretched)) h = lengthWord(((w >> 1) - across) / ratio + along);
     else keepsRatio = true;
   }
   if (keepsRatio && !known) { mem.writeF32(s, S_RATIO, ratio); flags &= ~F_RATIO_BORDER; }
   if (naturalW > 0 && (flags & F_CLIPS) === 0) {
-    if (c.axis === 1 && mem.readI32(s, S_MIN_W) === AUTO_WORD && fixed(w)) mem.writeI32(s, S_MIN_W, leastOf(w, mem.readI32(s, S_MAX_W)));
-    if (c.axis === 2 && mem.readI32(s, S_MIN_H) === AUTO_WORD && fixed(h)) mem.writeI32(s, S_MIN_H, leastOf(h, mem.readI32(s, S_MAX_H)));
+    // One that has its size says the least it takes along the line, that of a svg is what its style says.
+    if (axis === 1 && minW === AUTO_WORD && isFixed(w)) mem.writeI32(s, S_MIN_W, leastOf(own > 0 && own * PX + across < (w >> 1) ? sumOf(ownWord, sides) : w, maxW));
+    if (axis === 2 && minH === AUTO_WORD && isFixed(h)) mem.writeI32(s, S_MIN_H, leastOf(h, maxH));
   }
   // One whose width depends on the container asks nothing of it at the least, and its own at the most. The maximum only counts in pictures.
   // One that is stretched asks its own of it, both ways.
-  const ofContainer = (word: number): boolean => word !== AUTO_WORD && resolve(word, AUTO) === AUTO;
-  const yields = ofContainer(w) || (naturalH > 0 && ofContainer(mem.readI32(s, S_MAX_W))), keeps = !yields && w === AUTO_WORD && naturalW > 0;
-  if (yields || keeps) {
-    flags |= keeps ? F_YIELDS | F_KEEPS : F_YIELDS;
-    ensureRare(s, c);
-    mem.writeI32(rareOf(s), RARE_NATURAL, Math.round((ratio > 0 && fixed(h) ? (resolveFixed(h) - along) / PX * ratio : hintW > 0 && !c.wide ? hintW : naturalW) * PX));
+  const keeps = w === AUTO_WORD && naturalW > 0;
+  if (ofContainer(s, w) || (naturalH > 0 && ofContainer(s, maxW))) flags |= F_YIELDS;
+  else if (keeps) flags |= F_YIELDS | F_KEEPS;
+  if ((flags & F_YIELDS) !== 0) {
+    ensureRare(s, c, of);
+    mem.writeI32(rareOf(s), RARE_NATURAL, Math.round((hinted && !isFixed(h) ? hintW : own) * PX));
   }
   mem.writeI32(s, S_W, w);
   mem.writeI32(s, S_H, h);
   mem.writeI32(s, S_FLAGS, isPlainItem(s, flags) ? flags | F_PLAIN_ITEM : flags & ~F_PLAIN_ITEM);
 }
+function ofContainer(s: number, word: number): boolean { return (word & 1) !== 0 && besideSides(s, word) === AUTO; }
 // The automatic minimum of an item, no more than its maximum; one in percentages leaves it out.
 function leastOf(size: number, max: number): number {
   if (max === AUTO_WORD) return size;
@@ -954,9 +992,9 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   const display = said === "-webkit-box" ? (clamp > 0 ? "flow-root" : "flex") : said === "-webkit-inline-box" ? (clamp > 0 ? "inline-block" : "inline-flex") : said;
   const position = wordOf(v.get(C_POSITION));
   const outside = position === "absolute" || position === "fixed", item = parent.flex && !outside;
-  // The inside of a textarea is the lines of its text, whatever `display` it is given.
-  const area = tag === "textarea";
-  const flex = typed || (!area && (display === "flex" || display === "inline-flex")), grid = !typed && !area && (display === "grid" || display === "inline-grid"), replaced = tag === "img" || tag === "svg";
+  // The inside of a textarea is the lines of its text, and that of a <select> what it shows, whatever `display` they are given.
+  const area = tag === "textarea", own = area || tag === "select";
+  const flex = typed || (!own && (display === "flex" || display === "inline-flex")), grid = !typed && !own && (display === "grid" || display === "inline-grid"), replaced = tag === "img" || tag === "svg";
   let flags = 0;
   if (display === "none") flags |= F_NONE;
   const plain = display === "" || display === "inline", inline = plain && !replaced && !typed, atomic = (plain && !inline) || display === "inline-block" || display === "inline-flex" || display === "inline-grid";
@@ -986,6 +1024,8 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   if (grid) flags |= F_GRID;
   if (item || outside || atomic || grid || display === "flow-root") flags |= F_ROOT;
   if (tag === "button" && !flex && !grid) flags |= F_MIDDLE;
+  // What a <select> or a field of a date measures itself by counts in whole pixels, as in Chrome.
+  if (tag.startsWith("option") || tag.startsWith("date-ghost")) flags |= F_KEEPS;
   if (native || replaced) flags |= F_BOTTOM_BASELINE;
   if (c.nowrap) flags |= F_NOWRAP;
   if (c.lineKind === LINE_NORMAL) flags |= F_LINE_NORMAL;
@@ -1040,20 +1080,23 @@ function writeBox(s: number, c: ComputedStyle, v: CascadeValues, parent: Compute
   mem.writeI32(s, S_ALIGN, ((typed ? A_CENTER : alignCode(wordOf(v.get(C_ALIGN_ITEMS)), A_STRETCH)) << A_ITEMS) | (alignCode(wordOf(v.get(C_ALIGN_SELF)), A_AUTO) << A_SELF)
     | ((typed ? fieldAlign(c.align === 3 ? 0 : c.align) : alignCode(wordOf(v.get(C_JUSTIFY_CONTENT)), grid ? A_STRETCH : A_START)) << A_JUSTIFY) | (alignCode(wordOf(v.get(C_ALIGN_CONTENT)), A_STRETCH) << A_CONTENT)
     | ((typed ? unstretched(textAlignBits(c)) : textAlignBits(c)) << A_TEXT) | (raise << A_RAISE) | (c.white << A_WHITE) | (alignCode(wordOf(v.get(C_JUSTIFY_SELF)), A_AUTO) << A_JUSTIFY_SELF));
-  c.axis = !item || (mem.readI32(styleTable, parent.id * STYLE + S_FLAGS) & F_GRID) !== 0 ? 0 : parent.column ? 2 : 1;
+  c.axis = !item ? 0 : (mem.readI32(styleTable, parent.id * STYLE + S_FLAGS) & F_GRID) !== 0 ? 3 : parent.column ? 2 : 1;
   const self = field(s, A_SELF);
-  c.stretched = c.axis !== 0 && (self === A_AUTO ? field(styleTable + parent.id * STYLE, A_ITEMS) : self) === A_STRETCH;
+  c.stretched = c.axis !== 0 && c.axis !== 3 && (self === A_AUTO ? field(styleTable + parent.id * STYLE, A_ITEMS) : self) === A_STRETCH;
   c.wide = v.get(C_WIDTH) !== undefined;
   c.tall = v.get(C_HEIGHT) !== undefined;
+  // A control is as wide as what is in it, in a block too; only what stretches it makes it wider.
+  if (!typed && !native && mem.readI32(s, S_W) === AUTO_WORD && (flags & F_INLINE) === 0 && !item && !outside && (tag === "button" || tag === "select" || tag === "input")) mem.writeI32(s, S_W, FIT_WORD);
   if (parts !== undefined && !typed && !area && !replaced && tag !== "button") parts.after(s, c, v, parent, display, item || outside);
   writeRare(s, c, v, parent, replaced, typed);
   if ((flags & F_CUTS) !== 0) mem.writeI32(rareOf(s), RARE_CLAMP, clamp | (dots ? CLAMP_WIDE : 0));
-  if (typed && !c.grows) writeNatural(s, c, fieldWidth(c.face, c.fontSize, mem.readI32(s, S_ASCENT) / PX), 0, 0, 0);
+  if (typed && !c.grows) writeNatural(s, c, undefined, fieldWidth(c.face, c.fontSize, mem.readI32(s, S_ASCENT) / PX), 0, 0, 0, true);
   if (!replaced) return;
   const fit = wordOf(v.get(C_OBJECT_FIT));
   mem.writeI32(s, S_FIT, fit === "contain" ? FIT_CONTAIN : fit === "cover" ? FIT_COVER : fit === "none" ? FIT_NONE : fit === "scale-down" ? FIT_DOWN : FIT_FILL);
 }
-function isPlainLength(word: number): boolean { return word === AUTO_WORD || ((word & 1) === 0 && word > lengthWord(FIT_CONTENT)); }
+function isFixed(word: number): boolean { return (word & 1) === 0 && word > FIT_WORD; }
+function isPlainLength(word: number): boolean { return word === AUTO_WORD || isFixed(word); }
 function isPlainItem(s: number, flags: number): boolean {
   if ((flags & (F_PERCENT_EDGES | F_TALL_APART)) !== 0 || mem.readF32(s, S_RATIO) > 0 || mem.readI32(s, S_ORDER) !== 0) return false;
   for (let i = 0; i < 4; i++) { const m = mem.readI32(s, S_MT + i * 4); if ((m & 1) !== 0 || m === AUTO_WORD) return false; }

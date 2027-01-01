@@ -16,6 +16,8 @@ avanços** (`measure == render`). Mudança que quebre isso exige decisão regist
   linha pode quebrar, com a largura do espaço que o segue. Quebrar linha é somar pedaços.
 - Mudar `font-size`, largura ou alinhamento não mede de novo: a medida está em unidades da fonte. Mudar de fonte, `text-transform` ou
   `white-space` mede.
+- `text-transform` troca as letras antes de medir. No app que diz `text-transform` entra `letter-case.ts`: guarda o que o app escreveu, só dos textos que aparecem em outra
+  forma, e um estado que põe ou tira a transformação (`restyle.ts`) parte dele. Nos outros apps esse código não entra.
 - Quebra depois de espaço, de `-` e `?` seguidos de letra, e nos `\n` quando `white-space` os mantém. Em `pre-wrap` cada espaço conta na largura do
   pedaço, e os do fim da linha nunca a fazem passar do limite.
 - `word-break: break-all` e `overflow-wrap` são outro jeito de cortar os pedaços: um por letra. Com `overflow-wrap` o corte dentro da palavra é marcado

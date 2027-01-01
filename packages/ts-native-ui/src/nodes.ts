@@ -1,7 +1,7 @@
 // What JSX makes. A node keeps what the app wrote, as it wrote it: the page reads the attributes it needs when it composes the
 // element, and what it draws lives in the tables of the engine, not here.
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UICloseHandler, UIToggleHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIFieldEvent, UIFieldEventHandler, UIFieldTarget, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UICloseHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { InlineStyle } from "./inline-style.ts";
 import { newOwnerScope, runOwned, type OwnedRun, type OwnerScope, type Signal } from "./signals.ts";
@@ -251,7 +251,13 @@ export function controlKind(e: UIElement): number {
 }
 // A checkbox or radio is told of itself, not of a point.
 export function checkedHandler(e: UIElement, name: "onInput" | "onChange"): UICheckedEventHandler | undefined { return e.props[name] as UICheckedEventHandler | undefined; }
-export function fieldHandler(e: UIElement, name: "onInput" | "onChange"): UIEventHandler | undefined { return e.props[name] as UIEventHandler | undefined; }
+export function fieldHandler(e: UIElement, name: "onInput" | "onChange" | "onSubmit"): UIFieldEventHandler | undefined { return e.props[name] as UIFieldEventHandler | undefined; }
+// What happened to a field. `target` is the element with the text of that moment, a plain object: a handler may ask for any part of it by a type of its own.
+export function fieldEvent(type: "input" | "change" | "submit", value: string, from: UIElement): UIFieldEvent {
+  const { nodeKind, tagName, props, children, key, id, className } = from;
+  const target: UIFieldTarget = { nodeKind, tagName, props, children, key, id, className, value };
+  return { type, value, x: 0, y: 0, target, currentTarget: target };
+}
 
 // A drawing written in JSX: `<svg>` is one box, and what is inside it is part of the drawing. The names are those of SVG, or as in React.
 export interface UISvgNode { tag: string; names: string[]; values: string[]; children: UISvgNode[] }

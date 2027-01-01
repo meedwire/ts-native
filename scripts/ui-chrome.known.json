@@ -1,10 +1,6 @@
 {
- "html-date/all 0 start": {
-  "boxes": 1,
-  "tiles": 2
- },
  "html-select/all 0 start": {
-  "boxes": 8,
+  "boxes": 4,
   "tiles": 2
  },
  "image-probe/start 0 start": {

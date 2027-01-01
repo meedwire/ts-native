@@ -33,6 +33,9 @@ O texto digitado mora no modelo, por campo. O elemento recebe só o que mostrar.
 - Sem `value`: o campo guarda o que a pessoa escreveu. Com `value`: depois de cada evento o campo mostra o que o app disser; se o app recusar, o
   texto volta.
 - `onInput` a cada mudança; `onChange` ao sair do campo ou no Enter, se o valor mudou; `onSubmit` no Enter.
+- O evento desses três é `UIFieldEvent`, feito por `fieldEvent` (`nodes.ts`), também o de `<select>`, data e hora: `event.target.value` e `event.value` dizem o mesmo. `target` é um objeto comum, com
+  os campos do elemento e o texto daquele momento, e não um getter: um tratador com tipo próprio (`{ target: { value: string } }`) lê campos, e o compilador recusa getter ali. Custa 60 ns e um objeto
+  por evento, contra 22 µs de uma tecla. `onFocus`, `onBlur` e o `onSubmit` do `<form>` não trazem valor.
 - `<form onSubmit>` recebe o clique num botão que envia (sem `type`, ou `type="submit"`) e o Enter de um campo de texto: o Enter aperta o primeiro
   desses botões (desabilitado, nada acontece); sem nenhum, só um campo sozinho envia. O `onSubmit` do próprio campo vem antes.
 - Num `<input list>` a lista do `<datalist>` vem antes do campo (`select.ts`): as setas para cima e para baixo a abrem e andam nela, Enter leva a sugestão acesa (sem uma, é o Enter do campo), Esc e Tab a fecham.

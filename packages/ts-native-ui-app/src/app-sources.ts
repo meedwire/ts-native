@@ -62,6 +62,9 @@ function drawn(sources: readonly string[]): Set<string> {
 const draws = (sources: readonly string[], ...tags: string[]): boolean => tags.some((tag) => drawn(sources).has(tag));
 export const showsSelects = (sources: readonly string[]): boolean => draws(sources, "select", "datalist");
 export const showsLists = (css: string, sources: readonly string[]): boolean => /\blist-item\b/.test(css) || draws(sources, "ul", "ol", "li", "menu") || sources.some((text) => /\blist-item\b/.test(text));
+// A `text-transform` in the CSS, in a style or in what the app writes by code. Where it is does not matter: a state or an animation may reach it.
+const CASE = /\btext-?transform\b/i;
+export const changesCase = (css: string, sources: readonly string[]): boolean => CASE.test(css) || sources.some((text) => CASE.test(text));
 export const showsLegends = (sources: readonly string[]): boolean => draws(sources, "legend");
 // An <input type="date"> or "time", the type written there: one that is a variable is not seen. In JSX, or in the props a compiled package writes.
 const DATE_TYPE = /\btype\s*[=:]\s*\{?\s*["'`](?:date|time)["'`]/;

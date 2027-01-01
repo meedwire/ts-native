@@ -3962,6 +3962,43 @@
       "quick": true
     },
     {
+      "id": "ts_native_ui_field_event_target",
+      "feature": "@meedwire/ts-native-ui/web: event.target.value em onInput, onChange e onSubmit de <input>, <textarea>, <select> e nos campos de data e hora, com o tipo certo em cada um; event.target.checked em checkbox e radio. event.value continua, e um tratador de UIPointerEvent ainda serve num campo.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_field_event_target.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "input input name né true true",
+          "submit né",
+          "input textarea story a\nb true true",
+          "change select fruit m true true",
+          "change input day 2026-03-11 true true",
+          "news true on",
+          "old input z old",
+          "own z",
+          "kept 2026-03-11 true né m true",
+          "TS_NATIVE_UI_FIELD_EVENT_TARGET_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "ts_native_ui_scene_text_case",
+      "feature": "@meedwire/ts-native-ui/CSS: text-transform que muda com o texto já na página, pela classe do elemento ou de um em volta (sinal, computed ou componente que roda de novo) e por um estado como :active: as letras e a largura acompanham.",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/ts-native-ui/ts_native_ui_scene_text_case.tsx",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutIncludes": [
+          "TS_NATIVE_UI_SCENE_TEXT_CASE_DONE"
+        ]
+      },
+      "quick": true
+    },
+    {
       "id": "ts_native_ui_scene_select",
       "feature": "@meedwire/ts-native-ui/html: <select> com <option> e <optgroup> abre a lista por cima da página (vira para cima quando não cabe), por clique e por teclado; value, defaultValue, selected, disabled, onInput e onChange. O <legend> que começa um <fieldset> fica na borda de cima. Um <input list> mostra as sugestões do <datalist> na mesma lista, filtradas pelo que se escreve.",
       "status": "supported",
@@ -29558,6 +29595,69 @@
       "quick": false
     },
     {
+      "id": "native_app_web_storage",
+      "feature": "native-app no macOS: `localStorage` e `sessionStorage` sem import (ordem das chaves, `key`, valor vazio, `null`), o que ficou depois de `SIGKILL`, e o erro claro num segundo processo e no do segundo plano; `persist` sem `storage` guarda ali",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-app/native_app_web_storage.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "no app",
+          "session 3 theme+a+empty [\"ligth ç 😀\",\"\",null]",
+          "session a+empty+theme true true empty",
+          "session 0 true true",
+          "local 3 theme+a+empty [\"ligth ç 😀\",\"\",null]",
+          "local a+empty+theme true true empty",
+          "local 0 true true",
+          "{\"state\":{\"count\":7},\"version\":0}",
+          "another process: localStorage: it could not be opened, and only one process of an app has it",
+          "store 0 1",
+          "again: object yes null",
+          "store 7 8",
+          "queue: localStorage: it is of the window of the app, as in the web",
+          "store 0 1",
+          "service: localStorage: it is of the window of the app, as in the web",
+          "store 0 1",
+          "true",
+          "NATIVE_APP_WEB_STORAGE_DONE"
+        ]
+      },
+      "quick": false
+    },
+    {
+      "id": "native_app_web_storage_o2",
+      "feature": "native-app no macOS: `localStorage` e `sessionStorage` sem import (ordem das chaves, `key`, valor vazio, `null`), o que ficou depois de `SIGKILL`, e o erro claro num segundo processo e no do segundo plano; `persist` sem `storage` guarda ali (O2)",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/native-app/native_app_web_storage.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "no app",
+          "session 3 theme+a+empty [\"ligth ç 😀\",\"\",null]",
+          "session a+empty+theme true true empty",
+          "session 0 true true",
+          "local 3 theme+a+empty [\"ligth ç 😀\",\"\",null]",
+          "local a+empty+theme true true empty",
+          "local 0 true true",
+          "{\"state\":{\"count\":7},\"version\":0}",
+          "another process: localStorage: it could not be opened, and only one process of an app has it",
+          "store 0 1",
+          "again: object yes null",
+          "store 7 8",
+          "queue: localStorage: it is of the window of the app, as in the web",
+          "store 0 1",
+          "service: localStorage: it is of the window of the app, as in the web",
+          "store 0 1",
+          "true",
+          "NATIVE_APP_WEB_STORAGE_DONE"
+        ]
+      },
+      "quick": false,
+      "optLevel": "O2"
+    },
+    {
       "id": "native_app_activity",
       "feature": "native-app no macOS: `isActive`, `onActiveChange` e `onLink` compilam e respondem num programa que não é um app na tela (não está à frente, nenhum endereço chega); frente/fundo e link foram provados à mão em `fixtures/checks/native-app/app-data`",
       "status": "supported",
@@ -31332,6 +31432,47 @@
         ]
       },
       "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "language_imported_constants",
+      "feature": "constante importada de outro módulo vale como o número, e a variável que ele muda continua a ser lida",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/language/imported_constants.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "conta 14 4 kv 14",
+          "fora false 8 -3",
+          "local 41 10,20",
+          "muda 1 3"
+        ],
+        "stdoutIncludes": [
+          "muda 1 3"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "language_imported_constants_o2",
+      "feature": "constante importada de outro módulo vale como o número, e a variável que ele muda continua a ser lida (O2)",
+      "status": "supported",
+      "mode": "run",
+      "optLevel": "O2",
+      "fixture": "fixtures/checks/language/imported_constants.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "conta 14 4 kv 14",
+          "fora false 8 -3",
+          "local 41 10,20",
+          "muda 1 3"
+        ],
+        "stdoutIncludes": [
+          "muda 1 3"
+        ]
+      },
       "quick": true
     },
     {
@@ -34526,7 +34667,7 @@
           "`btoa` exige import explícito de native:buffer",
           "`crypto` exige import explícito de native:crypto",
           "`WebAssembly` não é suportado",
-          "`localStorage` não é suportado",
+          "`indexedDB` não é suportado",
           "guarde num arquivo com native:fs",
           "`require` não é suportado",
           "`import.meta.url` não é suportado",
@@ -34552,7 +34693,7 @@
           "`btoa` exige import explícito de native:buffer",
           "`crypto` exige import explícito de native:crypto",
           "`WebAssembly` não é suportado",
-          "`localStorage` não é suportado",
+          "`indexedDB` não é suportado",
           "guarde num arquivo com native:fs",
           "`require` não é suportado",
           "`import.meta.url` não é suportado",

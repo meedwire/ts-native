@@ -24,8 +24,11 @@ export function exactLiterals(checkerOf: (source: ts.SourceFile) => ts.TypeCheck
     if (node.kind !== "Identifier") return undefined;
     const source = sourceExpressionOf(node);
     if (source === null || !ts.isIdentifier(source) || source.text !== node.name) return undefined;
-    const checker = checkerOf(source.getSourceFile()), symbol = checker?.getSymbolAtLocation(source);
-    if (checker === undefined || symbol === undefined || (symbol.flags & ts.SymbolFlags.Variable) === 0) return undefined;
+    const checker = checkerOf(source.getSourceFile()), named = checker?.getSymbolAtLocation(source);
+    if (checker === undefined || named === undefined) return undefined;
+    // An imported name is the variable of the other module.
+    const symbol = (named.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(named) : named;
+    if ((symbol.flags & ts.SymbolFlags.Variable) === 0) return undefined;
     if (!known.has(symbol)) known.set(symbol, literalOf(checker.getTypeOfSymbol(symbol), checker));
     return known.get(symbol);
   };

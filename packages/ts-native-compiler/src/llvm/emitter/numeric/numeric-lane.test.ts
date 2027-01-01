@@ -355,6 +355,66 @@ for (const [low, high] of [[0x6dba91c9, 0x0400006d], [0x6dba91c9, 0x6d], [0x6dba
     expect(on.assembly).toContain("__ntsc_num_pass:");
   });
 
+  // `held` takes an address of more than 61 bits where no name follows it, and `put` is called where nobody names it.
+  const ANYWHERE = `${PRELUDE}
+import type { i32, ptr, utf8 } from "native:ffi";
+const word = foreign.lib("c").fn<(text: utf8, end: ptr, base: i32) => ptr>("strtoull");
+const held: number[] = [];
+held.push(word("b400007a12345678", 0, 16));
+let current = 0, calls = "";
+function put(v: number): void { current = v; }
+const puts = [put];
+`;
+  test("an address put where no name follows it does not take out the functions of numbers", () => {
+    const on = sameWithAndWithout(`${ANYWHERE}
+let at = 0;
+class Table {
+  fill(out: number, count: number): number { at = out; for (let i = 0; i < count; i++) add(i); return at; }
+}
+function add(i: number): void { if (at === area + 80) at = area; mem.writeI32(at, 0, i * 3); at = at + 8; }
+function last(count: number): number { let sum = 0; for (let i = 0; i < count; i++) sum += mem.readI32(area, i * 8); return sum; }
+const tables = [new Table()];
+for (const table of tables) show("end", table.fill(area, 15) - area);
+show("sum", last(10));
+`);
+    expect(on.output).toContain("end 40 ");
+    const add = instructions(on.assembly, "__ntsc_num_add");
+    expect(add.length).toBeGreaterThan(0);
+    // No call but for what does not happen here: an address, and a number that is not a small integer.
+    expect(add.filter((line) => /^bl (?!_ntsc_value_to_double|_ntsc_number_from_f64)/.test(line))).toEqual([]);
+  });
+
+  test("a function of numbers goes to the general version while a variable it reads has an address", () => {
+    const on = sameWithAndWithout(`${ANYWHERE}
+function free(n: number): number { return current === 0 ? n : n + 100; }
+function again(): void { current = held[0]!; calls += "x"; }
+function after(n: number): number { again(); return current === 0 ? n : n + 100; }
+show("none", free(1));
+puts[0]!(held[0]!);
+show("address", free(2));
+puts[0]!(7);
+show("number", free(3));
+puts[0]!(0.5);
+show("fraction", free(4));
+puts[0]!(0);
+show("zero", free(5));
+show("inside", after(6));
+console.log(calls);
+`);
+    expect(on.output).toMatch(/^none 1 .*\naddress 102 .*\nnumber 103 .*\nfraction 104 .*\nzero 5 .*\ninside 106 .*\nx\nexit 0$/);
+    expect(instructions(on.assembly, "__ntsc_num_free").length).toBeGreaterThan(0);
+  });
+
+  test("an address that arrives in the middle of a function of numbers ends the program, and is never read as a number", () => {
+    const source = `${ANYWHERE}
+function call(): void { calls += "x"; puts[0]!(held[0]!); }
+function after(n: number): number { call(); return current * 2 + n; }
+console.log("before");
+show("after", after(1));
+`;
+    for (const arch of ["arm64", "x86_64"] as const) for (const lane of ["0", "1"]) expect(build(source, { NTSC_NUM_LANE: lane }, {}, arch).output).toMatch(/^before\nexit (?!0)/);
+  });
+
   test("a function of the runtime that says its parameters are machine numbers has no general version", () => {
     const source = `
 import { console } from "native:console";

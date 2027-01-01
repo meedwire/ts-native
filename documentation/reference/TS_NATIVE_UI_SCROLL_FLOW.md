@@ -134,6 +134,8 @@ como um menu do layout, fica onde está.
 | Linha muito cara de compor | `nodesWritten` por passo alto em `lists.test.ts` | menos nós por linha; é o único custo que cresce |
 | `onScroll` que muda um sinal lido por componente grande | quadro com composição durante o arrasto | ler o sinal só no texto ou em um componente pequeno |
 | Sombras grandes e transparências sobrepostas | tempo de GPU, não de CPU | menos camadas |
+| Filtro refeito sem ter mudado | `QuadFilters.remade` acima do que entrou ou está cortado pela borda (`quad-kept.native.test.ts`) | no motor: a figura de um filtro vale onde quer que esteja na tela (`UI_FILTERS_DECISION.md`, item 6) |
+| Função do pintor fora da pista numérica | bytes por quadro no heap com a página rolando; `NTSC_NUM_LANE_STATS=1` diz qual e por quê | no compilador (KNOWN_ISSUES §795) |
 | Linhas que deixam uma caixa sair para outra de fora (`absolute` sem um `position: relative` na linha) | `nodesWalked` cresce com a lista (`culling.test.ts`) | `position: relative` na linha |
 | Lista sem `estimatedItemSize` | todas as linhas compostas ao abrir | informar |
 
@@ -152,8 +154,28 @@ quadro 3,9 ms contra 5,0 e 5,3 ms.
 Lista de produtos de um app de verdade, com foto, preço e etiquetas em cada linha (2026-12-29, mesmo aparelho, arremessos seguidos): atrasados 7,6% antes e 0,7 a 1,0% depois; pior
 quadro de 44 para 24 ms. O que atrasava era a foto e a letra nova esperando a GPU (KNOWN_ISSUES §638) e a linha trocada, que refazia tudo o que ela tinha (§5).
 
+### Mac (M1, 60 Hz, 2027-01-01)
+
+Um app de prova com oito telas; "antes" é a 0.0.9, e as duas versões rodaram alternadas, com o Mac calmo. CPU, GPU e bytes criados no heap são por quadro, sem janela (mediana, em ms). Os perdidos são numa janela de
+verdade, com roda de 120 eventos por segundo e inércia: a soma das rodadas, de uns 196 quadros cada.
+
+| Tela | CPU | GPU | bytes por quadro | rodadas | perdidos |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lista | 1,48 → 1,25 | 0,80 → 0,80 | 102.327 → 12.796 | 23 | 0 → 1 |
+| Lista virtual | 0,97 → 0,67 | 0,80 → 0,80 | 100.795 → 14.264 | 4 | 2 → 2 |
+| Muito texto | 2,12 → 0,77 | 0,64 → 0,65 | 462.721 → 12.820 | 4 | 1 → 3 |
+| Imagens | 0,66 → 0,56 | 0,94 → 0,93 | 19.957 → 19.498 | 4 | 3 → 1 |
+| Sombras, filtros e transparência | 3,18 → 1,73 | 10,81 → 4,51 | 219.788 → 43.421 | 15 | 13 → 3 |
+| Rolagem dentro de rolagem | 2,09 → 1,43 | 0,69 → 0,68 | 136.236 → 36.905 | 4 | 5 → 3 |
+| `fixed` e `sticky` | 1,62 → 0,87 | 0,64 → 0,64 | 128.658 → 12.334 | 4 | 5 → 1 |
+| Tabela grande | 2,48 → 2,53 | 0,74 → 0,74 | 291.804 → 13.415 | 4 | 1 → 2 |
+
+Só a tela de filtros perdia quadros de forma clara, e o pior buraco dela foi de 83 para 33 ms. Nas outras, 0 a 2 por rodada nas duas versões, sempre de 33 ms: a diferença não se separa do acaso. Nos buracos vistos um a um, o
+nosso quadro começou no prazo e custou 1 ms, e `nextDrawable` esperou de 17 a 34 ms por uma superfície (o Metal já usa as três que permite); por que o sistema demora a devolvê-la não foi provado. Com o Mac ocupado por
+compilações isso cresce nas duas: na lista, 5 rodadas em 30 com perda antes e 12 em 30 depois, uma delas de 34 quadros enquanto outra suíte usava a GPU. A coleta, que entrava na rolagem com até 9 ms, fica abaixo de 0,2 ms.
+
 ## 8. Provas
 
 `screen.test.ts` (gesto, arremesso, encaixe), `lists.test.ts` (linhas e trabalho por passo), `list-heights.test.ts`, `packages/ts-native-ui-engine/tools/list-cost.tsx` (tempo e memória por quadro, compilado e sem janela), `culling.test.ts` (nós visitados com 300 e 6.000 linhas, e a
-página igual à de uma janela sem corte), `scroll-bars.test.ts` (mouse na barra), `scroll-by-app.test.ts` (`scrollTo`), `routes.test.ts` (páginas), as fixtures
+página igual à de uma janela sem corte), `quad-kept.native.test.ts` (filtros feitos de novo por quadro, e a imagem igual à de um quadro feito do zero), `scroll-bars.test.ts` (mouse na barra), `scroll-by-app.test.ts` (`scrollTo`), `routes.test.ts` (páginas), as fixtures
 `ts_native_ui_*scroll*` e as páginas Scroll Lab, List Lab e Touch Lab do exemplo, pelo conferidor de tela alterada.

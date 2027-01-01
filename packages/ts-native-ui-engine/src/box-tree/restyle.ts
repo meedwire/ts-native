@@ -2,11 +2,11 @@
 import { mem } from "native:mem";
 import { isMadeName } from "./cascade";
 import { BAR } from "./gauge";
-import { cased, madeTextStyle, nodeKinds, releaseExtra } from "./compose";
+import { cased, letterCases, madeTextStyle, nodeKinds, releaseExtra } from "./compose";
 import { pictures } from "./pictures";
 import { bareTextStyle, hintTextStyle, kindList, lineHintTextStyle, lineTextStyle, pictureStyle, type ComputedStyle, type StyleBook, type StyleKind } from "./styles";
 import {
-  F_CUTS, F_TABLE, F_YIELDS, PART_BITS, S_PART, RARE_CLAMP, RARE_NATURAL, rareOf, AUTO, N_H, N_W, N_X, N_Y, A_WHITE, B_ELEMENT, B_ESCAPES, B_LEARNED, B_MOVED, B_SHARED, B_SIZES, B_STALE, B_USED, F_ATOMIC, F_INLINE, N_BITS, N_EXTRA, N_SPAN, N_STYLE, N_TEXT, N_UP, NODE, S_FACE, S_FLAGS, S_INDENT, S_ORDER, STYLE,
+  F_CUTS, F_TABLE, F_KEEPS, F_YIELDS, PART_BITS, S_PART, RARE_CLAMP, RARE_NATURAL, RARE_TALL, rareOf, AUTO, N_H, N_W, N_X, N_Y, A_WHITE, B_ELEMENT, B_ESCAPES, B_LEARNED, B_MOVED, B_SHARED, B_SIZES, B_STALE, B_USED, F_ATOMIC, F_INLINE, N_BITS, N_EXTRA, N_SPAN, N_STYLE, N_TEXT, N_UP, NODE, S_FACE, S_FLAGS, S_INDENT, S_ORDER, STYLE,
   field, nodeTable, styleTable,
 } from "./tables";
 import { measureText, newText, shownText, textContent, writtenText } from "./text";
@@ -20,6 +20,7 @@ export function sameLayout(s: number, t: number): boolean {
   if ((mem.readI32(s, S_FLAGS) & F_TABLE) !== 0 && mem.readI32(s, S_PART) !== mem.readI32(t, S_PART)) return false;
   if ((mem.readI32(s, S_FLAGS) & F_CUTS) !== 0 && mem.readI32(rareOf(s), RARE_CLAMP) !== mem.readI32(rareOf(t), RARE_CLAMP)) return false;
   if ((mem.readI32(s, S_FLAGS) & F_YIELDS) !== 0 && mem.readI32(rareOf(s), RARE_NATURAL) !== mem.readI32(rareOf(t), RARE_NATURAL)) return false;
+  if ((mem.readI32(s, S_FLAGS) & F_KEEPS) !== 0 && mem.readI32(rareOf(s), RARE_TALL) !== mem.readI32(rareOf(t), RARE_TALL)) return false;
   return mem.readI32(s, S_INDENT) === mem.readI32(t, S_INDENT);
 }
 // The style of a picture of an element whose own style is `to` now.
@@ -64,6 +65,7 @@ export function writeStyle(n: number, style: number): boolean {
       own = newText();
       mem.writeI32(n, N_TEXT, own);
       mem.writeI32(n, N_BITS, mem.readI32(n, N_BITS) & ~B_SHARED);
+      if (letterCases !== undefined) letterCases.move(text, own);
     }
     measureText(own, writtenText(textContent[text] ?? ""), mem.readI32(t, S_FACE), field(t, A_WHITE));
   }
@@ -92,7 +94,8 @@ export function restyle(book: StyleBook, n: number, to: StyleKind, moved: number
   const from = kindOfNode(n), was = mem.readI32(n, N_STYLE), end = n + mem.readI32(n, N_SPAN) * NODE;
   if (from === to || (mem.readI32(n, N_BITS) & B_MOVED) !== 0) return;
   mem.writeI32(nodeKinds, numberOf(n) * 4, to.at);
-  if (writeStyle(n, from.style.pictures.length === 0 ? to.style.id : samePicture(from.style, was, to.style))) moved.push(n);
+  const moves = writeStyle(n, from.style.pictures.length === 0 ? to.style.id : samePicture(from.style, was, to.style));
+  if ((letterCases !== undefined && recased(n, from.style, to.style)) || moves) moved.push(n);
   if (restyled !== undefined) restyled(n, to, end);
   if (to.node.tagName !== BAR && isMadeName(to.node.tagName)) { if (n + NODE < end) restyleMade(book, n + NODE, to, moved); return; }
   for (let c = n + NODE; c < end; c += mem.readI32(c, N_SPAN) * NODE) {
@@ -107,18 +110,23 @@ export function restyle(book: StyleBook, n: number, to: StyleKind, moved: number
 // The text of a box that an element makes: with another style it may say something else.
 function restyleMade(book: StyleBook, c: number, to: StyleKind, moved: number[]): void {
   const text = book.madeText(to), shown = cased(text, to.style.letterCase), moves = writeStyle(c, madeTextStyle(book, to, text));
-  if (textContent[mem.readI32(c, N_TEXT)] === shownText(shown, to.style.face)) { if (moves) moved.push(c); return; }
+  if (reletter(c, shown, to.style.face, to.style.white) || moves) moved.push(c);
+}
+function recased(n: number, from: ComputedStyle, to: ComputedStyle): boolean { return letterCases !== undefined && letterCases.recased(n, from, to); }
+// Other letters in a node. Returns whether they are others.
+export function reletter(c: number, shown: string, face: number, white: number): boolean {
   let own = mem.readI32(c, N_TEXT);
+  if (textContent[own] === shownText(shown, face)) return false;
   if ((mem.readI32(c, N_BITS) & B_SHARED) !== 0) { own = newText(); mem.writeI32(c, N_TEXT, own); }
   mem.writeI32(c, N_BITS, (mem.readI32(c, N_BITS) | B_STALE) & ~(B_SHARED | B_SIZES | B_USED | B_LEARNED));
-  measureText(own, shown, to.style.face, to.style.white);
-  moved.push(c);
+  measureText(own, shown, face, white);
+  return true;
 }
 // The same for a text directly in it. What is neither only takes room, and has a style of its own.
 export function restyleText(c: number, from: ComputedStyle, to: ComputedStyle, moved: number[]): void {
-  const style = mem.readI32(c, N_STYLE);
-  if (style === from.lineStyle) { if (writeStyle(c, lineTextStyle(to))) moved.push(c); }
-  else if (style === from.lineHintStyle) { if (writeStyle(c, lineHintTextStyle(to))) moved.push(c); }
-  else if (style === from.textStyle) { if (writeStyle(c, bareTextStyle(to))) moved.push(c); }
-  else if (style === from.hintStyle && writeStyle(c, hintTextStyle(to))) moved.push(c);
+  const style = mem.readI32(c, N_STYLE), next = style === from.lineStyle ? lineTextStyle(to) : style === from.lineHintStyle ? lineHintTextStyle(to)
+    : style === from.textStyle ? bareTextStyle(to) : style === from.hintStyle ? hintTextStyle(to) : -1;
+  if (next < 0) return;
+  const moves = writeStyle(c, next);
+  if ((letterCases !== undefined && recased(c, from, to)) || moves) moved.push(c);
 }

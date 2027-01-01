@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
+import { refusedEntryMember } from "./kept-entries.ts";
 import { INSTEAD, memberInsteadOf } from "./lib-members.ts";
 import { INSTEAD_OF, insteadOf } from "./library-values.ts";
 
@@ -125,6 +126,8 @@ const META: ReadonlyMap<string, string> = new Map([
 function unknownMember(node: ts.PropertyAccessExpression, checker: ts.TypeChecker): string | null {
   const { expression: from, name: { text: name } } = node;
   if (ts.isMetaProperty(from)) return `\`import.meta.${name}\` não é suportado no ts-native; ${META.get(name) ?? "não há módulo à parte num programa nativo"}`;
+  const entry = refusedEntryMember(node, checker);
+  if (entry !== null) return entry;
   const owner = ownersOf(from, checker).find((one) => INSTEAD.has(`${one}.${name}`) || memberOfLibrary(one, name, wholeLibrary()) !== null);
   return owner === undefined ? null : `${owner.replace(/Constructor$/, "")}.${name} ainda não é suportado no modo TS Native Strong; use ${memberInsteadOf(owner, name)}`;
 }

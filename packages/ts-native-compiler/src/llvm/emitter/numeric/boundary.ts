@@ -23,15 +23,23 @@ function checkKind(value: string, kind: number, fail: string): string[] {
  * The entry of `fn` for code outside the lane, with the general convention: Values in x1..x7 and then on the stack, or
  * the doubles that `abi` puts in d0...
  */
-export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
+export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness, symbols: Symbols): string[] {
   const out: string[] = [], fail = `.L_num_${prefix}_general`, early = `.L_num_${prefix}_early`, extra = Math.max(0, fn.params.length - REGISTER_ARGUMENTS), frame = Math.ceil(extra / 2) * 16;
   let label = 0;
   const fresh = (): string => { label += 1; return `.L_num_${prefix}_e${label}`; };
   const start = `.L_num_${prefix}_start`;
   if (other.kind === "words") out.push(`${start}:`);
-  if (ready) {
-    const { page, low } = addressOf(symbols, ready.label);
-    out.push(`adrp x16, ${page}`, `ldr x16, [x16, ${low}]`, `cmp x16, #${ready.count}`, `b.ne ${early}`);
+  if (ready.published) {
+    const { page, low } = addressOf(symbols, ready.published.label);
+    out.push(`adrp x16, ${page}`, `ldr x16, [x16, ${low}]`, `cmp x16, #${ready.published.count}`, `b.ne ${early}`);
+  }
+  for (const slot of ready.guarded) {
+    const { page, low } = addressOf(symbols, slot), heap = fresh(), done = fresh();
+    // An integer as wide as a word, a number in the heap, or one of the special numbers.
+    out.push(
+      `adrp x16, ${page}`, `ldr x16, [x16, ${low}]`, `tbz x16, #0, ${heap}`, `sbfx x17, x16, #${TAG_SHIFT}, #${WORD_BITS + 1}`, `cmp x17, x16, asr #${TAG_SHIFT}`, `b.ne ${early}`, `b ${done}`,
+      `${heap}:`, "tst x16, #7", `b.ne ${done}`, `cbz x16, ${done}`, "ldr x17, [x16]", `cmp x17, #${KIND_NUMBER}`, `b.ne ${early}`, `${done}:`,
+    );
   }
   if (frame > 0) out.push(`sub sp, sp, #${frame}`);
   /** Untagged arguments wait here, so that the originals are intact if a later one fails. */
@@ -86,7 +94,7 @@ export function emitEntry(fn: NumericFunction, prefix: string, lane: string, oth
     out.push("ldp x29, x30, [sp], #16", "ret");
   }
   // Nothing was checked, so nothing comes here.
-  if (fn.params.length === 0 && !ready) return out;
+  if (fn.params.length === 0 && !ready.published && ready.guarded.length === 0) return out;
   out.push(`${fail}:`, ...(frame > 0 ? [`add sp, sp, #${frame}`] : []), `${early}:`);
   if (other.kind === "words") out.push("mov x15, #0", `mov x16, #${fn.params.length}`, `adr x17, ${start}`);
   out.push(`b ${other.label}`);

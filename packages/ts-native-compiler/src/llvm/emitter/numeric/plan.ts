@@ -25,8 +25,14 @@ export interface NumericProgram {
   readonly wideAddresses: boolean;
 }
 
+export interface PlannedFunction {
+  readonly fn: NumericFunction;
+  readonly code: Code;
+  /** Module variables that its entry checks: read by it, or by what it calls in the lane. */
+  readonly guarded: readonly string[];
+}
 export interface NumericPlan {
-  readonly functions: readonly { readonly fn: NumericFunction; readonly code: Code }[];
+  readonly functions: readonly PlannedFunction[];
   /** Module variables the lane reads without checking. */
   readonly published: readonly ModuleVariable[];
   /** In the lane, and no general version calls them: they need none of their own. */
@@ -94,8 +100,9 @@ class Modules {
     if (constant && initializer.kind === "ArrayLiteral") return { kind: "variable", variable: { name, type: "array", mode: "value", constant }, writable: false };
     if (constant && initializer.kind === "StringLiteral") return { kind: "variable", variable: { name, type: "string", mode: "value", constant }, writable: false };
     if (constant && this.isInteger(initializer)) return { kind: "variable", variable: { name, type: "number", mode: "raw", constant }, writable: false };
-    // What it holds later is only known from its declared type, unless it may be from C (see `foreign-values.ts`).
-    return { kind: "variable", variable: { name, type: this.foreign.inVariable(name) ? "value" : numberTyped ? "number" : booleanTyped ? "boolean" : "value", mode: "value", constant }, writable: !constant };
+    // What it holds later is only known from its declared type, unless it is from C (see `foreign-values.ts`); where it may be, the entries check it.
+    const type = this.foreign.inVariable(name) ? "value" : numberTyped ? "number" : booleanTyped ? "boolean" : "value";
+    return { kind: "variable", variable: { name, type, mode: "value", constant, ...(type === "number" && this.foreign.mayBeIn(name) ? { guarded: true } : {}) }, writable: !constant };
   }
   /** A foreign function of an integer, or a function that only returns the result of one. */
   private returnsInteger(name: string): boolean {
@@ -133,10 +140,11 @@ class Planner {
   /** Candidate names mentioned by each function, and by the program's entry. */
   private readonly mentions = new Map<string, ReadonlySet<string>>();
   private readonly byMain: ReadonlySet<string>;
+  private readonly reached = new Map<string, ReadonlySet<string>>();
 
   constructor(private readonly program: NumericProgram, private readonly registers: RegisterFile) {
     this.byName = new Map(program.functions.map((fn) => [fn.name, fn]));
-    this.foreign = foreignValues(program.functions, program.main);
+    this.foreign = foreignValues(program.functions, program.main, program.isPrivate);
     this.modules = new Modules(program, this.byName, this.foreign);
     for (const fn of program.functions) if (isCandidate(fn, program.isPrivate)) this.candidates.set(fn.name, fn);
     this.byMain = this.mentionsIn(program.main);
@@ -186,15 +194,44 @@ class Planner {
     if (!names) { names = this.mentionsIn(fn.body); this.mentions.set(fn.name, names); }
     return names;
   }
+  /** The function and those its general version names, directly or through another. */
+  private reachedFrom(name: string): ReadonlySet<string> {
+    const known = this.reached.get(name);
+    if (known) return known;
+    const out = new Set<string>([name]);
+    for (const each of out) for (const next of this.mentionedBy(this.byName.get(each)!)) out.add(next);
+    this.reached.set(name, out);
+    return out;
+  }
+  /**
+   * The guarded variables that `fn` reads, alone or through what it calls in the lane. The entry checks them, and nobody in the lane writes an address to one.
+   * A function it calls outside could, after the check: then it is not for the lane.
+   */
+  private guardedIn(fn: NumericFunction, used: ReadonlyMap<string, NumericFunction>): readonly string[] {
+    const seen = new Set<NumericFunction>([fn]), guarded = new Set<string>(), outside = new Set<string>();
+    for (const each of seen) {
+      visitStatements(each.body, { expression: (e) => {
+        if (e.kind === "module" && e.module.guarded) guarded.add(e.module.name);
+        else if (e.kind === "outside") outside.add(e.callee.name);
+      } });
+      for (const name of calleesOf(each.body)) seen.add(used.get(name)!);
+    }
+    const variables = [...guarded].sort();
+    if (variables.length > 0) for (const name of outside) {
+      const variable = this.foreign.giver(this.reachedFrom(name), variables);
+      if (variable !== null) throw new Refusal(`${name} may put an address in ${variable}`);
+    }
+    return variables;
+  }
   /**
    * Functions of the runtime that say, with the types of native:ffi, that no argument of theirs is something else than the entry accepts. One that reads a
-   * published variable is not one of them: called before that variable is ready, it runs its general version.
+   * published or guarded variable is not one of them: called before that variable is ready, or with an address in it, it runs its general version.
    */
   private machineOnly(built: ReadonlyMap<string, NumericFunction>): ReadonlySet<string> {
     const out = new Set<string>();
     if (this.program.wideAddresses) return out;
     const reads = new Set<string>();
-    for (const fn of built.values()) visitStatements(fn.body, { expression: (e) => { if (e.kind === "module" && isPublished(e.module)) reads.add(fn.name); } });
+    for (const fn of built.values()) visitStatements(fn.body, { expression: (e) => { if (e.kind === "module" && (isPublished(e.module) || e.module.guarded)) reads.add(fn.name); } });
     for (let size = -1; size !== reads.size;) {
       size = reads.size;
       for (const fn of built.values()) if (!reads.has(fn.name) && [...calleesOf(fn.body)].some((name) => reads.has(name))) reads.add(fn.name);
@@ -228,14 +265,22 @@ class Planner {
       };
       for (const fn of built.values()) if (fn.external) visit(fn);
       for (const fn of used.values()) linkVariables(fn);
-      const refused = new Map([...analyze(used)].map((name) => [name, "an index that is not an integer"]));
-      const functions: { fn: NumericFunction; code: Code }[] = [];
+      const guarded = new Map<string, readonly string[]>(), refused = new Map<string, string>();
+      for (const fn of used.values()) if (fn.external) {
+        try { guarded.set(fn.name, this.guardedIn(fn, used)); } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          refused.set(fn.name, error.message);
+        }
+      }
+      if (refused.size > 0) { for (const [name, reason] of refused) this.refuse(name, reason); continue; }
+      for (const name of analyze(used)) refused.set(name, "an index that is not an integer");
+      const functions: PlannedFunction[] = [];
       let index = 0;
       for (const fn of used.values()) {
         const integers = fn.params.filter(isIntegerVariable).length;
         if (integers > this.registers.integerArguments || fn.params.length - integers > this.registers.floatArguments) refused.set(fn.name, "too many parameters");
         if (refused.has(fn.name)) continue;
-        try { functions.push({ fn, code: lower(fn, used, `${index++}`) }); } catch (error) {
+        try { functions.push({ fn, guarded: guarded.get(fn.name) ?? [], code: lower(fn, used, `${index++}`) }); } catch (error) {
           if (!(error instanceof Refusal)) throw error;
           refused.set(fn.name, error.message);
         }
@@ -273,12 +318,12 @@ export function publishSymbol(name: string): string { return `__ntsc_num_publish
 /** Bodies, entries and publishing functions; `symbol` is still to be spelled for the object format. */
 export function emitNumericLane(plan: NumericPlan, names: NumericNames, entrySymbol: (name: string) => string, machine: Machine): EmittedFunction[] {
   const floats = new Map(plan.functions.map(({ fn }) => [fn.name, fn.params.map((p) => !isIntegerVariable(p))])), out: EmittedFunction[] = [];
-  const ready = plan.published.length > 0 ? { label: names.ready, count: plan.published.length } : null;
-  plan.functions.forEach(({ fn, code }, i) => {
+  const published = plan.published.length > 0 ? { label: names.ready, count: plan.published.length } : null, none = { published: null, guarded: [] };
+  plan.functions.forEach(({ fn, code, guarded }, i) => {
     out.push({ symbol: laneSymbol(fn.name), lines: machine.emitFunction(`${i}`, allocate(code, floats, machine.registers), names.symbols) });
     if (fn.external) out.push({ symbol: entrySymbol(fn.name), lines: plan.machineOnly.has(fn.name)
-      ? machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "words", label: names.symbols.function(WORDS) }, undefined, null, names.symbols)
-      : machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "general", label: names.general(fn.name) }, names.abi(fn.name), ready, names.symbols) });
+      ? machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "words", label: names.symbols.function(WORDS) }, undefined, none, names.symbols)
+      : machine.emitEntry(fn, `${i}`, names.symbols.function(fn.name), { kind: "general", label: names.general(fn.name) }, names.abi(fn.name), { published, guarded: guarded.map(names.slot) }, names.symbols) });
   });
   const most = Math.max(0, ...plan.functions.map(({ fn }) => (plan.machineOnly.has(fn.name) ? fn.params.length : 0)));
   if (most > 0) out.push({ symbol: laneSymbol(WORDS), lines: machine.emitWords(most) });

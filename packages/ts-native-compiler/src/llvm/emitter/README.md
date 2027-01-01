@@ -636,6 +636,13 @@ Contracts:
 - **Module variables.** The Value slot stays the truth for the general path. A `const` or `let` the lane reads has a raw copy, `_ntsc_num_raw_<name>`,
   written by `__ntsc_num_publish_<name>` after its declaration. Until every copy is published, `_ntsc_num_ready` sends entries
   to the general version, so a call that comes before the declaration keeps its behaviour.
+- **Addresses of C that no number holds.** `ptr` is `number` for the checker, and an object when the address has more than 61 bits. `foreign-values.ts`
+  says where one may be. A variable that gets one by names alone is an opaque `value`. One that could only get it after it was put where no name follows
+  it (a list, a call of a parameter) is `guarded`: still a number, but the entry of each function that reads it, alone or through what it calls in the
+  lane, looks at the word in the slot and takes the general version when it is an address. Without this, one such call anywhere in the program takes
+  every function that reads a variable written from a parameter out of the lane. A function that calls outside what may write an address in a variable
+  it reads is refused; if that call cannot be seen by name, the read itself finds the address (`checked` of `unbox`) and ends the program with the
+  message of the general version for a sum: never a number made of the bytes of an object.
 - **Collector.** The collector is conservative and does not move. A string or array the lane holds is in a register or in the
   stack as its Value, never only as an interior pointer. The lane does not allocate.
 - **Calls out.** A function outside the lane does not take its callers out of it: the lane boxes the arguments and calls the general version

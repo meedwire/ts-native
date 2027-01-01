@@ -19,12 +19,19 @@ for (const width of [360, 800]) {
         }}>
           <Text>Toque</Text>
         </Pressable>
+        <div id="times" style={{ fontSize: 20, lineHeight: 1.5 }}>Linha</div>
+        <Text nativeID="pixels" style={[{ lineHeight: 30 }, { lineHeight: 24 }]}>Linha</Text>
         <TextInput nativeID={"field" + width} style={{ width: 150, height: 40 }} onChangeText={text => { edited = text; }} />
       </View>
     ));
     scene.action("base", action => {
       action.expectLayoutToMatchBox("#card", { x: 10, y: 10, width: width >= 700 ? 200 : 100, height: 40 });
       action.expectPaintToContainCommands([{ op: "drawRect", selector: "#card", color: "#ffffff" }]);
+    });
+    // Num elemento o número é quantas vezes a fonte, como no React; nos componentes do React Native são pixels.
+    scene.action("altura da linha", action => {
+      action.expectLayoutToMatchBox("#times", { x: 10, y: 50, width: 300, height: 30 });
+      action.expectLayoutToMatchBox("#pixels", { x: 10, y: 80, width: 300, height: 24 });
     });
     scene.action("hover", action => {
       action.hover("#card");

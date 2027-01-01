@@ -5,7 +5,8 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "@meedwire/ts-native-ui",
-    "typeRoots": ["./types"],
+    // The second is of the app: `"types": ["app", "@meedwire/native-app/globals"]` finds the names of the web that a package gives.
+    "typeRoots": ["./types", "${configDir}/node_modules"],
     "types": ["app"]
   }
 }

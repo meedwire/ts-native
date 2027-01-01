@@ -1,12 +1,43 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.9-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.10-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.9-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.10-beta init meu-app --template app
 ```
+
+## 0.0.10-beta · 2027-01-01
+
+- **Rolagem sem engasgo.** Uma tela com muito texto ou uma tabela criava de 100 a 460 KB de lixo por quadro, e a limpeza da memória entrava no meio da rolagem. Agora são uns 13 KB. `filter` e `backdrop-filter`
+  que não mudaram não são refeitos ao rolar: numa lista com desfoque em cada cartão, a placa de vídeo foi de 10,8 para 4,5 ms por quadro (M1).
+- **Imagens mais rápidas e com menos memória.** As que estão na tela são pedidas antes, cada servidor tem a fila dele, e uma foto é aberta no tamanho em que aparece: duas de 24 megapixels do app foram de 470 para 175 ms e de
+  600 para 155 MB (M1).
+- **Programa menor:** uma constante numérica importada de outro arquivo entra como número no código. O app de exemplo perdeu 99 KB.
+- **`localStorage` e `sessionStorage`**, com a API do navegador e sem import: `native-app` os dá ao app. O `localStorage` fica num arquivo próprio na pasta do app, e cada `setItem` já está gravado quando
+  volta. O projeto do `init` já vem com eles; num app de antes, ponha `native-app` nas dependências. Ver [Guardar dados](native.md#guardar-dados).
+- **`persist` sem `storage`** guarda no `localStorage`, como no zustand. Antes não guardava nada.
+- **`event.target.value` nos campos,** como na web: em `onInput`, `onChange` e `onSubmit` de `<input>`, `<textarea>`, `<select>`, data e hora. O valor é sempre texto, sem `?? ""`. `event.value` continua, e
+  `event.target.checked` segue nas caixas de marcar.
+- **Corrigido na UI:** `text-transform` que chega ou sai com `:active` ou `:hover` refaz o texto e a largura dele.
+- **Corrigido:** `"types": ["app", "@meedwire/native-background/globals"]` no `tsconfig.json` de um app não achava o pacote.
+- **Tamanhos iguais aos do Chrome** em casos que saíam diferentes sem aviso:
+  - `<button>`, `<select>`, `<input type="date">` e `type="time"` com `display: block`, `flex` ou `grid` têm a largura do conteúdo;
+  - campos e `<textarea>` esticam em `position: absolute` com os dois lados presos, e o `<textarea>` também em grade e com `flex: 1`;
+  - `<svg viewBox>` sem largura nem altura ocupa a largura e mantém a proporção;
+  - `<img>` com `flex: 1`, ou esticada na altura por uma linha, tira a outra medida da proporção;
+  - `aspect-ratio` vale com `max-height`, em `inline-flex` e em `absolute`, e a caixa cresce com o conteúdo;
+  - `padding` em % conta na largura de quem se ajusta ao conteúdo, e `height` em % vale em `inline-block` e `inline-flex`;
+  - `justify-self` e `align-self` valem em `absolute`; `<table>` ali e `<fieldset>` têm a largura do conteúdo.
+
+### Quebra
+
+- **Número em `lineHeight` é quantas vezes a fonte**, como no React: `lineHeight: 1.5` é uma vez e meia. Antes eram pixels. Quem escrevia `lineHeight: 20` passa a escrever `lineHeight: "20px"`.
+  No `StyleSheet` do React Native o número continua em pixels.
+- **Muda a aparência** de quem contava com o botão, o `<select>` ou o campo de data em bloco ocupando a linha: diga `width: "100%"`.
+- Um store com `persist` e sem `storage` passa a guardar o estado entre uma abertura e outra. Para continuar só na memória, tire o `persist` ou escreva `storage: undefined`.
+- O binário de quem usa `persist` com um armazenamento próprio cresce 200 KB num app de tela (514 KB num programa de terminal).
 
 ## 0.0.9-beta · 2027-01-01
 

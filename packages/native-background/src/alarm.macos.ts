@@ -1,7 +1,7 @@
 // The LaunchAgent that opens the app with `WOKEN` each so many seconds.
 import "native:string";
 import { agentOf } from "./agent.macos.ts";
-import { WOKEN } from "./woken.ts";
+import { WOKEN } from "@meedwire/native-app/opened";
 
 const EVERY = "<key>ProcessType</key><string>Background</string><key>StartInterval</key><integer>";
 /** The seconds between two wakes that are asked for now; `undefined` for none, or for ones that open another program. */

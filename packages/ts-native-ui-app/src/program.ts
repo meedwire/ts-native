@@ -5,7 +5,7 @@ import ts from "typescript";
 import { collectRouterRouteFiles, locateRouterAppDirFromSeed, registerExportedSymbolPrefix, registerHostJobsFunction, registerHostTickFunction } from "@meedwire/ts-native-compiler/provider";
 import { appDirOf, createAppFontParts } from "./app-font-module.ts";
 import { fontDeclarations, namedPoints, namedWords } from "./font-faces.ts";
-import { hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, worksUnseen, writesLinks } from "./app-sources.ts";
+import { changesCase, hasBar, hasDrawer, opensRoutesInCards, opensRoutesInModals, opensRoutesInWindows, opensWindows, paintsSystemBar, namesLanguage, showsDates, showsFarPictures, packageSources, showsLegends, showsLists, showsSelects, showsTables, sourcesOf, worksUnseen, writesLinks } from "./app-sources.ts";
 import { routeCss } from "./route-css.ts";
 import { writeSheet } from "./engine-in-bun.ts";
 import { refuseEntry, readEntry, readStylesheets, relativeModuleSpecifier, rootRedirect } from "./entry.ts";
@@ -364,6 +364,8 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   if (lists) setup += "  useLists();\n";
   const legends = showsLegends(sources) || showsLegends(brought);
   if (legends) setup += "  useLegends();\n";
+  const cases = changesCase(css, sources) || changesCase("", brought);
+  if (cases) setup += "  useLetterCases();\n";
 
   const android = context.platform === "android", owner = android ? activityIn(env.NTUI_ANDROID_JAVA_ROOT ?? resolve(dirname(entry), "android/app/src/main/java")) : undefined;
   if (android && owner === undefined) refuseEntry("no Activity with `external fun nativeRenderFrame`");
@@ -383,6 +385,7 @@ export function describeProgram(context: VirtualModuleContext): AppProgram | und
   else if (selects) imports.push(`import { useSelects } from ${engine("box-tree/select.ts")};`);
   if (lists) imports.push(`import { useLists } from ${engine("box-tree/ordinals.ts")};`);
   if (legends) imports.push(`import { useLegends } from ${engine("box-tree/legend.ts")};`);
+  if (cases) imports.push(`import { useLetterCases } from ${engine("box-tree/letter-case.ts")};`);
   if (far) imports.push(`import { farPictures } from ${gpu("far-pictures.ts")};`);
   if (baked.registerCalls !== "") imports.push(`import { appFontBakeForPath, registerAppFontFace } from ${engine("text/app-fonts.ts")};`);
   if (baked.words) imports.push(`import { showIconWords } from ${engine("box-tree/icon-words.ts")};`);

@@ -6,11 +6,10 @@ import type { i32, ptr, u32 } from "native:ffi";
 import { mem } from "native:mem";
 import { setTimeout } from "native:timers";
 import { withWide } from "@meedwire/native-win32/text";
-import { SERVICE } from "./opened.ts";
 import { programPath } from "./run.windows.ts";
 import { scheduled, type Scheduled } from "./scheduled.windows.ts";
 import { minutesIn, taskText } from "./task-windows.ts";
-import { WOKEN } from "./woken.ts";
+import { SERVICE, WOKEN } from "@meedwire/native-app/opened";
 
 const kernel = foreign.lib("kernel32");
 const makeEvent = kernel.fn<(security: ptr, manual: i32, set: i32, name: ptr) => ptr>("CreateEventW");

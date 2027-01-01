@@ -19,6 +19,7 @@ import { pictureRead, pictureSized, pictureUploads, pictures, wantedPictures, ty
 import { fillSheet, rasterize, textures, type Coverage } from "@meedwire/ts-native-ui-engine/box-tree/raster";
 import { useTables } from "@meedwire/ts-native-ui-engine/box-tree/table-layout";
 import { useLegends } from "@meedwire/ts-native-ui-engine/box-tree/legend";
+import { useLetterCases } from "@meedwire/ts-native-ui-engine/box-tree/letter-case";
 import { useLists } from "@meedwire/ts-native-ui-engine/box-tree/ordinals";
 import { useSelects } from "@meedwire/ts-native-ui-engine/box-tree/select";
 import { POINTER_DOWN, POINTER_MOVE, POINTER_UP, Screen, setLinks } from "@meedwire/ts-native-ui-engine/box-tree/screen";
@@ -91,6 +92,7 @@ export class ScenePage {
     useSelects();
     useLists();
     useLegends();
+    useLetterCases();
     this.screen = new Screen(app, sheet, width, height, scale, dark);
     this.frames();
   }
@@ -120,7 +122,7 @@ export class ScenePage {
   // What a host does with the files of the page; the test says how large they are and of what color.
   readPictures(): boolean {
     let any = false;
-    if (wantedPictures.length > 0) this.screen.tree.seePictures();
+    if (wantedPictures.length > 0) this.screen.tree.seePictures(this.screen.scale);
     for (const picture of wantedPictures.splice(0)) {
       if (!this.screen.tree.pictureShows(picture.id)) { wantedPictures.push(picture); continue; }
       const asset = scenePlainGetProperty<SceneTestImageAsset>(this.assets, picture.source);

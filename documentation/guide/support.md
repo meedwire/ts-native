@@ -149,7 +149,7 @@ O que "ainda não" quer dizer:
 | atob, btoa | `btoa` exige import explícito de native:buffer (ex.: import { btoa } from "native:buffer") |
 | `crypto` global: getRandomValues, randomUUID (em `native:crypto` há `randomUUID`), `crypto.subtle` | `crypto` exige import explícito de native:crypto (ex.: import { crypto } from "native:crypto") |
 | `WebAssembly` | `WebAssembly` não é suportado no ts-native; o programa já é nativo; para usar código C, `import` do cabeçalho com `c:` ou native:ffi |
-| `localStorage` | `localStorage` não é suportado no ts-native; guarde num arquivo com native:fs |
+| `localStorage` | `localStorage` não é suportado no ts-native; num app, ponha `native-app` nas dependências do package.json, que o dá; num programa de terminal, guarde num arquivo com native:fs |
 
 <!-- /map:library -->
 
@@ -216,9 +216,11 @@ O `native-firebase` (login, Firestore e Realtime Database) tem página própria,
 | `native-app/links` | `onLink` | sim | sim | sim | sim |
 | `native-app/files` | `atEnd`, `fileAt`, `privateFolder` | sim | sim | sim | sim |
 | `native-app/win32` | `childWindow`, `destroyWindow`, `enableWindow`, `onControl`, `sendMessage` | não é daqui | sim | não é daqui | não é daqui |
+| `native-app/opened` | `SERVICE`, `WOKEN`, `opened` | sim | sim | sim | sim |
+| `native-app/local-storage` | `localStorage` | sim | sim | sim | sim |
 | `native-axios` | `AxiosError`, `AxiosHeaders`, `CanceledError`, `HttpStatusCode`, `all`, `create`, `default`, `isAxiosError`, `isCancel`, `mergeConfig`, `toFormData` | sim | sim | sim | sim |
 | `native-background` | `BackgroundService`, `background`, `registerBackground` | sim | sim | sim | sim |
-| `native-background/opened` | `SERVICE`, `opened`, `writtenName` | sim | sim | não é daqui | não é daqui |
+| `native-background/opened` | `SERVICE`, `opened`, `writtenName` | sim | sim | sim | sim |
 | `native-background/tick` | `driveBackground`, `needTurns` | não é daqui | não é daqui | sim | sim |
 | `native-clipboard` | `readClipboard`, `writeClipboard` | sim | sim | sim | sim |
 | `native-file-picker` | `FilePickerError`, `pickFile`, `pickFiles` | sim | sim | sim | sim |

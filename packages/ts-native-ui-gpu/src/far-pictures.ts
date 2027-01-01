@@ -2,7 +2,8 @@
 // `fetch` is large.
 import { setTimeout } from "native:timers";
 import { ntuiImageDecideDecode } from "@meedwire/ts-native-ui-engine/image-policy";
-import type { GotPicture, PictureNet } from "./quad-pictures.ts";
+import { farLineOf, type GotPicture, type PictureSource } from "./far-line.ts";
+import type { PictureNet } from "./quad-pictures.ts";
 
 const BUSY = 429, SLOW = 408, BROKEN = 500;
 
@@ -23,7 +24,7 @@ class Refused extends Error {
   }
 }
 
-export const farPictures: PictureNet = {
+export const network: PictureSource = {
   // The address is not in the reason: it may have a key in it.
   get(source: string, got: GotPicture): void {
     download(source).then((bytes) => got(bytes, "", false), (error: unknown) => {
@@ -32,3 +33,4 @@ export const farPictures: PictureNet = {
   },
   later(ms: number, run: () => void): void { setTimeout(run, ms); },
 };
+export const farPictures: PictureNet = farLineOf(network);

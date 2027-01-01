@@ -35,11 +35,14 @@ export interface Symbols {
   /** The call of a function of the C library with that many integers, already in the registers of a function of the program. */
   readonly host: (label: string, callee: string, integers: number) => readonly string[];
   readonly numberFromDouble: string;
+  /** Ends the program when it gets a `KIND_ADDRESS`. */
+  readonly doubleFromValue: string;
   readonly textLength: string;
   readonly textByte: string;
 }
 
-export interface Readiness { readonly label: string; readonly count: number }
+/** What an entry asks of the module variables: how many were published, and the storage of those that must have a number. */
+export interface Readiness { readonly published: { readonly label: string; readonly count: number } | null; readonly guarded: readonly string[] }
 
 /** Where an entry goes with an argument the analysis did not count on. */
 export type Elsewhere =
@@ -54,9 +57,9 @@ export interface Machine {
   /**
    * The entry of `fn` for code outside the lane, with the general convention: Values in registers and then on the
    * stack, or the doubles that `abi` puts in floating-point registers. Goes to `other` with everything as it came
-   * when an argument is not what the analysis took it for.
+   * when an argument, or a module variable of `ready`, is not what the analysis took it for.
    */
-  readonly emitEntry: (fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols) => string[];
+  readonly emitEntry: (fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness, symbols: Symbols) => string[];
   /**
    * For entries with no general version and up to `count` arguments, all numbers in registers: an integer kept as a double in the heap becomes a tagged
    * one, and the entry runs again. The program ends when no argument was such a number.
@@ -66,7 +69,8 @@ export interface Machine {
   readonly emitPublish: (variable: ModuleVariable, slot: string, raw: string | null, ready: string, prefix: string, symbols: Symbols) => string[];
 }
 
-export const KIND_NUMBER = 6, KIND_STRING = 5, KIND_ARRAY = 2;
+/** `KIND_ADDRESS`: a pointer of C with more than 61 bits. */
+export const KIND_NUMBER = 6, KIND_STRING = 5, KIND_ARRAY = 2, KIND_ADDRESS = 8;
 export const NUMBER_PAYLOAD = 32;
 
 export function kindOf(type: ValueType): number { return type === "string" ? KIND_STRING : KIND_ARRAY; }

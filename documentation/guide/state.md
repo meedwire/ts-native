@@ -7,13 +7,13 @@ O `zustand` 5 em TypeScript, sem dependência: as mesmas funções, os mesmos ti
 
 ```ts
 import { createStore } from "@meedwire/native-store";
-import { createJSONStorage, persist } from "@meedwire/native-store/middleware";
+import { persist } from "@meedwire/native-store/middleware";
 
 interface Cart { items: string[]; add(item: string): void }
 
 const cart = createStore<Cart>()(persist(
   (set) => ({ items: [], add: (item) => set((now) => ({ items: [...now.items, item] })) }),
-  { name: "cart", storage: createJSONStorage(() => disk) }, // disk: getItem, setItem e removeItem, de texto
+  { name: "cart" }, // no `localStorage` do app; outro lugar: storage: createJSONStorage(() => disk), com getItem, setItem e removeItem de texto
 ));
 const off = cart.subscribe((now, before) => { /* ... */ });
 cart.getState().add("pão");
@@ -59,7 +59,7 @@ Nos hooks, a cena `fixtures/checks/ts-native-ui/store_hooks` conta quantas vezes
 
 | Diferença | Por quê, e o que fazer |
 | --- | --- |
-| `persist` sem `storage` não guarda nada e avisa a cada mudança | o original usa o `localStorage` do navegador, que aqui não há. Passe um armazenamento |
+| `persist` sem `storage` guarda no `localStorage` do app; num programa que não é app, ou no processo do segundo plano, avisa e segue na memória | o original faz o mesmo onde não há `localStorage`, sem dizer o motivo |
 | `persist.rehydrate()` com armazenamento síncrono devolve `undefined` | o original devolve um objeto com `then` que não é uma `Promise`. `await` serve aos dois |
 | `shallow` não olha a classe do objeto | dois objetos de classes diferentes com os mesmos campos são iguais; o Strong não dá o protótipo de um objeto |
 | `set({ [id]: valor })` não compila | uma chave calculada não prova qual campo do tipo ela é. Guarde num `Map`, ou num campo `Record` próprio |
@@ -91,7 +91,9 @@ Mac arm64, `-O2`, a melhor de sete medições, com outras tarefas na máquina. C
 | --- | ---: |
 | um contador com `Set` de ouvintes e `{ ...estado, ...mudança }`, escrito à mão | 167 KB |
 | o mesmo com `createStore` | 183 KB |
-| com `createStore` e `persist` | 382 KB |
+| com `createStore` e `persist` | 896 KB |
+
+Dos 896 KB, 514 são o `localStorage` que o `persist` usa quando não recebe `storage`. Num app de tela o acréscimo é de 200 KB, e zero se ele já usa `localStorage` ou `createKv`.
 
 Quem não importa `native-store/middleware` não leva `persist` nem JSON (`nm` não acha nenhum), e quem não importa o pacote não leva nada.
 

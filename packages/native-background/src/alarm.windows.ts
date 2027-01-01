@@ -3,7 +3,7 @@ import { Date } from "native:date";
 import { programPath } from "./run.windows.ts";
 import { scheduled } from "./scheduled.windows.ts";
 import { minutesIn, taskText } from "./task-windows.ts";
-import { WOKEN } from "./woken.ts";
+import { WOKEN } from "@meedwire/native-app/opened";
 
 /** The seconds between two wakes that are asked for now; `undefined` for none, or for ones that open another program. */
 export function asked(): number | undefined {

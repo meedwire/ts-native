@@ -62,7 +62,7 @@ export const TAG_STYLES: string[] = [
   // `font: -webkit-small-control`. A borda do botao e preta, e nao `currentcolor`: o texto branco do autor nao a muda.
   " button select input textarea ", "display:inline-block;color:#000000;font-size:13.333333333333334px",
   " button ", "box-sizing:border-box;padding:1px 6px;border:2px outset #000000;background-color:#efefef;text-align:center",
-  " fieldset ", "margin:0 2px;padding:0.35em 0.75em 0.625em;border:2px groove #efefef",
+  " fieldset ", "min-width:min-content;margin:0 2px;padding:0.35em 0.75em 0.625em;border:2px groove #efefef",
   " select ", "box-sizing:border-box;border:1px solid #767676",
   " datalist ", "display:none",
   " input ", "padding:1px 2px;border:2px inset #767676;background-color:white",

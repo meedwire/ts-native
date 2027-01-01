@@ -70,14 +70,15 @@ function modules(): string[] {
     `**Módulos só do ts-native:** ${codes(own.map(([name]) => `native:${name}`).sort())}, e as pontes ${code("apple:")} e ${code("android:")} para as classes do sistema.`];
 }
 const SYSTEMS = [["macos", "macOS"], ["windows", "Windows"], ["android", "Android"], ["ios", "iOS"]] as const;
-/** The systems a file works on: those that have their own file of everything it imports that differs by system. */
+/** The systems a file works on: those that have their own file of everything it imports that differs by system. The plain one is of all the others when it
+ *  does not throw. */
 function systemsOf(file: string, seen = new Set<string>()): string[] {
   if (seen.has(file)) return SYSTEMS.map(([suffix]) => suffix);
   seen.add(file);
   const own = SYSTEMS.map(([suffix]) => suffix).filter((suffix) => {
     const at = (end: string): boolean => existsSync(file.replace(/\.ts$/, `.${end}.ts`));
     if (SYSTEMS.some(([other]) => file.endsWith(`.${other}.ts`))) return file.endsWith(`.${suffix}.ts`);
-    return !SYSTEMS.some(([other]) => at(other)) || at(suffix) || (at("apple") && (suffix === "macos" || suffix === "ios"));
+    return !SYSTEMS.some(([other]) => at(other)) || !readFileSync(file, "utf8").includes("throw ") || at(suffix) || (at("apple") && (suffix === "macos" || suffix === "ios"));
   });
   const parts = new Bun.Transpiler({ loader: "ts" }).scanImports(readFileSync(file, "utf8")).map((one) => one.path).filter((path) => path.startsWith("."));
   return parts.map((path) => systemsOf(join(dirname(file), path), seen)).reduce((all, one) => all.filter((suffix) => one.includes(suffix)), own as string[]);

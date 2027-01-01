@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-app",
-  "version": "0.0.9-beta",
+  "version": "0.0.10-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -24,13 +24,26 @@
     "./links": "./src/links.ts",
     "./files": "./src/files.ts",
     "./win32": "./src/window.windows.ts",
+    "./opened": "./src/opened.ts",
+    "./local-storage": "./src/local-storage.ts",
+    "./globals": {
+      "types": "./globals.d.ts"
+    },
     "./package.json": "./package.json"
+  },
+  "nativeCompiler": {
+    "globals": {
+      "localStorage": "./src/local-storage.ts",
+      "sessionStorage": "./src/session-storage.ts",
+      "Storage": "./src/web-storage.ts"
+    }
   },
   "dependencies": {
     "@meedwire/native-kv": "workspace:*",
     "@meedwire/native-win32": "workspace:*"
   },
   "files": [
+    "globals.d.ts",
     "src",
     "!**/*.test.ts",
     "!**/*.test.tsx"

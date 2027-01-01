@@ -8,6 +8,7 @@ export default function App(): UINode {
     <select id="off" disabled><option>a</option></select>
     <select id="styled" className="big"><optgroup label="um grupo de frutas"><option>abc</option><option disabled>x</option></optgroup></select>
     <select id="wide" className="wide"><option>abc</option></select>
+    <div id="blocks"><select id="block"><option>abacate</option></select><select id="flex"><option>abacate</option></select></div>
     <div id="row"><select id="inline"><option>caju</option></select> <span id="after">after</span></div>
   </div>;
 }

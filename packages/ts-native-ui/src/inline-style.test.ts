@@ -41,3 +41,8 @@ test("aceita funções com parênteses fechados e recusa endereço, comentário 
     ".a{transform:translateX(-78%) rotate(4deg);transition:transform 320ms cubic-bezier(0.2, 0, 0, 1);width:calc(50% - 2 * (4px + 1px));}");
   expect(inlineStyleCss({ transform: "scale(1))", width: "calc((1px)", background: "URL(x)", height: "calc(1px/*)" }, ".a")).toBe("");
 });
+
+test("o número de lineHeight é quantas vezes a fonte, como no React; outra medida vai em texto", () => {
+  expect(inlineStyleCss({ lineHeight: 1.5, letterSpacing: 2 }, ".a")).toBe(".a{line-height:1.5;letter-spacing:2px;}");
+  expect(inlineStyleCss({ lineHeight: "24px" }, ".a")).toBe(".a{line-height:24px;}");
+});

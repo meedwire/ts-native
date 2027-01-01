@@ -7,7 +7,7 @@ const text = atob("b2k=");
 const other = btoa("oi");
 const id = crypto.randomUUID();
 const wasm = new WebAssembly.Module(new Uint8Array(1));
-localStorage.setItem("a", "b");
+indexedDB.open("a");
 const fs = require("fs");
 const here = import.meta.url;
 const typo = consolee;

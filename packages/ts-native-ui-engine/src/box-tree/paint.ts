@@ -10,7 +10,7 @@ import {
   cutsColor, FILTER, FL_BACK, FL_BACK_STEPS, FL_COUNT, FL_REACH, FL_STEPS, P_ALPHA, P_BLUR, P_DX, P_DY, P_KIND, STEP_BYTES, STEP_BLUR, STEP_DROP, STEP_MATRIX, filterReach, filterTable, passThrough,
 } from "./filters";
 import { BOX_BORDER, BOX_CONTENT, backgrounds, placeTiles, stepX, stepY, tileH, tileW, tileX, tileY } from "./backgrounds";
-import { HOLE, coverOf, flatOf, paintingStarts, pictures, seePicture, waveCover, waveRoom, type Picture, type PictureCover } from "./pictures";
+import { HOLE, coverOf, fileCover, flatOf, paintingStarts, pictures, seePicture, waveCover, waveRoom, type Picture, type PictureCover } from "./pictures";
 import { MARK, MARK_CLOSE, MARK_OPEN, MARK_SOLID, M_COLOR, M_H, M_INKED, M_KIND, M_U, M_V, M_W, M_X as M_LEFT, M_Y as M_TOP, SMALL_DRAWING } from "../svg/svg-marks";
 import { alignShift, frames, tables } from "./layout";
 import { CIRCLE, FARTHEST, INSET, SHAPE, shapeTable } from "./shapes";
@@ -194,6 +194,28 @@ function readScroll(n: number): void {
     scrolledBars = mem.readI32(scrollers, i * SCROLLER + 12);
     return;
   }
+}
+// How far a node is from being seen along an AXIS (0, or 4 = down) of a page with so much ROOM, in units, through all that scrolls or cuts around it.
+export function awayOf(n: number, root: number, room: number, axis: number): number {
+  let at = 0, end = mem.readI32(n, N_W + axis), away = 0;
+  while (n !== root) {
+    const moved = mem.readI32(n, N_X + axis);
+    at += moved;
+    end += moved;
+    n -= mem.readI32(n, N_UP) * NODE;
+    let wide = room, by = axis === 0 ? pageX : pageY;
+    if (n !== root) {
+      if ((mem.readI32(styleOf(n), S_FLAGS) & (F_PAN_X | F_PAN_Y | F_CLIPS)) === 0) continue;
+      readScroll(n);
+      wide = mem.readI32(n, N_W + axis);
+      by = axis === 0 ? scrolledX : scrolledY;
+    }
+    at -= by;
+    end -= by;
+    if (at > wide) { away += at - wide; at = wide; end = wide; }
+    if (end < 0) { away -= end; at = 0; end = 0; }
+  }
+  return away;
 }
 
 // The last box painted over a point (units), without those that touches go through: the number of its node, 0 = none. The walk is the one
@@ -1251,7 +1273,7 @@ function paintBackground(s: number, look: number, source: number, x: number, y: 
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i]!, picture = layer.picture === 0 ? undefined : pictures[layer.picture];
     // How large a tile is depends on the file.
-    if (picture !== undefined && picture.far) seePicture(picture, Infinity, Infinity);
+    if (picture !== undefined && picture.svg < 0 && picture.box !== Infinity) seePicture(picture, Infinity, Infinity, Infinity);
     if (layer.gradient === 0 && (picture === undefined || picture.state !== 1)) continue;
     cutBox(s, layer.origin, bt, br, bb, bl);
     const left = x + cutL, top = y + cutT;
@@ -1389,27 +1411,44 @@ function paintHole(n: number, s: number, look: number, x: number, y: number, w: 
   mem.writeI32(at, 16, Math.round(bottom) - Math.round(top));
   nativeCount += 1;
 }
+// How many times larger a matrix makes what it takes, along the side it makes the largest.
+export function largerBy(m: number): number {
+  const a = mem.readF32(m, 0), b = mem.readF32(m, 4), c = mem.readF32(m, 8), d = mem.readF32(m, 12);
+  const x = a * a + b * b, y = c * c + d * d;
+  return Math.sqrt(x > y ? x : y);
+}
+// The same, of the boxes painted in a space.
+function spaceLarger(space: number): number {
+  const m = mem.readF32(spaceTable + space * SPACE, S_MATRIX);
+  return m === 0 ? 1 : largerBy(matrixTable + m * MATRIX);
+}
 function paintPicture(s: number, look: number, x: number, y: number, w: number, h: number, space: number): void {
-  const picture = pictures[mem.readI32(s, S_PICTURE)], ink = mem.readI32(s, S_INK);
+  const picture = pictures[mem.readI32(s, S_PICTURE)];
   if (picture === undefined) return;
   let l = edge(x + resolveFixed(mem.readI32(s, S_IL))), t = edge(y + resolveFixed(mem.readI32(s, S_IT))), r = edge(x + w - resolveFixed(mem.readI32(s, S_IR))), b = edge(y + h - resolveFixed(mem.readI32(s, S_IB)));
-  if (picture.far) { const all = mem.readI32(s, S_FIT) === FIT_NONE; seePicture(picture, all ? Infinity : Math.max(0, r - l), all ? Infinity : Math.max(0, b - t)); }
-  if (r <= l || b <= t) return;
-  if (picture.svg >= 0) {
-    const small = r - l <= SMALL_DRAWING && b - t <= SMALL_DRAWING, still = small || mem.readF32(spaceTable + space * SPACE, S_MATRIX) === 0, marks = still ? coverOf(picture, r - l, b - t) : undefined;
-    if (marks !== undefined) { paintDrawing(marks, l, t, ink, (look & L_ROUND) !== 0 ? clippedSpace(s, look, x, y, w, h, space) : space); return; }
+  const wide = r - l, tall = b - t, file = picture.svg < 0, fit = mem.readI32(s, S_FIT);
+  const box = fit === FIT_NONE ? Infinity : wide * 65536 + tall;
+  if (file && (picture.box !== box || (space !== 0 && mem.readF32(spaceTable + space * SPACE, S_MATRIX) !== 0))) {
+    // One of the app is as sharp as its transform makes it large.
+    const k = fit === FIT_NONE ? Infinity : picture.far ? 1 : spaceLarger(space);
+    seePicture(picture, r > l ? wide * k : 0, b > t ? tall * k : 0, box);
   }
-  const cover = flatOf(picture, r - l, b - t, ink);
+  if (r <= l || b <= t) return;
+  if (!file) {
+    const small = wide <= SMALL_DRAWING && tall <= SMALL_DRAWING, still = small || mem.readF32(spaceTable + space * SPACE, S_MATRIX) === 0, marks = still ? coverOf(picture, wide, tall) : undefined;
+    if (marks !== undefined) { paintDrawing(marks, l, t, mem.readI32(s, S_INK), (look & L_ROUND) !== 0 ? clippedSpace(s, look, x, y, w, h, space) : space); return; }
+  }
+  const cover = file ? fileCover(picture) : flatOf(picture, wide, tall, mem.readI32(s, S_INK));
   if (cover === undefined) return;
-  const how = picture.svg >= 0 ? FIT_FILL : mem.readI32(s, S_FIT), rare = rareOf(s), placed = (mem.readI32(rare, RARE_HAS) & HAS_AT) !== 0;
+  const how = file ? fit : FIT_FILL, rare = rareOf(s), placed = (mem.readI32(rare, RARE_HAS) & HAS_AT) !== 0;
   let within = space;
   if (how !== FIT_FILL) {
-    const wide = r - l, tall = b - t, across = wide / picture.width, along = tall / picture.height, own = perUnit * PX, less = across < along ? across : along;
+    const width = picture.width, height = picture.height, across = wide / width, along = tall / height, own = perUnit * PX, less = across < along ? across : along;
     const k = how === FIT_CONTAIN ? less : how === FIT_COVER ? (across > along ? across : along) : how === FIT_NONE || (how === FIT_DOWN && own < less) ? own : less;
-    const free = wide - picture.width * k, over = tall - picture.height * k;
+    const free = wide - width * k, over = tall - height * k;
     l += placed ? resolve(mem.readI32(rare, RARE_AT_X), Math.round(free / perUnit)) * perUnit : free / 2;
     t += placed ? resolve(mem.readI32(rare, RARE_AT_Y), Math.round(over / perUnit)) * perUnit : over / 2;
-    r = l + picture.width * k; b = t + picture.height * k;
+    r = l + width * k; b = t + height * k;
   }
   if ((look & L_ROUND) !== 0 || how === FIT_COVER || how === FIT_NONE || (placed && how !== FIT_FILL)) within = clippedSpace(s, look, x, y, w, h, space);
   const q = newQuad(l, t, r, b, Q_IMAGE | (within << 16));

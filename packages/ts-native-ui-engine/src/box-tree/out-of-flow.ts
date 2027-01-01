@@ -1,9 +1,9 @@
 // Boxes out of the flow, after everything around them has its size, and positions on the page.
 import { mem } from "native:mem";
-import { clipsContents, edgedWidth, naturalHeight, overEnds, prepare, ratioHeight, ratioWidth, resolveTall, settle, settleStyled, shrinkWidth, tables, usedWidth } from "./layout";
+import { widthIn, clipsContents, edgedWidth, naturalHeight, overEnds, prepare, ratioHeight, ratioWidth, resolveTall, settle, settleStyled, tables } from "./layout";
 import {
   A_JUSTIFY_SELF, GRID_JUSTIFY, RARE_GRID, gridTable, rareOf,
-  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, AUTO, B_LETS_OUT, B_OUTSIDE, B_TOP, F_ABSOLUTE, F_TABLE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
+  A_AROUND, A_AUTO, A_CENTER, A_END, A_EVENLY, A_ITEMS, A_JUSTIFY, A_SELF, A_STRETCH, AUTO, B_LETS_OUT, B_OUTSIDE, B_TOP, F_ABSOLUTE, F_TABLE, F_COLUMN, F_FIXED, F_FLEX, F_GRID, F_HOLDS_ABSOLUTE, F_HOLDS_FIXED, F_ATOMIC, F_INLINE, F_NONE, F_REVERSE, F_WRAP_REVERSE,
   F_STICKY, FIT_CONTENT, MARGIN, N_BITS, N_EXTRA, N_H, N_SPAN, N_UP, N_W, N_X, N_Y, NODE, S_BB, S_BL, S_BOTTOM, S_BR, S_BT, S_FLAGS, S_H, S_IB, S_IL, S_IR, S_IT,
   S_LEFT, S_MAX_H, S_MB, S_MIN_H, S_ML, S_MR, S_MT, S_RATIO, S_RIGHT, S_TOP, S_W,
   clampSize, field, marginTable, resolve, resolveFixed, styleOf,
@@ -67,16 +67,19 @@ function placeOutside(root: number, n: number, s: number, flags: number, viewWid
   const ml = resolve(mem.readI32(s, S_ML), width), mr = resolve(mem.readI32(s, S_MR), width), mt = resolve(mem.readI32(s, S_MT), width), mb = resolve(mem.readI32(s, S_MB), width);
   const sides = nonAuto(ml) + nonAuto(mr), ends = nonAuto(mt) + nonAuto(mb), room = width - nonAuto(left) - nonAuto(right) - sides;
   const min = resolveTall(n, s, mem.readI32(s, S_MIN_H), height), max = resolveTall(n, s, mem.readI32(s, S_MAX_H), height), ratio = mem.readF32(s, S_RATIO) > 0;
-  let h = resolveTall(n, s, mem.readI32(s, S_H), height), w = usedWidth(n, mem.readI32(s, S_W), width, room);
+  let h = resolveTall(n, s, mem.readI32(s, S_H), height);
   // Only `auto` goes from one side to the other: `fit-content` is as high as what is in it.
-  const across = h === AUTO && top !== AUTO && bottom !== AUTO, high = h;
+  // An alignment of its own, or being a table, makes it as large as its contents between its sides.
+  const ownX = field(s, A_JUSTIFY_SELF), ownY = field(s, A_SELF);
+  const across = h === AUTO && top !== AUTO && bottom !== AUTO && fills(ownY), held = left !== AUTO && right !== AUTO && fills(ownX) && (flags & F_TABLE) === 0;
   if (across) h = height - top - bottom - ends;
-  if (w === AUTO) {
-    if (left !== AUTO && right !== AUTO) w = room;
-    else if (ratio && h > FIT_CONTENT) w = ratioWidth(s, h);
-    else w = shrinkWidth(n, room);
-  } else if (ratio && high <= FIT_CONTENT && !across) h = ratioHeight(s, w);
-  w = edgedWidth(n, s, w, width, room);
+  // Through a ratio the side its style says gives the other one; when it says none, what is between its sides does, across before down.
+  const byWidth = !ratio || held || !across || resolve(mem.readI32(s, S_W), width) !== AUTO;
+  const w = byWidth ? widthIn(n, s, width, room, height, held) : edgedWidth(n, s, ratioWidth(n, s, clampSize(h, min, max)), width, room);
+  if (ratio && byWidth && (across || h <= FIT_CONTENT)) {
+    h = ratioHeight(n, s, w);
+    if (min === AUTO && !clipsContents(s)) h = Math.max(h, naturalHeight(n, w));
+  }
   if (h <= FIT_CONTENT) {
     const natural = naturalHeight(n, w), fitted = overEnds(n, s, clampSize(natural, min, max));
     h = settle(n, w, fitted === natural ? AUTO : fitted);
@@ -84,27 +87,22 @@ function placeOutside(root: number, n: number, s: number, flags: number, viewWid
     h = overEnds(n, s, clampSize(h, min, max));
     settle(n, w, h);
   }
-  let atX = 0, atY = 0;
-  if (left !== AUTO) {
-    atX = left + nonAuto(ml);
-    if (right !== AUTO && (ml === AUTO || mr === AUTO)) {
-      const free = width - left - right - w - sides;
-      if (free > 0) atX += ml === AUTO ? (mr === AUTO ? free >> 1 : free) : 0;
-    }
-  } else if (right !== AUTO) atX = width - right - w - nonAuto(mr);
-  else atX = x + staticX(n, parent, w, sides) + nonAuto(ml);
-  if (top !== AUTO) {
-    atY = top + nonAuto(mt);
-    if (bottom !== AUTO && (mt === AUTO || mb === AUTO)) {
-      const free = height - top - bottom - h - ends;
-      if (free > 0) atY += mt === AUTO ? (mb === AUTO ? free >> 1 : free) : 0;
-    }
-  } else if (bottom !== AUTO) atY = height - bottom - h - nonAuto(mb);
-  else atY = y + staticY(n, parent, h, ends) + nonAuto(mt);
+  let atX = placedIn(width, left, right, w, ml, mr, ownX), atY = placedIn(height, top, bottom, h, mt, mb, ownY);
+  if (atX === AUTO) atX = x + staticX(n, parent, w, sides) + nonAuto(ml);
+  if (atY === AUTO) atY = y + staticY(n, parent, h, ends) + nonAuto(mt);
   mem.writeI32(n, N_X, atX - x);
   mem.writeI32(n, N_Y, atY - y);
   if (atX - x !== wasX || atY - y !== wasY || w !== wasW || h !== wasH) forgetInk(parent, root);
 }
+// Where a box of SIZE starts along a LENGTH, by what holds it at each end and its margins there; AUTO when nothing does. OWN: its alignment.
+function placedIn(length: number, start: number, end: number, size: number, before: number, after: number, own: number): number {
+  if (start === AUTO) return end === AUTO ? AUTO : length - end - size - nonAuto(after);
+  const at = start + nonAuto(before), free = end === AUTO ? 0 : length - end - size - nonAuto(after) - at;
+  if (free <= 0) return at;
+  if (before === AUTO) return at + (after === AUTO ? free >> 1 : free);
+  return after === AUTO || fills(own) ? at : at + aligned(own, free, false);
+}
+function fills(own: number): boolean { return own === A_AUTO || own === A_STRETCH; }
 function nonAuto(v: number): number { return v === AUTO ? 0 : v; }
 
 // The static position, in the parent. Inside a flex container it is that of an only item.

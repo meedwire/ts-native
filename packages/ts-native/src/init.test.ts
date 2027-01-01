@@ -84,7 +84,7 @@ describe("initProject", () => {
     const root = initProject({ name: "demo_app", template: "app", platforms: ["macos", "windows"], parentDir: scratchParent(), install: false });
 
     expect(readdirSync(root).sort()).toEqual([".gitignore", "README.md", "app.css", "package.json", "ts-native.json", "tsconfig.json", "ui.tsx"]);
-    expect(readJson(resolve(root, "tsconfig.json"))).toEqual({ extends: "@meedwire/ts-native-ui/app.tsconfig.json" });
+    expect(readJson(resolve(root, "tsconfig.json"))).toEqual({ extends: "@meedwire/ts-native-ui/app.tsconfig.json", compilerOptions: { types: ["app", "@meedwire/native-app/globals"] } });
     expect(readFileSync(resolve(root, "ui.tsx"), "utf8")).not.toContain("jsx-runtime");
   });
 

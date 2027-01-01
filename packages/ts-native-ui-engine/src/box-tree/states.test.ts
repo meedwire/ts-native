@@ -6,18 +6,21 @@ import { jsx, signal, type UINode } from "@meedwire/ts-native-ui";
 import { C_PADDING, CascadeValues, entriesFor, loadSheet, matchedRules, putRules } from "./cascade";
 import { clearTree } from "./compose";
 import { TRANSFORM, keepLooksIn, newLooks, transformTable } from "./looks";
+import { useLetterCases } from "./letter-case";
 import { StyleBook, firstStyle } from "./styles";
 import {
   F_ATOMIC, F_INLINE, F_NONE, N_H, N_SPAN, N_STYLE, N_W, N_X, N_Y, NODE, PX, S_FILL, S_FLAGS, S_INK, S_LINES, S_OPACITY, S_PAINT, S_SIZE, S_TRANSFORM, STYLE, styleOf, styleTable,
 } from "./tables";
 import { P_ELEMENT, Tree, addressOf } from "./tree";
 
+useLetterCases();
+
 let seed = 1;
 function random(n: number): number { seed = (seed * 48271) % 2147483647; return seed % n; }
 function pick<T>(options: T[]): T { return options[random(options.length)]!; }
 const classes = ["row", "col", "box", "in", "ib", "ink", "deep", "grow", "bold", "gone"];
 const still = ".row{display:flex;gap:4px}.col{display:flex;flex-direction:column}.box{padding:5px;border:1px solid red}.in{display:inline}.ib{display:inline-block}.grow{flex:1}";
-const pressed = ".ink:active{color:red}.box:active{padding:9px;background:blue}.deep:active .box{border-width:3px}.deep:active>.row{flex-direction:column}.grow:active{flex:3;opacity:.5}.bold:active{font-weight:700;font-size:20px}"
+const pressed = ".ink:active{color:red;text-transform:uppercase}.col:active .in{text-transform:capitalize}.box:active{padding:9px;background:blue}.deep:active .box{border-width:3px}.deep:active>.row{flex-direction:column}.grow:active{flex:3;opacity:.5}.bold:active{font-weight:700;font-size:20px}"
   + ".in:not(.row):not(.col):active{display:block}.gone:not(.row):not(.col):active{display:none}.ib:not(:active){margin:3px}.row:active .in:active{color:green}.deep:active .in:not(.row):not(.col){display:block}";
 const PLACES = ".row:first-child{margin-top:4px}.box:active:last-child{height:40px}";
 const BESIDE = ".box:active + div{padding-left:11px}.deep:active ~ .in .box{color:blue}.ink:active ~ .bold{font-size:22px;width:70px}.row:not(:active) + .col{margin-top:3px}.grow:active + .ib > .box:last-child{display:none}";

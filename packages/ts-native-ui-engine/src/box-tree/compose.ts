@@ -208,6 +208,21 @@ const MADE_BEFORE = madeElement("::before"), MADE_AFTER = madeElement("::after")
 export function madeTextStyle(book: StyleBook, kind: StyleKind, text: string): number {
   return text.length === 0 || (kind.style.flex && onlySpaces(text)) ? book.hiddenStyle() : bareTextStyle(kind.style);
 }
+// The letters of an element that a state gives another `text-transform`, in the apps that have one (`letter-case.ts`). NOTE keeps what the app wrote in
+// a record, MOVE gives what one record says to another, and RECASED redoes the letters of a node and says whether they are others.
+export interface LetterCases {
+  note(t: number, written: string): void;
+  move(from: number, to: number): void;
+  recased(n: number, from: ComputedStyle, to: ComputedStyle): boolean;
+}
+export let letterCases: LetterCases | undefined;
+export function setLetterCases(by: LetterCases): void { letterCases = by; }
+// Puts a text that the app wrote in a record, as `text-transform` shows it.
+export function sayText(t: number, text: string, style: ComputedStyle): void {
+  if (style.letterCase === CASE_NONE) { measureText(t, text, style.face, style.white); return; }
+  if (letterCases !== undefined) letterCases.note(t, text);
+  measureText(t, cased(text, style.letterCase), style.face, style.white);
+}
 export function cased(text: string, how: number): string {
   if (how === CASE_NONE) return text;
   if (how === CASE_UPPER) return text.toUpperCase();
@@ -313,7 +328,7 @@ export class Composer {
   writeContent(at: number, text: string, style: ComputedStyle): void {
     const t = newText();
     mem.writeI32(at, N_TEXT, t);
-    measureText(t, cased(text, style.letterCase), style.face, style.white);
+    sayText(t, text, style);
   }
 
   // The page: the <body>, a block of the width of the viewport around the root of the app. <html> gives it what is inherited and has no box.

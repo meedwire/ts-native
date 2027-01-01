@@ -10,6 +10,14 @@ export interface UIPointerEvent {
   target: UIElement;
   currentTarget: UIElement;
 }
+// The field an event came from, with the text it had at that moment.
+export interface UIFieldTarget extends UIElement { readonly value: string }
+// Something written or chosen in a field: `event.target.value`, as on the web, and `event.value` say the same.
+export interface UIFieldEvent extends UIPointerEvent {
+  value: string;
+  target: UIFieldTarget;
+  currentTarget: UIFieldTarget;
+}
 // Pointer Events of W3C: a finger or the mouse, as it goes. It bubbles, and `currentTarget` says where it is on the way.
 export interface UIPointerInputEvent {
   type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
@@ -101,6 +109,7 @@ export interface UICheckedEvent {
   currentTarget: UICheckedTarget;
 }
 export type UIEventHandler = (event: UIPointerEvent) => unknown;
+export type UIFieldEventHandler = (event: UIFieldEvent) => unknown;
 // A person opened or closed a `<details>`, or a modal `<dialog>` opened or closed.
 export interface UIToggleEvent { type: "toggle"; open: boolean; target: UIElement; currentTarget: UIElement }
 /** Who uses the app asked a modal `<dialog>` to close: Escape, the back of the system, or a click beside it. */

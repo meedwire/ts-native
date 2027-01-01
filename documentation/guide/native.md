@@ -15,7 +15,19 @@ Copiar texto, guardar um segredo, abrir um link e escolher um arquivo já estão
 
 ## Guardar dados
 
-`native-app/storage` guarda na pasta privada do app, no macOS, iOS, Android, Windows e Linux. Mudar uma chave grava só ela. No Linux a pasta é
+Num app, `localStorage` e `sessionStorage` funcionam como no navegador, sem import. O projeto do `init` já vem pronto; num app mais antigo, ponha `native-app` nas dependências e
+`"types": ["app", "@meedwire/native-app/globals"]` no `tsconfig.json`.
+
+```ts
+localStorage.setItem("tema", "escuro");       // já gravado quando a chamada volta
+localStorage.getItem("tema");                 // string | null
+for (let i = 0; i < localStorage.length; i++) console.log(localStorage.key(i));
+```
+
+`localStorage.tema` não compila: use `getItem` e `setItem`. Não há limite de 5 MB nem o evento `storage`, e a chave vazia é recusada. No macOS e no Windows, um serviço em segundo plano roda em outro
+processo e não abre o `localStorage` da janela: ali, use `createKv({ id })` com um id só dele, e fale com a janela por `BroadcastChannel`.
+
+Para mais que textos, `native-app/storage` guarda na pasta privada do app, no macOS, iOS, Android, Windows e Linux. Mudar uma chave grava só ela. No Linux a pasta é
 `$XDG_DATA_HOME/<id>` (ou `~/.local/share/<id>`), e o id é passado na chamada: `openStore("preferencias", "com.empresa.app")`.
 
 ```ts

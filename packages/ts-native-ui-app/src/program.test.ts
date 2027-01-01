@@ -147,6 +147,21 @@ test("a table, a <select> or a list that only a package draws goes in, and a pac
   expect([fields('<input type="date" />'), fields('<><input type="time" /><select /></>'), fields('<input type={"text"} />'), fields('<input type="date" title={new Intl.NumberFormat("pt-BR").format(1)} />')]).toEqual(["true,false,true", "true,false,true", "false,false,false", "true,false,false"]);
 });
 
+test("what redoes the letters goes in for a `text-transform` in the CSS, in a style or in a package", () => {
+  const app = mkdtempSync(join(tmpdir(), "ntui-case-")), kit = join(app, "node_modules/some-kit");
+  mkdirSync(kit, { recursive: true });
+  writeFileSync(join(app, "package.json"), '{ "dependencies": { "some-kit": "*" } }');
+  writeFileSync(join(kit, "package.json"), '{ "name": "some-kit", "main": "./index.tsx", "peerDependencies": { "@meedwire/ts-native-ui": "*" } }');
+  const goesIn = (css: string, style = "", ofKit = ""): boolean => {
+    writeFileSync(join(app, "app.css"), css);
+    writeFileSync(join(kit, "index.tsx"), `export function Kit() { return <p style={{ ${ofKit} }} />; }`);
+    writeFileSync(join(app, "ui.tsx"), `import "./app.css";\nimport { Kit } from "some-kit";\nexport default function App() { return <p style={{ ${style} }}><Kit /></p>; }`);
+    const [program] = createProgram({ entryPath: join(app, "ui.tsx"), compilerOptions: {}, projectRoot: root, artifactMode: "shared", platform: "darwin", env: {} });
+    return program!.source.includes("  useLetterCases();") && program!.source.includes("import { useLetterCases }");
+  };
+  expect([goesIn("p:active{text-transform:uppercase}"), goesIn("", 'textTransform: "uppercase"'), goesIn("", "", 'textTransform: "uppercase"'), goesIn("p:active{color:red}")]).toEqual([true, true, true, false]);
+});
+
 test("the service worker of the web opens the app with no window only where the package that gives it is there", () => {
   const app = mkdtempSync(join(tmpdir(), "ntui-unseen-"));
   writeFileSync(join(app, "ui.tsx"), 'void navigator.serviceWorker.ready;\nexport default function App() { return <p />; }');

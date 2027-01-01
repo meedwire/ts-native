@@ -21,13 +21,21 @@ function checkWord(scratch: string, shift: number, fail: string): string[] {
 }
 
 /** Changes rax, r11 and xmm15 only: r10 may hold the call info of the general version. */
-export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness | null, symbols: Symbols): string[] {
+export function emitEntry(fn: NumericFunction, prefix: string, lane: string, other: Elsewhere, abi: F64FunctionAbi | undefined, ready: Readiness, symbols: Symbols): string[] {
   const out: string[] = [], fail = `.L_num_${prefix}_general`, { generalArguments } = X86_64_REGISTERS;
   let label = 0;
   const fresh = (): string => { label += 1; return `.L_num_${prefix}_e${label}`; };
   const start = `.L_num_${prefix}_start`;
   if (other.kind === "words") out.push(`${start}:`);
-  if (ready) out.push(`cmpq $${ready.count}, ${ready.label}(%rip)`, `jne ${fail}`);
+  if (ready.published) out.push(`cmpq $${ready.published.count}, ${ready.published.label}(%rip)`, `jne ${fail}`);
+  for (const slot of ready.guarded) {
+    const heap = fresh(), done = fresh();
+    // An integer as wide as a word, a number in the heap, or one of the special numbers.
+    out.push(
+      `movq ${slot}(%rip), %rax`, "testb $1, %al", `je ${heap}`, ...checkWord("%rax", TAG_SHIFT, fail), `jmp ${done}`,
+      `${heap}:`, "testb $7, %al", `jne ${done}`, "testq %rax, %rax", `je ${done}`, `cmpq $${KIND_NUMBER}, (%rax)`, `jne ${fail}`, `${done}:`,
+    );
+  }
   const real = (i: number): number => abi?.fpParams.indexOf(i) ?? -1;
   /** The register of an argument that is a Value. */
   const value = (i: number): string => {
@@ -88,7 +96,7 @@ export function emitEntry(fn: NumericFunction, prefix: string, lane: string, oth
     out.push("popq %rbp", "ret");
   }
   // Nothing was checked, so nothing comes here.
-  if (fn.params.length === 0 && !ready) return out;
+  if (fn.params.length === 0 && !ready.published && ready.guarded.length === 0) return out;
   out.push(`${fail}:`);
   if (other.kind === "words") out.push(`movl $${fn.params.length}, %eax`, `leaq ${start}(%rip), %r11`);
   out.push(`jmp ${other.label}`);

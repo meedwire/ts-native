@@ -38,7 +38,9 @@ ele em 1. A redução e a ampliação já desfocam: o sigma do pequeno é `sqrt(
    o grupo tem uma cor só, ela é aplicada nos quads pelo processador, sem camada. Onde uma função corta o valor, começa outra matriz.
 5. **Nada disso existe sem filtro.** O programa da GPU dos filtros é outro módulo, criado no primeiro quadro que tem um. As texturas voltam no primeiro quadro sem filtro; com
    filtro na tela, as que ficam 30 quadros sem uso.
-6. **O que não mudou não se refaz.** O conteúdo de cada região tem uma soma; igual à do quadro anterior, o resultado fica.
+6. **O que não mudou não se refaz, também quando anda.** O conteúdo de cada região tem uma soma de 64 bits, com as posições contadas do canto da região; uma região do quadro anterior com a mesma
+   soma cede a figura, esteja onde estiver na tela e na ordem das regiões. Ao rolar, só se refaz o que entra, o que a borda corta e o `backdrop-filter` com algo passando por baixo.
+   Um recorte ou um fundo liso que cobre a região inteira conta como se acabasse logo depois dela: para onde vai o resto não muda o que se vê.
 
 ## O que se mediu depois de pronto
 

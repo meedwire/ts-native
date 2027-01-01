@@ -4,7 +4,7 @@
 import "native:string";
 import { Date } from "native:date";
 import { mem } from "native:mem";
-import { attributeOn, attributeText, fieldHandler, type UIElement, type UINode } from "@meedwire/ts-native-ui";
+import { attributeOn, attributeText, fieldEvent, fieldHandler, type UIElement, type UINode } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { SELECTOR_STATE_OPEN, type SelectorNode } from "@meedwire/ts-native-ui-css";
 import { addMonths, dayNumber, dayOfMonth, dayText, daysInMonth, LAST_YEAR, monthOf, NO_DAY, NO_TIME, padded, parseDay, parseTime, timeText, weekdayOf, yearOf } from "./calendar";
@@ -112,8 +112,9 @@ function today(): number { const now = new Date(); return dayNumber(now.getFullY
 
 // The calendar and the clock: what each part of them is, is its tag, that only the sheet below knows.
 const ICON_DATE = "M2 3h12v11H2zM2 6h12M5 1.5V4M11 1.5V4", ICON_TIME = "M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM8 5v3.5l2.5 1.5";
-function icon(path: string): UINode {
-  return jsx("date-icon", { children: jsx("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.5", children: jsx("path", { d: path }) }) });
+function icon(clock: boolean): UINode {
+  const path = clock ? ICON_TIME : ICON_DATE;
+  return jsx(clock ? "date-icon-clock" : "date-icon", { children: jsx("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.5", children: jsx("path", { d: path }) }) });
 }
 // The row of the parts of a field, `lit` the one that has the focus, -1 none. As in Chrome the field is as wide as the widest it can show, not as
 // wide as what it shows: that is written, unseen, and the parts over it.
@@ -123,7 +124,7 @@ function row(clock: boolean, lit: number): UINode {
   for (let i = 0; i < kinds.length; i++) {
     const kind = kinds[i]!, mark = kind === HALF ? " " : clock ? ":" : between;
     if (i > 0) { said.push(jsx("date-sep", { children: mark })); widest += mark; }
-    widest += kind === YEAR ? yearHint : kind === MONTH ? "mm" : kind === DAY ? "dd" : kind === HALF ? pm : "00";
+    widest += kind === YEAR ? "000000" : kind === MONTH ? "mm" : kind === DAY ? "dd" : kind === HALF ? pm : "00";
     let text = "";
     if (kind === YEAR) text = p0 < 0 ? yearHint : padded(p0, 4);
     else if (kind === MONTH) text = p1 < 0 ? "mm" : padded(p1, 2);
@@ -133,8 +134,8 @@ function row(clock: boolean, lit: number): UINode {
     else text = p2 < 0 ? "--" : p2 === 0 ? am : pm;
     said.push(jsx(i === lit ? "date-part-lit" : "date-part", { children: text }));
   }
-  const box = jsx("date-box", { children: [jsx(clock ? "date-ghost-clock" : "date-ghost", { children: widest }), jsx("date-said", { children: said })] });
-  return jsx("date-row", { children: [box, icon(clock ? ICON_TIME : ICON_DATE)] });
+  const box = jsx("date-box", { children: [jsx(kinds.length === 2 ? "date-ghost-two" : "date-ghost", { children: widest }), jsx("date-said", { children: said })] });
+  return jsx("date-row", { children: [box, icon(clock)] });
 }
 // The month of `lit` on a calendar: two buttons and its name, the week days and six weeks.
 function calendar(e: UIElement, lit: number, chosen: number): UINode {
@@ -353,8 +354,8 @@ class Dates extends Selects {
     this.refresh(place);
     if (value === before) return;
     const input = fieldHandler(e, "onInput"), change = fieldHandler(e, "onChange");
-    if (input !== undefined) this.screen.tellApp(() => input({ type: "input", value, x: 0, y: 0, target: e, currentTarget: e }));
-    if (change !== undefined) this.screen.tellApp(() => change({ type: "change", value, x: 0, y: 0, target: e, currentTarget: e }));
+    if (input !== undefined) this.screen.tellApp(() => input(fieldEvent("input", value, e)));
+    if (change !== undefined) this.screen.tellApp(() => change(fieldEvent("change", value, e)));
     this.screen.settle();
     // A field whose value the app holds shows that one.
     const now = this.active ?? this.open;
@@ -554,16 +555,17 @@ const DATE_STYLES: string[] = [
   // Not the looks of a text field: as wide as what it shows.
   " date-field ", "display:inline-flex;align-items:center;font-family:monospace;color:#000000;font-size:13.333333333333334px;padding:0 0 0 1px;border:2px inset #767676;background-color:white",
   " date-popup ", "display:block;position:absolute;color:#000000;font-family:system-ui;font-size:13.333px;font-weight:400;font-style:normal;line-height:normal;text-align:center;letter-spacing:normal;text-transform:none;white-space:nowrap",
-  " date-row ", "display:flex;align-items:center;flex-grow:1;padding:1px 0;white-space:pre",
+  " date-row ", "display:flex;align-items:center;flex-grow:1;white-space:pre",
   " date-part date-part-lit date-sep ", "display:block",
-  " date-box ", "display:block;position:relative;flex-grow:1",
-  // The room of the fields of a date and of a time, as Chrome measures it.
-  " date-ghost date-ghost-clock ", "display:block;visibility:hidden;padding:0 3.7px",
-  " date-ghost-clock ", "padding:0 0.3px",
-  " date-said ", "display:flex;position:absolute;left:0;top:0",
+  " date-box ", "display:block;position:relative;flex-grow:1;padding:1px 0",
+  // The room of three fields and of two: 1px on each side of every one, and a year of six digits, as Chrome has them.
+  " date-ghost date-ghost-two ", "display:block;visibility:hidden;padding:0 3px",
+  " date-ghost-two ", "padding:0 2px",
+  " date-said ", "display:flex;position:absolute;left:0;top:1px",
   " date-part date-part-lit ", "padding:0 1px",
   " date-part-lit ", "background-color:#b4d5fe;color:#000000",
-  " date-icon ", "display:block;width:1.2em;height:1.2em;margin-left:1.2em;flex-shrink:0;pointer-events:none",
+  " date-icon date-icon-clock ", "display:block;width:1em;height:1em;padding:2px;flex-shrink:0;pointer-events:none",
+  " date-icon-clock ", "width:1.05em;height:1.05em;padding:3px;margin-left:8px",
   " date-month date-clock ", "background-color:#ffffff;box-shadow:0 0 0 1px #c8c8c8,0 4px 10px rgba(0,0,0,0.2);padding:6px;border-radius:2px;overflow:hidden;overscroll-behavior:contain",
   " date-month ", "display:grid;grid-template-columns:28px 28px 28px 28px 28px 28px 28px",
   " date-title ", "display:block;grid-column:span 5;font-weight:700;padding:4px 0",

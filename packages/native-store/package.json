@@ -1,6 +1,6 @@
 {
   "name": "@meedwire/native-store",
-  "version": "0.0.9-beta",
+  "version": "0.0.10-beta",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -23,6 +23,9 @@
     "./same": "./src/same.ts",
     "./shallow": "./src/shallow.ts",
     "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@meedwire/native-app": "workspace:*"
   },
   "files": [
     "src",

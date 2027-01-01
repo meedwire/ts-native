@@ -23,8 +23,16 @@ function flatten(style: StyleProp): InlineStyle {
   return whole;
 }
 function composeStyles(first: StyleProp, second: StyleProp): StyleProp { return !first ? second : !second ? first : [first, second]; }
+// The number of `lineHeight` is of pixels in React Native; in the `style` of an element it is of times the letters.
+function inPixels(style: InlineStyle): InlineStyle {
+  const line = style.lineHeight, hover = style[":hover"], active = style[":active"];
+  let own = typeof line === "number" ? over(style, { lineHeight: line + "px" }) : style;
+  if (hover !== undefined && typeof hover.lineHeight === "number") own = over(own, { ":hover": inPixels(hover) });
+  if (active !== undefined && typeof active.lineHeight === "number") own = over(own, { ":active": inPixels(active) });
+  return own;
+}
 // The style that an element gets: what is one already goes as it is.
-export function styleOfProp(style: StyleProp): InlineStyle | undefined { return style === undefined || style === null || style === false ? undefined : isList(style) ? flatten(style) : style; }
+export function styleOfProp(style: StyleProp): InlineStyle | undefined { return style === undefined || style === null || style === false ? undefined : inPixels(isList(style) ? flatten(style) : style); }
 
 const absoluteFill: InlineStyle = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
 export const StyleSheet = { create, flatten, compose: composeStyles, absoluteFill, absoluteFillObject: absoluteFill, hairlineWidth: 1 };

@@ -58,3 +58,12 @@ test("guarded boolean can change across a call without disabling a shadowed cons
     initializer: { kind: "Identifier", name: "active" },
   });
 });
+
+test("a number constant of another module is the number, and what that module changes is still read", () => {
+  const input = prepare(resolve("fixtures/checks/language/imported_constants.ts"));
+  const { statements } = optimizeProgram({ ...input, optLevel: "O2" });
+  const after = JSON.stringify(statements.find(s => s.kind === "function" && s.name === "after"), (key, value) => key === "loc" ? undefined : value);
+  expect(after).not.toContain("EIGHT");
+  expect(after).not.toContain("LOW");
+  expect(statements.find(s => s.kind === "decl" && s.name === "before")).toMatchObject({ initializer: { kind: "Identifier", name: "turns" } });
+});

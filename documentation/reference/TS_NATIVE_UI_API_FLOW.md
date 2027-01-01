@@ -117,7 +117,7 @@ elemento comum não tem lugar.
 3. **Medir texto** (`text.ts`). Uma vez por conteúdo e fonte, em unidades da fonte. Mudar largura, tamanho ou alinhamento não relê caracteres.
 4. **Layout** (`layout.ts`, `out-of-flow.ts`). Blocos, linhas e flex em uma passada; depois os absolutos e fixos. `F_PLAIN_LINE` e
    `F_PLAIN_ITEM` marcam a linha flex comum e a levam pelo caminho curto (`plainFlex`).
-   Tabela (`F_TABLE`) é de `table-layout.ts`, que só entra no app que mostra uma: `useTables` o liga ao layout (`setTables`) e ao estilo (`setParts`). Do mesmo jeito entram a lista do `<select>` e do `<datalist>` (`useSelects`) e os números das listas (`useLists`): o programa do app os chama conforme o que as páginas citam.
+   Tabela (`F_TABLE`) é de `table-layout.ts`, que só entra no app que mostra uma: `useTables` o liga ao layout (`setTables`) e ao estilo (`setParts`). Do mesmo jeito entram a lista do `<select>` e do `<datalist>` (`useSelects`) os números das listas (`useLists`) e as letras que um estado muda com `text-transform` (`useLetterCases`): o programa do app os chama conforme o que as páginas citam.
    Com `border-collapse: collapse`, `table-borders.ts` diz antes das larguras quem vence em cada aresta; a célula veste metade delas enquanto é medida e a tabela as pinta por cima das células.
 
 ## 6. Mudar um estado
@@ -212,7 +212,7 @@ o que é deslocado por `transform` voltam ao recorte redondo (`roundOf`).
 só passa pela matriz no processador, e o quad sai já filtrado; uma imagem sozinha leva a matriz para o programa dela. O resto vira uma região
 (`PATCH`): o retângulo do aparelho que a caixa cobre depois dos recortes, com a folga do desfoque no caso de `filter`. `quad-filters.ts` pinta
 numa textura os quads do grupo, ou os que estão atrás da caixa, passa pelos passos e entrega a um quad só (`Q_PATCH`), que recorta e aplica
-`opacity`. O passe da tela não é interrompido. Região cujo conteúdo é o do quadro anterior não é refeita; sem filtro na tela não há textura,
+`opacity`. O passe da tela não é interrompido. Região com o mesmo conteúdo de uma do quadro anterior não é refeita, também quando ela anda na tela, como ao rolar; sem filtro na tela não há textura,
 passe nem programa a mais. Qualquer valor diferente de `none` faz da caixa um contexto de empilhamento e o bloco que contém o que é `fixed` e
 `absolute`. Fora: `url()`. Por que assim, custos e limites: `UI_FILTERS_DECISION.md`.
 

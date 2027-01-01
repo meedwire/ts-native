@@ -1,6 +1,6 @@
 import type { InlineStyle } from "./inline-style.ts";
 import type {
-  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UICloseHandler, UIToggleHandler, UITransitionEventHandler,
+  UIAnimationEventHandler, UICheckedEventHandler, UIEventHandler, UIFieldEventHandler, UIImageEventHandler, UILayoutEventHandler, UIPointerInputHandler, UIScrollEventHandler, UICloseHandler, UIToggleHandler, UITransitionEventHandler,
 } from "./events.ts";
 import type { UINode } from "./nodes.ts";
 import type { ReactiveScalar, Signal } from "./signals.ts";
@@ -86,7 +86,7 @@ export interface UIKeyboardAttributes {
   spellCheck?: boolean;
 }
 
-/** `<input>`: campo de texto. `onInput` a cada mudanca; `onChange` ao perder o foco mudado. */
+/** `<input>`: campo de texto. `onInput` a cada mudanca; `onChange` ao perder o foco mudado. O texto vem em `event.target.value`. */
 export interface UIInputAttributes extends UIBaseAttributes, UIKeyboardAttributes {
   placeholder?: UIScalarProp;
   /** O texto com que o campo começa, quando não há `value`. */
@@ -104,10 +104,10 @@ export interface UIInputAttributes extends UIBaseAttributes, UIKeyboardAttribute
   pattern?: UIRefused<"pattern is not checked: test the value with a RegExp in onInput or onChange">;
   readOnly?: boolean;
   disabled?: boolean;
-  onInput?: UIEventHandler;
-  onChange?: UIEventHandler;
+  onInput?: UIFieldEventHandler;
+  onChange?: UIFieldEventHandler;
   /** Enter neste campo. Para o formulario inteiro, `onSubmit` no `<form>`. */
-  onSubmit?: UIEventHandler;
+  onSubmit?: UIFieldEventHandler;
 }
 
 /**
@@ -124,19 +124,19 @@ export interface UITextAreaAttributes extends UIBaseAttributes, UIKeyboardAttrib
   required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
   readOnly?: boolean;
   disabled?: boolean;
-  onInput?: UIEventHandler;
-  onChange?: UIEventHandler;
+  onInput?: UIFieldEventHandler;
+  onChange?: UIFieldEventHandler;
 }
 
 /**
  * `<select>`: mostra a opcao escolhida e abre a lista das `<option>`, por cima da pagina. `value` e controlado como o do `<input>`; sem ele a
- * escolha comeca em `defaultValue`, na `<option selected>` ou na primeira. `onInput` e `onChange` quando a pessoa escolhe outra, com `event.value`.
+ * escolha comeca em `defaultValue`, na `<option selected>` ou na primeira. `onInput` e `onChange` quando a pessoa escolhe outra, com `event.target.value`.
  */
 export interface UISelectAttributes extends UIBaseAttributes {
   defaultValue?: UIScalarProp;
   disabled?: boolean;
-  onInput?: UIEventHandler;
-  onChange?: UIEventHandler;
+  onInput?: UIFieldEventHandler;
+  onChange?: UIFieldEventHandler;
   multiple?: UIRefused<"one option is chosen at a time: use a list of checkboxes">;
   size?: UIRefused<"a <select> is one line: use a list of buttons for a list that stays open">;
   required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
@@ -176,7 +176,7 @@ export interface UICheckableAttributes extends UIBaseAttributes {
 
 /**
  * `<input type="date">` e `type="time"`: escreve-se parte por parte, no formato do idioma, ou escolhe-se no calendário e na lista de horas. O valor,
- * `min` e `max` são os da norma: `AAAA-MM-DD` e `HH:MM`. `onInput` e `onChange` quando o valor muda, com `event.value`.
+ * `min` e `max` são os da norma: `AAAA-MM-DD` e `HH:MM`. `onInput` e `onChange` quando o valor muda, com `event.target.value`.
  */
 export interface UIDateInputAttributes extends UIBaseAttributes {
   type: "date" | "time";
@@ -188,8 +188,8 @@ export interface UIDateInputAttributes extends UIBaseAttributes {
   required?: UIRefused<"required is not checked: test the value before sending, in onSubmit">;
   readOnly?: boolean;
   disabled?: boolean;
-  onInput?: UIEventHandler;
-  onChange?: UIEventHandler;
+  onInput?: UIFieldEventHandler;
+  onChange?: UIFieldEventHandler;
 }
 
 /** `<label>`: encaminha o clique ao controle de `htmlFor` (um id) ou ao primeiro controle aninhado. */

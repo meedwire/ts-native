@@ -199,6 +199,11 @@ plugin({
   },
 });
 
+// `localStorage` e `sessionStorage` do `native-app`, os dois em memoria: aqui nao ha app, nem pasta dele. Vale para o nome solto de uma pagina e para quem importa.
+const { SessionStorage, sessionStorage } = await import(resolve(PACKAGES, "@meedwire/native-app/src/session-storage.ts")), localStorage = new SessionStorage();
+Object.assign(globalThis, { localStorage, sessionStorage });
+plugin({ name: "ts-native-ui-bun-web-storage", setup(build) { build.module("@meedwire/native-app/local-storage", () => ({ exports: { localStorage }, loader: "object" })); } });
+
 // Cada pacote do motor vira modulo virtual PELO NOME (nao ha link de workspace para todos e o `onResolve` do Bun nao pega nome nu).
 // Registrar um a um, na ordem, e o que deixa o proximo importar o anterior pelo nome.
 let jsxRuntime: Record<string, unknown> = {};

@@ -112,7 +112,11 @@ const APP_CSS = `/* Fonte do sistema: sem @font-face, sem asset de fonte para em
 `;
 
 // Tudo o que um app precisa (JSX, tipos, CSS) vem daqui.
-const TSCONFIG_JSON = `{ "extends": "@meedwire/ts-native-ui/app.tsconfig.json" }
+// `native-app/globals`: `localStorage` e `sessionStorage` para o editor.
+const TSCONFIG_JSON = `{
+  "extends": "@meedwire/ts-native-ui/app.tsconfig.json",
+  "compilerOptions": { "types": ["app", "@meedwire/native-app/globals"] }
+}
 `;
 
 const GITIGNORE = `node_modules/
@@ -160,6 +164,7 @@ Um objeto alterado no lugar e o mesmo objeto, e a tela nao fica sabendo.
 O \`ts-native.json\` diz como cada sistema apresenta o app: \`title\` (o nome sob o
 icone), \`id\` (\`com.empresa.app\`), \`version\` e \`icon\` (um PNG quadrado, de 1024
 pixels, ou um por sistema: \`{ "default": "icon.png", "windows": "outro.png" }\`).
+O que o app guarda: \`localStorage\` e \`sessionStorage\`, como no navegador.
 Area de transferencia: \`native-clipboard\`. Segredos:
 \`native-secrets\`. Escolher arquivos: \`native-file-picker\`. Links e sair do
 app: \`native-app\`.
@@ -191,7 +196,7 @@ export const appTemplate: ProjectTemplate = {
     };
   },
   dependencies(ctx) {
-    return { "@meedwire/ts-native-ui": ctx.dependencyOn("@meedwire/ts-native-ui"), "@meedwire/ts-native-ui-app": ctx.dependencyOn("@meedwire/ts-native-ui-app") };
+    return { "@meedwire/native-app": ctx.dependencyOn("@meedwire/native-app"), "@meedwire/ts-native-ui": ctx.dependencyOn("@meedwire/ts-native-ui"), "@meedwire/ts-native-ui-app": ctx.dependencyOn("@meedwire/ts-native-ui-app") };
   },
   devDependencies() {
     // Para o editor e o `bunx tsc`. `@meedwire/ts-native` quem acrescenta e o `init`.
