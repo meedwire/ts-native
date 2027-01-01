@@ -8878,3 +8878,12 @@ Página de 2880×1740 para 1600×966, `-O2`, no Mac M1, as duas versões no mesm
 
 Não provado ainda no Windows nem no Android com a versão nova. **Limite achado no caminho:** com `Int32Array` e índice no lugar de `native:mem`, o mesmo
 codificador fica em 600 ms, e `tabela[i] ?? 0` tira a função inteira da pista numérica ("expression NullishCoalescing").
+
+## 819) Trocar de classe deixava o elemento desenhado no lugar antigo · 2027-01-01 (CORRIGIDO)
+
+**Visto:** um menu com `leaveClassName` abre para cima, `onLayout` diz o tamanho e, no mesmo quadro, ele passa a abrir para baixo. Aparecia em cima, fora do
+lugar, e só depois embaixo.
+**Causa:** quem decide quem saiu da árvore comparava também a classe. O menu com a classe nova era "outro", o antigo ganhava a animação de saída e ficava na tela
+por cima do novo, que ainda entrava. A passagem de estado (rolagem, animação) já sabia que era o mesmo.
+**Correção:** a saída usa a mesma resposta (`Tree.goesOn`): quem ficou no lugar, com o mesmo `leaveClassName`, e não estava ao lado antes, é o mesmo elemento.
+Testes: `small-cases.test.ts` e a fixture `ts_native_ui_scene_leave_animation`.

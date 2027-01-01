@@ -876,6 +876,7 @@ export class Tree {
       if (place.kept || place.kind !== P_ELEMENT || place.node < end || !isElement(source) || source.props.leaveClassName === undefined) continue;
       const n = addressOf(place.node), again = place.element === undefined;
       if ((again && this.leaving.indexOf(place) < 0) || !mayStay(n) || this.fresh.some((now) => now.kind === P_ELEMENT && now.element !== undefined && sameElement(now.element, source))) continue;
+      if (this.goesOn(i, had, source)) continue;
       const to = twinOf(n - mem.readI32(n, N_UP) * NODE, parent, first, fresh, nodeEnd());
       if (to === 0) continue;
       const count = mem.readI32(n, N_SPAN), kept = scratchTake(count * (NODE + 4)), places: Place[] = [];
@@ -889,6 +890,11 @@ export class Tree {
     }
     // The last one first: where the others go does not move.
     return out.length < 2 ? out : out.sort((a, b) => b.parent - a.parent);
+  }
+  // Whether an element is still there with another class: what took its place leaves in the same way, and is not one that was there beside it.
+  private goesOn(i: number, had: Place[], source: UIElement): boolean {
+    const now = this.fresh[this.twinIn(i, had, this.fresh, [])]?.element;
+    return now !== undefined && leaveClassOf(now) === leaveClassOf(source) && !had.some((other, k) => k !== i && other.element !== undefined && sameElement(other.element, now));
   }
   // What goes on of a place whose element left: how it looks. The signals and the handlers do not.
   shadow(old: Place): Place {

@@ -1,12 +1,17 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.12-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.13-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.12-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.13-beta init meu-app --template app
 ```
+
+## 0.0.13-beta · 2027-01-01
+
+- **Corrigido na UI:** um elemento com `leaveClassName` que só trocava de classe ficava também desenhado no lugar antigo, até a animação de saída acabar. Era o menu que aparecia fora do lugar por um instante ao
+  abrir, quando o app escolhe o lado dele por `onLayout`.
 
 ## 0.0.12-beta · 2027-01-01
 

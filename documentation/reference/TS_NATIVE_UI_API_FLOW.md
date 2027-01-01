@@ -176,7 +176,7 @@ Regras que valem para quem escreve o app:
 - `display: none` não anima; ao aparecer, a animação começa do zero.
 - O elemento refeito no meio ou depois da animação vai ao instante que a pessoa vê junto com o layout (`Tree.catchUp`), sem esperar o próximo quadro: um clique pode chegar antes dele.
 - `style` no elemento aceita função com parênteses fechados (`transform`, `cubic-bezier()`, `calc()`); `url(` e comentário são recusados.
-- `leaveClassName` (`leaving.ts`): o elemento `absolute` ou `fixed` que saiu da árvore, sem outro igual no lugar, ganha essa classe e fica na tela até a animação ou transição acabar. O lugar dele não tem elemento: não recebe toque, não é achado por `id` e os sinais já pararam. Se nada se move, ou se ele não aparece (`display: none`), sai na hora. Elemento no fluxo sai na hora, porque seguraria o lugar dos vizinhos.
+- `leaveClassName` (`leaving.ts`): o elemento `absolute` ou `fixed` que saiu da árvore, sem outro igual no lugar, ganha essa classe e fica na tela até a animação ou transição acabar. O lugar dele não tem elemento: não recebe toque, não é achado por `id` e os sinais já pararam. Se nada se move, ou se ele não aparece (`display: none`), sai na hora. Elemento no fluxo sai na hora, porque seguraria o lugar dos vizinhos. Trocar de classe não é sair: quem continua no mesmo lugar, com o mesmo `leaveClassName`, só muda de classe (`Tree.goesOn`).
 - A animação que um estado ou uma classe liga começa no próximo quadro, não no último que houve.
 - `onTransition*` e `onAnimation*` são avisados depois do quadro que mostra o valor.
 

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { parse } from "@meedwire/ts-native-ui-css";
+import { signal } from "@meedwire/ts-native-ui";
 import { jsx } from "@meedwire/ts-native-ui/jsx-runtime";
 import { fontExtraAdvanceSlot } from "@meedwire/ts-native-ui-engine/text/translit";
 import { ScenePage } from "./scene-page";
@@ -49,4 +50,39 @@ test("the stroke-width attribute of a path sets the width of its line", () => {
   let dark = 0;
   for (let y = 0; y < 240; y++) if ((pixels[(y * 240 + 120) * 4] ?? 255) < 128) dark++;
   expect(dark).toBe(20);
+});
+
+// What is red at the left edge, in rows of 20 px.
+const red = (page: ScenePage): number[] => {
+  const pixels = page.pixels();
+  return [0, 20, 40, 60, 80, 100, 120].filter((y) => (pixels[((y + 10) * 200 + 5) * 4] ?? 0) > 100 && (pixels[((y + 10) * 200 + 5) * 4 + 1] ?? 255) < 100);
+};
+const LEAVING = "@keyframes in { from { opacity: 0.8; } to { opacity: 1; } } @keyframes out { from { opacity: 1; } to { opacity: 0.8; } } .out { animation: out 500ms both; } ";
+
+test("a menu that turns to the other side in the frame it opens in is drawn only there", () => {
+  const open = signal(false), tall = signal(0);
+  const Menu = () => jsx("div", { className: "a", children: [
+    open.get() ? jsx("div", { className: "back", onLayout: (event: { height: number }) => tall.set(event.height) }) : null,
+    open.get() ? jsx("div", { className: tall.get() === 0 ? "m up" : "m", leaveClassName: "out" }) : null,
+  ] });
+  const page = new ScenePage(jsx("div", { className: "page", children: jsx(Menu, {}) }), parse(LEAVING + `.page { padding-top: 60px; height: 80px; background: #ffffff; } .a { position: relative; height: 20px; }
+    .back { position: fixed; top: 0; left: 0; right: 0; bottom: 0; } .m { position: absolute; top: 100%; width: 40px; height: 20px; background: #ff0000; animation: in 160ms; } .up { top: auto; bottom: 100%; }`), 200, 140, 1, {});
+  open.set(true);
+  for (const _ of [1, 2, 3]) { page.wait(16); expect(red(page)).toEqual([80]); }
+  open.set(false);
+  page.wait(100);
+  expect(red(page)).toEqual([80]);
+  page.wait(600);
+  expect(red(page)).toEqual([]);
+});
+
+test("a notice that leaves while another one arrives still has its way out", () => {
+  const shown = signal(["one", "two"]);
+  const Notices = () => jsx("div", { children: shown.get().map((name) => jsx("div", { className: "n " + name, leaveClassName: "out" })) });
+  const page = new ScenePage(jsx(Notices, {}), parse(LEAVING + ".n { position: absolute; left: 0; width: 40px; height: 20px; background: #ff0000; } .one { top: 0; } .two { top: 40px; } .three { top: 80px; }"), 200, 140, 1, {});
+  shown.set(["two", "three"]);
+  page.wait(100);
+  expect(red(page)).toEqual([0, 40, 80]);
+  page.wait(600);
+  expect(red(page)).toEqual([40, 80]);
 });
