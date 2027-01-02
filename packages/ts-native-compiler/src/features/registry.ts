@@ -58,6 +58,7 @@ import { nativeTypedArrayFeature } from "./typedarray/index.ts";
 import { nativeRegExpFeature } from "./regexp/index.ts";
 import { nativeDateFeature } from "./date/index.ts";
 import { nativeIntlFeature } from "./intl/index.ts";
+import { nativeBuiltinMethodsFeature } from "./builtin-methods/index.ts";
 
 export {
   nativeAsyncFeature,
@@ -115,6 +116,7 @@ export {
   nativeRegExpFeature,
   nativeDateFeature,
   nativeIntlFeature,
+  nativeBuiltinMethodsFeature,
 };
 
 /** What the hosts of a library look up by name in the runtime of any feature. */
@@ -178,4 +180,5 @@ export const featureRegistry = [
   nativeProcessFeature, // after async and timers: replaces their end of main with the event loop
   nativeIntlFeature,
   nativeDateFeature,    // after every feature whose runtime answers with a Date (fs, tls, crypto)
+  nativeBuiltinMethodsFeature, // what the pass of each type left as a call of a property
 ] as const;

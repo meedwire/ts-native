@@ -370,6 +370,11 @@ export interface IRCall {
   typedElement?: TypedElementKind;
   /** The function branch of a `new` whose class the emitter could not see: called as before. */
   dynamicNew?: boolean;
+  /**
+   * `value.method(...)` of a type that a Date, a list or a text fits (`{ getDate(): number }`): these keep no method, so the property is not there. When what
+   * was read is no function, `test(value)` says whether it is one of them, and `call(value, ...args)` is the answer (features/builtin-methods).
+   */
+  builtin?: { test: IRIdentifier; call: IRIdentifier };
   /** `new` of a value that is not a class's name (an option, a return value): classes keep `__construct` for it. */
   dynamicTarget?: boolean;
   /** `__ntsc_layout_is_native<T>(v)`: T's shape, set by resolve-typed-layout-pass. */

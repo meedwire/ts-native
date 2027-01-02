@@ -180,7 +180,7 @@ function estimateExprLocalSlots(expr: IRNode | undefined, scope: PlanningScope):
       if ("typedElement" in maybeNode || keepsOperands(maybeNode.callee)) total += maybeNode.args.length === 4 ? 20 : maybeNode.args.length;
       // A receiver call keeps the chosen function, its `this` and the invocation
       // environment separately while evaluating arguments (emitMethodCallEnvironment).
-      if ("thisArg" in maybeNode && maybeNode.thisArg) total += 2;
+      if ("thisArg" in maybeNode && maybeNode.thisArg) total += "builtin" in maybeNode ? 3 : 2;
       // A function that is a value may be a method of a class, which gets bound (emitBindUnboundClassMethod).
       else if (directArity === 0 && !(maybeNode.callee?.kind === "Identifier" && maybeNode.callee.name.startsWith("__ntsc_"))) total += 1;
       // Splice stages each operand plus nine bounded scratch words. The regular

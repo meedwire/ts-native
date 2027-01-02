@@ -6,7 +6,7 @@ import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { NATIVE_TS_SET_INTRINSICS } from "../ts/catalog.ts";
 import { choicesOf, hasNativeModuleType, type SourceTypes } from "../../optimizer/native-typed-receiver.ts";
 
-const SET_METHOD_TO_INTRINSIC: Record<string, string> = {
+export const SET_METHOD_TO_INTRINSIC: Record<string, string> = {
   add: NATIVE_TS_SET_INTRINSICS.add,
   has: NATIVE_TS_SET_INTRINSICS.has,
   delete: NATIVE_TS_SET_INTRINSICS.delete,
@@ -23,6 +23,12 @@ const SET_METHOD_TO_INTRINSIC: Record<string, string> = {
   isSupersetOf: NATIVE_TS_SET_INTRINSICS.isSupersetOf,
   isDisjointFrom: NATIVE_TS_SET_INTRINSICS.isDisjointFrom,
 };
+
+/** What `set.method(args)` is, or nothing for a name that is not a method of a Set. */
+export function setMethodCall(method: string, set: IRNode, args: IRNode[], loc: IRNode["loc"]): IRNode | null {
+  const intrinsic = Object.hasOwn(SET_METHOD_TO_INTRINSIC, method) ? SET_METHOD_TO_INTRINSIC[method] : undefined;
+  return intrinsic === undefined ? null : { kind: "Call", callee: { kind: "Identifier", name: intrinsic, loc }, args: [set, ...args], loc };
+}
 
 interface TransformEnv {
   setConstructorNames: Set<string>;
@@ -163,15 +169,8 @@ function transformNode(node: IRNode, env: TransformEnv): IRNode {
         typeof callee.property === "string" &&
         isSetLikeNode(callee.object, env)
       ) {
-        const intrinsic = SET_METHOD_TO_INTRINSIC[callee.property];
-        if (intrinsic) {
-          return {
-            kind: "Call",
-            callee: { kind: "Identifier", name: intrinsic, loc: node.loc },
-            args: [callee.object, ...args],
-            loc: node.loc,
-          };
-        }
+        const call = setMethodCall(callee.property, callee.object, args, node.loc);
+        if (call !== null) return call;
       }
       return {
         ...node,

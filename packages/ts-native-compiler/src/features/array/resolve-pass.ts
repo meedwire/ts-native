@@ -17,7 +17,7 @@ import { typeIs } from "../../parser/type-is.ts";
 import { memberSourceOf, type AstMember } from "../../optimizer/member-source.ts";
 import { assignedToPattern, isBuiltinSetConstructor, nodeIsStringIterable, nodeMayBeString } from "../../parser/string-iterable.ts";
 
-const ARRAY_METHOD_TO_INTRINSIC: Record<string, string> = {
+export const ARRAY_METHOD_TO_INTRINSIC: Record<string, string> = {
   push: NATIVE_TS_ARRAY_INTRINSICS.pushNative,
   pop: NATIVE_TS_ARRAY_INTRINSICS.popNative,
   splice: NATIVE_TS_ARRAY_INTRINSICS.spliceNative,
@@ -84,11 +84,41 @@ export function sourceUsesArrayRuntime(sourceFile: ts.SourceFile, checker: ts.Ty
   return found;
 }
 
+/**
+ * What `list.method(args)` is, or nothing for a name that is not a method of an array. With `spread`, `args` is one list: every argument, at run time.
+ */
+export function arrayMethodCall(method: string, list: IRNode, args: IRNode[], spread: boolean, loc: IRNode["loc"]): IRNode | null {
+  const call = (name: string, given: IRNode[]): IRNode => ({ kind: "Call", callee: { kind: "Identifier", name, loc }, args: given, loc });
+  const runtime = Object.hasOwn(ARRAY_METHOD_TO_RUNTIME, method) ? ARRAY_METHOD_TO_RUNTIME[method] : undefined;
+  if (spread) {
+    if (method === "push") return call(ARRAY_PUSH_ALL_RUNTIME, [list, ...args]);
+    if (method === "splice") return call(ARRAY_SPLICE_LIST_RUNTIME, [list, ...args]);
+    // The other methods take the array and then the list, as one list of arguments.
+    return runtime === undefined ? null : spreadCall(runtime, list, args, loc);
+  }
+  // `xs.push(a, b, c)` appends every argument, in order, and returns the new
+  // length. The native push intrinsic reads one value, so the others were
+  // dropped without a diagnostic. The list form is the one `xs.push(...items)`
+  // already uses.
+  if (method === "push" && args.length > 1) return call(ARRAY_PUSH_ALL_RUNTIME, [list, { kind: "ArrayLiteral", elements: args, loc }]);
+  const target = (Object.hasOwn(ARRAY_METHOD_TO_INTRINSIC, method) ? ARRAY_METHOD_TO_INTRINSIC[method] : undefined) ?? runtime;
+  return target === undefined ? null : call(target, [list, ...args]);
+}
+
+/** `name(receiver, ...args)`, with `args` being one list. */
+function spreadCall(name: string, receiver: IRNode, args: IRNode[], loc: IRNode["loc"]): IRNode {
+  const first: IRNode = { kind: "ArrayLiteral", elements: [receiver], loc };
+  return {
+    kind: "Call", callee: { kind: "Identifier", name, loc }, spreadArgs: true, loc,
+    args: [{ kind: "Call", callee: { kind: "Identifier", name: ARRAY_APPEND_RUNTIME, loc }, args: [first, ...args], loc }],
+  };
+}
+
 interface ArraySourceLookup {
   checkerByFile?: ReadonlyMap<string, ts.TypeChecker>;
 }
 
-function isArrayLikeType(checker: ts.TypeChecker, type: ts.Type): boolean {
+export function isArrayLikeType(checker: ts.TypeChecker, type: ts.Type): boolean {
   // An interface that extends Array (RegExpMatchArray, RegExpExecArray) is an array too.
   // Not the strings of a tagged template: an object with indices, `length` and `raw` (strict/unfaithful-syntax.ts).
   return typeIs(type, (part) => checker.isArrayType(part) || checker.isTupleType(part) ||
@@ -235,55 +265,8 @@ function transformNode(
           lookup,
           callee,
         );
-        const own = (table: Record<string, string>): string | undefined =>
-          resolved && Object.prototype.hasOwnProperty.call(table, resolved.property) ? table[resolved.property] : undefined;
-        if (resolved) {
-          if (node.spreadArgs) {
-            const whole = resolved.property === "push" ? ARRAY_PUSH_ALL_RUNTIME : resolved.property === "splice" ? ARRAY_SPLICE_LIST_RUNTIME : null;
-            if (whole !== null) {
-              return {
-                kind: "Call",
-                callee: { kind: "Identifier", name: whole, loc: node.loc },
-                args: [callee.object, ...args],
-                loc: node.loc,
-              };
-            }
-            // The other methods take the array and then the list, as one list of arguments.
-            const target = own(ARRAY_METHOD_TO_RUNTIME);
-            if (target) {
-              const receiver: IRNode = { kind: "ArrayLiteral", elements: [callee.object], loc: node.loc };
-              return {
-                kind: "Call",
-                callee: { kind: "Identifier", name: target, loc: node.loc },
-                args: [{ kind: "Call", callee: { kind: "Identifier", name: ARRAY_APPEND_RUNTIME, loc: node.loc }, args: [receiver, ...args], loc: node.loc }],
-                spreadArgs: true,
-                loc: node.loc,
-              };
-            }
-          } else {
-            // `xs.push(a, b, c)` appends every argument, in order, and returns the new
-            // length. The native push intrinsic reads one value, so the others were
-            // dropped without a diagnostic. The list form is the one `xs.push(...items)`
-            // already uses.
-            if (resolved.property === "push" && args.length > 1) {
-              return {
-                kind: "Call",
-                callee: { kind: "Identifier", name: ARRAY_PUSH_ALL_RUNTIME, loc: node.loc },
-                args: [callee.object, { kind: "ArrayLiteral", elements: args, loc: node.loc }],
-                loc: node.loc,
-              };
-            }
-            const target = own(ARRAY_METHOD_TO_INTRINSIC) ?? own(ARRAY_METHOD_TO_RUNTIME);
-            if (target) {
-              return {
-                kind: "Call",
-                callee: { kind: "Identifier", name: target, loc: node.loc },
-                args: [callee.object, ...args],
-                loc: node.loc,
-              };
-            }
-          }
-        }
+        const call = resolved === null ? null : arrayMethodCall(resolved.property, callee.object, args, node.spreadArgs === true, node.loc);
+        if (call !== null) return call;
       }
       return {
         ...node,

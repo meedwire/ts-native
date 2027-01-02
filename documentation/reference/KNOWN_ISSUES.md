@@ -8718,3 +8718,22 @@ Achados ao conferir as entradas antigas deste texto contra o Node. Os três comp
   objeto. O tipo deixou de contar como lista (`features/array/resolve-pass.ts`), e `raw` passou a ser uma lista de verdade.
 
 Fixtures: `native_performance_entries`, `native_json_stringify_not_finite` e `tagged_template_length`, iguais ao Node em arm64 e x86_64, O0 e O2.
+
+## 822) Método de um tipo embutido chamado por um tipo parcial não existia · 2027-01-01 (CORRIGIDO)
+
+`function dia(d: { getDate(): number }) { return d.getDate(); }` com `dia(new Date())` passava no verificador e lançava `TypeError: d.getDate is not a function`. Pior era o resto da família, que respondia
+errado sem avisar: `d.getTime?.()` dava `undefined`, `typeof d.getTime` dava `"undefined"`, `"getTime" in d` dava `false`, e `for (const k of m.keys())` com `m: { keys(): Iterable<string> }` não dava volta nenhuma.
+
+Causa: `Date`, `Map`, `Set`, lista, texto, número e `Promise` não guardam os métodos no valor; o passe de cada tipo só troca a chamada quando o verificador diz que o receptor é aquele tipo. Por um tipo
+parcial, uma união ou um parâmetro de tipo, a chamada virava leitura de uma propriedade que não está lá.
+
+Correção: `features/builtin-methods` marca essas chamadas com as funções que respondem por cada embutido possível, e o emissor as procura só quando não acha função na propriedade. A chamada que acha o método
+executa as mesmas instruções de antes, e um programa sem nenhum caso desses sai byte a byte igual.
+
+Continua com erro, nunca calado: `f.call`/`f.apply` por tipo parcial, `.next()` sobre `lista.values()`, e `replace`/`replaceAll`/`split` com `RegExp` sobre um texto de tipo parcial, e
+`d[k]()` ou `d[k]?.()` com `k` podendo ser mais de um nome. `"length" in x`, ou outro nome que não é método, com `x` lista ou `Promise` lança, como já lançava. Limite que resta: `k in d` com `k: string` aberto responde `false`, porque o tipo não diz nome nenhum.
+
+Fixtures: `builtin_methods_calls`, `builtin_methods_any_value`, `builtin_methods_uses`, `builtin_methods_by_key` e `builtin_methods_date_only`, iguais ao Node em O0 e O2.
+
+**Achado no caminho:** uma função escrita por um passe do compilador sem `returnType` tem o tipo adivinhado pelo corpo. Com `a || b` de booleanos o palpite saía número, e `true` era lido como outro valor
+(2,69e308). Função gerada tem que dizer o tipo do que devolve; código do usuário não passa por aí, porque o tipo vem do verificador.

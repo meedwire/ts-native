@@ -6,7 +6,7 @@ import type { IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { accessorReadObject } from "../../ir/accessor-read.ts";
 import { hasNativeModuleType, isNativeModuleType, type SourceTypes } from "../../optimizer/native-typed-receiver.ts";
 
-const DATE_METHOD_TO_INTRINSIC: Record<string, string> = {
+export const DATE_METHOD_TO_INTRINSIC: Record<string, string> = {
   getTime: "__ntsc_date_get_time",
   valueOf: "__ntsc_date_value_of",
   toISOString: "__ntsc_date_to_iso_string",
@@ -321,6 +321,12 @@ function padDateMethodArgs(
   return padded;
 }
 
+/** What `date.method(args)` is, or nothing for a name that is not a method of a Date. */
+export function dateMethodCall(method: string, date: IRNode, args: IRNode[], loc: IRNode["loc"]): IRNode | null {
+  const intrinsic = Object.hasOwn(DATE_METHOD_TO_INTRINSIC, method) ? DATE_METHOD_TO_INTRINSIC[method] : undefined;
+  return intrinsic === undefined ? null : { kind: "Call", callee: { kind: "Identifier", name: intrinsic, loc }, args: [date, ...padDateMethodArgs(method, args, loc)], loc };
+}
+
 function withScope<T>(env: TransformEnv, fn: () => T): T {
   env.scopes.push(new Set());
   try {
@@ -493,16 +499,8 @@ function transformNode(node: IRNode, env: TransformEnv): IRNode {
         // `row.when?.getTime()`: the value kept for the chain stands for `row.when`.
         (isDateLikeNode(callee.object, env) || hasNativeModuleType(callee.object, env.typed, ["Date"], "native:date"))
       ) {
-        const intrinsic = DATE_METHOD_TO_INTRINSIC[callee.property];
-        if (intrinsic) {
-          const methodArgs = padDateMethodArgs(callee.property, args, node.loc);
-          return {
-            kind: "Call",
-            callee: { kind: "Identifier", name: intrinsic, loc: node.loc },
-            args: [callee.object, ...methodArgs],
-            loc: node.loc,
-          };
-        }
+        const call = dateMethodCall(callee.property, callee.object, args, node.loc);
+        if (call !== null) return call;
       }
 
       return { ...node, callee, args, thisArg };

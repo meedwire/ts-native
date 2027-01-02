@@ -85,6 +85,11 @@ A `return` that waits for a `finally` keeps its value in the frame, one slot for
 function again, or leave by a `return` of its own. `frame-planner.ts` counts a copy of the `finally` for each jump out of the
 `try`, as the emitter writes it. Fixtures: `finally_return_reentrant`, `gc_module_first_value.ts`.
 
+### A method that is not on the value (`IRCall.builtin`)
+
+`builtin.test` and `builtin.call` are asked only after the read gave no function: the receiver goes to the slot of the environment on that branch alone, so a call that
+finds its method has the same instructions as before. `value.m?.()` asks `test` where it would skip. The frame planner counts one more slot for such a call.
+
 ### Runtime allocation results and saved temporaries
 
 A helper that pushes temporary registers before allocation must preserve the

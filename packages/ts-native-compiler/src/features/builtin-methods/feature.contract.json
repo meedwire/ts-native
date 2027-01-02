@@ -1,0 +1,35 @@
+{
+  "id": "native:builtin-methods",
+  "slug": "builtin-methods",
+  "registrySymbol": "nativeBuiltinMethodsFeature",
+  "requiresFeatures": [],
+  "runtimeEntries": [],
+  "capability": {
+    "mode": "none"
+  },
+  "docs": [
+    "packages/ts-native-compiler/src/features/builtin-methods/README.md"
+  ],
+  "fixtures": [
+    "fixtures/checks/builtin-methods/calls.ts",
+    "fixtures/checks/builtin-methods/any_value.ts",
+    "fixtures/checks/builtin-methods/uses.ts",
+    "fixtures/checks/builtin-methods/date_only.ts",
+    "fixtures/checks/builtin-methods/by_key.ts"
+  ],
+  "matrixIds": [
+    "builtin_methods_calls",
+    "builtin_methods_calls_o2",
+    "builtin_methods_any_value",
+    "builtin_methods_any_value_o2",
+    "builtin_methods_uses",
+    "builtin_methods_uses_o2",
+    "builtin_methods_date_only",
+    "builtin_methods_date_only_o2",
+    "builtin_methods_by_key",
+    "builtin_methods_by_key_o2"
+  ],
+  "tests": [
+    "packages/ts-native-compiler/src/features/builtin-methods/builtins.test.ts"
+  ]
+}

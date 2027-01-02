@@ -7,7 +7,7 @@
 No `package.json` do app, com o nome de sempre, para nenhum `import` mudar:
 
 ```json
-{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.14-beta" } }
+{ "dependencies": { "axios": "npm:@meedwire/native-axios@^0.0.15-beta" } }
 ```
 
 ```ts

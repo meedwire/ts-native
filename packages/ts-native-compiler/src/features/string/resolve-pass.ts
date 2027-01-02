@@ -9,7 +9,7 @@ import type { StringUnicodeRuntime } from "../../runtime/capability-types.ts";
 import { NATIVE_TS_STRING_INTRINSICS } from "../ts/catalog.ts";
 import { CASE_METHODS, unicodeStringCall } from "./unicode.ts";
 
-const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
+export const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
   charCodeAt: NATIVE_TS_STRING_INTRINSICS.charCodeAtApi,
   codePointAt: NATIVE_TS_STRING_INTRINSICS.codePointAtApi,
   isWellFormed: NATIVE_TS_STRING_INTRINSICS.isWellFormedApi,
@@ -38,6 +38,12 @@ const STRING_METHOD_TO_INTRINSIC: Record<string, string> = {
   replaceAll: NATIVE_TS_STRING_INTRINSICS.replaceAllApi,
   at: NATIVE_TS_STRING_INTRINSICS.atApi,
 };
+
+/** What `text.method(args)` is, or nothing for a name that is not in the table. */
+export function stringMethodCall(method: string, text: IRNode, args: IRNode[], loc: IRNode["loc"]): IRNode | null {
+  const intrinsic = Object.hasOwn(STRING_METHOD_TO_INTRINSIC, method) ? STRING_METHOD_TO_INTRINSIC[method] : undefined;
+  return intrinsic === undefined ? null : { kind: "Call", callee: { kind: "Identifier", name: intrinsic, loc }, args: [text, ...args], loc };
+}
 
 interface StringSourceLookup {
   checkerByFile?: ReadonlyMap<string, ts.TypeChecker>;
@@ -224,17 +230,8 @@ function transformNode(
           node.callee.kind === "MemberAccess" ? node.callee : callee,
         );
         if (resolved) {
-          const intrinsic = Object.prototype.hasOwnProperty.call(STRING_METHOD_TO_INTRINSIC, resolved.property)
-            ? STRING_METHOD_TO_INTRINSIC[resolved.property]
-            : undefined;
-          if (intrinsic) {
-            return {
-              kind: "Call",
-              callee: { kind: "Identifier", name: intrinsic, loc: node.loc },
-              args: [callee.object, ...args],
-              loc: node.loc,
-            };
-          }
+          const call = stringMethodCall(resolved.property, callee.object, args, node.loc);
+          if (call !== null) return call;
           const unicode = resolved.call === null ? null : unicodeStringCall(resolved.call);
           if (unicode !== null) {
             const taken = [callee.object, ...args.slice(0, unicode.takes)];

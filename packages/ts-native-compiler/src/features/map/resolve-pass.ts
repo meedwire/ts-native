@@ -6,7 +6,7 @@ import type { IRMemberAccess, IRNode, TopLevelStmt } from "../../ir/nodes.ts";
 import { NATIVE_TS_MAP_INTRINSICS } from "../ts/catalog.ts";
 import { choicesOf, hasNativeModuleType, type SourceTypes } from "../../optimizer/native-typed-receiver.ts";
 
-const MAP_METHOD_TO_INTRINSIC: Record<string, string> = {
+export const MAP_METHOD_TO_INTRINSIC: Record<string, string> = {
   set: NATIVE_TS_MAP_INTRINSICS.set,
   get: NATIVE_TS_MAP_INTRINSICS.get,
   has: NATIVE_TS_MAP_INTRINSICS.has,
@@ -17,6 +17,12 @@ const MAP_METHOD_TO_INTRINSIC: Record<string, string> = {
   entries: NATIVE_TS_MAP_INTRINSICS.entries,
   forEach: NATIVE_TS_MAP_INTRINSICS.forEach,
 };
+
+/** What `map.method(args)` is, or nothing for a name that is not a method of a Map. */
+export function mapMethodCall(method: string, map: IRNode, args: IRNode[], loc: IRNode["loc"]): IRNode | null {
+  const intrinsic = Object.hasOwn(MAP_METHOD_TO_INTRINSIC, method) ? MAP_METHOD_TO_INTRINSIC[method] : undefined;
+  return intrinsic === undefined ? null : { kind: "Call", callee: { kind: "Identifier", name: intrinsic, loc }, args: [map, ...args], loc };
+}
 
 interface TransformEnv {
   mapConstructorNames: Set<string>;
@@ -181,15 +187,8 @@ function transformNode(node: IRNode, env: TransformEnv): IRNode {
         typeof callee.property === "string" &&
         isMapLikeNode(callee.object, env)
       ) {
-        const intrinsic = MAP_METHOD_TO_INTRINSIC[callee.property];
-        if (intrinsic) {
-          return {
-            kind: "Call",
-            callee: { kind: "Identifier", name: intrinsic, loc: node.loc },
-            args: [callee.object, ...args],
-            loc: node.loc,
-          };
-        }
+        const call = mapMethodCall(callee.property, callee.object, args, node.loc);
+        if (call !== null) return call;
       }
       return {
         ...node,

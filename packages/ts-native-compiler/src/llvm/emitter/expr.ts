@@ -5,7 +5,7 @@
  */
 import { writtenKey } from "../../ir/private-key.ts";
 import { ENV_LOCAL as ASYNC_ENV_LOCAL } from "../../optimizer/lower-async-pass.ts";
-import type { AssignOp, IRBinary, IRNode, IRObjectLiteral, SourceLoc } from "../../ir/nodes.ts";
+import type { AssignOp, IRBinary, IRIdentifier, IRNode, IRObjectLiteral, SourceLoc } from "../../ir/nodes.ts";
 import { CLOSURE_ENVIRONMENT_NAME, declaredFunctionParamCount, largestParamCount, type EmitterContext, type ExprEmitter, type Symtab, type VarType } from "./context.ts";
 import { emitBoxD0, emitExprToD0, emitFrameF64Load, emitFrameF64Store, emitLaneStore, emitLaneValue, planLaneValue, staticNumberLabel, tryEmitNumberLane, tryEmitTypedElementWrite } from "./number-lane.ts";
 import { operationNode } from "../../ir/operation.ts";
@@ -1980,6 +1980,21 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     if (callInfo) ctx.asm.releaseCallInfo();
     // O retorno (d0 ou returnReg) segue intacto: soltar a area dos argumentos FP so move o sp.
     if (fpArgCount > 0) ctx.asm.releaseOutgoingStackArgs(2 * fpArgCount);
+  }
+
+  function emitBuiltinCall(helper: IRIdentifier, argSlots: readonly (string | null)[]): void {
+    emitPreparedTsCall(argSlots, () => ctx.asm.emitNullValue(ctx.asm.arg(0)), () => ctx.asm.call(ctx.programSymbol(helper.name)));
+  }
+
+  /** Goes to `label` when the value of the slot is none of those that `test` knows. */
+  function emitUnlessBuiltin(test: IRIdentifier, receiverSlot: string, label: string, symtab: Symtab): void {
+    emitBuiltinCall(test, [receiverSlot]);
+    const answer = ctx.asm.temp();
+    if (answer !== ctx.asm.returnReg) ctx.asm.mov(answer, ctx.asm.returnReg);
+    const isOne = emitTruthyFlag(ctx, { kind: "Unary", op: "not", operand: test }, symtab, answer);
+    ctx.asm.jumpIfZero(isOne, label);
+    if (isOne !== answer) ctx.asm.releaseTemp(isOne);
+    ctx.asm.releaseTemp(answer);
   }
 
   /** O callee mantem `shape hints` por posicao de parametro: todo chamador direto registra os seus (`param-callers.ts`). */
@@ -4760,12 +4775,13 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
   /**
    * The environment of a call `receiver.m(...)`, in a frame slot: the function's own, or for a class method what
    * `ntsc_method_environment` gives, the receiver itself without a call when the method takes only that. The caller has
-   * already saved the function in its frame.
+   * already saved the function in its frame. With `keepReceiver`, the slot has the receiver when what was read is no function.
    */
   function emitMethodCallEnvironment(
     calleeReg: string,
     receiverSourceReg: string,
     superThisSlot: string | null,
+    keepReceiver: boolean,
   ): string {
     const envSlot = allocFrameSlot(ctx);
     const receiverReg = ctx.asm.allocVarReg();
@@ -4784,6 +4800,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
     const id = ctx.ifLabelCounter++;
     const L = (name: string): string => `.L_method_call_${name}_${id}`;
     ctx.asm.jumpIfKind(callee, HeapKind.Function, L("function"));
+    if (keepReceiver) storeSlot(ctx, envSlot, receiverReg);
     ctx.asm.jump(L("done"));
     ctx.asm.emitLabel(L("function"));
     // An ordinary function stored in a property keeps its own environment.
@@ -7287,6 +7304,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
           }
           // The receiver and its property can be independently optional.
           // Resolve each once, and skip binding, spread and argument effects.
+          const builtin = receiverReg === undefined ? undefined : n.builtin;
           if (n.optionalCall) {
             if (optionalMethodSkipLabel === undefined) {
               const id = ctx.ifLabelCounter++;
@@ -7296,7 +7314,18 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
             const absent = emitNullishFlag(ctx, n.callee, symtab, calleeReg, {
               skipStaticInference: true,
             });
-            ctx.asm.jumpIfNonZero(absent, optionalMethodSkipLabel);
+            if (builtin !== undefined && receiverReg !== undefined) {
+              // No property: absent, or a method of a value that keeps none (`IRCall.builtin`).
+              const presentLabel = `.L_optional_method_present_${ctx.ifLabelCounter++}`, receiverSlot = allocFrameSlot(ctx);
+              ctx.asm.jumpIfZero(absent, presentLabel);
+              storeSlot(ctx, receiverSlot, receiverReg);
+              emitUnlessBuiltin(builtin.test, receiverSlot, optionalMethodSkipLabel, symtab);
+              loadSlot(ctx, receiverReg, receiverSlot);
+              ctx.asm.emitUndefinedValue(calleeReg);
+              ctx.asm.emitLabel(presentLabel);
+            } else {
+              ctx.asm.jumpIfNonZero(absent, optionalMethodSkipLabel);
+            }
             ctx.asm.releaseTemp(absent);
           }
           // A method call passes its receiver as `this` to a function that reads it.
@@ -7315,7 +7344,7 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
           storeSlot(ctx, closureSlot, calleeReg);
           const methodEnvSlot = receiverReg === undefined
             ? null
-            : emitMethodCallEnvironment(calleeReg, receiverReg, superThisSlot);
+            : emitMethodCallEnvironment(calleeReg, receiverReg, superThisSlot, builtin !== undefined);
           ctx.asm.releaseTemp(calleeReg);
           closureThisSlot = emitCallThisValue(n, symtab) ?? closureThisSlot;
           // Only a program with class methods can call one as a value.
@@ -7338,6 +7367,15 @@ export function createExprEmitter(ctx: EmitterContext): ExprEmitter {
           const callLabel = `.L_rtcore_call_ok_${callId}`;
           const doneLabel = `.L_rtcore_call_done_${callId}`;
           ctx.asm.jumpIfKind(closurePtr, HeapKind.Function, callLabel);
+
+          // No function, and a value that keeps no method: what it answers (`IRCall.builtin`).
+          if (builtin !== undefined && methodEnvSlot !== null) {
+            const noneLabel = `.L_rtcore_call_none_${callId}`;
+            emitUnlessBuiltin(builtin.test, methodEnvSlot, noneLabel, symtab);
+            emitBuiltinCall(builtin.call, [methodEnvSlot, ...(spreadListSlot === null ? argSlots : [spreadListSlot])]);
+            ctx.asm.jump(doneLabel);
+            ctx.asm.emitLabel(noneLabel);
+          }
 
           // Invariant: a call of a non-function never returns. The trap throws a
           // TypeError (or aborts when the program has no try/throw); the message

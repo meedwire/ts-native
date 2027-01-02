@@ -1426,6 +1426,16 @@ Todos os gates do núcleo de criptografia e TLS: `bun run scripts/network/check-
 | `native_string_text_in_runtimes_o2` | Texto acima de 0x7f e todo valor de byte por `fs`, `child_process`, `path`, `url`, `querystring`, `JSON` e `util.format`, igual ao Node (O2) | `supported` | `run` | `fixtures/checks/native-string/native_string_text_in_runtimes.ts` |
 | `mem_pointer_roundtrip` | `mem.readPtr`/`mem.writePtr` guardam um ponteiro com os 64 bits, inclusive um que nenhum número representa | `supported` | `run` | `fixtures/checks/native-mem/mem_pointer_roundtrip.ts` |
 | `finally_return_reentrant` | o valor de um `return` espera o `finally` no quadro da função: entrar de novo nela não o troca, e o bloco escrito uma vez por saída cabe no quadro | `supported` | `run` | `fixtures/checks/language/finally_return_reentrant.ts` |
+| `builtin_methods_calls` | método de `Date`, `Map`, `Set`, lista, texto ou número chamado por um tipo que diz só parte do valor, ou por uma união | `supported` | `run` | `fixtures/checks/builtin-methods/calls.ts` |
+| `builtin_methods_calls_o2` | método de `Date`, `Map`, `Set`, lista, texto ou número chamado por um tipo que diz só parte do valor, ou por uma união em O2 | `supported` | `run` | `fixtures/checks/builtin-methods/calls.ts` |
+| `builtin_methods_any_value` | `toString`, `valueOf`, `next` e `then` chamados por um tipo que só diz o método | `supported` | `run` | `fixtures/checks/builtin-methods/any_value.ts` |
+| `builtin_methods_any_value_o2` | `toString`, `valueOf`, `next` e `then` chamados por um tipo que só diz o método em O2 | `supported` | `run` | `fixtures/checks/builtin-methods/any_value.ts` |
+| `builtin_methods_uses` | o mesmo com `?.`, `["nome"]`, `...lista`, lido sem chamar, desestruturado e perguntado com `in` | `supported` | `run` | `fixtures/checks/builtin-methods/uses.ts` |
+| `builtin_methods_uses_o2` | o mesmo com `?.`, `["nome"]`, `...lista`, lido sem chamar, desestruturado e perguntado com `in` em O2 | `supported` | `run` | `fixtures/checks/builtin-methods/uses.ts` |
+| `builtin_methods_by_key` | método de um tipo embutido lido por uma chave em variável, por um padrão sem declaração e perguntado com `in` | `supported` | `run` | `fixtures/checks/builtin-methods/by_key.ts` |
+| `builtin_methods_by_key_o2` | método de um tipo embutido lido por uma chave em variável, por um padrão sem declaração e perguntado com `in` em O2 | `supported` | `run` | `fixtures/checks/builtin-methods/by_key.ts` |
+| `builtin_methods_date_only` | um `Date` dado a `{ getDate(): number }`, a um parâmetro de tipo e a um campo, sem `try` | `supported` | `run` | `fixtures/checks/builtin-methods/date_only.ts` |
+| `builtin_methods_date_only_o2` | um `Date` dado a `{ getDate(): number }`, a um parâmetro de tipo e a um campo, sem `try` em O2 | `supported` | `run` | `fixtures/checks/builtin-methods/date_only.ts` |
 
 ### Chamadas opcionais de closures
 A fixture `optional_closure_call` verifica o valor de retorno, uma avaliação do receptor por chamada e ausência de efeitos nos argumentos quando a função não existe. Cobre parâmetro opcional, propriedade opcional e receptor também opcional. Sem mudança de ABI.

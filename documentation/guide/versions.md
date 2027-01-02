@@ -1,12 +1,17 @@
 # Versões
 
-O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.14-beta`), e os pacotes do npm são feitos dela.
+O que mudou em cada versão, da mais nova para a mais antiga. O código de cada uma é a tag de mesmo número no repositório (`v0.0.15-beta`), e os pacotes do npm são feitos dela.
 
 É uma beta: **qualquer versão pode mudar a API.** O projeto criado pelo `init` fica na versão em que nasceu. Para criar um com uma versão certa, diga o número:
 
 ```bash
-bunx @meedwire/ts-native@0.0.14-beta init meu-app --template app
+bunx @meedwire/ts-native@0.0.15-beta init meu-app --template app
 ```
+
+## 0.0.15-beta · 2027-01-01
+
+- **Corrigido:** um método de `Date`, `Map`, `Set`, lista, texto, número ou `Promise` funciona também quando o tipo diz só parte do valor, como em `(data: { getDate(): number }) => data.getDate()` com um
+  `Date`, ou numa união. Antes a chamada lançava, e `data.getTime?.()`, `typeof data.getTime`, `"getTime" in data` e `for...of` sobre `keys()` respondiam errado sem avisar.
 
 ## 0.0.14-beta · 2027-01-01
 

@@ -399,6 +399,9 @@ function patternKeyRead(key: PatternKey, from: ts.Type | undefined, holder: IRNo
   return patternElementRead(property, holder, key.text);
 }
 
+/** The read of what a pattern takes, which says where the pattern takes it: a pass asks the checker about it there. */
+const takenAt = (taken: ts.Node, read: IRNode): IRNode => read.kind === "MemberAccess" ? { ...read, loc: getLoc(taken) } : read;
+
 /**
  * `const <pattern> = source`: the source is read once (held in a temp), every
  * element once; a default applies when the element is `undefined`, as in JavaScript.
@@ -443,10 +446,10 @@ function lowerPatternBinding(pattern: ts.BindingName, source: IRNode, ctx: Lower
       if (ts.isComputedPropertyName(key)) {
         const property = hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
         taken.push(property);
-        element(binding, { kind: "MemberAccess", object: holder, property, computed: true });
+        element(binding, takenAt(binding, { kind: "MemberAccess", object: holder, property, computed: true }));
       } else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)) {
         taken.push(key.text);
-        element(binding, patternKeyRead(key, from, holder, ctx));
+        element(binding, takenAt(binding, patternKeyRead(key, from, holder, ctx)));
       } else {
         throw unsupportedLoweringError("expression", key, ctx);
       }
@@ -527,17 +530,17 @@ function lowerAssignmentPattern(target: ts.Expression, source: IRNode, ctx: Lowe
     for (const property of target.properties) {
       if (ts.isShorthandPropertyAssignment(property)) {
         taken.push(property.name.text);
-        element(property.name, patternKeyRead(property.name, from, holder, ctx),
+        element(property.name, takenAt(property, patternKeyRead(property.name, from, holder, ctx)),
           property.objectAssignmentInitializer);
       } else if (ts.isPropertyAssignment(property)) {
         const key = property.name;
         if (ts.isComputedPropertyName(key)) {
           const calculated = hasRest ? heldKey(key.expression, out, ctx) : lowerExpression(key.expression, ctx);
           taken.push(calculated);
-          element(property.initializer, { kind: "MemberAccess", object: holder, property: calculated, computed: true }, undefined);
+          element(property.initializer, takenAt(property, { kind: "MemberAccess", object: holder, property: calculated, computed: true }), undefined);
         } else if (ts.isIdentifier(key) || ts.isStringLiteral(key) || ts.isNumericLiteral(key)) {
           taken.push(key.text);
-          element(property.initializer, patternKeyRead(key, from, holder, ctx), undefined);
+          element(property.initializer, takenAt(property, patternKeyRead(key, from, holder, ctx)), undefined);
         } else {
           throw unsupportedLoweringError("expression", key, ctx);
         }
@@ -3017,7 +3020,7 @@ function lowerRegExpStringCall(node: ts.CallExpression, callee: ts.PropertyAcces
   return { kind: "Call", callee: { kind: "Identifier", name: runtime, loc }, args, loc };
 }
 
-const NUMBER_METHOD_CALLS: Record<string, string> = {
+export const NUMBER_METHOD_CALLS: Record<string, string> = {
   toString: "__ntsc_number_to_string_radix",
   toFixed: "__ntsc_number_to_fixed",
   toPrecision: "__ntsc_number_to_precision",

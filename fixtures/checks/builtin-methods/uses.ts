@@ -1,0 +1,51 @@
+// O mesmo com `?.`, `["nome"]`, `...lista`, a leitura sem chamada, a desestruturação e `in`: nada responde `undefined` calado.
+import { console } from "native:console";
+import { Date } from "native:date";
+import { Map } from "native:map";
+import { Set } from "native:set";
+const tenta = (nome: string, f: () => string): void => { try { console.log(nome + ": " + f()); } catch (e) { console.log(nome + ": ERRO " + (e instanceof Error ? e.message : "?")); } };
+const m = new Map<string, number>([["a", 1], ["b", 2]]);
+const st = new Set<string>(["a", "b"]);
+const d = new Date(1000);
+const anda = (x: Iterable<string>): string => { let r = ""; for (const k of x) r += k; return r; };
+
+
+
+tenta("for lista", () => anda(["x", "y"]));
+const visto = (x: { keys(): Iterable<string> }): string => { const ks = x.keys(); let r = ""; for (const k of ks) r += k; return r; };
+tenta("keys local", () => visto(m));
+const guarda = (x: { getTime(): number }): string => typeof x.getTime;
+tenta("typeof metodo", () => guarda(d));
+const tem = (x: { then?: unknown }): string => String(x.then !== undefined);
+tenta("tem then", () => tem(Promise.resolve(1)));
+const leu = (x: { getTime(): number }): string => { const f = x.getTime; return String(f !== undefined); };
+tenta("le metodo", () => leu(d));
+const noIn = (x: object): string => String("getTime" in x);
+tenta("in", () => noIn(d));
+const desm = (x: { getTime(): number }): string => { const { getTime } = x; return typeof getTime; };
+tenta("desestrutura", () => desm(d));
+const enc = (x?: { getTime(): number }): string => String(x?.getTime());
+tenta("encadeia", () => enc(d) + enc(undefined));
+const enc2 = (x?: { getTime?(): number }): string => String(x?.getTime?.());
+tenta("encadeia2", () => enc2(d) + enc2(undefined) + enc2({}));
+const col = (x: { getTime(): number }): string => String(x["getTime"]());
+tenta("colchete", () => col(d));
+const esp = (x: { push(...v: number[]): number }, v: number[]): string => String(x.push(...v));
+tenta("push espalhado", () => esp([1], [2, 3]));
+const esp2 = (x: { set(...v: [string, number]): unknown }, v: [string, number]): string => { x.set(...v); return "ok"; };
+tenta("set espalhado", () => esp2(m, ["c", 3]));
+const ar = (x: { slice(a: number, b: number, c: number): { length: number } }): string => String(x.slice(0, 1, 9).length);
+tenta("sobra argumento", () => ar([1, 2]) + ar("abc"));
+const mapa = (x: { map(f: (n: number) => number): number[] }): string => x.map((n) => n * 2).join();
+tenta("map", () => mapa([1, 2]));
+const visto2 = (x: { keys(): IterableIterator<string> }): string => { let r = ""; for (const k of x.keys()) r += k; return r; };
+tenta("keys iterador", () => visto2(m));
+const visto3 = (x: { values(): Iterable<string> }): string => [...x.values()].join();
+tenta("values lista", () => visto3(["p", "q"]) + visto3(st));
+const noMapa = (x: object): string => String("get" in x) + String("slice" in x) + String("then" in x);
+tenta("in varios", () => noMapa(m) + noMapa({}) + noMapa({ get: 1 }));
+tenta("in exato", () => String("getTime" in d) + String("get" in m) + String("size" in m));
+const solto = (x: { getTime(): number }): string => { const f = x.getTime; return String(f()); };
+tenta("solto", () => solto({ getTime: () => 7 }));
+const so = (x: { getTime(): number }): string => { const f = x.getTime; try { f(); return "chamou"; } catch { return "falhou"; } };
+tenta("solto date", () => so(d));

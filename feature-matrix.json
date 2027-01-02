@@ -43126,6 +43126,259 @@
       },
       "optLevel": "O2",
       "quick": true
+    },
+    {
+      "id": "builtin_methods_calls",
+      "feature": "a method of a Date, Map, Set, list, text, number or promise called through a type that says only part of it, or through a union",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/calls.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "map.get: 1",
+          "map.has: true",
+          "set.has: true",
+          "classe.has: false",
+          "uniao date: 31",
+          "uniao classe: 7",
+          "uniao map|set: truetrue",
+          "uniao length: 21",
+          "uniao indexOf: 11",
+          "toString date: true",
+          "toString lista: 1,2",
+          "toString numero: 12",
+          "toFixed: 1.50",
+          "regexp.test: true",
+          "slice lista: 2",
+          "slice texto: 2",
+          "slice bytes: 2",
+          "forEach lista: xy",
+          "forEach set: a",
+          "push: 4",
+          "opcional: 1000undefined",
+          "campo: 1970-01-01T00:00:01.000Z",
+          "valueOf: 1000",
+          "toJSON: 1970-01-01T00:00:01.000Z",
+          "keys: a"
+        ]
+      }
+    },
+    {
+      "id": "builtin_methods_calls_o2",
+      "feature": "a method of a Date, Map, Set, list, text, number or promise called through a type that says only part of it, or through a union at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/calls.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "map.get: 1",
+          "map.has: true",
+          "set.has: true",
+          "classe.has: false",
+          "uniao date: 31",
+          "uniao classe: 7",
+          "uniao map|set: truetrue",
+          "uniao length: 21",
+          "uniao indexOf: 11",
+          "toString date: true",
+          "toString lista: 1,2",
+          "toString numero: 12",
+          "toFixed: 1.50",
+          "regexp.test: true",
+          "slice lista: 2",
+          "slice texto: 2",
+          "slice bytes: 2",
+          "forEach lista: xy",
+          "forEach set: a",
+          "push: 4",
+          "opcional: 1000undefined",
+          "campo: 1970-01-01T00:00:01.000Z",
+          "valueOf: 1000",
+          "toJSON: 1970-01-01T00:00:01.000Z",
+          "keys: a"
+        ]
+      },
+      "optLevel": "O2"
+    },
+    {
+      "id": "builtin_methods_any_value",
+      "feature": "toString, valueOf, next and then called through a type that says only the method",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/any_value.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "String(date): true",
+          "String(lista): 1,2",
+          "String(obj): P![object Object]true1.5null",
+          "toString classe: P!",
+          "toString texto: oi",
+          "toString bool: true",
+          "toString erro: Error: x",
+          "toString objeto: [object Object]",
+          "valueOf numero: 3s",
+          "iterador: a",
+          "erro campos: Errorx",
+          "then 5"
+        ]
+      }
+    },
+    {
+      "id": "builtin_methods_any_value_o2",
+      "feature": "toString, valueOf, next and then called through a type that says only the method at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/any_value.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "String(date): true",
+          "String(lista): 1,2",
+          "String(obj): P![object Object]true1.5null",
+          "toString classe: P!",
+          "toString texto: oi",
+          "toString bool: true",
+          "toString erro: Error: x",
+          "toString objeto: [object Object]",
+          "valueOf numero: 3s",
+          "iterador: a",
+          "erro campos: Errorx",
+          "then 5"
+        ]
+      },
+      "optLevel": "O2"
+    },
+    {
+      "id": "builtin_methods_uses",
+      "feature": "the same with ?., [\"name\"], ...list, read with no call, taken by a pattern and asked with in",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/uses.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for lista: xy",
+          "keys local: ab",
+          "typeof metodo: function",
+          "tem then: true",
+          "le metodo: true",
+          "in: true",
+          "desestrutura: function",
+          "encadeia: 1000undefined",
+          "encadeia2: 1000undefinedundefined",
+          "colchete: 1000",
+          "push espalhado: 3",
+          "set espalhado: ok",
+          "sobra argumento: 11",
+          "map: 2,4",
+          "keys iterador: abc",
+          "values lista: p,qa,b",
+          "in varios: truefalsefalsefalsefalsefalsetruefalsefalse",
+          "in exato: truetruetrue",
+          "solto: 7",
+          "solto date: falhou"
+        ]
+      }
+    },
+    {
+      "id": "builtin_methods_uses_o2",
+      "feature": "the same with ?., [\"name\"], ...list, read with no call, taken by a pattern and asked with in at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/uses.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "for lista: xy",
+          "keys local: ab",
+          "typeof metodo: function",
+          "tem then: true",
+          "le metodo: true",
+          "in: true",
+          "desestrutura: function",
+          "encadeia: 1000undefined",
+          "encadeia2: 1000undefinedundefined",
+          "colchete: 1000",
+          "push espalhado: 3",
+          "set espalhado: ok",
+          "sobra argumento: 11",
+          "map: 2,4",
+          "keys iterador: abc",
+          "values lista: p,qa,b",
+          "in varios: truefalsefalsefalsefalsefalsetruefalsefalse",
+          "in exato: truetruetrue",
+          "solto: 7",
+          "solto date: falhou"
+        ]
+      },
+      "optLevel": "O2"
+    },
+    {
+      "id": "builtin_methods_date_only",
+      "feature": "a Date given to { getDate(): number }, to a type parameter and to a field, with no try",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/date_only.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "dia: 17",
+          "ano: 2026",
+          "mes: 5",
+          "objeto: 3"
+        ]
+      },
+      "quick": true
+    },
+    {
+      "id": "builtin_methods_date_only_o2",
+      "feature": "a Date given to { getDate(): number }, to a type parameter and to a field, with no try at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/date_only.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "dia: 17",
+          "ano: 2026",
+          "mes: 5",
+          "objeto: 3"
+        ]
+      },
+      "optLevel": "O2",
+      "quick": true
+    },
+    {
+      "id": "builtin_methods_by_key",
+      "feature": "a method of a built-in read by a key in a variable, by a pattern with no declaration and asked with in",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/by_key.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "function function1000 function true",
+          "lanca function function function4 function 5 true 4 function"
+        ]
+      }
+    },
+    {
+      "id": "builtin_methods_by_key_o2",
+      "feature": "a method of a built-in read by a key in a variable, by a pattern with no declaration and asked with in at -O2",
+      "status": "supported",
+      "mode": "run",
+      "fixture": "fixtures/checks/builtin-methods/by_key.ts",
+      "assertions": {
+        "exitCode": 0,
+        "stdoutOrdered": [
+          "function function1000 function true",
+          "lanca function function function4 function 5 true 4 function"
+        ]
+      },
+      "optLevel": "O2"
     }
   ]
 }
